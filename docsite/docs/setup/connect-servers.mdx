@@ -158,6 +158,8 @@ There is nothing to configure:
   (`--device nvidia.com/gpu=all` with Podman).
 
 A Server without an NVIDIA GPU (or driver) has no GPU stats, and nothing else changes.
+When the driver is installed and the GPUs are still missing, the Periphery log has the reason in a
+`GPU stats unavailable` warning, eg. the driver was updated and the host needs a reboot.
 
 ### Binary
 

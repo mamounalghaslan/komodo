@@ -98,9 +98,18 @@ fn poll(polling_rate: Duration, latest: &Mutex<Option<Polled>>) {
           unavailable = false;
           nvml = Some(loaded);
         }
-        // Expected on a host without an NVIDIA GPU.
         Err(e) if !unavailable => {
-          debug!("GPU stats unavailable | failed to load NVML | {e}");
+          if no_driver_library(&e) {
+            // Expected on a host without an NVIDIA GPU.
+            debug!(
+              "GPU stats unavailable | no NVIDIA driver library (NVML) | {e}"
+            );
+          } else {
+            warn!(
+              "GPU stats unavailable | the NVIDIA driver library (NVML) failed to start, retrying every {}s | {e}",
+              NVML_RETRY.as_secs()
+            );
+          }
           unavailable = true;
         }
         Err(_) => {}
@@ -135,6 +144,15 @@ fn poll(polling_rate: Duration, latest: &Mutex<Option<Polled>>) {
       NVML_RETRY
     });
   }
+}
+
+/// Whether NVML failed to load because the host doesn't have it: no
+/// NVIDIA driver, or a container which wasn't given the GPUs. Any
+/// other failure is of a host which has the driver, where the missing
+/// GPU stats need a reason in the log: the driver isn't loaded, or it
+/// was updated and no longer matches the loaded one (until a reboot).
+fn no_driver_library(e: &NvmlError) -> bool {
+  matches!(e, NvmlError::LibloadingError(_))
 }
 
 /// Logs the GPUs which stopped / started answering since the last
@@ -443,6 +461,22 @@ mod tests {
     assert_eq!(unreadable, BTreeSet::from([1, 3]));
     log_unreadable(&mut unreadable, &[]);
     assert!(unreadable.is_empty());
+  }
+
+  /// A host without the driver library is told apart from one where
+  /// it fails to start: only the second is worth a warning.
+  #[test]
+  fn a_missing_driver_library_is_not_a_failure() {
+    let missing = Nvml::builder()
+      .lib_path("/nonexistent/libnvidia-ml.so.1".as_ref())
+      .init();
+    let Err(e) = missing else {
+      panic!("loaded a library which doesn't exist");
+    };
+    assert!(no_driver_library(&e), "{e:?}");
+    assert!(!no_driver_library(&NvmlError::DriverNotLoaded));
+    assert!(!no_driver_library(&NvmlError::LibRmVersionMismatch));
+    assert!(!no_driver_library(&NvmlError::NoPermission));
   }
 
   /// Against the real driver, where there is one (nothing to check
