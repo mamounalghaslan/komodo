@@ -1,14 +1,24 @@
 import ResourceDataTable from "@/resources/data-table";
 import ResourceLink from "@/resources/link";
-import { fmtRateBytes, SortableHeader } from "mogh_ui";
+import { DataTableFeatures, fmtRateBytes, SortableHeader } from "mogh_ui";
+import { ColumnDef } from "@tanstack/react-table";
 import { BoxProps, Group, Text } from "@mantine/core";
 import { Types } from "komodo_client";
 import { useServerStats, useServerThresholds } from "@/resources/server/hooks";
 import { StatCell } from "mogh_ui";
 import ServerVersion from "@/resources/server/version";
 import ServerDiskUsage from "../diskUsage";
+import ServerGpuList from "../gpuUsage";
 
-const SORT_KEYS = ["Name", "Cpu", "Memory", "Disk", "LoadAverage", "Network"];
+const SORT_KEYS = [
+  "Name",
+  "Cpu",
+  "Memory",
+  "Disk",
+  "Gpu",
+  "LoadAverage",
+  "Network",
+];
 
 export default function StatsServerTable({
   resources,
@@ -22,6 +32,28 @@ export default function StatsServerTable({
   onServerSort?: (sort: { sort_by?: string; sort_desc?: boolean }) => void;
   disableSorting?: boolean;
 } & BoxProps) {
+  // The GPU column only when a listed Server has one.
+  const gpuColumn: ColumnDef<
+    DataTableFeatures,
+    Types.ServerListItem,
+    unknown
+  >[] = resources.some((server) => (server.info.stats?.gpu_count ?? 0) > 0)
+    ? [
+        {
+          id: "Gpu",
+          accessorKey: "id",
+          enableSorting: !!onServerSort,
+          header: ({ column }) => (
+            <SortableHeader
+              column={column}
+              title="GPU"
+              disabled={disableSorting}
+            />
+          ),
+          cell: ({ row }) => <GpuCell server={row.original} />,
+        },
+      ]
+    : [];
   return (
     <ResourceDataTable
       {...boxProps}
@@ -89,6 +121,7 @@ export default function StatsServerTable({
           ),
           cell: ({ row }) => <DiskCell server={row.original} />,
         },
+        ...gpuColumn,
         {
           id: "LoadAverage",
           accessorKey: "id",
@@ -176,6 +209,33 @@ function DiskCell({ server }: { server: Types.ServerListItem }) {
 function DiskUsageInfo({ id }: { id: string }) {
   const stats = useServerStats(id);
   return <ServerDiskUsage id={id} stats={stats} />;
+}
+
+/**
+ * The usage averaged over the Server's GPUs, N/A without one. Each
+ * GPU is in the hover card. No thresholds: a busy GPU is a GPU in use.
+ */
+function GpuCell({ server }: { server: Types.ServerListItem }) {
+  const stats = server.info.stats;
+  const count = stats?.gpu_count ?? 0;
+  return (
+    <StatCell
+      value={count > 0 ? (stats?.gpu_perc ?? 0) : undefined}
+      intent="Good"
+      infoDisabled={count === 0}
+      info={<GpuUsageInfo id={server.id} />}
+    />
+  );
+}
+
+/**
+ * The individual GPUs are not included in the list item stats. Like
+ * the disks: only mounted when the hover card opens, so the full
+ * GetSystemStats query is only made on demand.
+ */
+function GpuUsageInfo({ id }: { id: string }) {
+  const stats = useServerStats(id);
+  return <ServerGpuList stats={stats} />;
 }
 
 function LoadAvgCell({ server }: { server: Types.ServerListItem }) {

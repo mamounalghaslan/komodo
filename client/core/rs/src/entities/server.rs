@@ -585,6 +585,9 @@ pub enum ServerSortBy {
   LoadAverage,
   /// Sort by current network usage (ingress + egress).
   Network,
+  /// Sort by current GPU usage percentage, averaged over the
+  /// Server's GPUs. Servers without a GPU order as 0.
+  Gpu,
 }
 
 #[typeshare]

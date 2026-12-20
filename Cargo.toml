@@ -123,6 +123,7 @@ shell-escape = "0.1.5"
 crossterm = "0.29.0"
 bollard = "0.22.0"
 sysinfo = { version = "0.40.5", default-features = false, features = ["system", "disk", "network"] }
+nvml-wrapper = "0.13.0"
 shlex = "2.0.1"
 
 # CLOUD

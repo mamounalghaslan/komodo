@@ -9,6 +9,7 @@ import { ServerLoadAverage } from "./load-average";
 import ServerNetworkUsage from "./network-usage";
 import { Clock } from "lucide-react";
 import { ServerRamUsage } from "./ram";
+import ServerGpuUsage from "./gpu";
 
 export default function ServerCurrentStats({
   id,
@@ -53,6 +54,7 @@ export default function ServerCurrentStats({
           />
           <ServerNetworkUsage stats={stats} />
         </Stack>
+        <ServerGpuUsage stats={stats} />
       </Group>
     </Section>
   );

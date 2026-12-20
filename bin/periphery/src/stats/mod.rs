@@ -1,6 +1,8 @@
-use std::cmp::Ordering;
+use std::{cmp::Ordering, time::Duration};
 
-use async_timing_util::wait_until_timelength;
+use async_timing_util::{
+  get_timelength_in_ms, wait_until_timelength,
+};
 use komodo_client::entities::stats::{
   SingleDiskUsage, SystemInformation, SystemLoadAverage,
   SystemProcess, SystemStats,
@@ -12,6 +14,7 @@ use sysinfo::{
 
 use crate::{config::periphery_config, state::stats_client};
 
+mod gpu;
 mod mem;
 mod net;
 
@@ -47,6 +50,7 @@ pub struct StatsClient {
   system: sysinfo::System,
   disks: sysinfo::Disks,
   network: net::NetworkTraffic,
+  gpu: gpu::GpuStats,
 }
 
 const BYTES_PER_GB: f64 = 1073741824.0;
@@ -65,15 +69,26 @@ impl Default for StatsClient {
     .expect("Failed to initialize sysinfo System");
     let disks = sysinfo::Disks::new_with_refreshed_list()
       .expect("Failed to initialize sysinfo Disks");
+    let polling_rate = periphery_config().stats_polling_rate;
     let stats = SystemStats {
-      polling_rate: periphery_config().stats_polling_rate,
+      polling_rate,
       ..Default::default()
     };
+    // Polled on a thread of its own, see [gpu::GpuStats].
+    let gpu = gpu::GpuStats::spawn(Duration::from_millis(
+      get_timelength_in_ms(
+        polling_rate
+          .to_string()
+          .parse()
+          .expect("invalid stats polling rate"),
+      ) as u64,
+    ));
     StatsClient {
       info: get_system_information(&system),
       system,
       disks,
       network: Default::default(),
+      gpu,
       stats,
     }
   }
@@ -118,6 +133,7 @@ impl StatsClient {
       network_ingress_bytes: network_ingress_bytes as f64,
       network_egress_bytes: network_egress_bytes as f64,
       disks: self.get_disks(),
+      gpus: self.gpu.gpus(),
       polling_rate: self.stats.polling_rate,
       refresh_ts: self.stats.refresh_ts,
       refresh_list_ts: self.stats.refresh_list_ts,
@@ -282,6 +298,7 @@ mod tests {
       system,
       disks: sysinfo::Disks::new().unwrap(),
       network: Default::default(),
+      gpu: Default::default(),
     };
     let processes = client.get_processes();
     let own = processes

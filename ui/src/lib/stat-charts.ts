@@ -10,6 +10,8 @@ export type StatType =
   | "Cpu"
   | "Memory"
   | "Disk"
+  | "Gpu"
+  | "Gpu Memory"
   | "Load Average"
   | "Network Ingress"
   | "Network Egress";
@@ -20,14 +22,68 @@ export const STAT_TYPE_ORDER: StatType[] = [
   "Cpu",
   "Memory",
   "Disk",
+  "Gpu",
+  "Gpu Memory",
   "Network Ingress",
   "Network Egress",
 ];
 
+export function isGpuStat(type: StatType) {
+  return type === "Gpu" || type === "Gpu Memory";
+}
+
 /**
- * A record's value on a chart: a percentage (CPU, memory, disk), bytes
- * (network) or the 1 minute load. 0 when the record has none (a total
- * of 0 made the Server page's disk chart plot NaN).
+ * The charts to show, in order: the GPU ones only `withGpu`, ie when
+ * some of the charted records have GPU stats. Most Servers have no
+ * GPU, and theirs would be two empty charts.
+ */
+export function statTypeOrder(withGpu: boolean) {
+  return withGpu
+    ? STAT_TYPE_ORDER
+    : STAT_TYPE_ORDER.filter((type) => !isGpuStat(type));
+}
+
+/**
+ * Whether a record has GPU stats: not one of a Server without a
+ * (supported) GPU, nor from before its Periphery reported them.
+ */
+export function hasGpuStats(stat: Types.SystemStatsRecord) {
+  return (stat.gpus?.length ?? 0) > 0;
+}
+
+/**
+ * The GPUs (by index, ascending) of the records, each a series on the
+ * Server page's GPU charts when there are several.
+ */
+export function gpuIndexes(stats: Types.SystemStatsRecord[]) {
+  const indexes = new Set<number>();
+  for (const stat of stats) {
+    for (const gpu of stat.gpus ?? []) indexes.add(gpu.index);
+  }
+  return [...indexes].sort((a, b) => a - b);
+}
+
+/**
+ * A single GPU's value on a GPU chart (a percentage), `null` when
+ * the record doesn't have the GPU: a gap in its line, not an idle 0 %.
+ */
+export function gpuValue(
+  stat: Types.SystemStatsRecord,
+  index: number,
+  type: "Gpu" | "Gpu Memory",
+) {
+  const gpu = stat.gpus?.find((gpu) => gpu.index === index);
+  if (!gpu) return null;
+  if (type === "Gpu") return gpu.usage_perc || 0;
+  return gpu.mem_total_gb > 0 ? (100 * gpu.mem_used_gb) / gpu.mem_total_gb : 0;
+}
+
+/**
+ * A record's value on a chart: a percentage (CPU, memory, disk, GPU),
+ * bytes (network) or the 1 minute load. 0 when the record has none (a
+ * total of 0 made the Server page's disk chart plot NaN). The GPU
+ * values are over all the GPUs: the average usage, and the memory used
+ * of their combined total.
  */
 export function statValue(stat: Types.SystemStatsRecord, type: StatType) {
   switch (type) {
@@ -41,6 +97,12 @@ export function statValue(stat: Types.SystemStatsRecord, type: StatType) {
       return stat.disk_total_gb > 0
         ? (100 * stat.disk_used_gb) / stat.disk_total_gb
         : 0;
+    case "Gpu":
+      return stat.gpu_perc || 0;
+    case "Gpu Memory": {
+      const total = stat.gpu_mem_total_gb ?? 0;
+      return total > 0 ? (100 * (stat.gpu_mem_used_gb ?? 0)) / total : 0;
+    }
     case "Network Ingress":
       return stat.network_ingress_bytes || 0;
     case "Network Egress":

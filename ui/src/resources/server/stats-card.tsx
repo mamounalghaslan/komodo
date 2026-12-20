@@ -35,7 +35,9 @@ export default function ServerStatsCard({ id }: ServerStatsCardProps) {
     diskCritical,
   } = serverThresholds(server);
 
-  const intention = (percentage: number, type: "cpu" | "memory" | "disk") => {
+  const intention = (percentage: number, type: StatItemType) => {
+    // No thresholds: a busy GPU is a GPU in use.
+    if (type === "gpu") return "Good";
     const warning =
       type === "cpu"
         ? cpuWarning
@@ -73,6 +75,7 @@ export default function ServerStatsCard({ id }: ServerStatsCardProps) {
     const diskTotal = stats
       ? stats.disks.reduce((acc, disk) => acc + disk.total_gb, 0)
       : 0;
+    const gpus = stats?.gpus ?? [];
 
     return {
       cpuPercentage: stats?.cpu_perc ?? 0,
@@ -81,6 +84,11 @@ export default function ServerStatsCard({ id }: ServerStatsCardProps) {
           ? (stats.mem_used_gb / stats.mem_total_gb) * 100
           : 0,
       diskPercentage: diskTotal > 0 ? (diskUsed / diskTotal) * 100 : 0,
+      // Averaged over the GPUs, unknown without one.
+      gpuPercentage:
+        gpus.length > 0
+          ? gpus.reduce((acc, gpu) => acc + gpu.usage_perc, 0) / gpus.length
+          : undefined,
       isUnreachable: !stats || serverState === Types.ServerState.NotOk,
       isDisabled: serverState === Types.ServerState.Disabled,
     };
@@ -90,6 +98,7 @@ export default function ServerStatsCard({ id }: ServerStatsCardProps) {
     cpuPercentage,
     memoryPercentage,
     diskPercentage,
+    gpuPercentage,
     isUnreachable,
     isDisabled,
   } = calculations;
@@ -114,8 +123,19 @@ export default function ServerStatsCard({ id }: ServerStatsCardProps) {
         percentage: diskPercentage,
         type: "disk" as const,
       },
+      // Only with a GPU.
+      ...(gpuPercentage !== undefined
+        ? [
+            {
+              label: "GPU",
+              icon: ICONS.Gpu,
+              percentage: gpuPercentage,
+              type: "gpu" as const,
+            },
+          ]
+        : []),
     ],
-    [cpuPercentage, memoryPercentage, diskPercentage],
+    [cpuPercentage, memoryPercentage, diskPercentage, gpuPercentage],
   );
   const theme = useComputedColorScheme();
 
@@ -157,6 +177,8 @@ export default function ServerStatsCard({ id }: ServerStatsCardProps) {
   );
 }
 
+type StatItemType = "cpu" | "memory" | "disk" | "gpu";
+
 function StatItem({
   icon: Icon,
   label,
@@ -168,12 +190,9 @@ function StatItem({
   icon: LucideIcon;
   label: string;
   percentage: number;
-  type: "cpu" | "memory" | "disk";
+  type: StatItemType;
   isUnreachable: boolean;
-  intention: (
-    percentage: number,
-    type: "cpu" | "memory" | "disk",
-  ) => ColorIntention;
+  intention: (percentage: number, type: StatItemType) => ColorIntention;
 }) {
   return (
     <Group gap="xs" wrap="nowrap" c="dimmed">

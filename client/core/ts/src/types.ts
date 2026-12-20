@@ -3335,6 +3335,27 @@ export interface SingleDiskUsage {
 	total_gb: number;
 }
 
+/** Info for a single GPU on the system. */
+export interface SingleGpuUsage {
+	/** The index of the GPU, as its driver numbers it. */
+	index: number;
+	/** The name of the GPU, eg. `NVIDIA GeForce RTX 4090`. */
+	name: string;
+	/**
+	 * GPU usage percentage: how much of the last
+	 * sample period the GPU was busy.
+	 */
+	usage_perc: number;
+	/** Used GPU memory in GB */
+	mem_used_gb: number;
+	/** Total GPU memory in GB */
+	mem_total_gb: number;
+	/** GPU temperature in degrees Celsius, if the GPU reports it. */
+	temperature_c?: number;
+	/** Power draw in watts, if the GPU reports it. */
+	power_w?: number;
+}
+
 /** Realtime system stats data. */
 export interface SystemStats {
 	/** Cpu usage percentage */
@@ -3381,6 +3402,12 @@ export interface SystemStats {
 	network_ingress_bytes?: number;
 	/** Network egress usage in MB */
 	network_egress_bytes?: number;
+	/**
+	 * Breakdown of individual GPUs, ie their usage, memory,
+	 * temperature and power draw. Empty without a (supported) GPU.
+	 * Currently NVIDIA only.
+	 */
+	gpus?: SingleGpuUsage[];
 	/** The rate the system stats are being polled from the system */
 	polling_rate: Timelength;
 	/** Unix timestamp in milliseconds when stats were last polled */
@@ -6024,6 +6051,14 @@ export interface MinimalSystemStats {
 	network_ingress_bytes: number;
 	/** Network egress usage in MB */
 	network_egress_bytes: number;
+	/** The number of GPUs. The GPU stats below are 0 without one. */
+	gpu_count?: number;
+	/** GPU usage percentage, averaged over the GPUs. */
+	gpu_perc?: number;
+	/** GPU memory used in GB, of all GPUs combined. */
+	gpu_mem_used_gb?: number;
+	/** Total GPU memory in GB, of all GPUs combined. */
+	gpu_mem_total_gb?: number;
 	/** The rate the system stats are being polled from the system */
 	polling_rate: Timelength;
 	/** Unix timestamp in milliseconds when stats were last polled */
@@ -9175,6 +9210,14 @@ export interface SystemStatsRecord {
 	network_ingress_bytes?: number;
 	/** Total network egress in bytes */
 	network_egress_bytes?: number;
+	/** GPU usage percentage, averaged over the GPUs. 0 without a GPU. */
+	gpu_perc?: number;
+	/** GPU memory used in GB, of all GPUs combined. */
+	gpu_mem_used_gb?: number;
+	/** Total GPU memory in GB, of all GPUs combined. */
+	gpu_mem_total_gb?: number;
+	/** Breakdown of individual GPUs. Empty without a GPU. */
+	gpus?: SingleGpuUsage[];
 }
 
 /** Response to [GetHistoricalServerStats]. */
@@ -11099,6 +11142,11 @@ export enum ServerSortBy {
 	LoadAverage = "LoadAverage",
 	/** Sort by current network usage (ingress + egress). */
 	Network = "Network",
+	/**
+	 * Sort by current GPU usage percentage, averaged over the
+	 * Server's GPUs. Servers without a GPU order as 0.
+	 */
+	Gpu = "Gpu",
 }
 
 /** List servers matching optional query. Response: [ListServersResponse]. */
@@ -12530,6 +12578,18 @@ export interface TotalDiskUsage {
 	used_gb: number;
 	/** Total size in GB */
 	total_gb: number;
+}
+
+/** Info for all the system GPUs combined. */
+export interface TotalGpuUsage {
+	/** The number of GPUs */
+	count: number;
+	/** Usage percentage, averaged over the GPUs */
+	usage_perc: number;
+	/** Used GPU memory in GB */
+	mem_used_gb: number;
+	/** Total GPU memory in GB */
+	mem_total_gb: number;
 }
 
 /** Unpauses all containers on the target server. Response: [Update] */

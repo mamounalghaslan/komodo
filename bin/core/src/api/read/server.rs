@@ -242,6 +242,7 @@ impl Resolve<ReadArgs> for ListServers {
       ServerSortBy::Network => stats_sort(|stats| {
         stats.network_ingress_bytes + stats.network_egress_bytes
       }),
+      ServerSortBy::Gpu => stats_sort(|stats| stats.gpu_perc as f64),
     };
     let mut servers = resource::list_items_for_user::<Server>(
       self.query,

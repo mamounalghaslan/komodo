@@ -27,6 +27,9 @@ import {
 import { useLocalStorage } from "@mantine/hooks";
 import {
   fmtChartTime,
+  gpuIndexes,
+  gpuValue,
+  hasGpuStats,
   historicalRefetchMs,
   StatType,
   statValue,
@@ -35,18 +38,31 @@ import {
   CHART_TOOLTIP,
   fmtStatTick,
   fmtStatValue,
+  gpuStatColor,
   GranularitySelect,
+  isGpuStat,
   isNetworkStat,
-  STAT_TYPES,
+  SERIES_COLORS,
+  statTypes,
 } from "./charts";
 
-type StatDatapoint = { date: number; value: number };
+/** `null`: a gap in the line, the record has no such value. */
+type StatDatapoint = { date: number; value: number | null };
 
 export default function ServerHistoricalStats({ id }: { id: string }) {
   const [show, setShow] = useLocalStorage({
     key: "server-stats-historical-show-v1",
     defaultValue: true,
   });
+  const [granularity] = useStatsGranularity();
+  // The records the charts below plot (the same query, sent once):
+  // the GPU charts are only shown when some have GPU stats.
+  const withGpu =
+    useRead(
+      "GetHistoricalServerStats",
+      { server: id, granularity },
+      { enabled: show, refetchInterval: historicalRefetchMs(granularity) },
+    ).data?.stats.some(hasGpuStats) ?? false;
   return (
     <Section
       withBorder
@@ -62,7 +78,7 @@ export default function ServerHistoricalStats({ id }: { id: string }) {
     >
       {show && (
         <SimpleGrid cols={{ base: 1, xl: 2 }} spacing="xl">
-          {STAT_TYPES.map(([type, icon]) => (
+          {statTypes(withGpu).map(([type, icon]) => (
             <StatChart key={type} serverId={id} type={type} icon={icon} />
           ))}
         </SimpleGrid>
@@ -141,6 +157,29 @@ function StatChart({
       }
       return series;
     }
+    if (type === "Gpu" || type === "Gpu Memory") {
+      const indexes = gpuIndexes(records);
+      // Several GPUs: a line each.
+      if (indexes.length > 1) {
+        return indexes.map((index) => ({
+          label: `GPU ${index}`,
+          data: records.map((s) => ({
+            date: s.ts,
+            value: gpuValue(s, index, type),
+          })),
+        }));
+      }
+      return [
+        {
+          label: type,
+          data: records.map((s) => ({
+            date: s.ts,
+            // A gap before the GPU stats started, not an idle 0 %.
+            value: hasGpuStats(s) ? statValue(s, type) : null,
+          })),
+        },
+      ];
+    }
     const single = records.map((stat) => ({
       date: stat.ts,
       value: statValue(stat, type),
@@ -171,15 +210,26 @@ function StatChart({
         "ZFS ARC": lighten(base, 0.55),
       };
     }
+    if (isGpuStat(type)) {
+      return Object.fromEntries(
+        seriesData.map((series, i) => [
+          series.label,
+          seriesData.length > 1
+            ? SERIES_COLORS[i % SERIES_COLORS.length]
+            : gpuStatColor(type),
+        ]),
+      );
+    }
     return { [type]: getColor(type) };
-  }, [type]);
+  }, [type, seriesData]);
 
   const chartData = useMemo(() => {
     if (!seriesData.length) return [];
     return seriesData[0].data.map((point, i) => {
-      const record: Record<string, number> = { date: point.date };
+      const record: Record<string, number | null> = { date: point.date };
       seriesData.forEach((series) => {
-        record[series.label] = series.data[i]?.value ?? 0;
+        const value = series.data[i]?.value;
+        record[series.label] = value === undefined ? 0 : value;
       });
       return record;
     });
@@ -189,6 +239,8 @@ function StatChart({
   const isLoadAvg = type === "Load Average";
   // In GB, stacked: used, then the reclaimable bands.
   const isMemory = type === "Memory";
+  // A line per GPU, named in the legend.
+  const isMultiGpu = isGpuStat(type) && seriesData.length > 1;
 
   // Cap Y axis at total RAM so the gap above the stack reads as free.
   const memTotal = useMemo(
@@ -295,7 +347,7 @@ function StatChart({
                 ];
               }}
             />
-            {(isLoadAvg || isMemory) && (
+            {(isLoadAvg || isMemory || isMultiGpu) && (
               <Legend
                 iconType="line"
                 wrapperStyle={{ fontSize: 11, paddingTop: 4 }}

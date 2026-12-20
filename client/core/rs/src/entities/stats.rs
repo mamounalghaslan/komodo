@@ -89,6 +89,18 @@ pub struct SystemStatsRecord {
   // /// Network usage by interface name (ingress, egress in bytes)
   // #[serde(default)]
   // pub network_usage_interface: Vec<SingleNetworkInterfaceUsage>, // interface -> (ingress, egress)
+  /// GPU usage percentage, averaged over the GPUs. 0 without a GPU.
+  #[serde(default)]
+  pub gpu_perc: f32,
+  /// GPU memory used in GB, of all GPUs combined.
+  #[serde(default)]
+  pub gpu_mem_used_gb: f64,
+  /// Total GPU memory in GB, of all GPUs combined.
+  #[serde(default)]
+  pub gpu_mem_total_gb: f64,
+  /// Breakdown of individual GPUs. Empty without a GPU.
+  #[serde(default)]
+  pub gpus: Vec<SingleGpuUsage>,
 }
 
 /// Realtime system stats data.
@@ -139,6 +151,11 @@ pub struct SystemStats {
   // /// Network usage by interface name (ingress, egress in bytes)
   // #[serde(default)]
   // pub network_usage_interface: Vec<SingleNetworkInterfaceUsage>, // interface -> (ingress, egress)
+  /// Breakdown of individual GPUs, ie their usage, memory,
+  /// temperature and power draw. Empty without a (supported) GPU.
+  /// Currently NVIDIA only.
+  #[serde(default)]
+  pub gpus: Vec<SingleGpuUsage>,
   // metadata
   /// The rate the system stats are being polled from the system
   pub polling_rate: Timelength,
@@ -181,6 +198,18 @@ pub struct MinimalSystemStats {
   pub network_ingress_bytes: f64,
   /// Network egress usage in MB
   pub network_egress_bytes: f64,
+  /// The number of GPUs. The GPU stats below are 0 without one.
+  #[serde(default)]
+  pub gpu_count: u32,
+  /// GPU usage percentage, averaged over the GPUs.
+  #[serde(default)]
+  pub gpu_perc: f32,
+  /// GPU memory used in GB, of all GPUs combined.
+  #[serde(default)]
+  pub gpu_mem_used_gb: f64,
+  /// Total GPU memory in GB, of all GPUs combined.
+  #[serde(default)]
+  pub gpu_mem_total_gb: f64,
   /// The rate the system stats are being polled from the system
   pub polling_rate: Timelength,
   /// Unix timestamp in milliseconds when stats were last polled
@@ -192,6 +221,7 @@ pub struct MinimalSystemStats {
 impl From<&SystemStats> for MinimalSystemStats {
   fn from(value: &SystemStats) -> Self {
     let disks = sum_disk_usage(&value.disks);
+    let gpus = sum_gpu_usage(&value.gpus);
     Self {
       cpu_perc: value.cpu_perc,
       load_average: value.load_average,
@@ -206,6 +236,10 @@ impl From<&SystemStats> for MinimalSystemStats {
       disk_used_gb: disks.used_gb,
       network_ingress_bytes: value.network_ingress_bytes,
       network_egress_bytes: value.network_egress_bytes,
+      gpu_count: gpus.count,
+      gpu_perc: gpus.usage_perc,
+      gpu_mem_used_gb: gpus.mem_used_gb,
+      gpu_mem_total_gb: gpus.mem_total_gb,
       polling_rate: value.polling_rate,
       refresh_ts: value.refresh_ts,
       refresh_list_ts: value.refresh_list_ts,
@@ -261,6 +295,60 @@ pub struct TotalDiskUsage {
   pub used_gb: f64,
   /// Total size in GB
   pub total_gb: f64,
+}
+
+/// Info for a single GPU on the system.
+#[typeshare]
+#[derive(Serialize, Deserialize, Debug, Clone, Default)]
+#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
+pub struct SingleGpuUsage {
+  /// The index of the GPU, as its driver numbers it.
+  pub index: u32,
+  /// The name of the GPU, eg. `NVIDIA GeForce RTX 4090`.
+  pub name: String,
+  /// GPU usage percentage: how much of the last
+  /// sample period the GPU was busy.
+  pub usage_perc: f32,
+  /// Used GPU memory in GB
+  pub mem_used_gb: f64,
+  /// Total GPU memory in GB
+  pub mem_total_gb: f64,
+  /// GPU temperature in degrees Celsius, if the GPU reports it.
+  pub temperature_c: Option<f32>,
+  /// Power draw in watts, if the GPU reports it.
+  pub power_w: Option<f32>,
+}
+
+pub fn sum_gpu_usage(gpus: &[SingleGpuUsage]) -> TotalGpuUsage {
+  let mut total =
+    gpus
+      .iter()
+      .fold(TotalGpuUsage::default(), |mut total, gpu| {
+        total.count += 1;
+        total.usage_perc += gpu.usage_perc;
+        total.mem_used_gb += gpu.mem_used_gb;
+        total.mem_total_gb += gpu.mem_total_gb;
+        total
+      });
+  if total.count > 0 {
+    total.usage_perc /= total.count as f32;
+  }
+  total
+}
+
+/// Info for all the system GPUs combined.
+#[typeshare]
+#[derive(Serialize, Deserialize, Debug, Default, Clone)]
+#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
+pub struct TotalGpuUsage {
+  /// The number of GPUs
+  pub count: u32,
+  /// Usage percentage, averaged over the GPUs
+  pub usage_perc: f32,
+  /// Used GPU memory in GB
+  pub mem_used_gb: f64,
+  /// Total GPU memory in GB
+  pub mem_total_gb: f64,
 }
 
 /// Information about a process on the system.
@@ -326,5 +414,69 @@ mod tests {
     let minimal = MinimalSystemStats::from(&stats);
     assert_eq!(minimal.disk_used_gb, 3.5);
     assert_eq!(minimal.disk_total_gb, 30.0);
+  }
+
+  fn gpu(usage_perc: f32, mem_used_gb: f64) -> SingleGpuUsage {
+    SingleGpuUsage {
+      usage_perc,
+      mem_used_gb,
+      mem_total_gb: 24.0,
+      ..Default::default()
+    }
+  }
+
+  #[test]
+  fn minimal_stats_combine_the_gpus() {
+    let stats = SystemStats {
+      gpus: vec![gpu(90.0, 20.0), gpu(30.0, 4.0)],
+      ..Default::default()
+    };
+    let minimal = MinimalSystemStats::from(&stats);
+    assert_eq!(minimal.gpu_count, 2);
+    // Usage is averaged, memory is summed.
+    assert_eq!(minimal.gpu_perc, 60.0);
+    assert_eq!(minimal.gpu_mem_used_gb, 24.0);
+    assert_eq!(minimal.gpu_mem_total_gb, 48.0);
+  }
+
+  /// No GPU is all zeros, never a NaN from averaging nothing.
+  #[test]
+  fn no_gpus_combine_to_zero() {
+    let minimal = MinimalSystemStats::from(&SystemStats::default());
+    assert_eq!(minimal.gpu_count, 0);
+    assert_eq!(minimal.gpu_perc, 0.0);
+    assert_eq!(minimal.gpu_mem_total_gb, 0.0);
+  }
+
+  /// Stats from a Periphery / records from before GPU stats
+  /// have none of the GPU fields.
+  #[test]
+  fn stats_without_gpu_fields_deserialize() {
+    let stats: SystemStats =
+      serde_json::from_value(serde_json::json!({
+        "cpu_perc": 1.0,
+        "mem_used_gb": 1.0,
+        "mem_total_gb": 2.0,
+        "disks": [],
+        "polling_rate": "5-sec",
+        "refresh_ts": 0,
+        "refresh_list_ts": 0,
+      }))
+      .unwrap();
+    assert!(stats.gpus.is_empty());
+    let record: SystemStatsRecord =
+      serde_json::from_value(serde_json::json!({
+        "ts": 0,
+        "sid": "server",
+        "cpu_perc": 1.0,
+        "mem_used_gb": 1.0,
+        "mem_total_gb": 2.0,
+        "disk_used_gb": 1.0,
+        "disk_total_gb": 2.0,
+        "disks": [],
+      }))
+      .unwrap();
+    assert!(record.gpus.is_empty());
+    assert_eq!(record.gpu_mem_total_gb, 0.0);
   }
 }

@@ -39,6 +39,7 @@ hickory-resolver.workspace = true
 serde_yaml_ng.workspace = true
 data-encoding.workspace = true
 futures-util.workspace = true
+nvml-wrapper.workspace = true
 portable-pty.workspace = true
 shell-escape.workspace = true
 urlencoding.workspace = true

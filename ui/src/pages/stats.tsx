@@ -33,6 +33,7 @@ import {
 } from "mogh_ui";
 import {
   fmtChartTime,
+  hasGpuStats,
   historicalRefetchMs,
   StatType,
   statValue,
@@ -42,8 +43,10 @@ import {
   fmtStatTick,
   fmtStatValue,
   GranularitySelect,
+  isGpuStat,
   isNetworkStat,
-  STAT_TYPES,
+  SERIES_COLORS,
+  statTypes,
 } from "@/resources/server/stats/charts";
 import { StatBar } from "mogh_ui";
 import { usagePercent } from "@/lib/stats";
@@ -60,21 +63,10 @@ import {
 } from "recharts";
 
 /**
- * Fixed categorical palette for per-server chart series (Mantine hues,
- * CVD-separation and contrast validated on light and dark surfaces).
- * Colors are assigned by position in the full server list, so filtering
- * never repaints the remaining servers.
+ * The per-server chart series colors. Assigned by position in the full
+ * server list, so filtering never repaints the remaining servers.
  */
-const SERVER_COLORS = [
-  "#1c7ed6", // blue.7
-  "#e8590c", // orange.8
-  "#0ca678", // teal.7
-  "#be4bdb", // grape.6
-  "#f03e3e", // red.7
-  "#1098ad", // cyan.7
-  "#7950f2", // violet.6
-  "#d6336c", // pink.7
-];
+const SERVER_COLORS = SERIES_COLORS;
 
 /** Beyond this many series, lines become unreadable and colors would repeat. */
 const MAX_CHART_SERVERS = SERVER_COLORS.length;
@@ -130,6 +122,9 @@ export default function Stats() {
     [servers, selectedServers],
   );
 
+  // Sorting by GPU is only offered when a Server has one.
+  const anyGpu = servers.some(hasGpu);
+
   const Content = useMemo(
     () =>
       servers.length === 0 ? (
@@ -172,6 +167,9 @@ export default function Stats() {
               Types.ServerSortBy.Memory,
               Types.ServerSortBy.Disk,
               Types.ServerSortBy.Network,
+              ...(anyGpu || sortBy === Types.ServerSortBy.Gpu
+                ? [Types.ServerSortBy.Gpu]
+                : []),
             ].map((s) => ({ value: s, label: fmtUpperCamelcase(s) }))}
             allowDeselect={false}
             leftSection={
@@ -190,6 +188,10 @@ export default function Stats() {
       </Stack>
     </Page>
   );
+}
+
+function hasGpu(server: Types.ServerListItem) {
+  return (server.info.stats?.gpu_count ?? 0) > 0;
 }
 
 function CurrentStatsSummary({ servers }: { servers: Types.ServerListItem[] }) {
@@ -213,6 +215,24 @@ function CurrentStatsSummary({ servers }: { servers: Types.ServerListItem[] }) {
   const memTotal = stats.reduce((acc, s) => acc + s.mem_total_gb, 0);
   const diskUsed = stats.reduce((acc, s) => acc + s.disk_used_gb, 0);
   const diskTotal = stats.reduce((acc, s) => acc + s.disk_total_gb, 0);
+  // Each Server's usage is the average of its GPUs:
+  // weighted by their number, this is the average of every GPU.
+  const gpuCount = stats.reduce((acc, s) => acc + (s.gpu_count ?? 0), 0);
+  const gpu =
+    gpuCount > 0
+      ? stats.reduce(
+          (acc, s) => acc + (s.gpu_perc ?? 0) * (s.gpu_count ?? 0),
+          0,
+        ) / gpuCount
+      : undefined;
+  const gpuMemUsed = stats.reduce(
+    (acc, s) => acc + (s.gpu_mem_used_gb ?? 0),
+    0,
+  );
+  const gpuMemTotal = stats.reduce(
+    (acc, s) => acc + (s.gpu_mem_total_gb ?? 0),
+    0,
+  );
 
   return (
     <Section>
@@ -283,6 +303,39 @@ function CurrentStatsSummary({ servers }: { servers: Types.ServerListItem[] }) {
           warning={75}
           critical={90}
         />
+        {/* Only with a GPU. No thresholds: a busy GPU is a GPU in use. */}
+        {gpuCount > 0 && (
+          <>
+            <StatBar
+              title="GPU Usage"
+              icon={<ICONS.Gpu size="1.3rem" />}
+              description={
+                <>
+                  Average across <b>{gpuCount}</b> GPU
+                  {gpuCount === 1 ? "" : "s"}
+                </>
+              }
+              percentage={gpu}
+              warning={undefined}
+              critical={undefined}
+            />
+            <StatBar
+              title="GPU Memory"
+              icon={<ICONS.Gpu size="1.3rem" />}
+              description={
+                gpuMemTotal > 0 && (
+                  <>
+                    <b>{gpuMemUsed.toFixed(1)} GB</b> of{" "}
+                    <b>{gpuMemTotal.toFixed(1)} GB</b> in use
+                  </>
+                )
+              }
+              percentage={usagePercent(gpuMemUsed, gpuMemTotal)}
+              warning={undefined}
+              critical={undefined}
+            />
+          </>
+        )}
       </Group>
     </Section>
   );
@@ -322,6 +375,8 @@ function HistoricalStats({
     stats: historicalQueries[i].data?.stats ?? [],
   }));
   const isPending = historicalQueries.some((query) => query.isPending);
+  // The GPU charts only when a charted Server has GPU stats.
+  const withGpu = series.some(({ stats }) => stats.some(hasGpuStats));
 
   return (
     <Section
@@ -342,7 +397,7 @@ function HistoricalStats({
           </Text>
         )}
         <SimpleGrid cols={{ base: 1, xl: 2 }} spacing="xl">
-          {STAT_TYPES.map(([type, icon]) => (
+          {statTypes(withGpu).map(([type, icon]) => (
             <MultiServerStatChart
               key={type}
               type={type}
@@ -360,7 +415,7 @@ function HistoricalStats({
 function MultiServerStatChart({
   type,
   icon,
-  series,
+  series: allSeries,
   isPending,
 }: {
   type: StatType;
@@ -368,6 +423,21 @@ function MultiServerStatChart({
   series: { name: string; color: string; stats: Types.SystemStatsRecord[] }[];
   isPending: boolean;
 }) {
+  // The GPU charts plot the Servers with GPU stats (the others would
+  // be a flat 0 % line each), and only their records which have them.
+  const isGpu = isGpuStat(type);
+  const series = useMemo(
+    () =>
+      isGpu
+        ? allSeries
+            .map((server) => ({
+              ...server,
+              stats: server.stats.filter(hasGpuStats),
+            }))
+            .filter(({ stats }) => stats.length > 0)
+        : allSeries,
+    [allSeries, isGpu],
+  );
   // Timestamps are bucket-aligned to the granularity server side,
   // so records merge across servers by exact ts.
   const chartData = useMemo(() => {

@@ -34,6 +34,7 @@ import {
   FolderSync,
   GitBranch,
   Globe,
+  Gpu,
   Hammer,
   HardDrive,
   History,
@@ -126,6 +127,7 @@ export const ICONS = {
   // Device
   IP: Globe,
   Cpu,
+  Gpu,
   LoadAvg: ChartLine,
   Memory: MemoryStick,
   Disk: Database,
