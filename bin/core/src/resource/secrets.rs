@@ -6,22 +6,17 @@
 //!
 //! The secrets stay encrypted in every resource read from the
 //! database. Code which needs the plaintext (sending alerts) decrypts
-//! the one value it needs, and api responses are opened or redacted
-//! for the user.
+//! the one value it needs, and api responses are opened.
 //!
 //! A redacted secret ([REDACTED]) sent back in a config means
 //! "unchanged": updates restore the current value in its place,
 //! and creates clear it.
 
 use database::encryption::{FieldId, REDACTED};
-use komodo_client::entities::{
-  permission::PermissionLevel, resource::Resource, user::User,
-};
+use komodo_client::entities::resource::Resource;
 use zeroize::Zeroizing;
 
-use crate::{
-  encryption, permission::get_user_permission_on_resource,
-};
+use crate::encryption;
 
 use super::KomodoResource;
 
@@ -76,19 +71,14 @@ pub fn open_config<T: KomodoResource>(
   }
 }
 
-/// Decrypts (`open`) or redacts the secrets of a config read
-/// from the database, for an api response. A secret which
-/// fails to decrypt is logged and redacted.
-pub fn open_or_redact_config<T: KomodoResource>(
-  id: &str,
-  config: &mut T::Config,
-  open: bool,
+/// Decrypts the secrets of a resource read from the database, for an
+/// api response. A secret which fails to decrypt is logged and
+/// redacted.
+pub fn open_or_redact<T: KomodoResource>(
+  resource: &mut Resource<T::Config, T::Info>,
 ) {
-  for (field, value) in T::config_secrets(config) {
-    if !open {
-      redact(value);
-      continue;
-    }
+  let id = &resource.id;
+  for (field, value) in T::config_secrets(&mut resource.config) {
     match encryption::open(value, field, id) {
       Ok(plaintext) => *value = plaintext.to_string(),
       Err(e) => {
@@ -102,53 +92,11 @@ pub fn open_or_redact_config<T: KomodoResource>(
   }
 }
 
-/// Opens the secrets of a resource read from the database for
-/// admins and users with write permissions on it, and redacts
-/// them for everyone else.
-pub async fn open_or_redact_for_user<T: KomodoResource>(
-  resource: &mut Resource<T::Config, T::Info>,
-  user: &User,
-) -> anyhow::Result<()> {
-  // Without any there is no permission to look up.
-  if T::config_secrets(&mut resource.config).is_empty() {
-    return Ok(());
-  }
-  let open = user_can_open_secrets::<T>(user, &resource.id).await?;
-  open_or_redact_config::<T>(
-    &resource.id,
-    &mut resource.config,
-    open,
-  );
-  Ok(())
-}
-
-/// Whether the user sees the secrets of the resource in plaintext:
-/// admins and users with write permissions on it.
-async fn user_can_open_secrets<T: KomodoResource>(
-  user: &User,
-  id: &str,
-) -> anyhow::Result<bool> {
-  Ok(
-    user.admin
-      || get_user_permission_on_resource::<T>(user, id).await?.level
-        >= PermissionLevel::Write,
-  )
-}
-
-/// For full resource lists: opens the secrets for admins,
-/// and redacts them for everyone else (without looking up
-/// the permissions on each resource).
+/// [open_or_redact] for each of `resources`.
 pub fn open_or_redact_list<T: KomodoResource>(
   resources: &mut [Resource<T::Config, T::Info>],
-  user: &User,
 ) {
-  for resource in resources {
-    open_or_redact_config::<T>(
-      &resource.id,
-      &mut resource.config,
-      user.admin,
-    );
-  }
+  resources.iter_mut().for_each(open_or_redact::<T>);
 }
 
 /// Replaces the non empty secrets with [REDACTED].
@@ -185,7 +133,7 @@ pub fn redacted_partial_json<T: KomodoResource>(
 }
 
 /// Clears [REDACTED] secrets, which carry no value for a new resource
-/// (eg. copied from a resource the user can only read).
+/// (eg. copied from one whose secret fails to decrypt).
 pub fn clear_redacted_partial<T: KomodoResource>(
   config: &mut T::PartialConfig,
 ) {
@@ -505,19 +453,17 @@ mod tests {
       let mut kept = sealed.clone();
       open_config::<T>(other, &mut kept);
       assert_eq!(secrets_of::<T>(&kept), secrets_of::<T>(&sealed));
-      let mut redacted = sealed.clone();
-      open_or_redact_config::<T>(other, &mut redacted, true);
-      assert!(
-        secrets_of::<T>(&redacted).iter().all(|v| v == REDACTED)
-      );
-      let mut redacted = sealed.clone();
-      open_or_redact_config::<T>(ID, &mut redacted, false);
-      assert!(
-        secrets_of::<T>(&redacted).iter().all(|v| v == REDACTED)
-      );
-      let mut opened = sealed.clone();
-      open_or_redact_config::<T>(ID, &mut opened, true);
-      assert_eq!(secrets_of::<T>(&opened), plain);
+      let read = |id: &str| {
+        let mut resource = Resource::<T::Config, T::Info> {
+          id: id.to_string(),
+          config: sealed.clone(),
+          ..Default::default()
+        };
+        open_or_redact::<T>(&mut resource);
+        secrets_of::<T>(&resource.config)
+      };
+      assert!(read(other).iter().all(|value| value == REDACTED));
+      assert_eq!(read(ID), plain);
 
       // Partial configs seal the same way.
       let mut partial: T::PartialConfig = config.clone().into();

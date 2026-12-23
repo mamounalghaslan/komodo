@@ -42,24 +42,9 @@ export type ReadResponses = {
   ListAlerters: Types.ListAlertersResponse;
   ListFullAlerters: Types.ListFullAlertersResponse;
 
-  // ==== TAG ====
-
   // ==== USER ====
   GetUsername: Types.GetUsernameResponse;
-  GetPermission: Types.GetPermissionResponse;
-  FindUser: Types.FindUserResponse;
-  ListUsers: Types.ListUsersResponse;
-  ListApiKeys: Types.ListApiKeysResponse;
-  ListApiKeysForServiceUser: Types.ListApiKeysForServiceUserResponse;
-  ListSigningKeys: Types.ListSigningKeysResponse;
-  ListSigningKeysForServiceUser: Types.ListSigningKeysForServiceUserResponse;
   ListLoginRecords: Types.ListLoginRecordsResponse;
-  ListPermissions: Types.ListPermissionsResponse;
-  ListUserTargetPermissions: Types.ListUserTargetPermissionsResponse;
-
-  // ==== USER GROUP ====
-  GetUserGroup: Types.GetUserGroupResponse;
-  ListUserGroups: Types.ListUserGroupsResponse;
 
   // ==== UPDATE ====
   GetUpdate: Types.GetUpdateResponse;
@@ -77,11 +62,6 @@ export type ReadResponses = {
   // ==== SETTINGS ====
   GetMonitorSettings: Types.GetMonitorSettingsResponse;
   ListJobs: Types.ListJobsResponse;
-
-  // ==== VARIABLE ====
-
-  // ==== ONBOARDING KEY ====
-  ListOnboardingKeys: Types.ListOnboardingKeysResponse;
 };
 
 export type WriteResponses = {
@@ -106,44 +86,11 @@ export type WriteResponses = {
 
   // ==== ONBOARDING KEY ====
   CreateOnboardingKey: Types.CreateOnboardingKeyResponse;
-  UpdateOnboardingKey: Types.UpdateOnboardingKeyResponse;
-  DeleteOnboardingKey: Types.DeleteOnboardingKeyResponse;
 
   // ==== USER ====
   PushRecentlyViewed: Types.PushRecentlyViewedResponse;
   SetLastSeenUpdate: Types.SetLastSeenUpdateResponse;
-  CreateLocalUser: Types.CreateLocalUserResponse;
   EndUserSessions: Types.EndUserSessionsResponse;
-  DeleteUser: Types.DeleteUserResponse;
-
-  // ==== SERVICE USER ====
-  CreateServiceUser: Types.CreateServiceUserResponse;
-  UpdateServiceUserDescription: Types.UpdateServiceUserDescriptionResponse;
-  CreateApiKeyForServiceUser: Types.CreateApiKeyForServiceUserResponse;
-  DeleteApiKeyForServiceUser: Types.DeleteApiKeyForServiceUserResponse;
-  CreateSigningKeyForServiceUser: Types.CreateSigningKeyForServiceUserResponse;
-  DeleteSigningKeyForServiceUser: Types.DeleteSigningKeyForServiceUserResponse;
-  UpdateApiKey: Types.UpdateApiKeyResponse;
-  UpdateSigningKey: Types.UpdateSigningKeyResponse;
-
-  // ==== USER GROUP ====
-  CreateUserGroup: Types.UserGroup;
-  RenameUserGroup: Types.UserGroup;
-  DeleteUserGroup: Types.UserGroup;
-  AddUserToUserGroup: Types.UserGroup;
-  RemoveUserFromUserGroup: Types.UserGroup;
-  SetUsersInUserGroup: Types.UserGroup;
-  SetEveryoneUserGroup: Types.UserGroup;
-
-  // ==== PERMISSIONS ====
-  UpdateUserAdmin: Types.UpdateUserAdminResponse;
-  UpdateUserBasePermissions: Types.UpdateUserBasePermissionsResponse;
-  UpdatePermissionOnResourceType: Types.UpdatePermissionOnResourceTypeResponse;
-  UpdatePermissionOnTarget: Types.UpdatePermissionOnTargetResponse;
-
-  // ==== TAG ====
-
-  // ==== VARIABLE ====
 
   // ==== ALERT ====
   CloseAlert: Types.NoData;

@@ -20,7 +20,7 @@ use super::KomodoExecuteRequest;
 )]
 pub fn backup_core_database() {}
 
-/// **Admin only.** Backs up the Komodo Core database to compressed jsonl files.
+/// Backs up the Komodo Core database to compressed jsonl files.
 /// Response: [Update].
 ///
 /// Mount a folder to `/backups`, and Core will use it to create
@@ -52,7 +52,7 @@ pub struct BackupCoreDatabase {}
 )]
 pub fn rotate_all_server_keys() {}
 
-/// **Admin only.** Rotates all connected Server keys.
+/// Rotates all connected Server keys.
 /// Response: [Update].
 #[typeshare]
 #[derive(
@@ -78,7 +78,7 @@ pub struct RotateAllServerKeys {}
 )]
 pub fn rotate_core_keys() {}
 
-/// **Admin only.** Rotates the Core private key, in two phases: every
+/// Rotates the Core private key, in two phases: every
 /// reachable Server's Periphery first accepts Core's next public key
 /// too, then Core switches to it, and the Peripheries drop the
 /// previous one. A reachable Server which can't take the next key (an

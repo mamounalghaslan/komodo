@@ -2,12 +2,7 @@ import { ContainerPort } from "@/components/docker/container-ports";
 import DockerResourceLink from "@/components/docker/link";
 import { containerStateIntention } from "@/lib/color";
 import { fmtContainerState } from "@/lib/formatting";
-import {
-  useContainerPortsMap,
-  usePermissions,
-  useRead,
-  useSetTitle,
-} from "@/lib/hooks";
+import { useContainerPortsMap, useRead, useSetTitle } from "@/lib/hooks";
 import { useServer } from "@/resources/server";
 import { ICONS } from "@/lib/icons";
 import { Section } from "mogh_ui";
@@ -48,10 +43,6 @@ function ContainerInner({
 }) {
   const server = useServer(serverId);
   useSetTitle(`${server?.name} | Container | ${containerName}`);
-  const { specific } = usePermissions({
-    type: "Server",
-    id: serverId,
-  });
   const listContainer = useRead(
     "ListContainers",
     {
@@ -63,14 +54,10 @@ function ContainerInner({
     data: inspect,
     isPending: inspectPending,
     isError: inspectError,
-  } = useRead(
-    "InspectContainer",
-    {
-      server: serverId,
-      container: containerName,
-    },
-    { enabled: specific.includes(Types.SpecificPermission.Inspect) },
-  );
+  } = useRead("InspectContainer", {
+    server: serverId,
+    container: containerName,
+  });
   const portsMap = useContainerPortsMap(listContainer?.ports ?? []);
 
   const state = listContainer?.state ?? Types.ContainerStateStatusEnum.Empty;

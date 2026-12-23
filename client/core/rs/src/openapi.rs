@@ -26,7 +26,7 @@ pub struct KomodoApi;
 #[utoipa::path(
   get,
   path = "/user",
-  description = "Gets the user the request authenticates as (with a jwt, an api key or a signing key).",
+  description = "Gets the user the request authenticates as.",
   responses(
     (status = 200, description = "The user", body = User),
   ),

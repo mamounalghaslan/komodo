@@ -4,21 +4,15 @@ use anyhow::{Context, anyhow};
 use komodo_client::entities::{
   alert::Alert,
   alerter::Alerter,
-  api_key::ApiKey,
   config::DatabaseConfig,
   disk_scan::DiskScan,
-  login_provider::LoginProvider,
   login_record::LoginRecord,
   monitor_settings::MonitorSettings,
   onboarding_key::OnboardingKey,
-  permission::Permission,
   server::Server,
-  signing_key::SigningKey,
   stats::SystemStatsRecord,
-  trusted_issuer::TrustedIssuerRecord,
   update::Update,
   user::{User, UserConfig, UserConfigVariant},
-  user_group::UserGroup,
 };
 use mongo_indexed::{Document, Indexed};
 use mungos::{
@@ -46,17 +40,11 @@ pub const MONITOR_SETTINGS_ID: &str = "settings";
 #[derive(Debug)]
 pub struct Client {
   pub users: Collection<User>,
-  pub user_groups: Collection<UserGroup>,
-  pub permissions: Collection<Permission>,
-  pub api_keys: Collection<ApiKey>,
-  pub signing_keys: Collection<SigningKey>,
   pub onboarding_keys: Collection<OnboardingKey>,
   pub updates: Collection<Update>,
   pub alerts: Collection<Alert>,
   pub stats: Collection<SystemStatsRecord>,
   pub disk_scans: Collection<DiskScan>,
-  pub login_providers: Collection<LoginProvider>,
-  pub trusted_issuers: Collection<TrustedIssuerRecord>,
   pub login_records: Collection<LoginRecord>,
   /// Holds one document, with the `_id` [MONITOR_SETTINGS_ID].
   pub settings: Collection<MonitorSettings>,
@@ -85,27 +73,15 @@ impl Client {
     // take minutes instead of seconds.
     let (
       users,
-      user_groups,
-      permissions,
-      api_keys,
-      signing_keys,
       onboarding_keys,
       updates,
       alerts,
       stats,
       disk_scans,
-      login_providers,
-      trusted_issuers,
       login_records,
       servers,
       alerters,
     ) = tokio::try_join!(
-      indexed_collection(&db),
-      indexed_collection(&db),
-      indexed_collection(&db),
-      indexed_collection(&db),
-      indexed_collection(&db),
-      indexed_collection(&db),
       indexed_collection(&db),
       indexed_collection(&db),
       indexed_collection(&db),
@@ -118,17 +94,11 @@ impl Client {
     )?;
     Ok(Client {
       users,
-      user_groups,
-      permissions,
-      api_keys,
-      signing_keys,
       onboarding_keys,
       updates,
       alerts,
       stats,
       disk_scans,
-      login_providers,
-      trusted_issuers,
       login_records,
       servers,
       alerters,
@@ -137,27 +107,6 @@ impl Client {
       upgrades: db.collection("Upgrade"),
       db,
     })
-  }
-
-  /// Updates a user's password using a DB call,
-  /// ending all of the user's login sessions.
-  pub async fn set_user_password(
-    &self,
-    user: &User,
-    password: &str,
-  ) -> anyhow::Result<()> {
-    if password.is_empty() {
-      return Err(anyhow!("Password cannot be empty."));
-    }
-    let hashed_password =
-      hash_password(password).context("Failed to hash password")?;
-    self
-      .set_user_hashed_password(
-        user,
-        hashed_password,
-        Some(end_sessions_set(None)),
-      )
-      .await
   }
 
   /// Updates a user's password using a DB call. `end_sessions`
@@ -205,7 +154,7 @@ impl Client {
 
   /// The id and `config.type` of the user with the username,
   /// read untyped so it works on databases Core hasn't migrated yet.
-  pub async fn find_user_raw(
+  async fn find_user_raw(
     &self,
     username: &str,
   ) -> anyhow::Result<(String, String)> {
@@ -490,8 +439,7 @@ fn declared_indexes<T: Indexed>() -> Vec<IndexModel> {
 /// - Update: `target.type` and `target.id` alone are served by the
 ///   prefix of the `{target.type, target.id, ..}` compounds, and no
 ///   query filters by `success` or `operator` first.
-/// - Stats `sid`, Permission `{user_target.type, user_target.id}`:
-///   prefixes of a compound index.
+/// - Stats `sid`: the prefix of a compound index.
 /// - Alert `level`, LoginRecord `kind.type`, User `enabled`,
 ///   OnboardingKey `enabled` / `expires`: queried by nothing.
 fn dropped_indexes(collection: &str) -> &'static [&'static str] {
@@ -500,7 +448,6 @@ fn dropped_indexes(collection: &str) -> &'static [&'static str] {
       &["target.type_1", "target.id_1", "success_1", "operator_1"]
     }
     "Stats" => &["sid_1"],
-    "Permission" => &["user_target.type_1_user_target.id_1"],
     "Alert" => &["level_1"],
     "LoginRecord" => &["kind.type_1"],
     "User" => &["enabled_1"],
@@ -603,16 +550,6 @@ fn index_model(
 
 const BCRYPT_COST: u32 = 10;
 
-/// The random characters of an api key and of its secret
-/// (`K_<random>_K`, `S_<random>_S`). Core's auth server makes the keys
-/// of its api with this length (KomodoAuthImpl's
-/// `api_key_secret_length`).
-pub const API_KEY_SECRET_LENGTH: usize = 40;
-
-/// The bcrypt cost of the stored hash of an api key's secret, see
-/// [API_KEY_SECRET_LENGTH] (KomodoAuthImpl's `api_secret_bcrypt_cost`).
-pub const API_KEY_BCRYPT_COST: u32 = 10;
-
 pub fn hash_password<P>(password: P) -> anyhow::Result<String>
 where
   P: AsRef<[u8]>,
@@ -657,39 +594,11 @@ mod tests {
   /// the Core tests on index use).
   #[test]
   fn declared_indexes_are_stable() {
-    let expected: [(&str, Vec<String>, &[&str]); 14] = [
+    let expected: [(&str, Vec<String>, &[&str]); 8] = [
       (
         "User",
         specs(declared_indexes::<User>()),
-        &[
-          "username_1 unique",
-          "config.type_1",
-          "external_logins.provider_id_1_external_logins.external_id_1",
-          "config.data.issuer_id_1_config.data.rule_id_1 sparse",
-        ],
-      ),
-      (
-        "UserGroup",
-        specs(declared_indexes::<UserGroup>()),
-        &["everyone_1", "users_1", "name_1 unique"],
-      ),
-      (
-        "Permission",
-        specs(declared_indexes::<Permission>()),
-        &[
-          "resource_target.type_1_resource_target.id_1",
-          "user_target.type_1_user_target.id_1_resource_target.type_1_resource_target.id_1 unique",
-        ],
-      ),
-      (
-        "ApiKey",
-        specs(declared_indexes::<ApiKey>()),
-        &["user_id_1", "key_1 unique"],
-      ),
-      (
-        "SigningKey",
-        specs(declared_indexes::<SigningKey>()),
-        &["user_id_1", "public_key_1 unique"],
+        &["username_1 unique"],
       ),
       (
         "OnboardingKey",
@@ -732,24 +641,9 @@ mod tests {
         ],
       ),
       (
-        "LoginProvider",
-        specs(declared_indexes::<LoginProvider>()),
-        &["provider_id_1 unique", "slug_1 unique"],
-      ),
-      (
-        "TrustedIssuerRecord",
-        specs(declared_indexes::<TrustedIssuerRecord>()),
-        &["issuer_id_1 unique"],
-      ),
-      (
         "LoginRecord",
         specs(declared_indexes::<LoginRecord>()),
-        &[
-          "user_id_1",
-          "ts_1",
-          "kind.data.provider_id_1 sparse",
-          "kind.data.issuer_id_1 sparse",
-        ],
+        &["user_id_1", "ts_1"],
       ),
       (
         "Server, Alerter (every resource)",
@@ -768,7 +662,6 @@ mod tests {
   fn dropped_indexes_are_not_declared() {
     let declared = [
       ("User", specs(declared_indexes::<User>())),
-      ("Permission", specs(declared_indexes::<Permission>())),
       ("OnboardingKey", specs(declared_indexes::<OnboardingKey>())),
       ("Update", specs(declared_indexes::<Update>())),
       ("Alert", specs(declared_indexes::<Alert>())),
@@ -788,7 +681,7 @@ mod tests {
       }
     }
     // Each collection named in dropped_indexes is checked above.
-    assert_eq!(dropping, 11);
+    assert_eq!(dropping, 10);
     assert!(dropped_indexes("Server").is_empty());
   }
 
@@ -814,11 +707,6 @@ mod tests {
       ("Update", doc! { "success": 1 }, false),
       ("Update", doc! { "operator": 1 }, false),
       ("Stats", doc! { "sid": 1 }, false),
-      (
-        "Permission",
-        doc! { "user_target.type": 1, "user_target.id": 1 },
-        false,
-      ),
       ("Alert", doc! { "level": 1 }, false),
       ("LoginRecord", doc! { "kind.type": 1 }, false),
       ("User", doc! { "enabled": 1 }, false),
@@ -835,7 +723,6 @@ mod tests {
       for (collection, declared) in [
         ("Update", specs(declared_indexes::<Update>())),
         ("Stats", specs(declared_indexes::<SystemStatsRecord>())),
-        ("Permission", specs(declared_indexes::<Permission>())),
         ("Alert", specs(declared_indexes::<Alert>())),
         ("LoginRecord", specs(declared_indexes::<LoginRecord>())),
         ("User", specs(declared_indexes::<User>())),

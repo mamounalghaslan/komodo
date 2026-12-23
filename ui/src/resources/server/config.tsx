@@ -1,7 +1,7 @@
 import {
   useWrite,
   useLocalDraft,
-  useConfigCanWrite,
+  useCanWrite,
   useRead,
   requestErrorMessage,
 } from "@/lib/hooks";
@@ -36,7 +36,7 @@ export default function ServerConfig({
   id: string;
   titleOther: ReactNode;
 }) {
-  const canWrite = useConfigCanWrite({ type: "Server", id });
+  const canWrite = useCanWrite();
   const isAvailable = useIsServerAvailable(id);
 
   const server = useFullServer(id);
@@ -70,7 +70,6 @@ export default function ServerConfig({
 
   if (!config) return null;
 
-  // `canWrite` includes `ui_write_disabled` (also for admins).
   const disabled = !canWrite;
   const address = update.address ?? config.address;
   const tlsAddress = !!address && !address.startsWith("ws://");

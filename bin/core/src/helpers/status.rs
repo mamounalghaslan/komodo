@@ -1,11 +1,10 @@
 //! HTTP statuses for errors from code returning `anyhow::Result`,
-//! where no status code can be attached: authorization refusals
-//! (`403`, [forbidden]), malformed requests (`400`, [bad_request]),
-//! conflicts with the current state (`409`, [conflict]) and lookups
-//! of what the request names which found nothing (`404`,
-//! [not_found]). The read / write / execute
-//! APIs answer an error carrying one of these markers
-//! anywhere in its chain with that status rather than `500`
+//! where no status code can be attached: malformed requests (`400`,
+//! [bad_request]), conflicts with the current state (`409`,
+//! [conflict]) and lookups of what the request names which found
+//! nothing (`404`, [not_found]). The read / write / execute APIs
+//! answer an error carrying one of these markers anywhere in its
+//! chain with that status rather than `500`
 //! ([marked_status]). Where the status can be attached directly,
 //! use `.status_code(..)` instead.
 
@@ -13,23 +12,6 @@ use std::{fmt, str::FromStr as _};
 
 use database::mungos::mongodb::bson::oid::ObjectId;
 use mogh_error::StatusCode;
-
-/// An authorization refusal, eg. an admin only check.
-#[derive(Debug)]
-pub struct Forbidden(String);
-
-impl fmt::Display for Forbidden {
-  fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-    f.write_str(&self.0)
-  }
-}
-
-impl std::error::Error for Forbidden {}
-
-/// An error with `message`, answered with `403`.
-pub fn forbidden(message: impl Into<String>) -> anyhow::Error {
-  anyhow::Error::new(Forbidden(message.into()))
-}
 
 /// A conflict with the current state, which a retry later may not
 /// have: the resource is busy (eg. while it deploys), or a name is
@@ -178,17 +160,14 @@ impl<T> NotFoundContext<T> for Option<T> {
   }
 }
 
-/// `403` for an error carrying [Forbidden], else `400` for one
-/// carrying [BadRequest], else `409` for one carrying [Conflict],
+/// `400` for an error carrying [BadRequest], else `409` for one carrying [Conflict],
 /// else `404` for one carrying [NotFound], unless it was given
 /// another status than the default `500` already.
 pub fn marked_status(mut e: mogh_error::Error) -> mogh_error::Error {
   if e.status != StatusCode::INTERNAL_SERVER_ERROR {
     return e;
   }
-  if e.error.downcast_ref::<Forbidden>().is_some() {
-    e.status = StatusCode::FORBIDDEN;
-  } else if e.error.downcast_ref::<BadRequest>().is_some() {
+  if e.error.downcast_ref::<BadRequest>().is_some() {
     e.status = StatusCode::BAD_REQUEST;
   } else if e.error.downcast_ref::<Conflict>().is_some() {
     e.status = StatusCode::CONFLICT;
@@ -204,22 +183,6 @@ mod tests {
   use mogh_error::AddStatusCodeError as _;
 
   use super::*;
-
-  #[test]
-  fn forbidden_anywhere_in_the_chain_is_403() {
-    let deep: anyhow::Result<()> = Err(forbidden("admin only"));
-    let e = deep
-      .context("Failed to validate config")
-      .context("Failed to update Server")
-      .unwrap_err();
-    let e = marked_status(e.into());
-    assert_eq!(e.status, StatusCode::FORBIDDEN);
-    // The message stays as it was.
-    assert_eq!(
-      format!("{:#}", e.error),
-      "Failed to update Server: Failed to validate config: admin only"
-    );
-  }
 
   #[test]
   fn not_found_anywhere_in_the_chain_is_404() {
@@ -239,14 +202,6 @@ mod tests {
       .unwrap_err();
     assert_eq!(marked_status(e.into()).status, StatusCode::NOT_FOUND);
     assert_eq!(Some(1).not_found_context("unused").unwrap(), 1);
-  }
-
-  /// A refusal wins: it may be about the thing not found.
-  #[test]
-  fn forbidden_wins_over_not_found() {
-    let e = anyhow::Error::new(NotFound(String::from("x")))
-      .context(Forbidden(String::from("admin only")));
-    assert_eq!(marked_status(e.into()).status, StatusCode::FORBIDDEN);
   }
 
   #[test]
@@ -282,9 +237,6 @@ mod tests {
       format!("{:#}", e.error),
       "Failed to update Server: Server busy"
     );
-    // A refusal wins over it.
-    let e = conflict("busy").context(Forbidden(String::from("no")));
-    assert_eq!(marked_status(e.into()).status, StatusCode::FORBIDDEN);
   }
 
   /// A taken unique key is a 409 naming what is taken, in each form
@@ -411,7 +363,7 @@ mod tests {
     let e = marked_status(anyhow::anyhow!("database down").into());
     assert_eq!(e.status, StatusCode::INTERNAL_SERVER_ERROR);
     let e = marked_status(
-      forbidden("admin only").status_code(StatusCode::BAD_REQUEST),
+      conflict("busy").status_code(StatusCode::BAD_REQUEST),
     );
     assert_eq!(e.status, StatusCode::BAD_REQUEST);
     let e = marked_status(

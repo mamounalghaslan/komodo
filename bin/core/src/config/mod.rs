@@ -251,7 +251,7 @@ const INCLUDE_FILE_NAME: &str = ".kcoreinclude";
 /// (doesn't parse, can't be read) is an error naming it, and a
 /// variable which doesn't is an error naming it, never a value in
 /// them (mogh_config): Core doesn't start without the settings they
-/// hold, eg. a 'disable_user_registration' or 'trusted_proxies'.
+/// hold, eg. a 'jwt_secret' or 'trusted_proxies'.
 ///
 /// A key of a config file no config field takes (a typo, a renamed
 /// or removed field) is returned beside the config, for Core to log
@@ -430,19 +430,6 @@ fn load_core_config(
     &env,
     &vars,
   );
-  // A PEM key ends in a newline; an empty one is no key.
-  config.init_admin_signing_key = config
-    .init_admin_signing_key
-    .map(|key| key.trim().to_string())
-    .filter(|key| !key.is_empty());
-  // A list variable's entries are trimmed already, a config file's
-  // are not.
-  config.extra_hosts = config
-    .extra_hosts
-    .into_iter()
-    .map(|host| host.trim().to_string())
-    .filter(|host| !host.is_empty())
-    .collect();
   Ok((config, unknown_keys, backup_note))
 }
 
@@ -544,7 +531,7 @@ mod tests {
     for (file, contents) in [
       (
         "config.toml",
-        "disable_user_registration = true\ntrusted_proxies = [\"hunter2\"",
+        "local_auth = true\ntrusted_proxies = [\"hunter2\"",
       ),
       (
         "config.toml",
@@ -664,68 +651,6 @@ mod tests {
     );
   }
 
-  /// The init admin's signing key is trimmed (a PEM ends in a
-  /// newline), an empty one is none, and the extra hosts are trimmed
-  /// with blank entries dropped, from a config file as from the
-  /// environment.
-  #[test]
-  fn the_init_admin_signing_key_and_extra_hosts_are_trimmed() {
-    let dir = TestDir::new("signing_key");
-    let load = |file: &str, vars: &[(&str, &str)]| {
-      dir.write("config.toml", file);
-      let mut env = vec![(
-        OsString::from("KOMODO_CONFIG_PATHS"),
-        OsString::from(dir.0.as_os_str()),
-      )];
-      env.extend(
-        vars.iter().map(|(name, value)| (name.into(), value.into())),
-      );
-      load_core_config(env).unwrap_or_else(|e| panic!("{e:#}")).0
-    };
-    let config = load("", &[]);
-    assert_eq!(config.init_admin_signing_key, None);
-    assert!(config.extra_hosts.is_empty());
-    let config = load(
-      "init_admin_signing_key = \"  \"\nextra_hosts = [\" \", \"\"]\n",
-      &[],
-    );
-    assert_eq!(config.init_admin_signing_key, None);
-    assert!(config.extra_hosts.is_empty());
-    let pem = "-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAx\n-----END PUBLIC KEY-----";
-    // The PEM's line breaks as a TOML basic string escapes them.
-    let pem_toml = pem.replace('\n', "\\n");
-    let config = load(
-      &format!(
-        "init_admin_signing_key = \"{pem_toml}\\n\"\nextra_hosts = [\" http://komodo-core:9120 \", \"\", \"https://10.0.0.5:9120\"]\n"
-      ),
-      &[],
-    );
-    assert_eq!(config.init_admin_signing_key.as_deref(), Some(pem));
-    assert_eq!(
-      config.extra_hosts,
-      ["http://komodo-core:9120", "https://10.0.0.5:9120"]
-    );
-    // The variables too, a file holding the key included.
-    let key_file = dir
-      .write("init-admin.pub", &format!("{pem}\n"))
-      .display()
-      .to_string();
-    let config = load(
-      "",
-      &[
-        ("KOMODO_INIT_ADMIN_SIGNING_KEY_FILE", &key_file),
-        ("KOMODO_EXTRA_HOSTS", " http://a:9120 , ,http://b:9120"),
-      ],
-    );
-    assert_eq!(config.init_admin_signing_key.as_deref(), Some(pem));
-    assert_eq!(
-      config.extra_hosts,
-      ["http://a:9120", "http://b:9120"]
-    );
-    let config = load("", &[("KOMODO_INIT_ADMIN_SIGNING_KEY", " ")]);
-    assert_eq!(config.init_admin_signing_key, None);
-  }
-
   /// The config template the image ships (config/core.config.toml,
   /// `/config/.default.config.toml` in the image) holds no key Core
   /// doesn't take, loaded as Core loads it (D-L9); a typo in a config
@@ -750,14 +675,13 @@ mod tests {
 
     let file = dir.write(
       "config.toml",
-      "disable_user_registraton = true
-       oidc_enabeld = true
+      "local_auht = true
        [database]
        pasword = \"hunter2\"
 ",
     );
     let (config, unknown_keys, _) = load();
-    assert!(!config.disable_user_registration);
+    assert!(!config.local_auth);
     let mut unknown = unknown_keys
       .iter()
       .map(|key| (key.file.as_path(), key.path.as_str()))
@@ -767,8 +691,7 @@ mod tests {
       unknown,
       [
         (file.as_path(), "database.pasword"),
-        (file.as_path(), "disable_user_registraton"),
-        (file.as_path(), "oidc.enabeld"),
+        (file.as_path(), "local_auht"),
       ]
     );
     for key in &unknown_keys {
@@ -783,7 +706,7 @@ mod tests {
   /// ignored, and Core starts with both.
   #[test]
   fn the_settings_of_removed_features_do_not_stop_core() {
-    const REMOVED: [(&str, &str); 10] = [
+    const REMOVED: [(&str, &str); 26] = [
       ("disable_init_resources", "true"),
       ("enable_fancy_toml", "true"),
       ("sync_directory", "\"/syncs\""),
@@ -794,6 +717,22 @@ mod tests {
       ("repo_directory", "\"/repo-cache\""),
       ("webhook_secret", "\"a_random_secret\""),
       ("webhook_base_url", "\"https://hooks.example.com\""),
+      ("extra_hosts", "[\"https://10.0.0.5:9120\"]"),
+      ("init_admin_signing_key", "\"hunter2\""),
+      ("transparent_mode", "true"),
+      ("enable_new_users", "true"),
+      ("disable_user_registration", "true"),
+      ("disable_local_user_registration", "true"),
+      ("disable_oidc_user_registration", "true"),
+      ("disable_non_admin_create", "true"),
+      ("signed_request_timestamp_tolerance_ms", "5000"),
+      ("signed_request_post_quantum_signatures", "\"required\""),
+      ("auth_login_start_limit", "10"),
+      ("auth_login_start_window_seconds", "30"),
+      ("oidc_enabled", "true"),
+      ("oidc_client_secret", "\"hunter2\""),
+      ("google_oauth_client_secret", "\"hunter2\""),
+      ("oidc_token_exchange_enabled", "true"),
     ];
     let dir = TestDir::new("removed_settings");
     let mut contents = String::from("title = \"Old install\"\n");
@@ -808,9 +747,10 @@ mod tests {
         value.trim_matches('"').into(),
       ));
     }
-    // The credentials were tables, the first with variables of its own.
+    // The credentials were tables, the first two with variables of its own.
     contents.push_str(
       "[aws]\naccess_key_id = \"hunter2\"\n\
+      [github_oauth]\nid = \"app\"\nsecret = \"hunter2\"\n\
       [[git_provider]]\ndomain = \"github.com\"\n\
       [[image_registry]]\ndomain = \"docker.io\"\n\
       [secrets]\nTOKEN = \"hunter2\"\n",
@@ -837,7 +777,13 @@ mod tests {
     let mut removed = REMOVED
       .iter()
       .map(|(key, _)| *key)
-      .chain(["aws", "git_provider", "image_registry", "secrets"])
+      .chain([
+        "aws",
+        "github_oauth",
+        "git_provider",
+        "image_registry",
+        "secrets",
+      ])
       .collect::<Vec<_>>();
     removed.sort();
     assert_eq!(unknown, removed);

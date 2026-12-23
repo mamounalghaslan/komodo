@@ -78,7 +78,6 @@ url = "2.5.9"
 
 # ERROR
 anyhow = "1.0.105"
-thiserror = "2.0.21"
 
 # SYSTEM
 libc = "0.2.191"
@@ -89,7 +88,6 @@ tracing = "0.1.44"
 # CONFIG
 clap = { version = "4.6.10", features = ["derive"] }
 dotenvy = "0.15.7"
-envy = "0.4.2"
 
 # CRYPTO / AUTH
 uuid = { version = "1.29.3", features = ["v4", "fast-rng", "serde"] }

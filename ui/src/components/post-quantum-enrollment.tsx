@@ -1,13 +1,11 @@
 import { Group } from "@mantine/core";
 import { CopyButton, PostQuantumStatus } from "mogh_ui";
-import { postQuantumLabel } from "@/lib/signing-key";
+import { postQuantumLabel } from "@/lib/post-quantum";
 
 /** Whether a key is enrolled with its post-quantum key: mogh_ui's
  * `PostQuantumStatus` badge with a label that says for what, and for
  * an enrolled key a button which copies the fingerprint of its
- * post-quantum key. The same as the `postQuantumColumn` of mogh_ui's
- * `CredentialKeysTable`, for the keys Komodo shows itself (and as
- * Cicada's `PostQuantumEnrollment`). */
+ * post-quantum key. */
 export function PostQuantumEnrollment({
   fingerprint,
 }: {

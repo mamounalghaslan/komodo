@@ -16,10 +16,7 @@ use komodo_client::entities::{
   ResourceTarget,
   alert::{Alert, AlertData, SeverityLevel},
   komodo_timestamp,
-  permission::PermissionLevel,
-  resource::ResourceQuery,
   server::Server,
-  user::system_user,
 };
 
 use database::utils::check_bulk_write_result;
@@ -55,15 +52,10 @@ pub async fn check_alerts(ts: i64) {
 
 async fn get_all_servers_map()
 -> anyhow::Result<HashMap<String, Server>> {
-  let servers = resource::list_full_for_user::<Server>(
-    ResourceQuery::default(),
-    None,
-    None,
-    system_user(),
-    PermissionLevel::Read.into(),
-  )
-  .await
-  .context("failed to get servers from db (in alert_servers)")?;
+  let servers =
+    resource::list_all_resources::<Server>(None, None, None)
+      .await
+      .context("failed to get servers from db (in alert_servers)")?;
 
   Ok(
     servers
@@ -403,18 +395,14 @@ mod tests {
     crate::encryption::init_test_keys();
     let db =
       crate::state::init_test_db_client("disk_alert_rules").await;
-    let args = |admin| WriteArgs {
+    let args = WriteArgs {
       user: User {
         id: ObjectId::new().to_hex(),
-        admin,
         ..Default::default()
       },
-      authenticated_at: None,
     };
     let set_limits = async |warning, critical| {
-      UpdateDiskLimits { warning, critical }
-        .resolve(&args(true))
-        .await
+      UpdateDiskLimits { warning, critical }.resolve(&args).await
     };
     let count = async |filter: Document| {
       db.alerts.count_documents(filter).await.unwrap()
@@ -474,21 +462,13 @@ mod tests {
     assert_eq!(open.level, SeverityLevel::Warning);
     assert!(matches!(open.data, AlertData::ServerDisk { .. }));
 
-    // Refused limits store nothing, like those of a non admin.
+    // Refused limits store nothing.
     for (warning, critical) in
       [(95.0, 75.0), (0.0, 95.0), (75.0, 101.0), (f64::NAN, 95.0)]
     {
       let e = set_limits(warning, critical).await.unwrap_err();
       assert_eq!(e.status, mogh_error::StatusCode::BAD_REQUEST);
     }
-    let e = UpdateDiskLimits {
-      warning: 50.0,
-      critical: 60.0,
-    }
-    .resolve(&args(false))
-    .await
-    .unwrap_err();
-    assert_eq!(e.status, mogh_error::StatusCode::FORBIDDEN);
     assert_eq!(settings.count_documents(doc! {}).await.unwrap(), 0);
 
     // The job settings stay as they are.
@@ -531,7 +511,7 @@ mod tests {
           ..Default::default()
         },
       }
-      .resolve(&args(true))
+      .resolve(&args)
       .await
       .map_err(crate::helpers::status::marked_status)
     };

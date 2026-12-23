@@ -237,7 +237,7 @@ mod tests {
   use database::mungos::mongodb::bson::oid::ObjectId;
   use komodo_client::{
     api::write::{UpdateDiskLimits, UpdateJob},
-    entities::{update::Update, user::User},
+    entities::update::Update,
   };
   use mogh_resolver::Resolve;
   use reqwest::StatusCode;
@@ -432,7 +432,6 @@ mod tests {
     // Changing a job keeps the disk limits and the other job.
     let admin = WriteArgs {
       user: system_user().to_owned(),
-      authenticated_at: None,
     };
     UpdateDiskLimits {
       warning: 60.0,
@@ -448,12 +447,6 @@ mod tests {
     };
     let error = change("25:00").resolve(&admin).await.unwrap_err();
     assert_eq!(error.status, StatusCode::BAD_REQUEST);
-    let other = WriteArgs {
-      user: User::default(),
-      authenticated_at: None,
-    };
-    let error = change("02:00").resolve(&other).await.unwrap_err();
-    assert_eq!(error.status, StatusCode::FORBIDDEN);
     let settings = change("02:00").resolve(&admin).await.unwrap();
     change("02:00").resolve(&admin).await.unwrap();
     assert_eq!(settings.disk.warning, 60.0);

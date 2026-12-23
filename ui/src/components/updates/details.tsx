@@ -12,7 +12,7 @@ import {
   Text,
 } from "@mantine/core";
 import ErrorBoundary from "@/components/error-boundary";
-import UserAvatar from "@/components/user-avatar";
+import UserName from "@/components/user-name";
 import { ICONS } from "@/lib/icons";
 import { Clock, Link2, SquarePen } from "lucide-react";
 import {
@@ -135,7 +135,7 @@ export function UpdateDetailsContent({
 
       {/** DETAILS */}
       <Stack gap="sm">
-        <UserAvatar userId={update.operator} iconSize="1.3rem" fz="md" />
+        <UserName userId={update.operator} iconSize="1.3rem" fz="md" />
 
         {/** RESOURCE / VERSION */}
         <Group>

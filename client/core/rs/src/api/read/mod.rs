@@ -9,25 +9,19 @@ mod alert;
 mod alerter;
 mod disk;
 mod docker;
-mod onboarding_key;
-mod permission;
 mod server;
 mod settings;
 mod update;
 mod user;
-mod user_group;
 
 pub use alert::*;
 pub use alerter::*;
 pub use disk::*;
 pub use docker::*;
-pub use onboarding_key::*;
-pub use permission::*;
 pub use server::*;
 pub use settings::*;
 pub use update::*;
 pub use user::*;
-pub use user_group::*;
 
 use crate::entities::{Timelength, U64};
 
@@ -99,12 +93,8 @@ pub struct GetCoreInfoResponse {
   pub title: String,
   /// The monitoring interval of this core api.
   pub monitoring_interval: Timelength,
-  /// Whether transparent mode is enabled, which gives all users read access to all resources.
-  pub transparent_mode: bool,
   /// Whether UI write access should be disabled
   pub ui_write_disabled: bool,
-  /// Whether non admins can create resources
-  pub disable_non_admin_create: bool,
   /// Whether confirm dialog should be disabled
   pub disable_confirm_dialog: bool,
   /// Whether to disable websocket automatic reconnect.

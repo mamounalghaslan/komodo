@@ -63,15 +63,14 @@ export function useWebsocketReconnect() {
 }
 
 export const WebsocketProvider = ({ children }: { children: ReactNode }) => {
-  // Only connect while the token is good and the user enabled: Core
-  // refuses the socket's login otherwise, and each refusal (one per
-  // reconnect, every 5s) counts against its per IP auth rate limit,
-  // which logging in shares. The user Core loaded stays cached after
-  // it refuses the token (`useIsAuthenticated`), and a disabled user
-  // is polled for (`useUser`) until enabled again.
+  // Only connect while the token is good: Core refuses the socket's
+  // login otherwise, and each refusal (one per reconnect, every 5s)
+  // counts against its per IP auth rate limit, which logging in shares.
+  // The user Core loaded stays cached after it refuses the token
+  // (`useIsAuthenticated`).
   const authenticated = useIsAuthenticated();
   const { data: cachedUser, failureCount } = useUser();
-  const user = authenticated && cachedUser?.enabled ? cachedUser : undefined;
+  const user = authenticated ? cachedUser : undefined;
   // While `GetUser` is retrying (Core not answering, or failing to
   // authenticate, eg. its database unreachable), no new socket is
   // opened: its login would fail and count against the auth rate
@@ -86,7 +85,6 @@ export const WebsocketProvider = ({ children }: { children: ReactNode }) => {
   const [ws, setWs] = useAtom(wsAtom);
   const countRef = useRef<number>(ws.count);
   const reconnect = useWebsocketReconnect();
-  // Core refuses a disabled user's reads too.
   const disable_reconnect = useRead("GetCoreInfo", {}, { enabled: !!user }).data
     ?.disable_websocket_reconnect;
 
@@ -153,8 +151,7 @@ export const WebsocketProvider = ({ children }: { children: ReactNode }) => {
         on_update: on_update_fn,
         on_invalid_user: (msg) => {
           console.warn(count, "| Update websocket user invalid", msg);
-          // Requery the user so the UI can show the disabled / login
-          // state. Also for a login which failed otherwise (eg. `[500
+          // Requery the user so the UI can show the login page. Also for a login which failed otherwise (eg. `[500
           // ...]`), which `GetUser` then retries: without restarting a
           // retry in progress, which would lose its backoff.
           userRecheck();

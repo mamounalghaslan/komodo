@@ -2,10 +2,7 @@
 
 use komodo_client::{
   api::execute::{CleanDisk, ScanDisk},
-  entities::{
-    disk_scan::DiskScan, permission::PermissionLevel, server::Server,
-    update::Update,
-  },
+  entities::{disk_scan::DiskScan, server::Server, update::Update},
 };
 use mogh_resolver::Resolve;
 use uuid::Uuid;
@@ -14,7 +11,6 @@ use crate::{
   disk::{self, Reservation},
   helpers::{status::bad_request, update::update_update},
   monitor::refresh_server_cache,
-  permission::get_check_permissions,
   resource,
 };
 
@@ -132,14 +128,9 @@ impl DiskWork {
 impl Resolve<ExecuteArgs> for ScanDisk {
   async fn resolve(
     self,
-    ExecuteArgs { user, update, .. }: &ExecuteArgs,
+    ExecuteArgs { update, .. }: &ExecuteArgs,
   ) -> mogh_error::Result<Update> {
-    let server = get_check_permissions::<Server>(
-      &self.server,
-      user,
-      PermissionLevel::Execute.into(),
-    )
-    .await?;
+    let server = resource::get::<Server>(&self.server).await?;
     let work = reserve_scan(server, &self).await?;
     Ok(work.run(update.clone()).await?)
   }
@@ -148,14 +139,9 @@ impl Resolve<ExecuteArgs> for ScanDisk {
 impl Resolve<ExecuteArgs> for CleanDisk {
   async fn resolve(
     self,
-    ExecuteArgs { user, update, .. }: &ExecuteArgs,
+    ExecuteArgs { update, .. }: &ExecuteArgs,
   ) -> mogh_error::Result<Update> {
-    let server = get_check_permissions::<Server>(
-      &self.server,
-      user,
-      PermissionLevel::Execute.into(),
-    )
-    .await?;
+    let server = resource::get::<Server>(&self.server).await?;
     let work = reserve_cleanup(server, &self).await?;
     Ok(work.run(update.clone()).await?)
   }

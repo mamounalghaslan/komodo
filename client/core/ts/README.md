@@ -9,12 +9,22 @@ npm install komodo_client
 ```ts
 import { KomodoClient, Types } from "komodo_client";
 
-const komodo = KomodoClient("https://demo.komo.do", {
-  type: "api-key",
-  params: {
-    key: "your_key",
-    secret: "your secret",
-  },
+const url = "https://komodo.example.com";
+
+// Log in with the username and password. An account with a second
+// factor answers with the challenge for it instead of the token.
+const login = await KomodoClient(url, {
+  type: "jwt",
+  params: { jwt: "" },
+}).auth.login("LoginLocalUser", {
+  username: "admin",
+  password: process.env.KOMODO_PASSWORD,
+});
+if (login.type !== "Jwt") throw new Error("Needs the second factor");
+
+const komodo = KomodoClient(url, {
+  type: "jwt",
+  params: { jwt: login.data.jwt },
 });
 
 // Inferred as Types.ServerListItem[]
@@ -23,14 +33,5 @@ const servers = await komodo.read("ListServers", {});
 // Inferred as Types.Server
 const server = await komodo.read("GetServer", {
   server: servers[0].name,
-});
-```
-
-With a signing key instead, every request is signed (WebCrypto: Node 22 or later, Deno, Bun) and the key itself is never sent. Where the runtime's WebCrypto has ML-DSA-65 (eg. Node 24.7 or later built with OpenSSL 3.5 or later, Deno 2.9), each request is signed with both the Ed25519 key and the post-quantum key derived from it, otherwise with the Ed25519 key alone, which Komodo refuses for a key [enrolled](https://komo.do/docs/setup/advanced#post-quantum-signatures) with its post-quantum key:
-
-```ts
-const komodo = KomodoClient("https://demo.komo.do", {
-  type: "signing-key",
-  params: { privateKey: process.env.KOMODO_SIGNING_KEY },
 });
 ```

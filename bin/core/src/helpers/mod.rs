@@ -1,18 +1,9 @@
 use database::mongo_indexed::Document;
 use database::mungos::mongodb::bson::Bson;
-use indexmap::IndexSet;
-use komodo_client::entities::{
-  ResourceTarget,
-  permission::{
-    Permission, PermissionLevel, SpecificPermission, UserTarget,
-  },
-  server::{Server, ServerState},
-  user::User,
-};
+use komodo_client::entities::server::{Server, ServerState};
 
 use crate::{
   connection::PeripheryConnectionArgs, periphery::PeripheryClient,
-  state::db_client,
 };
 
 pub mod action_state;
@@ -29,7 +20,6 @@ pub mod refusal;
 pub mod status;
 pub mod timezone;
 pub mod update;
-pub mod user;
 pub mod validations;
 
 pub async fn periphery_client(
@@ -60,42 +50,6 @@ pub async fn reachable_periphery_client(
 ) -> anyhow::Result<PeripheryClient> {
   query::check_server_reachable(server, what).await?;
   periphery_client(server).await
-}
-
-#[instrument(
-  "CreatePermission",
-  skip(user),
-  fields(
-    operator = user.id,
-    username = user.username
-  )
-)]
-pub async fn create_permission<T>(
-  user: &User,
-  target: T,
-  level: PermissionLevel,
-  specific: IndexSet<SpecificPermission>,
-) where
-  T: Into<ResourceTarget> + std::fmt::Debug,
-{
-  // No need to actually create permissions for admins
-  if user.admin {
-    return;
-  }
-  let target: ResourceTarget = target.into();
-  if let Err(e) = db_client()
-    .permissions
-    .insert_one(Permission {
-      id: Default::default(),
-      user_target: UserTarget::User(user.id.clone()),
-      resource_target: target.clone(),
-      level,
-      specific,
-    })
-    .await
-  {
-    error!("failed to create permission for {target:?} | {e:#}");
-  };
 }
 
 /// Flattens a document only one level deep

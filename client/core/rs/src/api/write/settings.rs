@@ -13,7 +13,7 @@ use crate::{
 #[utoipa::path(
   post,
   path = "/UpdateDiskLimits",
-  description = "**Admin only.** Set the disk limits of every server without a rule of its own.",
+  description = "Set the disk limits of every server without a rule of its own.",
   request_body(content = UpdateDiskLimits),
   responses(
     (status = 200, description = "The monitor settings", body = MonitorSettings),
@@ -22,7 +22,7 @@ use crate::{
 )]
 pub fn update_disk_limits() {}
 
-/// **Admin only.** Set the disk limits of every server without a rule
+/// Set the disk limits of every server without a rule
 /// of its own. They apply from the next poll of the servers, also to
 /// the open alerts.
 /// Response: [MonitorSettings]
@@ -46,7 +46,7 @@ pub struct UpdateDiskLimits {
 #[utoipa::path(
   post,
   path = "/UpdateJob",
-  description = "**Admin only.** Turn a daily job on or off, and set its time of day.",
+  description = "Turn a daily job on or off, and set its time of day.",
   request_body(content = UpdateJob),
   responses(
     (status = 200, description = "The monitor settings", body = MonitorSettings),
@@ -55,7 +55,7 @@ pub struct UpdateDiskLimits {
 )]
 pub fn update_job() {}
 
-/// **Admin only.** Turn a daily job on or off, and set its time of
+/// Turn a daily job on or off, and set its time of
 /// day. No restart is needed, and a run in progress is not stopped.
 /// Response: [MonitorSettings]
 #[typeshare]

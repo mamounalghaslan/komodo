@@ -14,8 +14,7 @@ pub struct AuthUser {
   totp_secret: Option<Zeroizing<String>>,
   totp_recovery_codes: Vec<String>,
   passkey: Option<Passkey>,
-  /// The providers of [User::external_logins].
-  provider_ids: Vec<String>,
+  can_log_in: bool,
 }
 
 impl AuthUser {
@@ -24,8 +23,8 @@ impl AuthUser {
   /// This fails closed: the auth server treats a user without
   /// passkey and TOTP secret as not enrolled in 2fa, so credentials
   /// which can't be decrypted or parsed must refuse the login,
-  /// never skip the second factor. An admin can clear the 2fa of
-  /// a user locked out this way with `core clear-2fa <user>`.
+  /// never skip the second factor. `core clear-2fa <user>` clears the
+  /// 2fa of a user locked out this way.
   pub fn load(user: User) -> anyhow::Result<AuthUser> {
     let totp_secret = if user.totp.secret.is_empty() {
       None
@@ -68,18 +67,27 @@ impl AuthUser {
           .context("Invalid passkey on database")?,
       ),
     };
-    let provider_ids = user
-      .external_logins
-      .iter()
-      .map(|login| login.provider_id.clone())
-      .collect();
     Ok(AuthUser {
       user,
       totp_secret,
       totp_recovery_codes,
       passkey,
-      provider_ids,
+      can_log_in: true,
     })
+  }
+
+  /// The user of an account which can't log in, as one without a
+  /// password and 2fa. So a login naming it is refused as one naming
+  /// no account, and its credentials aren't even decrypted: failing
+  /// to would tell that the account exists.
+  pub fn without_log_in(user: User) -> AuthUser {
+    AuthUser {
+      user,
+      totp_secret: None,
+      totp_recovery_codes: Vec::new(),
+      passkey: None,
+      can_log_in: false,
+    }
   }
 }
 
@@ -93,7 +101,11 @@ impl AuthUserImpl for AuthUser {
   }
 
   fn hashed_password(&self) -> Option<&str> {
-    self.user.hashed_password()
+    if self.can_log_in {
+      self.user.hashed_password()
+    } else {
+      None
+    }
   }
 
   fn passkey(&self) -> Option<Passkey> {
@@ -108,73 +120,43 @@ impl AuthUserImpl for AuthUser {
     &self.totp_recovery_codes
   }
 
-  fn external_skip_2fa(&self) -> bool {
-    self.user.external_skip_2fa
-  }
-
-  /// So the auth server refuses `UnlinkLocalLogin` without a linked
-  /// provider, and `UnlinkExternalLogin` of the only one without a
-  /// password (`400`). The unlink hooks check it again under the
-  /// user's lock, for two unlinks sent at once
-  /// ([external::unlink_local_login][super::external]).
+  /// None. So the auth server refuses to remove the password, the
+  /// only way to log in (`400`).
   fn external_login_provider_ids(&self) -> Option<&[String]> {
-    Some(&self.provider_ids)
+    Some(&[])
   }
 
-  /// The auth server refuses disabled users its whole management
-  /// api (403), except `GetUserId`. Logging in is still allowed,
-  /// so a user waiting to be enabled sees that in the UI.
   fn is_enabled(&self) -> bool {
-    self.user.enabled
+    self.can_log_in
   }
 
-  /// Managing login providers and trusted issuers is equivalent
-  /// to full control of Komodo (a provider can sign up admins),
-  /// so it is left to super admins.
-  fn is_admin(&self) -> bool {
-    self.user.enabled && self.user.super_admin
-  }
-
-  fn is_workload(&self) -> bool {
-    self.user.is_workload()
-  }
-
-  // `cidr_whitelist` keeps the default (none): Komodo users have no
-  // cidr whitelist, only api keys do, so a user's logins aren't
-  // limited by ip.
+  // `is_admin` keeps the default (false): it only allows managing
+  // login providers and trusted issuers, and there are none.
 }
 
 #[cfg(test)]
 mod tests {
-  use komodo_client::entities::user::UserExternalLogin;
+  use komodo_client::entities::user::UserConfig;
 
   use super::*;
 
-  /// The auth server knows the linked providers, so it keeps a user
-  /// from removing their only way to log in.
+  /// An account which can't log in is as one without a password, even
+  /// when its 2fa can't be decrypted.
   #[test]
-  fn linked_providers_are_reported() {
-    let login = |provider_id: &str| UserExternalLogin {
-      provider_id: provider_id.to_string(),
-      external_id: String::from("123"),
-      avatar_url: None,
-      user_groups: Vec::new(),
-      admin: false,
-      linked_at: 0,
-    };
-    let user = User {
-      external_logins: vec![login("oidc"), login("github")],
+  fn an_account_without_log_in_has_no_credentials() {
+    let mut user = User {
+      config: UserConfig::Local {
+        password: String::from("hash"),
+      },
       ..Default::default()
     };
-    let user = AuthUser::load(user).unwrap();
-    assert_eq!(
-      user.external_login_provider_ids(),
-      Some(["oidc".to_string(), "github".to_string()].as_slice())
-    );
-    let user = AuthUser::load(User::default()).unwrap();
-    assert_eq!(
-      user.external_login_provider_ids(),
-      Some([].as_slice())
-    );
+    let can = AuthUser::load(user.clone()).unwrap();
+    assert_eq!(can.hashed_password(), Some("hash"));
+    assert!(can.is_enabled());
+    user.totp.secret = String::from("not encrypted with our key");
+    let cannot = AuthUser::without_log_in(user);
+    assert_eq!(cannot.hashed_password(), None);
+    assert_eq!(cannot.totp_secret(), None);
+    assert!(!cannot.is_enabled());
   }
 }

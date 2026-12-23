@@ -4,8 +4,7 @@ use komodo_client::{
   api::write::*,
   entities::{
     Operation,
-    permission::PermissionLevel,
-    server::{PartialServerConfig, Server, ServerConfig, ServerInfo},
+    server::{Server, ServerInfo},
     update::Update,
     user::User,
   },
@@ -22,9 +21,6 @@ use crate::{
     replace_stale_connection,
   },
   helpers::update::{add_update, make_update},
-  permission::{
-    get_check_permissions, get_user_permission_on_resource,
-  },
   resource::{
     self, PeripheryKey, ServerKeyRotation, check_key_free,
     key_pin_lock, lock_key_rotation, rotate_server_keys,
@@ -340,7 +336,7 @@ impl Resolve<WriteArgs> for CreateServer {
   )]
   async fn resolve(
     self,
-    WriteArgs { user, .. }: &WriteArgs,
+    WriteArgs { user }: &WriteArgs,
   ) -> mogh_error::Result<Server> {
     let info = new_server_info(
       self.public_key.as_deref(),
@@ -351,24 +347,8 @@ impl Resolve<WriteArgs> for CreateServer {
   }
 }
 
-/// The config of a Server copied from `source`. Its `address` only
-/// for a user who can write to the source (`can_write`): the copy of
-/// an outbound Server is another handle on the Periphery at that
-/// address, with the permissions its creator gets. Without
-/// it, the copy is an inbound Server (no address). The Periphery
-/// public key is never copied either (it isn't config): a Periphery
-/// is the identity of one Server.
-fn copied_config(
-  source: ServerConfig,
-  can_write: bool,
-) -> PartialServerConfig {
-  let mut config = PartialServerConfig::from(source);
-  if !can_write {
-    config.address = None;
-  }
-  config
-}
-
+/// The Periphery public key isn't copied: a Periphery is the identity
+/// of one Server.
 impl Resolve<WriteArgs> for CopyServer {
   #[instrument(
     "CopyServer",
@@ -381,34 +361,18 @@ impl Resolve<WriteArgs> for CopyServer {
   )]
   async fn resolve(
     self,
-    WriteArgs { user, .. }: &WriteArgs,
+    WriteArgs { user }: &WriteArgs,
   ) -> mogh_error::Result<Server> {
     let info = new_server_info(
       self.public_key.as_deref(),
       periphery_public_keys(),
     )?;
-    let mut source = get_check_permissions::<Server>(
-      &self.id,
-      user,
-      PermissionLevel::Read.into(),
-    )
-    .await?;
-    // The secrets are copied if the user can write to the source,
-    // otherwise they are redacted (and cleared on create).
-    resource::secrets::open_or_redact_for_user::<Server>(
-      &mut source,
-      user,
-    )
-    .await?;
-    let can_write =
-      get_user_permission_on_resource::<Server>(user, &source.id)
-        .await?
-        .level
-        >= PermissionLevel::Write;
+    let mut source = resource::get::<Server>(&self.id).await?;
+    resource::secrets::open_or_redact::<Server>(&mut source);
 
     resource::create::<Server>(
       &self.name,
-      copied_config(source.config, can_write),
+      source.config.into(),
       info,
       user,
     )
@@ -427,7 +391,7 @@ impl Resolve<WriteArgs> for DeleteServer {
   )]
   async fn resolve(
     self,
-    WriteArgs { user, .. }: &WriteArgs,
+    WriteArgs { user }: &WriteArgs,
   ) -> mogh_error::Result<Server> {
     Ok(resource::delete::<Server>(&self.id, user).await?)
   }
@@ -447,7 +411,7 @@ impl Resolve<WriteArgs> for UpdateServer {
   )]
   async fn resolve(
     self,
-    WriteArgs { user, .. }: &WriteArgs,
+    WriteArgs { user }: &WriteArgs,
   ) -> mogh_error::Result<Server> {
     Ok(resource::update::<Server>(&self.id, self.config, user).await?)
   }
@@ -465,7 +429,7 @@ impl Resolve<WriteArgs> for RenameServer {
   )]
   async fn resolve(
     self,
-    WriteArgs { user, .. }: &WriteArgs,
+    WriteArgs { user }: &WriteArgs,
   ) -> mogh_error::Result<Update> {
     Ok(resource::rename::<Server>(&self.id, &self.name, user).await?)
   }
@@ -481,12 +445,7 @@ impl Resolve<WriteArgs> for UpdateServerPublicKey {
     self,
     args: &WriteArgs,
   ) -> Result<Self::Response, Self::Error> {
-    let server = get_check_permissions::<Server>(
-      &self.server,
-      &args.user,
-      PermissionLevel::Write.into(),
-    )
-    .await?;
+    let server = resource::get::<Server>(&self.server).await?;
 
     let public_key =
       public_key_to_save(&self.public_key, periphery_public_keys())?;
@@ -540,12 +499,7 @@ impl Resolve<WriteArgs> for RotateServerKeys {
     self,
     args: &WriteArgs,
   ) -> Result<Self::Response, Self::Error> {
-    let server = get_check_permissions::<Server>(
-      &self.server,
-      &args.user,
-      PermissionLevel::Write.into(),
-    )
-    .await?;
+    let server = resource::get::<Server>(&self.server).await?;
 
     // Held until the new public key is stored, so overlapping
     // rotations can't store a key the Periphery no longer holds.
@@ -612,28 +566,9 @@ fn push_rotation_log(
 mod tests {
   use mogh_pki::EncodedKeyPair;
 
-  use super::*;
+  use komodo_client::entities::server::PartialServerConfig;
 
-  /// D-K7: a Server copy has the source's address only for a user
-  /// who can write to the source; without it the copy is an inbound
-  /// Server. The rest of the config is copied either way.
-  #[test]
-  fn copies_have_the_address_only_with_write_on_the_source() {
-    let source = ServerConfig {
-      address: String::from("https://10.0.0.5:8120"),
-      region: String::from("eu"),
-      ..ServerConfig::default()
-    };
-    let copy = copied_config(source.clone(), true);
-    assert_eq!(
-      copy.address.as_deref(),
-      Some("https://10.0.0.5:8120")
-    );
-    assert_eq!(copy.region.as_deref(), Some("eu"));
-    let copy = copied_config(source, false);
-    assert_eq!(copy.address, None);
-    assert_eq!(copy.region.as_deref(), Some("eu"));
-  }
+  use super::*;
 
   /// A Server public key is stored in the one form the Periphery
   /// login compares by, whichever form it is given in.
@@ -972,7 +907,6 @@ mod tests {
       crate::state::init_test_db_client("server_create_keys").await;
     let args = WriteArgs {
       user: system_user().to_owned(),
-      authenticated_at: None,
     };
     let pair = EncodedKeyPair::generate(PkiKind::Mutual).unwrap();
     let key = pair.hybrid_public_key(PkiKind::Mutual).unwrap();

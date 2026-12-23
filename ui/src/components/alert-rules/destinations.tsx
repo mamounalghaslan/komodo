@@ -1,5 +1,5 @@
 import { serverFilter, withDiskAlerts } from "@/lib/alert-destination";
-import { useCanManage, useRead, useWrite } from "@/lib/hooks";
+import { useCanWrite, useRead, useWrite } from "@/lib/hooks";
 import { DISK_ALERT } from "@/lib/alert-kinds";
 import { ICONS } from "@/lib/icons";
 import { useRunAndReport } from "@/lib/run-and-report";
@@ -19,7 +19,7 @@ import DestinationModal, { DESTINATION_TYPES } from "./destination-modal";
 
 /** Where alerts are sent. Core calls them Alerters. */
 export default function AlertDestinations() {
-  const canManage = useCanManage();
+  const canWrite = useCanWrite();
   const alerters = useRead("ListFullAlerters", { limit: 0 }).data;
   // The destination in the dialog, `null` for a new one.
   const [editing, setEditing] = useState<Types.Alerter | null>();
@@ -35,7 +35,7 @@ export default function AlertDestinations() {
           size="xs"
           leftSection={<ICONS.Create size="1rem" />}
           onClick={() => setEditing(null)}
-          disabled={!canManage}
+          disabled={!canWrite}
         >
           Add
         </Button>
@@ -80,7 +80,7 @@ function Destination({
 }) {
   const id = alerter._id?.$oid ?? "";
   const config = alerter.config ?? {};
-  const canManage = useCanManage();
+  const canWrite = useCanWrite();
   const { mutate: update, isPending: updating } = useWrite("UpdateAlerter");
   return (
     <Group justify="space-between" className="bordered-light" bdrs="md" p="md">
@@ -97,7 +97,7 @@ function Destination({
         <TestButton id={id} />
         <ActionIcon
           onClick={edit}
-          disabled={!canManage}
+          disabled={!canWrite}
           aria-label={`Edit ${alerter.name}`}
         >
           <ICONS.Edit size="1rem" />
@@ -113,7 +113,7 @@ function Destination({
                 : { enabled },
             });
           }}
-          disabled={!canManage || updating}
+          disabled={!canWrite || updating}
           aria-label={`Send to ${alerter.name}`}
         />
       </Group>

@@ -29,19 +29,8 @@ function fix_types() {
     .replaceAll("ResourceTargetVariant", 'ResourceTarget["type"]')
     .replaceAll("AlerterEndpointVariant", 'AlerterEndpoint["type"]')
     .replaceAll("AlertDataVariant", 'AlertData["type"]')
-    .replaceAll("ServerTemplateConfigVariant", 'ServerTemplateConfig["type"]')
     .replaceAll("UserConfigVariant", 'UserConfig["type"]')
-    // Add '| string' to env vars
-    .replaceAll("EnvironmentVar[]", "EnvironmentVar[] | string")
     .replaceAll("IndexSet", "Array")
-    .replaceAll(
-      ": PermissionLevelAndSpecifics",
-      ": PermissionLevelAndSpecifics | PermissionLevel"
-    )
-    .replaceAll(
-      ", PermissionLevelAndSpecifics",
-      ", PermissionLevelAndSpecifics | PermissionLevel"
-    )
     .replaceAll("IndexMap", "Record");
   writeFileSync(types_path, fixed);
 }

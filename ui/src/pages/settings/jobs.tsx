@@ -1,7 +1,7 @@
 import { useUpdateDetails } from "@/components/updates/details";
 import {
   requestErrorMessage,
-  useCanManage,
+  useCanWrite,
   useRead,
   useWrite,
 } from "@/lib/hooks";
@@ -89,7 +89,7 @@ export default function JobSettings() {
 
 function JobRow({ job }: { job: Types.JobListItem }) {
   const { name, about } = JOBS[job.job];
-  const canManage = useCanManage();
+  const canWrite = useCanWrite();
   const { open: openUpdate } = useUpdateDetails();
   const { mutate: update, isPending } = useWrite("UpdateJob");
   return (
@@ -140,7 +140,7 @@ function JobRow({ job }: { job: Types.JobListItem }) {
               time: job.time,
             })
           }
-          disabled={!canManage || isPending}
+          disabled={!canWrite || isPending}
           aria-label={`${name}, on`}
         />
       </Table.Td>
@@ -153,7 +153,7 @@ function JobRow({ job }: { job: Types.JobListItem }) {
 
 /** The time of day a job runs at, to read and to change. */
 function JobTime({ job, name }: { job: Types.JobListItem; name: string }) {
-  const canManage = useCanManage();
+  const canWrite = useCanWrite();
   const [draft, setDraft] = useState<string>();
   const [error, setError] = useState<string>();
   const { mutateAsync, isPending } = useWrite("UpdateJob", {
@@ -164,7 +164,7 @@ function JobTime({ job, name }: { job: Types.JobListItem; name: string }) {
     return (
       <Group gap="xs" wrap="nowrap">
         <Text style={{ textWrap: "nowrap" }}>Daily at {job.time}</Text>
-        {canManage && (
+        {canWrite && (
           <ActionIcon
             variant="subtle"
             onClick={() => setDraft(job.time)}

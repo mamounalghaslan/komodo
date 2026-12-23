@@ -63,7 +63,7 @@ test("the types with a page are target types, and not System", () => {
 test("only a resource type is a resource type", () => {
   for (const type of RESOURCE_TARGETS) assert.equal(isResourceType(type), true);
   // A System alert / update target, a type only history has, and what
-  // the resource page derived from urls like /settings/login-providers
+  // the resource page derived from urls like /settings/tags
   // or a typo.
   for (const type of [
     "System",

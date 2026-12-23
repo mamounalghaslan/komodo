@@ -1,7 +1,17 @@
 //! Which accounts can log in. Komodo has a single admin, while a
 //! database from before 3.0 can hold any number of accounts.
 
-use database::bson::Document;
+use std::{
+  str::FromStr as _,
+  sync::atomic::{AtomicBool, Ordering},
+};
+
+use anyhow::Context as _;
+use database::bson::{Document, doc, from_document, oid::ObjectId};
+use futures_util::TryStreamExt as _;
+use komodo_client::entities::user::User;
+
+use crate::state::db_client;
 
 /// What decides whether an account can log in.
 #[derive(Debug, Clone, Copy, Default)]
@@ -89,10 +99,139 @@ pub fn who_can_log_in(accounts: &[Account]) -> Vec<LogIn> {
     .collect()
 }
 
+/// The account with this username, and whether it can log in.
+pub async fn find_by_username(
+  username: &str,
+) -> anyhow::Result<Option<(User, LogIn)>> {
+  find(doc! { "username": username }, |user| {
+    user.get_str("username") == Ok(username)
+  })
+  .await
+}
+
+/// The account with this id, and whether it can log in.
+pub async fn find_by_id(
+  id: &str,
+) -> anyhow::Result<Option<(User, LogIn)>> {
+  let Ok(id) = ObjectId::from_str(id) else {
+    return Ok(None);
+  };
+  find(doc! { "_id": id }, |user| {
+    user.get_object_id("_id") == Ok(id)
+  })
+  .await
+}
+
+/// Reads the account together with the ones it depends on, in one
+/// query. So it is judged by [who_can_log_in] on a single state of
+/// the database, and takes as long for an account which can log in as
+/// for any other, or none.
+///
+/// Of one which can't log in only the id and the username are read:
+/// nothing else is needed, and an account in the form of a version
+/// long gone would fail to read. Such an error would tell that the
+/// account exists.
+async fn find(
+  query: Document,
+  is_wanted: impl Fn(&Document) -> bool,
+) -> anyhow::Result<Option<(User, LogIn)>> {
+  let users: Vec<Document> = db_client()
+    .users
+    .clone_with_type::<Document>()
+    .find(doc! {
+      "$or": [
+        query,
+        { "enabled": true, "super_admin": true },
+        { "enabled": true, "admin": true },
+      ]
+    })
+    .await
+    .context("Failed to query database for users")?
+    .try_collect()
+    .await
+    .context("Failed to query database for users")?;
+  let accounts =
+    users.iter().map(Account::from_document).collect::<Vec<_>>();
+  let log_ins = who_can_log_in(&accounts);
+  let Some((user, log_in)) = users
+    .into_iter()
+    .zip(log_ins)
+    .find(|(user, _)| is_wanted(user))
+  else {
+    return Ok(None);
+  };
+  let user = if log_in == LogIn::Yes {
+    from_document(user)
+      .context("Failed to read the user from database")?
+  } else {
+    let id = user
+      .get_object_id("_id")
+      .context("Failed to read the user from database")?;
+    User {
+      id: id.to_hex(),
+      username: user
+        .get_str("username")
+        .unwrap_or_default()
+        .to_string(),
+      ..Default::default()
+    }
+  };
+  Ok(Some((user, log_in)))
+}
+
+/// Whether the database holds an account, for the login page: it
+/// offers to create the first one. Accounts are never deleted, so it
+/// is only read at startup.
+static ANY_EXIST: AtomicBool = AtomicBool::new(false);
+
+pub fn any_exist() -> bool {
+  ANY_EXIST.load(Ordering::Relaxed)
+}
+
+/// An account was created, or found.
+pub fn set_exist() {
+  ANY_EXIST.store(true, Ordering::Relaxed);
+}
+
+/// At every start, once the init admin is created: notes whether there
+/// is an account ([any_exist]), and logs what to do when none of them
+/// can log in.
+pub async fn check_on_startup() -> anyhow::Result<()> {
+  let accounts: Vec<Account> = db_client()
+    .users
+    .clone_with_type::<Document>()
+    .find(doc! {})
+    .await
+    .context("Failed to query database for users")?
+    .map_ok(|user| Account::from_document(&user))
+    .try_collect()
+    .await
+    .context("Failed to query database for users")?;
+  if !accounts.is_empty() {
+    set_exist();
+  }
+  if let Some(advice) = no_log_in_advice(&who_can_log_in(&accounts)) {
+    warn!("{advice}");
+  }
+  Ok(())
+}
+
+/// What to do when none of the accounts can log in.
+fn no_log_in_advice(log_ins: &[LogIn]) -> Option<&'static str> {
+  match log_ins.iter().max()? {
+    LogIn::Yes => None,
+    LogIn::NeedsPassword => Some(
+      "Nobody can log in: no admin account has a password. Set one with 'core set-password <username>'",
+    ),
+    // No command enables an account or makes it an admin.
+    LogIn::No => Some(
+      "Nobody can log in: there is no enabled admin account. In the database, set 'enabled' and 'super_admin' to true on an account in the collection 'User' which isn't a service user. Then give it a password with 'core set-password <username>'",
+    ),
+  }
+}
+
 #[cfg(test)]
 mod tests {
-  use database::bson::doc;
-
   use super::*;
 
   const USER: Account = Account {
@@ -170,5 +309,25 @@ mod tests {
     }
     let empty = Account::from_document(&doc! {});
     assert!(!empty.enabled && !empty.has_password);
+  }
+
+  #[test]
+  fn the_advice_fits_why_nobody_can_log_in() {
+    use LogIn::*;
+    assert_eq!(no_log_in_advice(&[No, NeedsPassword, Yes]), None);
+    // The first account is created at this start, or by a sign up.
+    assert_eq!(no_log_in_advice(&[]), None);
+    let advice = no_log_in_advice(&[No, NeedsPassword]).unwrap();
+    assert!(!advice.contains("super_admin"), "{advice}");
+    let advice = no_log_in_advice(&[No, No]).unwrap();
+    assert!(advice.contains("super_admin"), "{advice}");
+    // Following it works.
+    let fixed = Account {
+      enabled: true,
+      super_admin: true,
+      has_password: true,
+      ..Default::default()
+    };
+    assert_eq!(who_can_log_in(&[fixed]), [Yes]);
   }
 }

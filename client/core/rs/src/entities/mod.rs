@@ -4,7 +4,6 @@ use anyhow::Context;
 use async_timing_util::unix_timestamp_ms;
 use indexmap::IndexMap;
 use mogh_error::Serror;
-use rand::RngExt as _;
 use serde::{
   Deserialize, Serialize,
   de::{Visitor, value::MapAccessDeserializer},
@@ -16,8 +15,6 @@ use typeshare::typeshare;
 pub mod alert;
 /// Subtypes of [Alerter][alerter::Alerter].
 pub mod alerter;
-/// Subtypes of [ApiKey][api_key::ApiKey].
-pub mod api_key;
 /// [core config][config::core] and [periphery config][config::periphery]
 pub mod config;
 /// What Docker keeps on a server's disk without using it.
@@ -27,32 +24,22 @@ pub mod docker;
 /// The logging config ([LogConfig][logger::LogConfig], mogh_logger's)
 /// and what Komodo logs ([LOG_APP][logger::LOG_APP]).
 pub mod logger;
-/// Subtypes of [LoginProvider][login_provider::LoginProvider].
-pub mod login_provider;
 /// Subtypes of [LoginRecord][login_record::LoginRecord].
 pub mod login_record;
 /// Subtypes of [MonitorSettings][monitor_settings::MonitorSettings].
 pub mod monitor_settings;
-/// Subtypes of [CreationKey][creation_key::CreationKey]
+/// Subtypes of [OnboardingKey][onboarding_key::OnboardingKey]
 pub mod onboarding_key;
-/// Subtypes of [Permission][permission::Permission].
-pub mod permission;
 /// Subtypes of [Resource][resource::Resource].
 pub mod resource;
 /// Subtypes of [Server][server::Server].
 pub mod server;
-/// Subtypes of [SigningKey][signing_key::SigningKey].
-pub mod signing_key;
 /// Subtypes for server stats reporting.
 pub mod stats;
-/// Subtypes of [TrustedIssuerRecord][trusted_issuer::TrustedIssuerRecord].
-pub mod trusted_issuer;
 /// Subtypes of [Update][update::Update].
 pub mod update;
 /// Subtypes of [User][user::User].
 pub mod user;
-/// Subtypes of [UserGroup][user_group::UserGroup].
-pub mod user_group;
 
 #[typeshare(serialized_as = "number")]
 pub type I64 = i64;
@@ -82,26 +69,12 @@ pub trait MergePartial: Sized {
   fn merge_partial(self, partial: Self::Partial) -> Self;
 }
 
-pub fn random_string(length: usize) -> String {
-  rand::rng()
-    .sample_iter(&rand::distr::Alphanumeric)
-    .take(length)
-    .map(char::from)
-    .collect()
-}
-
 pub fn all_logs_success(logs: &[update::Log]) -> bool {
   for log in logs {
     if !log.success {
       return false;
     }
   }
-  true
-}
-
-/// The default of a flag a record from before the field existed is
-/// read with (eg. an api key's `enabled`).
-pub(crate) fn default_true() -> bool {
   true
 }
 
@@ -125,23 +98,6 @@ pub fn to_general_name(name: &str) -> String {
 /// Unix timestamp in milliseconds as i64
 pub fn komodo_timestamp() -> i64 {
   unix_timestamp_ms() as i64
-}
-
-/// ⚠️ DO NOT USE DIRECTLY
-/// This is a copy of [mogh_auth_client::api::manage::CreateApiKeyResponse] for local typeshare.
-/// Use the one from mogh auth instead.
-#[typeshare]
-pub struct CreateApiKeyResponse {
-  pub key: String,
-  pub secret: String,
-}
-
-/// ⚠️ DO NOT USE DIRECTLY
-/// This is a copy of [mogh_auth_client::api::manage::CreateSigningKeyResponse] for local typeshare.
-/// Use the one from mogh auth instead.
-#[typeshare]
-pub struct CreateSigningKeyResponse {
-  pub private_key: Option<String>,
 }
 
 #[typeshare]
@@ -826,16 +782,6 @@ pub enum Operation {
   /// Core upgraded the database of an older version.
   UpgradeDatabase,
 
-  // Login Provider
-  CreateLoginProvider,
-  UpdateLoginProvider,
-  DeleteLoginProvider,
-
-  // Trusted Issuer
-  CreateTrustedIssuer,
-  UpdateTrustedIssuer,
-  DeleteTrustedIssuer,
-
   /// An operation this version doesn't have, under the name it was
   /// recorded with, so that history stays readable and is written
   /// back unchanged. Must stay the last variant.
@@ -983,10 +929,9 @@ impl From<&alerter::Alerter> for ResourceTarget {
   }
 }
 
-/// Reads a map keyed by resource type (User and UserGroup `all`,
-/// User `recents`), leaving out the types this version doesn't have.
-/// Nothing stored is lost by it: these maps are written one key at a
-/// time, never as a whole.
+/// Reads a map keyed by resource type (User `recents`), leaving out
+/// the types this version doesn't have. Nothing stored is lost by it:
+/// the map is written one key at a time, never as a whole.
 pub(crate) fn known_resource_types<'de, D, V, M>(
   deserializer: D,
 ) -> Result<M, D::Error>
@@ -1149,8 +1094,7 @@ mod tests {
   #[test]
   fn documents_naming_removed_types_still_load() {
     use super::{
-      ResourceTargetVariant, alerter::Alerter,
-      permission::Permission, user::User, user_group::UserGroup,
+      ResourceTargetVariant, alerter::Alerter, user::User,
     };
     use serde::{Serialize, de::DeserializeOwned};
     use serde_json::Value;
@@ -1192,13 +1136,7 @@ mod tests {
 
     for user in each("users") {
       for written in written::<User>(&user) {
-        assert_eq!(written["all"], known(&user["all"]));
         assert_eq!(written["recents"], known(&user["recents"]));
-      }
-    }
-    for group in each("user_groups") {
-      for written in written::<UserGroup>(&group) {
-        assert_eq!(written["all"], known(&group["all"]));
       }
     }
     // Every entry stays: a filter which lost its entries would be
@@ -1211,14 +1149,6 @@ mod tests {
             "{list}"
           );
         }
-      }
-    }
-    for permission in each("permissions") {
-      for written in written::<Permission>(&permission) {
-        assert_eq!(
-          written["resource_target"],
-          permission["resource_target"]
-        );
       }
     }
   }

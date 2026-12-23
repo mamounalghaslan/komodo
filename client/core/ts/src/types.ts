@@ -8,23 +8,6 @@ export interface MongoIdObj {
 
 export type MongoId = MongoIdObj;
 
-/** The levels of permission that a User or UserGroup can have on a resource. */
-export enum PermissionLevel {
-	/** No permissions. */
-	None = "None",
-	/** Can read resource information and config */
-	Read = "Read",
-	/** Can execute actions on the resource */
-	Execute = "Execute",
-	/** Can update the resource configuration */
-	Write = "Write",
-}
-
-export interface PermissionLevelAndSpecifics {
-	level: PermissionLevel;
-	specific: Array<SpecificPermission>;
-}
-
 export type I64 = number;
 
 export interface Resource<Config, Info> {
@@ -45,11 +28,6 @@ export interface Resource<Config, Info> {
 	info?: Info;
 	/** Resource-specific configuration. */
 	config?: Config;
-	/**
-	 * Set a base permission level that all users will have on the
-	 * resource.
-	 */
-	base_permission?: PermissionLevelAndSpecifics | PermissionLevel;
 	/** When description last updated */
 	updated_at?: I64;
 }
@@ -197,253 +175,11 @@ export interface AlerterQuerySpecifics {
 
 export type AlerterQuery = ResourceQuery<AlerterQuerySpecifics>;
 
-/**
- * ⚠️ DO NOT USE DIRECTLY
- * This is a copy of [mogh_auth_client::api::manage::CreateApiKeyResponse] for local typeshare.
- * Use the one from mogh auth instead.
- */
-export interface CreateApiKeyResponse {
-	key: string;
-	secret: string;
-}
-
-export type CreateApiKeyForServiceUserResponse = CreateApiKeyResponse;
-
-export type UserConfig = 
-	/** User that logs in with username / password */
-	| { type: "Local", data: {
-	password: string;
-}}
-	/**
-	 * User that signed up through an external login provider.
-	 * The logins themselves are [User::external_logins],
-	 * this marks which provider the user came from.
-	 * Empty `provider_id` if that login is no longer linked.
-	 */
-	| { type: "External", data: {
-	provider_id: string;
-}}
-	/** Non-human managed user, can have it's own permissions / api keys */
-	| { type: "Service", data: {
-	description: string;
-}}
-	/**
-	 * The user of a workload identity rule, which only acts
-	 * through short lived tokens gained by token exchange.
-	 * The rule fully defines its admin status and groups.
-	 */
-	| { type: "Workload", data: {
-	/** The id of the trusted issuer. */
-	issuer_id: string;
-	/** The id of the matched rule of the issuer. */
-	rule_id: string;
-	/** The subject of the last exchanged token. */
-	subject?: string;
-}};
-
-export type LinkedLoginsMap = Record<UserConfig["type"], UserConfig>;
-
-/** A users login through an external login provider. */
-export interface UserExternalLogin {
-	/**
-	 * The id of the login provider.
-	 * The providers configured in the Core config use
-	 * the reserved ids `oidc`, `github`, and `google`.
-	 */
-	provider_id: string;
-	/**
-	 * The id of the user at the provider
-	 * (OIDC subject, Github user id, Google subject).
-	 * Only unique per provider.
-	 */
-	external_id: string;
-	/** The users avatar at the provider. */
-	avatar_url?: string;
-	/**
-	 * The ids of the UserGroups this login added the user to,
-	 * through the providers group mapping. These are removed
-	 * again when the provider stops reporting the group.
-	 */
-	user_groups?: string[];
-	/**
-	 * Whether this login owns the users admin status: its provider
-	 * made the user admin through its admin groups, or reports the
-	 * user as admin while another login owns it. Admin status granted
-	 * inside Komodo is never owned by a login. Owned admin status is
-	 * taken away when the provider reports the user as not admin, the
-	 * login is unlinked, or its provider is deleted, unless another
-	 * login owns it too.
-	 */
-	admin?: boolean;
-	/** Unix timestamp in milliseconds when the login was linked. */
-	linked_at?: I64;
-}
-
-export interface UserTotpConfig {
-	/** TOTP shared secret, encrypted at rest. */
-	secret: string;
-	/** Unix timestamp in milliseconds when secret confirmed */
-	confirmed_at: I64;
-	/** Hashed recovery codes, encrypted at rest. */
-	recovery_codes: string[];
-	/**
-	 * The last accepted TOTP time step, to reject reuse
-	 * of an already accepted code within its window.
-	 */
-	last_step?: I64;
-}
-
-export type JsonValue = any;
-
-export interface UserPasskeyConfig {
-	/**
-	 * Passkey config for 2fa. The exact schema is not public.
-	 * Stored as an encrypted JSON string.
-	 */
-	passkey?: JsonValue;
-	/** Unix timestamp in milliseconds when key created */
-	created_at: I64;
-}
-
-/**
- * Ends a user's login sessions (the login tokens of the UI) issued before [UserSessions::valid_after]. Api keys are
- * separate credentials, these don't end them.
- */
-export interface UserSessions {
-	/**
-	 * Login sessions issued before this time (unix seconds) are ended,
-	 * except the [UserSessions::kept] one.
-	 */
-	valid_after?: I64;
-	/**
-	 * The SHA-256 (hex) of the login token of the one session issued
-	 * before `valid_after` which isn't ended: the one which changed
-	 * the password or 2FA. Empty when every session was ended.
-	 */
-	kept?: string;
-}
-
-export interface User {
-	/**
-	 * The Mongo ID of the User.
-	 * This field is de/serialized from/to JSON as
-	 * `{ "_id": { "$oid": "..." }, ...(rest of User schema) }`
-	 */
-	_id?: MongoId;
-	/** The globally unique username for the user. */
-	username: string;
-	/**
-	 * Whether user is enabled / able to access the api.
-	 * A Workload user is enabled while its trusted issuer
-	 * rule and the issuer are.
-	 */
-	enabled?: boolean;
-	/** Can give / take other users admin priviledges. */
-	super_admin?: boolean;
-	/** Whether the user has global admin permissions. */
-	admin?: boolean;
-	/** Whether the user has permission to create servers. */
-	create_server_permissions?: boolean;
-	/** The primary user login. */
-	config: UserConfig;
-	/**
-	 * Additional linked login methods.
-	 * Only holds a 'Local' login (a password set on
-	 * a user who signed up through a login provider).
-	 */
-	linked_logins?: LinkedLoginsMap;
-	/**
-	 * The users logins through external login providers,
-	 * at most one per provider. This is the source of truth
-	 * for external logins, including the primary one.
-	 */
-	external_logins?: UserExternalLogin[];
-	/** TOTP 2fa credentials */
-	totp?: UserTotpConfig;
-	/** WebAuthn Passkey 2fa credentials */
-	passkey?: UserPasskeyConfig;
-	/** Allow external / third party logins to skip 2fa. */
-	external_skip_2fa: boolean;
-	/**
-	 * Ends the user's login sessions issued before a time:
-	 * on a password or 2FA change, and on request (log out everywhere).
-	 */
-	sessions?: UserSessions;
-	/** When the user last opened updates dropdown. */
-	last_update_view?: I64;
-	/** Recently viewed ids */
-	recents?: Record<ResourceTarget["type"], string[]>;
-	/** Give the user elevated permissions on all resources of a certain type */
-	all?: Record<ResourceTarget["type"], PermissionLevelAndSpecifics | PermissionLevel>;
-	updated_at?: I64;
-}
-
-export type CreateLocalUserResponse = User;
-
-export type CreateServiceUserResponse = User;
-
-/**
- * ⚠️ DO NOT USE DIRECTLY
- * This is a copy of [mogh_auth_client::api::manage::CreateSigningKeyResponse] for local typeshare.
- * Use the one from mogh auth instead.
- */
-export interface CreateSigningKeyResponse {
-	private_key?: string;
-}
-
-export type CreateSigningKeyForServiceUserResponse = CreateSigningKeyResponse;
-
 /** Represents an empty json object: `{}` */
 export interface NoData {
 }
 
-export type DeleteApiKeyForServiceUserResponse = NoData;
-
-/**
- * An public key used to authenticate new Periphery -> Core connections
- * to join Komodo as a newly created Server.
- * 
- * Server onboarding keys correspond to private / public key pairs.
- * While the public key is stored, the private key will only be returned to the user,
- * The private key will not be stored or available afterwards, just like the api key "secret".
- * 
- * A key made by v2.4 may have more fields on the database: `tags`,
- * `copy_server` and `privileged`. They are ignored: every key
- * allows creating Servers, and nothing on an existing one.
- */
-export interface OnboardingKey {
-	/** Unique public key associated the creation private key. */
-	public_key: string;
-	/**
-	 * The fingerprint of the post-quantum (ML-DSA-65) key of the
-	 * private key, when it has one: a key Komodo generated from v2.4
-	 * on, or a chosen PKCS#8 key which carries one (`periphery key gen`).
-	 * A login with the onboarding key has to prove it too, which
-	 * takes Periphery v2.4 or newer. Empty for a key without one:
-	 * the X25519 key alone is accepted.
-	 */
-	post_quantum?: string;
-	/** Disable the onboarding key when not in use. */
-	enabled?: boolean;
-	/** Expiry of key, or 0 if never expires */
-	expires?: I64;
-	/** Name associated with the api key for management */
-	name?: string;
-	/** The [Server](crate::entities::server::Server) ids onboarded by this Creation Key */
-	onboarded?: string[];
-	/** Timestamp of key creation */
-	created_at?: I64;
-}
-
-export type DeleteOnboardingKeyResponse = OnboardingKey;
-
-export type DeleteSigningKeyForServiceUserResponse = NoData;
-
-export type DeleteUserResponse = User;
-
 export type EndUserSessionsResponse = NoData;
-
-export type FindUserResponse = User;
 
 /** Severity level of problem. */
 export enum SeverityLevel {
@@ -719,8 +455,6 @@ export interface PeripheryInformation {
 
 export type GetPeripheryInformationResponse = PeripheryInformation;
 
-export type GetPermissionResponse = PermissionLevelAndSpecifics;
-
 /** Current pending actions on the server. */
 export interface ServerActionState {
 	/** Server currently scanning its disk. */
@@ -992,12 +726,6 @@ export enum Operation {
 	UpdateMonitorSettings = "UpdateMonitorSettings",
 	/** Core upgraded the database of an older version. */
 	UpgradeDatabase = "UpgradeDatabase",
-	CreateLoginProvider = "CreateLoginProvider",
-	UpdateLoginProvider = "UpdateLoginProvider",
-	DeleteLoginProvider = "DeleteLoginProvider",
-	CreateTrustedIssuer = "CreateTrustedIssuer",
-	UpdateTrustedIssuer = "UpdateTrustedIssuer",
-	DeleteTrustedIssuer = "DeleteTrustedIssuer",
 }
 
 /** An update's status */
@@ -1041,11 +769,7 @@ export interface Update {
 	operator: string;
 	/** The target resource to which this update refers */
 	target: ResourceTarget;
-	/**
-	 * Logs produced as the operation is performed. Their texts are
-	 * hidden from users without Write on the target (see
-	 * [GetUpdate][crate::api::read::GetUpdate]).
-	 */
+	/** Logs produced as the operation is performed. */
 	logs: Log[];
 	/** The time the operation completed. */
 	end_ts?: I64;
@@ -1070,50 +794,13 @@ export interface Update {
 	commit_hash?: string;
 	/** Some unstructured, operation specific data. Not for general usage. */
 	other_data?: string;
-	/**
-	 * If the update is for resource config update, give the previous toml contents.
-	 * Hidden from users without Write on the target (see
-	 * [GetUpdate][crate::api::read::GetUpdate]).
-	 */
+	/** If the update is for resource config update, give the previous toml contents. */
 	prev_toml?: string;
-	/**
-	 * If the update is for resource config update, give the current (at time of Update) toml contents.
-	 * Hidden from users without Write on the target (see
-	 * [GetUpdate][crate::api::read::GetUpdate]).
-	 */
+	/** If the update is for resource config update, give the current (at time of Update) toml contents. */
 	current_toml?: string;
 }
 
 export type GetUpdateResponse = Update;
-
-/**
- * Permission users at the group level.
- * 
- * All users that are part of a group inherit the group's permissions.
- * A user can be a part of multiple groups. A user's permission on a particular resource
- * will be resolved to be the maximum permission level between the user's own permissions and
- * any groups they are a part of.
- */
-export interface UserGroup {
-	/**
-	 * The Mongo ID of the UserGroup.
-	 * This field is de/serialized from/to JSON as
-	 * `{ "_id": { "$oid": "..." }, ...(rest of serialized User) }`
-	 */
-	_id?: MongoId;
-	/** A name for the user group */
-	name: string;
-	/** Whether all users will implicitly have the permissions in this group. */
-	everyone?: boolean;
-	/** User ids of group members */
-	users?: string[];
-	/** Give the user group elevated permissions on all resources of a certain type */
-	all?: Record<ResourceTarget["type"], PermissionLevelAndSpecifics | PermissionLevel>;
-	/** Unix time (ms) when user group last updated */
-	updated_at?: I64;
-}
-
-export type GetUserGroupResponse = UserGroup;
 
 export enum ContainerStateStatusEnum {
 	Running = "running",
@@ -2027,6 +1714,36 @@ export interface Volume {
 
 export type InspectVolumeResponse = Volume;
 
+export type JsonValue = any;
+
+export type UserConfig = 
+	/** User that logs in with username / password */
+	| { type: "Local", data: {
+	password: string;
+}}
+	/**
+	 * User that signed up through GitHub, Google or OIDC, before v3.
+	 * Logs in with the password in [User::linked_logins], if any.
+	 */
+	| { type: "External", data: {
+	provider_id: string;
+}}
+	/** A user for automation, before v3. Can't log in. */
+	| { type: "Service", data: {
+	description: string;
+}}
+	/** A user for the tokens of a trusted issuer, before v3. Can't log in. */
+	| { type: "Workload", data: {
+	/** The id of the trusted issuer. */
+	issuer_id: string;
+	/** The id of the matched rule of the issuer. */
+	rule_id: string;
+	/** The subject of the last exchanged token. */
+	subject?: string;
+}};
+
+export type LinkedLoginsMap = Record<UserConfig["type"], UserConfig>;
+
 export type ListAlertersResponse = AlerterListItem[];
 
 export enum PortTypeEnum {
@@ -2155,45 +1872,6 @@ export interface ServerVolumeListItem {
 }
 
 export type ListAllVolumesResponse = ServerVolumeListItem[];
-
-/** An api key used to authenticate requests via request headers. */
-export interface ApiKey {
-	/** Unique key associated with secret */
-	key: string;
-	/** Hash of the secret */
-	secret: string;
-	/** User associated with the api key */
-	user_id: string;
-	/** Name associated with the api key for management */
-	name: string;
-	/**
-	 * Whether the api key authenticates requests. A disabled (or
-	 * expired) key is refused like an unknown one (`401`), before its
-	 * secret is checked: uncounted by the auth rate limit whatever the
-	 * secret, and at no bcrypt cost. It keeps its secret:
-	 * `UpdateApiKey` enables it again.
-	 */
-	enabled: boolean;
-	/** Timestamp of key creation */
-	created_at: I64;
-	/**
-	 * Timestamp of the last update (`UpdateApiKey`), the creation
-	 * time for a key never updated. `0` for a key from before 2.4.
-	 */
-	updated_at?: I64;
-	/** Expiry of key, or 0 if never expires */
-	expires: I64;
-	/**
-	 * Whitelist of CIDR ranges (eg `10.0.0.0/8`) or ip addresses
-	 * from which requests using this api key are accepted.
-	 * Empty (the default) means all ips are allowed.
-	 */
-	cidr_whitelist?: string[];
-}
-
-export type ListApiKeysForServiceUserResponse = ApiKey[];
-
-export type ListApiKeysResponse = ApiKey[];
 
 export type ListContainersResponse = ContainerListItem[];
 
@@ -2447,30 +2125,6 @@ export interface NetworkListItem {
 
 export type ListNetworksResponse = NetworkListItem[];
 
-export type ListOnboardingKeysResponse = OnboardingKey[];
-
-export type UserTarget = 
-	/** User Id */
-	| { type: "User", id: string }
-	/** UserGroup Id */
-	| { type: "UserGroup", id: string };
-
-/** Representation of a User or UserGroups permission on a resource. */
-export interface Permission {
-	/** The id of the permission document */
-	_id?: MongoId;
-	/** The target User / UserGroup */
-	user_target: UserTarget;
-	/** The target resource */
-	resource_target: ResourceTarget;
-	/** The permission level for the [user_target] on the [resource_target]. */
-	level?: PermissionLevel;
-	/** Any specific permissions for the [user_target] on the [resource_target]. */
-	specific?: Array<SpecificPermission>;
-}
-
-export type ListPermissionsResponse = Permission[];
-
 export enum ServerState {
 	/** Server health check passing. */
 	Ok = "Ok",
@@ -2593,77 +2247,6 @@ export type ServerListItem = ResourceListItem<ServerListItemInfo>;
 
 export type ListServersResponse = ServerListItem[];
 
-/**
- * A key pair a user signs requests with (the auth api's
- * `CreateSigningKey`), an Ed25519 pair. The user keeps the private
- * key and signs each request with it (`X-API-PUBLIC-KEY` /
- * `X-API-HOST` / `X-API-TIMESTAMP` / `X-API-NONCE` /
- * `X-API-SIGNATURE`); Core keeps the public key only, verifies the
- * signature with it, and recognizes the signer by it.
- * 
- * The private key also has an ML-DSA-65 (post-quantum) key, derived
- * from it, which clients sign with too (`X-API-PQ-PUBLIC-KEY`, and
- * both signatures in `X-API-SIGNATURE`). Once Core keeps that key's
- * fingerprint ([SigningKey::post_quantum]) the key is enrolled, and
- * Core's `signed_request_post_quantum_signatures` says whether a
- * request signed with the Ed25519 key alone is still taken.
- * 
- * Like an api key, a signing key carries the full permissions of
- * its user, and can expire and be limited to source ips.
- */
-export interface SigningKey {
-	/**
-	 * The public key requests are signed with (base64 spki der),
-	 * unique among every signing key.
-	 */
-	public_key: string;
-	/** User associated with the signing key */
-	user_id: string;
-	/** Name associated with the signing key for management */
-	name: string;
-	/**
-	 * Whether the signing key authenticates requests. A disabled key
-	 * is refused like an unknown one (`401`, uncounted by the auth
-	 * rate limit once its signature verified): `UpdateSigningKey`
-	 * enables it again.
-	 */
-	enabled: boolean;
-	/** Timestamp of key creation */
-	created_at: I64;
-	/**
-	 * Timestamp of the last update (`UpdateSigningKey`), the
-	 * creation time for a key never updated. `0` for a key from
-	 * before 2.4.
-	 */
-	updated_at?: I64;
-	/** Expiry of key, or 0 if never expires */
-	expires: I64;
-	/**
-	 * Whitelist of CIDR ranges (eg `10.0.0.0/8`) or ip addresses
-	 * from which requests signed with this key are accepted.
-	 * Empty (the default) means all ips are allowed.
-	 */
-	cidr_whitelist?: string[];
-	/**
-	 * The fingerprint of the post-quantum (ML-DSA-65) key which goes
-	 * with the public key (the base64 sha256 of its spki der, 44
-	 * characters): the key is enrolled, its requests have to be signed
-	 * with that key too (unless
-	 * `signed_request_post_quantum_signatures` is `optional`), and a
-	 * request signed with another post-quantum key is refused. Set
-	 * when Core generates the key pair, when the key is registered as
-	 * `<public key>.<fingerprint>`, or by its first request signed
-	 * with both keys, and never changed after: to take it back, delete
-	 * the key and create it again.
-	 * `None` for a key which is not enrolled.
-	 */
-	post_quantum?: string;
-}
-
-export type ListSigningKeysForServiceUserResponse = SigningKey[];
-
-export type ListSigningKeysResponse = SigningKey[];
-
 /** Information about a process on the system. */
 export interface SystemProcess {
 	/** The process PID */
@@ -2691,12 +2274,6 @@ export interface SystemProcess {
 }
 
 export type ListSystemProcessesResponse = SystemProcess[];
-
-export type ListUserGroupsResponse = UserGroup[];
-
-export type ListUserTargetPermissionsResponse = Permission[];
-
-export type ListUsersResponse = User[];
 
 export interface VolumeListItem {
 	/** The name of the volume */
@@ -2732,40 +2309,14 @@ export type ServerQuery = ResourceQuery<ServerQuerySpecifics>;
 
 export type SetLastSeenUpdateResponse = NoData;
 
-/** The updated api key, without its secret. */
-export type UpdateApiKeyResponse = ApiKey;
-
-export type UpdateOnboardingKeyResponse = OnboardingKey;
-
-export type UpdatePermissionOnResourceTypeResponse = NoData;
-
-export type UpdatePermissionOnTargetResponse = NoData;
-
 export type UpdateResourceMetaResponse = NoData;
-
-export type UpdateServiceUserDescriptionResponse = User;
-
-/** The updated signing key. */
-export type UpdateSigningKeyResponse = SigningKey;
-
-export type UpdateUserAdminResponse = NoData;
-
-export type UpdateUserBasePermissionsResponse = NoData;
 
 export type _PartialAlerterConfig = Partial<AlerterConfig>;
 
 export type _PartialServerConfig = Partial<ServerConfig>;
 
-/** **Admin only.** Add a user to a user group. Response: [UserGroup] */
-export interface AddUserToUserGroup {
-	/** The name or id of UserGroup that user should be added to. */
-	user_group: string;
-	/** The id or username of the user to add */
-	user: string;
-}
-
 /**
- * **Admin only.** Backs up the Komodo Core database to compressed jsonl files.
+ * Backs up the Komodo Core database to compressed jsonl files.
  * Response: [Update].
  * 
  * Mount a folder to `/backups`, and Core will use it to create
@@ -2800,7 +2351,7 @@ export interface CleanDisk {
 }
 
 /**
- * **Admin only.** Close the Alert at the given id.
+ * Close the Alert at the given id.
  * Response: [NoData]
  */
 export interface CloseAlert {
@@ -3029,9 +2580,8 @@ export interface CopyAlerter {
 
 /**
  * Creates a new server with given `name` and the configuration
- * of the server at the given `id`. The `address` is copied only for
- * a user with Write on the source, otherwise the copy has none (an
- * inbound Server). The Periphery public key is never copied.
+ * of the server at the given `id`, `address` included. The Periphery
+ * public key is never copied.
  * Response: [Server].
  */
 export interface CopyServer {
@@ -3056,44 +2606,8 @@ export interface CreateAlerter {
 }
 
 /**
- * **Admin only**. Create an api key for a service user.
- * Response: [CreateApiKeyResponse].
- */
-export interface CreateApiKeyForServiceUser {
-	/** Must be service user */
-	user_id: string;
-	/** The name for the api key */
-	name: string;
-	/**
-	 * A unix timestamp in millseconds specifying api key expire time.
-	 * Default is 0, which means no expiry.
-	 */
-	expires?: I64;
-	/**
-	 * Whitelist of CIDR ranges (eg `10.0.0.0/8`) or ip addresses
-	 * from which requests using this api key are accepted.
-	 * Empty (the default) means all ips are allowed.
-	 */
-	cidr_whitelist?: string[];
-}
-
-/**
- * **Admin only.** Create a local user.
- * Response: [User].
- * 
- * Note. Not to be confused with /auth/SignUpLocalUser.
- * This method requires admin user credentials, and can
- * bypass disabled user registration.
- */
-export interface CreateLocalUser {
-	/** The username for the local user. */
-	username: string;
-	/** A password for the local user. */
-	password: string;
-}
-
-/**
- * **Admin only.** Create a Server onboarding key.
+ * Create a Server onboarding key. It adds one Server, and expires
+ * after a day.
  * Response: [CreateOnboardingKeyResponse].
  * 
  * Note. The 'periphery_public_key' on default Server config will
@@ -3101,29 +2615,63 @@ export interface CreateLocalUser {
  * as part of the onboarding flow.
  */
 export interface CreateOnboardingKey {
-	/** The name for the creation key */
+	/** The name for the key */
 	name: string;
+}
+
+/**
+ * An public key used to authenticate new Periphery -> Core connections
+ * to join Komodo as a newly created Server.
+ * 
+ * Server onboarding keys correspond to private / public key pairs.
+ * While the public key is stored, the private key will only be returned to the user.
+ * The private key will not be stored or available afterwards.
+ * 
+ * A key adds one Server, and expires a day after it was made. An
+ * agent which has its Server connects with a key of its own.
+ * 
+ * A key made by v2.4 may have more fields on the database: `tags`,
+ * `copy_server` and `privileged`. They are ignored: every key
+ * allows creating Servers, and nothing on an existing one.
+ */
+export interface OnboardingKey {
+	/** Unique public key associated the creation private key. */
+	public_key: string;
 	/**
-	 * A unix timestamp in millseconds specifying api key expire time.
-	 * Default is 0, which means no expiry.
+	 * The fingerprint of the post-quantum (ML-DSA-65) key of the
+	 * private key, when it has one: a key Komodo generated from v2.4
+	 * on.
+	 * A login with the onboarding key has to prove it too, which
+	 * takes Periphery v2.4 or newer. Empty for a key without one:
+	 * the X25519 key alone is accepted.
+	 */
+	post_quantum?: string;
+	/** Whether the key can still add a Server. Switched off by its use. */
+	enabled?: boolean;
+	/**
+	 * Expiry of the key, a unix timestamp in milliseconds. A key made
+	 * by v2.4 may have 0, which meant never: it adds no Server.
 	 */
 	expires?: I64;
+	/** The name of the key */
+	name?: string;
 	/**
-	 * Optionally specify an existing private key, otherwise
-	 * generate fresh key (also when empty). It must be PKCS#8 (PEM
-	 * or base64 DER, as `periphery key gen` writes it) or exactly 32 raw
-	 * bytes, else the request is refused (400): a shorter value would
-	 * be a key anyone can guess. This key is not stored directly,
-	 * only the public key.
+	 * The id of the [Server](crate::entities::server::Server) added
+	 * with this key (several for a key used in v2.4).
 	 */
-	private_key?: string;
+	onboarded?: string[];
+	/** Timestamp of key creation */
+	created_at?: I64;
 }
 
 /** The response for [CreateOnboardingKey] */
 export interface CreateOnboardingKeyResponse {
-	/** pkcs8 encoded private key */
+	/**
+	 * The private key (PKCS#8), which the agent's config takes. It
+	 * isn't stored: this is the only time it is told.
+	 */
 	private_key: string;
-	/** The created ServerOnboardingKey */
+	/** The created key */
 	created: OnboardingKey;
 }
 
@@ -3147,63 +2695,6 @@ export interface CreateServer {
 	public_key?: string;
 }
 
-/**
- * **Admin only.** Create a service user.
- * Response: [User].
- */
-export interface CreateServiceUser {
-	/** The username for the service user. */
-	username: string;
-	/** A description for the service user. */
-	description: string;
-}
-
-/**
- * **Admin only**. Create a signing key for a service user: a key
- * pair whose public key Core stores, and whose private key signs
- * the requests. Without `public_key`, Core generates the pair,
- * stores it enrolled for post-quantum signatures, and returns the
- * private key once.
- * Response: [CreateSigningKeyResponse].
- */
-export interface CreateSigningKeyForServiceUser {
-	/** Must be service user */
-	user_id: string;
-	/** The name for the signing key */
-	name: string;
-	/**
-	 * A unix timestamp in millseconds specifying signing key expire time.
-	 * Default is 0, which means no expiry.
-	 */
-	expires?: I64;
-	/**
-	 * Whitelist of CIDR ranges (eg `10.0.0.0/8`) or ip addresses
-	 * from which requests signed with this key are accepted.
-	 * Empty (the default) means all ips are allowed.
-	 */
-	cidr_whitelist?: string[];
-	/**
-	 * Optionally provide a pre-existing public key: an Ed25519
-	 * key (spki, base64 or pem), alone or followed by `.` and the
-	 * fingerprint of its post-quantum key
-	 * (`<public key>.<fingerprint>`), which enrolls the key from the
-	 * start (see Core's `signed_request_post_quantum_signatures`).
-	 * Alone, the key is enrolled by its first request signed with both
-	 * keys: the key for a client which signs with the Ed25519 key
-	 * alone. Otherwise, a private key will be generated and returned
-	 * in the response, and the key stored enrolled. Core's
-	 * `signed_request_post_quantum_signatures = "required"` refuses a
-	 * public key without its fingerprint (`400`).
-	 */
-	public_key?: string;
-}
-
-/** **Admin only.** Create a user group. Response: [UserGroup] */
-export interface CreateUserGroup {
-	/** The name to assign to the new UserGroup */
-	name: string;
-}
-
 /** Configuration for a Custom alerter endpoint. */
 export interface CustomAlerterEndpoint {
 	/** The http/s endpoint to send the POST to */
@@ -3220,58 +2711,11 @@ export interface DeleteAlerter {
 }
 
 /**
- * **Admin only.** Delete an api key for a service user.
- * Response: [NoData].
- */
-export interface DeleteApiKeyForServiceUser {
-	key: string;
-}
-
-/**
- * **Admin only.** Delete an onboarding key.
- * Response: The deleted [OnboardingKey].
- */
-export interface DeleteOnboardingKey {
-	public_key: string;
-}
-
-/**
  * Deletes the server at the given id, and returns the deleted server.
  * Response: [Server]
  */
 export interface DeleteServer {
 	/** The id or name of the server to delete. */
-	id: string;
-}
-
-/**
- * **Admin only.** Delete a signing key for a service user.
- * Response: [NoData].
- */
-export interface DeleteSigningKeyForServiceUser {
-	/**
-	 * The public key of the signing key to delete, as listed, or
-	 * with the fingerprint of its post-quantum key.
-	 */
-	public_key: string;
-}
-
-/**
- * **Admin only**. Delete a user.
- * Admins can delete any non-admin user.
- * Only Super Admin can delete an admin.
- * No users can delete a Super Admin user.
- * User cannot delete themselves.
- * Response: [NoData].
- */
-export interface DeleteUser {
-	/** User id or username */
-	user: string;
-}
-
-/** **Admin only.** Delete a user group. Response: [UserGroup] */
-export interface DeleteUserGroup {
-	/** The id of the UserGroup */
 	id: string;
 }
 
@@ -3290,28 +2734,12 @@ export interface DockerLists {
 }
 
 /**
- * End all of a user's login sessions (the login tokens of the UI),
- * logging them out everywhere. Ending your own sessions
- * ends the one making the request too. Api keys are separate
- * credentials, they keep working.
- * 
- * Any user can end their own sessions. Ending another user's
- * is admin only, and an admin's needs a Super Admin.
+ * End all of the calling user's login sessions (the login tokens of
+ * the UI), logging them out everywhere: the one making the request
+ * too.
  * Response: [NoData].
  */
 export interface EndUserSessions {
-	/** User id or username. Empty for the calling user. */
-	user?: string;
-}
-
-/**
- * **Admin only.**
- * Find a user.
- * Response: [FindUserResponse]
- */
-export interface FindUser {
-	/** Id or username */
-	user: string;
 }
 
 /** Statistics sample for a container. */
@@ -3438,12 +2866,8 @@ export interface GetCoreInfoResponse {
 	title: string;
 	/** The monitoring interval of this core api. */
 	monitoring_interval: Timelength;
-	/** Whether transparent mode is enabled, which gives all users read access to all resources. */
-	transparent_mode: boolean;
 	/** Whether UI write access should be disabled */
 	ui_write_disabled: boolean;
-	/** Whether non admins can create resources */
-	disable_non_admin_create: boolean;
 	/** Whether confirm dialog should be disabled */
 	disable_confirm_dialog: boolean;
 	/** Whether to disable websocket automatic reconnect. */
@@ -3559,16 +2983,6 @@ export interface GetPeripheryInformation {
 	server: string;
 }
 
-/**
- * Gets the calling user's permission level on a specific resource.
- * Factors in any UserGroup's permissions they may be a part of.
- * Response: [PermissionLevel]
- */
-export interface GetPermission {
-	/** The target to get user permission on. */
-	target: ResourceTarget;
-}
-
 /** Get a specific server. Response: [Server]. */
 export interface GetServer {
 	/** Id or name */
@@ -3638,24 +3052,10 @@ export interface GetSystemStats {
 /**
  * Get all data for the target update.
  * Response: [Update].
- * 
- * The texts (`prev_toml`, `current_toml`, and each log's `command`,
- * `stdout` and `stderr`) can quote secrets, so they are only for
- * admins and users with Write on the Update's target. For others
- * they read "Hidden: needs Write.".
  */
 export interface GetUpdate {
 	/** The update id. */
 	id: string;
-}
-
-/**
- * Get a specific user group by name or id.
- * Response: [UserGroup].
- */
-export interface GetUserGroup {
-	/** Name or Id */
-	user_group: string;
 }
 
 /**
@@ -3671,8 +3071,6 @@ export interface GetUsername {
 export interface GetUsernameResponse {
 	/** The username of the user. */
 	username: string;
-	/** An optional icon for the user. */
-	avatar?: string;
 }
 
 /**
@@ -3691,8 +3089,8 @@ export interface GetVersionResponse {
 /**
  * Inspect a container on the server. Response: [Container].
  * 
- * Needs Write and the Inspect permission on the Server: the answer
- * holds the container's environment, with the secrets in it.
+ * The answer holds the container's environment, with the secrets in
+ * it.
  * 
  * Pre v2.3.0, called `InspectDockerContainer`
  */
@@ -3706,8 +3104,6 @@ export interface InspectContainer {
 /**
  * Inspect a container image on the server. Response: [Image].
  * 
- * Needs Write and the Inspect permission on the Server.
- * 
  * Pre v2.3.0, called `InspectDockerImage`
  */
 export interface InspectImage {
@@ -3720,8 +3116,6 @@ export interface InspectImage {
 /**
  * Inspect a container network on the server. Response: [InspectNetworkResponse].
  * 
- * Needs Write and the Inspect permission on the Server.
- * 
  * Pre v2.3.0, called `InspectDockerNetwork`
  */
 export interface InspectNetwork {
@@ -3733,8 +3127,6 @@ export interface InspectNetwork {
 
 /**
  * Inspect a container volume on the server. Response: [Volume].
- * 
- * Needs Write and the Inspect permission on the Server.
  * 
  * Pre v2.3.0, called `InspectDockerVolume`
  */
@@ -3814,10 +3206,6 @@ export interface ListAlerts {
 	 * }
 	 * ```
 	 * This will filter to only include open alerts that have CRITICAL level on those two servers.
-	 * 
-	 * For non admins it may only match on values (eg. `$and`, `$or`, `$in`,
-	 * `$regex`, `$elemMatch`): operators evaluating expressions
-	 * (`$expr`, `$where`, `$function`...) are refused with `400`.
 	 */
 	query?: MongoDocument;
 	/**
@@ -3910,24 +3298,6 @@ export interface ListAllVolumes {
 }
 
 /**
- * Gets list of api keys for the calling user.
- * Response: [ListApiKeysResponse]
- */
-export interface ListApiKeys {
-}
-
-/**
- * **Admin only.**
- * Gets list of api keys for the user.
- * Will still fail if you call for a user_id that isn't a service user.
- * Response: [ListApiKeysForServiceUserResponse]
- */
-export interface ListApiKeysForServiceUser {
-	/** Id or username */
-	user: string;
-}
-
-/**
  * List all containers on the target server.
  * Response: [ListContainersResponse].
  * 
@@ -4008,8 +3378,6 @@ export interface ListFullServers {
 /**
  * Get image history from the server. Response: [ListImageHistoryResponse].
  * 
- * Needs Write and the Inspect permission on the Server.
- * 
  * Pre v2.3.0, called `ListDockerImageHistory`
  */
 export interface ListImageHistory {
@@ -4050,16 +3418,11 @@ export interface ListLatestDiskScans {
 
 /**
  * List login records, most recent first, 100 per page.
- * Non admins can only list their own logins.
  * Response: [ListLoginRecordsResponse]
  */
 export interface ListLoginRecords {
 	/** Filter by user id or username. */
 	user?: string;
-	/** Filter by login provider id. */
-	provider_id?: string;
-	/** Filter by trusted issuer id. */
-	issuer_id?: string;
 	/** The page of records, starting at 0. */
 	page?: number;
 }
@@ -4069,18 +3432,12 @@ export type LoginRecordKind =
 	/** Username and password. */
 	| { type: "Local", data: {
 }}
-	/**
-	 * Through an external login provider,
-	 * either at its login page or by token exchange.
-	 */
+	/** Through GitHub, Google or OIDC, before v3. */
 	| { type: "Provider", data: {
 	provider_id: string;
 	provider_name: string;
 }}
-	/**
-	 * A workloads token exchanged, verified by
-	 * a trusted issuer and matched to one of its rules.
-	 */
+	/** With the token of a trusted issuer, before v3. */
 	| { type: "Workload", data: {
 	issuer_id: string;
 	issuer_name: string;
@@ -4135,21 +3492,6 @@ export interface ListLoginRecordsResponse {
 export interface ListNetworks {
 	/** Id or name */
 	server: string;
-}
-
-/**
- * **Admin only.** Gets list of onboarding keys.
- * Response: [ListOnboardingKeysResponse]
- */
-export interface ListOnboardingKeys {
-}
-
-/**
- * List permissions for the calling user.
- * Does not include any permissions on UserGroups they may be a part of.
- * Response: [ListPermissionsResponse]
- */
-export interface ListPermissions {
 }
 
 export enum ServerSortBy {
@@ -4212,25 +3554,6 @@ export interface ListServers {
 }
 
 /**
- * Gets list of signing keys for the calling user (created with the
- * auth api's `CreateSigningKey`).
- * Response: [ListSigningKeysResponse]
- */
-export interface ListSigningKeys {
-}
-
-/**
- * **Admin only.**
- * Gets list of signing keys for the user.
- * Will still fail if you call for a user_id that isn't a service user.
- * Response: [ListSigningKeysForServiceUserResponse]
- */
-export interface ListSigningKeysForServiceUser {
-	/** Id or username */
-	user: string;
-}
-
-/**
  * List the processes running on the target server.
  * Response: [ListSystemProcessesResponse].
  * 
@@ -4251,19 +3574,9 @@ export interface ListUpdates {
 	/**
 	 * An optional mongo query to filter the updates.
 	 * The texts of an update (its tomls, and each log's command and
-	 * output) are stored encrypted, so no query matches on them, an
-	 * admin's included: filter on eg. `operation`, `target`, `status`,
+	 * output) are stored encrypted, so no query matches on them: filter on eg. `operation`, `target`, `status`,
 	 * `logs.stage` or `logs.success`, then read the texts of the
 	 * updates found with [GetUpdate].
-	 * For non admins it may only match on values (eg. `$and`, `$or`, `$in`,
-	 * `$regex`, `$elemMatch`): operators evaluating expressions
-	 * (`$expr`, `$where`, `$function`...) are refused with `400`. Nor
-	 * may it name the texts, which [GetUpdate] hides from users without
-	 * Write (`prev_toml`, `current_toml`, `sealed` where they are
-	 * stored encrypted, the `logs` as a whole, a log's `command`,
-	 * `stdout` or `stderr`): the logs can be matched on `logs.stage`,
-	 * `logs.success`, `logs.start_ts` and `logs.end_ts` (also inside
-	 * `$elemMatch`).
 	 */
 	query?: MongoDocument;
 	/**
@@ -4325,48 +3638,6 @@ export interface ListUpdatesResponse {
 }
 
 /**
- * List all user groups which user can see. Response: [ListUserGroupsResponse].
- * 
- * Admins can see all user groups,
- * and users can see user groups to which they belong.
- */
-export interface ListUserGroups {
-}
-
-/**
- * List permissions for a specific user. **Admin only**.
- * Response: [ListUserTargetPermissionsResponse]
- */
-export interface ListUserTargetPermissions {
-	/** Specify either a user or a user group. */
-	user_target: UserTarget;
-}
-
-export enum ServiceUserQueryBehavior {
-	/** Include service users in results. Default. */
-	Include = "Include",
-	/** Exclude service users from results. */
-	Exclude = "Exclude",
-	/** Only include service users in results. */
-	Only = "Only",
-}
-
-/**
- * **Admin only.**
- * Gets list of Komodo users.
- * Response: [ListUsersResponse]
- */
-export interface ListUsers {
-	/**
-	 * Service user query options:
-	 * - Include (default)
-	 * - Exclude
-	 * - Only
-	 */
-	service_users?: ServiceUserQueryBehavior;
-}
-
-/**
  * List all container volumes on the target server.
  * Response: [ListVolumesResponse].
  * 
@@ -4408,14 +3679,6 @@ export interface PushoverAlerterEndpoint {
 	url: string;
 }
 
-/** **Admin only.** Remove a user from a user group. Response: [UserGroup] */
-export interface RemoveUserFromUserGroup {
-	/** The name or id of UserGroup that user should be removed from. */
-	user_group: string;
-	/** The id or username of the user to remove */
-	user: string;
-}
-
 /**
  * Rename the Alerter at id to the given name.
  * Response: [Update].
@@ -4438,23 +3701,15 @@ export interface RenameServer {
 	name: string;
 }
 
-/** **Admin only.** Rename a user group. Response: [UserGroup] */
-export interface RenameUserGroup {
-	/** The id of the UserGroup */
-	id: string;
-	/** The new name for the UserGroup */
-	name: string;
-}
-
 /**
- * **Admin only.** Rotates all connected Server keys.
+ * Rotates all connected Server keys.
  * Response: [Update].
  */
 export interface RotateAllServerKeys {
 }
 
 /**
- * **Admin only.** Rotates the Core private key, in two phases: every
+ * Rotates the Core private key, in two phases: every
  * reachable Server's Periphery first accepts Core's next public key
  * too, then Core switches to it, and the Peripheries drop the
  * previous one. A reachable Server which can't take the next key (an
@@ -4538,33 +3793,11 @@ export interface SearchContainerLog {
 }
 
 /**
- * **Admin only.** Set `everyone` property of User Group.
- * Response: [UserGroup]
- */
-export interface SetEveryoneUserGroup {
-	/** Id or name. */
-	user_group: string;
-	/** Whether this user group applies to everyone. */
-	everyone: boolean;
-}
-
-/**
  * Set the time the calling user most recently opened the UI updates dropdown.
  * Used for unseen notification dot.
  * Response: [NoData]
  */
 export interface SetLastSeenUpdate {
-}
-
-/**
- * **Admin only.** Completely override the users in the group.
- * Response: [UserGroup]
- */
-export interface SetUsersInUserGroup {
-	/** Id or name. */
-	user_group: string;
-	/** The user ids or usernames to hard set as the group's users. */
-	users: string[];
 }
 
 /** Info for network interface usage. */
@@ -4625,48 +3858,7 @@ export interface UpdateAlerter {
 }
 
 /**
- * Update an api key: rename it (`name`), disable or enable it
- * (`enabled`), or change its source ip whitelist
- * (`cidr_whitelist`). Only the fields given change.
- * Response: [UpdateApiKeyResponse].
- * 
- * A user updates their own keys. An admin also updates a service
- * user's keys. Any other key is refused (`403`), whether it exists
- * or not.
- * 
- * A disabled key is refused (`401`) like an unknown one, though
- * before its secret is checked (no bcrypt) and not counted against
- * the client's auth rate limit, whatever the secret (the key id is
- * no guess), and a connection opened with it (the update
- * stream) closes; enabling it brings it back, with the
- * same key and secret. Enabling a key again, or a whitelist letting
- * in addresses the stored one does not, needs, from a login
- * session, a login within `reauthentication_window_seconds` (`403
- * Reauthentication required ...`, as creating a key does); api keys
- * and signing keys pass, and disabling, narrowing and renaming never
- * ask.
- */
-export interface UpdateApiKey {
-	/** The api key to update (its `key`). */
-	key: string;
-	/**
-	 * Rename the api key. Validated like the name `CreateApiKey`
-	 * takes (at most 200 characters, `400` otherwise).
-	 */
-	name?: string;
-	/** Whether the api key authenticates requests. */
-	enabled?: boolean;
-	/**
-	 * Whitelist of CIDR ranges (eg `10.0.0.0/8`) or ip addresses
-	 * from which requests using this api key are accepted.
-	 * Empty means all ips are allowed. Invalid entries are refused
-	 * (`400`).
-	 */
-	cidr_whitelist?: string[];
-}
-
-/**
- * **Admin only.** Set the disk limits of every server without a rule
+ * Set the disk limits of every server without a rule
  * of its own. They apply from the next poll of the servers, also to
  * the open alerts.
  * Response: [MonitorSettings]
@@ -4682,7 +3874,7 @@ export interface UpdateDiskLimits {
 }
 
 /**
- * **Admin only.** Turn a daily job on or off, and set its time of
+ * Turn a daily job on or off, and set its time of
  * day. No restart is needed, and a run in progress is not stopped.
  * Response: [MonitorSettings]
  */
@@ -4691,47 +3883,6 @@ export interface UpdateJob {
 	enabled: boolean;
 	/** `HH:MM` (24 h), in the time zone of Komodo Core. */
 	time: string;
-}
-
-/**
- * **Admin only.** Update an onboarding key.
- * Response: The updated [OnboardingKey].
- */
-export interface UpdateOnboardingKey {
-	/** The onboarding public key. */
-	public_key: string;
-	/** Update the key enabled state. */
-	enabled?: boolean;
-	/** Update the key name */
-	name?: string;
-	/** Update the onboarding key expire time. */
-	expires?: I64;
-}
-
-/**
- * **Admin only.** Update a user or user groups base permission level on a resource type.
- * Response: [NoData].
- */
-export interface UpdatePermissionOnResourceType {
-	/** Specify the user or user group. */
-	user_target: UserTarget;
-	/** The resource type: eg. Server, Alerter. */
-	resource_type: ResourceTarget["type"];
-	/** The base permission level. */
-	permission: PermissionLevelAndSpecifics | PermissionLevel;
-}
-
-/**
- * **Admin only.** Update a user or user groups permission on a resource.
- * Response: [NoData].
- */
-export interface UpdatePermissionOnTarget {
-	/** Specify the user or user group. */
-	user_target: UserTarget;
-	/** Specify the target resource. */
-	resource_target: ResourceTarget;
-	/** Specify the permission level. */
-	permission: PermissionLevelAndSpecifics | PermissionLevel;
 }
 
 /**
@@ -4809,92 +3960,95 @@ export interface UpdateServerPublicKey {
 	remove_post_quantum?: boolean;
 }
 
+export interface UserTotpConfig {
+	/** TOTP shared secret, encrypted at rest. */
+	secret: string;
+	/** Unix timestamp in milliseconds when secret confirmed */
+	confirmed_at: I64;
+	/** Hashed recovery codes, encrypted at rest. */
+	recovery_codes: string[];
+	/**
+	 * The last accepted TOTP time step, to reject reuse
+	 * of an already accepted code within its window.
+	 */
+	last_step?: I64;
+}
+
+export interface UserPasskeyConfig {
+	/**
+	 * Passkey config for 2fa. The exact schema is not public.
+	 * Stored as an encrypted JSON string.
+	 */
+	passkey?: JsonValue;
+	/** Unix timestamp in milliseconds when key created */
+	created_at: I64;
+}
+
 /**
- * **Admin only.** Update a service user's description.
- * Response: [User].
+ * Ends a user's login sessions (the login tokens of the UI) issued
+ * before [UserSessions::valid_after].
  */
-export interface UpdateServiceUserDescription {
-	/** The service user's username */
+export interface UserSessions {
+	/**
+	 * Login sessions issued before this time (unix seconds) are ended,
+	 * except the [UserSessions::kept] one.
+	 */
+	valid_after?: I64;
+	/**
+	 * The SHA-256 (hex) of the login token of the one session issued
+	 * before `valid_after` which isn't ended: the one which changed
+	 * the password or 2FA. Empty when every session was ended.
+	 */
+	kept?: string;
+}
+
+/**
+ * An account. Komodo has one admin, but a database from before v3
+ * may hold more: they stay stored, and can't log in. So do the
+ * fields v3 doesn't have (the permissions on resource types, the
+ * logins through GitHub, Google or OIDC): a user is only ever
+ * written field by field.
+ */
+export interface User {
+	/**
+	 * The Mongo ID of the User.
+	 * This field is de/serialized from/to JSON as
+	 * `{ "_id": { "$oid": "..." }, ...(rest of User schema) }`
+	 */
+	_id?: MongoId;
+	/** The globally unique username for the user. */
 	username: string;
-	/** A new description for the service user. */
-	description: string;
-}
-
-/**
- * Update a signing key: rename it (`name`), disable or enable it
- * (`enabled`), or change its source ip whitelist
- * (`cidr_whitelist`). Only the fields given change; the public key
- * can't: create another key. Response: [UpdateSigningKeyResponse].
- * 
- * A user updates their own keys. An admin also updates a service
- * user's keys. Any other key is refused (`403`), whether it exists
- * or not.
- * 
- * A disabled key is refused (`401`) like an unknown one, though
- * not counted against the client's auth rate limit (its signature
- * verified: no guess), and a connection opened with it (the update
- * stream) closes; enabling it brings it back. Enabling a
- * key again, or a whitelist letting in addresses the stored one
- * does not, needs, from a login session, a login within
- * `reauthentication_window_seconds` (`403 Reauthentication required
- * ...`, as creating a key does); api keys and signing keys pass, and
- * disabling, narrowing and renaming never ask.
- */
-export interface UpdateSigningKey {
-	/**
-	 * The signing key to update (its `public_key`, base64 spki der
-	 * as listed, or with the fingerprint of its post-quantum key).
-	 */
-	public_key: string;
-	/**
-	 * Rename the signing key. Validated like the name
-	 * `CreateSigningKey` takes (at most 200 characters, `400`
-	 * otherwise).
-	 */
-	name?: string;
-	/** Whether the signing key authenticates requests. */
+	/** Whether user is enabled / able to access the api. */
 	enabled?: boolean;
 	/**
-	 * Whitelist of CIDR ranges (eg `10.0.0.0/8`) or ip addresses
-	 * from which requests signed with this key are accepted.
-	 * Empty means all ips are allowed. Invalid entries are refused
-	 * (`400`).
+	 * Whether this is the admin who logs in. Without an enabled super
+	 * admin, the enabled admins do.
 	 */
-	cidr_whitelist?: string[];
-}
-
-/**
- * **Super Admin only.** Update's whether a user is admin.
- * Making a user an admin with a login token needs a recent login
- * (`reauthentication_window_seconds`, else `403 Reauthentication
- * required`); taking it away never does.
- * Response: [NoData].
- */
-export interface UpdateUserAdmin {
-	/** The target user. */
-	user_id: string;
-	/** Whether user should be admin. */
-	admin: boolean;
-}
-
-/**
- * **Admin only.** Update a user's "base" permissions, eg. "enabled".
- * Enabling a disabled user with a login token needs a recent login
- * (`reauthentication_window_seconds`, else `403 Reauthentication
- * required`); disabling never does.
- * Response: [NoData].
- */
-export interface UpdateUserBasePermissions {
-	/** The target user. */
-	user_id: string;
+	super_admin?: boolean;
+	/** Whether the user is an admin. */
+	admin?: boolean;
+	/** The primary user login. */
+	config: UserConfig;
 	/**
-	 * If specified, will update users enabled state.
-	 * Refused for Workload users: their trusted issuer rule
-	 * (and its issuer) define whether they are enabled.
+	 * Additional linked login methods.
+	 * Only holds a 'Local' login (a password set on
+	 * a user who signed up through GitHub, Google or OIDC).
 	 */
-	enabled?: boolean;
-	/** If specified, will update user's ability to create servers. */
-	create_servers?: boolean;
+	linked_logins?: LinkedLoginsMap;
+	/** TOTP 2fa credentials */
+	totp?: UserTotpConfig;
+	/** WebAuthn Passkey 2fa credentials */
+	passkey?: UserPasskeyConfig;
+	/**
+	 * Ends the user's login sessions issued before a time:
+	 * on a password or 2FA change, and on request (log out everywhere).
+	 */
+	sessions?: UserSessions;
+	/** When the user last opened updates dropdown. */
+	last_update_view?: I64;
+	/** Recently viewed ids */
+	recents?: Record<ResourceTarget["type"], string[]>;
+	updated_at?: I64;
 }
 
 /**
@@ -5044,18 +4198,7 @@ export type ReadRequest =
 	| { type: "ListAlerters", params: ListAlerters }
 	| { type: "ListFullAlerters", params: ListFullAlerters }
 	| { type: "GetUsername", params: GetUsername }
-	| { type: "GetPermission", params: GetPermission }
-	| { type: "FindUser", params: FindUser }
-	| { type: "ListUsers", params: ListUsers }
-	| { type: "ListApiKeys", params: ListApiKeys }
-	| { type: "ListApiKeysForServiceUser", params: ListApiKeysForServiceUser }
-	| { type: "ListSigningKeys", params: ListSigningKeys }
-	| { type: "ListSigningKeysForServiceUser", params: ListSigningKeysForServiceUser }
 	| { type: "ListLoginRecords", params: ListLoginRecords }
-	| { type: "ListPermissions", params: ListPermissions }
-	| { type: "ListUserTargetPermissions", params: ListUserTargetPermissions }
-	| { type: "GetUserGroup", params: GetUserGroup }
-	| { type: "ListUserGroups", params: ListUserGroups }
 	| { type: "GetUpdate", params: GetUpdate }
 	| { type: "ListUpdates", params: ListUpdates }
 	| { type: "ListAlerts", params: ListAlerts }
@@ -5064,38 +4207,7 @@ export type ReadRequest =
 	| { type: "ListDiskScanSummaries", params: ListDiskScanSummaries }
 	| { type: "ListDiskScanHistory", params: ListDiskScanHistory }
 	| { type: "GetMonitorSettings", params: GetMonitorSettings }
-	| { type: "ListJobs", params: ListJobs }
-	| { type: "ListOnboardingKeys", params: ListOnboardingKeys };
-
-/** The specific types of permission that a User or UserGroup can have on a resource. */
-export enum SpecificPermission {
-	/**
-	 * Gave access to the terminals of a Server, before v3. Kept so
-	 * that permissions stored with it load.
-	 */
-	Terminal = "Terminal",
-	/**
-	 * Allowed other resources to be attached to the target, before v3.
-	 * Kept so that permissions stored with it load.
-	 */
-	Attach = "Attach",
-	/**
-	 * On **Server**
-	 * - Access the `docker inspect` apis: containers, images (and their history),
-	 * networks and volumes
-	 */
-	Inspect = "Inspect",
-	/**
-	 * On **Server**
-	 * - Read all container logs on the server
-	 */
-	Logs = "Logs",
-	/**
-	 * On **Server**
-	 * - Read all the processes on the host
-	 */
-	Processes = "Processes",
-}
+	| { type: "ListJobs", params: ListJobs };
 
 export type WriteRequest = 
 	| { type: "UpdateResourceMeta", params: UpdateResourceMeta }
@@ -5112,42 +4224,17 @@ export type WriteRequest =
 	| { type: "UpdateAlerter", params: UpdateAlerter }
 	| { type: "RenameAlerter", params: RenameAlerter }
 	| { type: "CreateOnboardingKey", params: CreateOnboardingKey }
-	| { type: "UpdateOnboardingKey", params: UpdateOnboardingKey }
-	| { type: "DeleteOnboardingKey", params: DeleteOnboardingKey }
 	| { type: "PushRecentlyViewed", params: PushRecentlyViewed }
 	| { type: "SetLastSeenUpdate", params: SetLastSeenUpdate }
-	| { type: "CreateLocalUser", params: CreateLocalUser }
 	| { type: "EndUserSessions", params: EndUserSessions }
-	| { type: "DeleteUser", params: DeleteUser }
-	| { type: "CreateServiceUser", params: CreateServiceUser }
-	| { type: "UpdateServiceUserDescription", params: UpdateServiceUserDescription }
-	| { type: "CreateApiKeyForServiceUser", params: CreateApiKeyForServiceUser }
-	| { type: "DeleteApiKeyForServiceUser", params: DeleteApiKeyForServiceUser }
-	| { type: "CreateSigningKeyForServiceUser", params: CreateSigningKeyForServiceUser }
-	| { type: "DeleteSigningKeyForServiceUser", params: DeleteSigningKeyForServiceUser }
-	| { type: "UpdateApiKey", params: UpdateApiKey }
-	| { type: "UpdateSigningKey", params: UpdateSigningKey }
-	| { type: "CreateUserGroup", params: CreateUserGroup }
-	| { type: "RenameUserGroup", params: RenameUserGroup }
-	| { type: "DeleteUserGroup", params: DeleteUserGroup }
-	| { type: "AddUserToUserGroup", params: AddUserToUserGroup }
-	| { type: "RemoveUserFromUserGroup", params: RemoveUserFromUserGroup }
-	| { type: "SetUsersInUserGroup", params: SetUsersInUserGroup }
-	| { type: "SetEveryoneUserGroup", params: SetEveryoneUserGroup }
-	| { type: "UpdateUserAdmin", params: UpdateUserAdmin }
-	| { type: "UpdateUserBasePermissions", params: UpdateUserBasePermissions }
-	| { type: "UpdatePermissionOnResourceType", params: UpdatePermissionOnResourceType }
-	| { type: "UpdatePermissionOnTarget", params: UpdatePermissionOnTarget }
 	| { type: "CloseAlert", params: CloseAlert }
 	| { type: "UpdateDiskLimits", params: UpdateDiskLimits }
 	| { type: "UpdateJob", params: UpdateJob };
 
+/** The first message a client sends on a websocket of Core. */
 export type WsLoginMessage = 
+	/** The login token of the UI. */
 	| { type: "Jwt", params: {
 	jwt: string;
-}}
-	| { type: "ApiKeys", params: {
-	key: string;
-	secret: string;
 }};
 

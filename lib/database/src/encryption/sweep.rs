@@ -34,16 +34,6 @@ pub enum Shape {
   JsonOrStr,
 }
 
-/// Where the document key in a field's associated data
-/// ([FieldId::aad]) comes from.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum DocKey {
-  /// `_id`, as hex.
-  ObjectId,
-  /// A string field of the document, eg. a unique name.
-  Field(&'static str),
-}
-
 /// An encrypted field, and how to find and read its values.
 #[derive(Clone, Copy, Debug)]
 pub struct SealedField {
@@ -51,11 +41,9 @@ pub struct SealedField {
   pub collection: fn(&Client) -> Collection<Document>,
   pub filter: fn() -> Document,
   pub shape: Shape,
-  pub doc_key: DocKey,
 }
 
-/// The fields Core encrypts: of users, login providers,
-/// the supporter key, and the alerters' endpoint urls. The old
+/// The fields Core encrypts: of users, the supporter key, and the alerters' endpoint urls. The old
 /// collections of removed features hold sealed values too: those are
 /// never read or written, and stay under the key they were sealed
 /// with.
@@ -69,12 +57,6 @@ pub fn registry() -> Vec<SealedField> {
     SealedField {
       shape: Shape::JsonOrStr,
       ..sealed(fields::USER_PASSKEY, users)
-    },
-    SealedField {
-      doc_key: DocKey::Field("provider_id"),
-      ..sealed(fields::LOGIN_PROVIDER_CLIENT_SECRET, |client| {
-        client.db.collection("LoginProvider")
-      })
     },
     sealed(fields::SUPPORTER_KEY, |client| {
       client.db.collection("SupporterKey")
@@ -95,7 +77,6 @@ fn sealed(
     collection,
     filter: Document::new,
     shape: Shape::Str,
-    doc_key: DocKey::ObjectId,
   }
 }
 
@@ -111,10 +92,7 @@ impl SealedField {
     &self,
     client: &Client,
   ) -> anyhow::Result<Vec<Document>> {
-    let mut projection = doc! { "_id": 1, self.field.path: 1 };
-    if let DocKey::Field(key) = self.doc_key {
-      projection.insert(key, 1);
-    }
+    let projection = doc! { "_id": 1, self.field.path: 1 };
     (self.collection)(client)
       .find((self.filter)())
       .projection(projection)
@@ -125,19 +103,14 @@ impl SealedField {
       .with_context(|| format!("Failed to read {}", self.field))
   }
 
-  /// The document key for the associated data. `_id` is taken as
-  /// Core's entities read it: an ObjectId as hex, a string as is.
+  /// The document key for the associated data ([FieldId::aad]):
+  /// `_id`, as Core's entities read it. An ObjectId as hex, a string
+  /// as is.
   fn doc_key(&self, doc: &Document) -> anyhow::Result<String> {
-    match self.doc_key {
-      DocKey::ObjectId => match doc.get("_id") {
-        Some(Bson::ObjectId(id)) => Ok(id.to_hex()),
-        Some(Bson::String(id)) => Ok(id.clone()),
-        _ => Err(anyhow!("Document has no usable _id")),
-      },
-      DocKey::Field(key) => doc
-        .get_str(key)
-        .map(str::to_string)
-        .with_context(|| format!("Document has no string '{key}'")),
+    match doc.get("_id") {
+      Some(Bson::ObjectId(id)) => Ok(id.to_hex()),
+      Some(Bson::String(id)) => Ok(id.clone()),
+      _ => Err(anyhow!("Document has no usable _id")),
     }
   }
 
@@ -149,9 +122,8 @@ impl SealedField {
     })
   }
 
-  /// Compare-and-swap filter: the document as read. Besides the
-  /// value, the doc key, so a concurrent change of it is a conflict
-  /// too.
+  /// Compare-and-swap filter: the document `id` with the value as
+  /// read.
   ///
   /// A long text is pinned by its head ([pin]): the whole value in the
   /// filter next to its sealed form in the `$set` can make a command
@@ -159,18 +131,8 @@ impl SealedField {
   /// fail the sweep (and with it Core's start). The rest (the
   /// TOTP recovery codes, a passkey stored before encryption) is
   /// short, and compared whole.
-  fn cas_filter(
-    &self,
-    id: &Bson,
-    doc: &Document,
-    old: &Bson,
-  ) -> Document {
+  fn cas_filter(&self, id: &Bson, old: &Bson) -> Document {
     let mut filter = doc! { "_id": id.clone() };
-    if let DocKey::Field(key) = self.doc_key {
-      // `null` matches missing too.
-      let value = get_path(doc, key).cloned().unwrap_or(Bson::Null);
-      filter.insert(key, value);
-    }
     match (self.shape, old) {
       (Shape::Str | Shape::JsonOrStr, Bson::String(text)) => {
         filter.insert(self.field.path, pin(text));
@@ -502,7 +464,7 @@ async fn sweep_field(
     let tally = value.tally;
     let result = collection
       .update_one(
-        field.cas_filter(id, &doc, old),
+        field.cas_filter(id, old),
         doc! { "$set": { field.field.path: new } },
       )
       .await
@@ -909,7 +871,6 @@ mod tests {
         fields::USER_TOTP_SECRET,
         fields::USER_TOTP_RECOVERY_CODES,
         fields::USER_PASSKEY,
-        fields::LOGIN_PROVIDER_CLIENT_SECRET,
         fields::SUPPORTER_KEY,
         fields::ALERTER_ENDPOINT_URL,
       ]
@@ -923,24 +884,13 @@ mod tests {
 
   #[test]
   fn cas_filter_pins_what_was_read() {
-    let provider = registry()
+    let alerter = registry()
       .into_iter()
-      .find(|f| f.field == fields::LOGIN_PROVIDER_CLIENT_SECRET)
+      .find(|f| f.field == fields::ALERTER_ENDPOINT_URL)
       .unwrap();
-    let doc = doc! {
-      "_id": "abc",
-      "provider_id": "github",
-      "config": { "params": { "client_secret": "v" } },
-    };
-    let filter =
-      provider.cas_filter(&Bson::from("abc"), &doc, &Bson::from("v"));
     assert_eq!(
-      filter,
-      doc! {
-        "_id": "abc",
-        "provider_id": "github",
-        "config.params.client_secret": "v",
-      }
+      alerter.cas_filter(&Bson::from("abc"), &Bson::from("v")),
+      doc! { "_id": "abc", "config.endpoint.params.url": "v" }
     );
   }
 
@@ -959,7 +909,7 @@ mod tests {
       "_id": "abc",
       "config": { "endpoint": { "params": { "url": &url } } },
     };
-    let filter = alerter.cas_filter(&id, &doc, &Bson::from(&url));
+    let filter = alerter.cas_filter(&id, &Bson::from(&url));
     assert!(size(&filter) < 1024, "{}", size(&filter));
     assert!(
       filter
@@ -972,8 +922,7 @@ mod tests {
     // Short arrays of strings are compared whole.
     let codes = field(fields::USER_TOTP_RECOVERY_CODES);
     let value = Bson::Array(vec![Bson::from("a"), Bson::from("b")]);
-    let doc = doc! { "_id": "abc", "totp": { "recovery_codes": value.clone() } };
-    let filter = codes.cas_filter(&id, &doc, &value);
+    let filter = codes.cas_filter(&id, &value);
     assert_eq!(filter.get(codes.field.path), Some(&value));
   }
 

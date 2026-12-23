@@ -11,9 +11,7 @@ use crate::{
   entities::{I64, MongoId},
 };
 
-use super::{
-  ResourceTargetVariant, permission::PermissionLevelAndSpecifics,
-};
+use super::ResourceTargetVariant;
 
 /// Generates a utoipa schema type for a type alias of a generic type,
 /// eg. `Server = Resource<ServerConfig, ServerInfo>`.
@@ -104,12 +102,6 @@ where
   #[builder(default)]
   pub config: Config,
 
-  /// Set a base permission level that all users will have on the
-  /// resource.
-  #[serde(default)]
-  #[builder(default)]
-  pub base_permission: PermissionLevelAndSpecifics,
-
   /// When description last updated
   #[serde(default)]
   #[builder(setter(skip))]
@@ -124,7 +116,6 @@ impl<C: Default, I: Default> Default for Resource<C, I> {
       description: String::new(),
       info: I::default(),
       config: C::default(),
-      base_permission: Default::default(),
       updated_at: 0,
     }
   }

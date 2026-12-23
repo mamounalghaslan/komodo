@@ -1,6 +1,6 @@
 import { EntityHeader, EntityHeaderProps } from "mogh_ui";
 import { UsableResource } from ".";
-import { useInvalidate, usePermissions, useWrite } from "@/lib/hooks";
+import { useInvalidate, useCanWrite, useWrite } from "@/lib/hooks";
 import { notifications } from "@mantine/notifications";
 import ResourceHeaderAction from "./header-action";
 
@@ -15,7 +15,7 @@ export default function ResourceHeader({
   ...props
 }: ResourceHeaderProps) {
   const inv = useInvalidate();
-  const { canWrite } = usePermissions({ type, id });
+  const canWrite = useCanWrite();
   const { mutateAsync: rename, isPending: renamePending } = useWrite(
     `Rename${type}`,
     {

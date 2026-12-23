@@ -18,12 +18,8 @@ use database::{
 };
 use formatting::format_serror;
 use futures_util::{TryStreamExt, future::join_all};
-use indexmap::IndexSet;
 use komodo_client::entities::{
   Operation, ResourceTarget, ResourceTargetVariant, komodo_timestamp,
-  permission::{
-    PermissionLevel, PermissionLevelAndSpecifics, SpecificPermission,
-  },
   resource::{AddFilters, Resource, ResourceQuery},
   to_general_name,
   update::Update,
@@ -38,7 +34,7 @@ use self::config_toml::config_toml;
 use crate::{
   helpers::{
     all_resources::refresh_all_resources_cache,
-    create_permission, flatten_document,
+    flatten_document,
     query::id_or_name_filter,
     status::{
       NotFoundContext as _, bad_request, conflict,
@@ -46,7 +42,6 @@ use crate::{
     },
     update::{add_update, make_update},
   },
-  permission::{get_check_permissions, list_resources_for_user},
   state::db_client,
 };
 
@@ -58,7 +53,7 @@ mod server;
 
 pub use server::{
   PeripheryKey, ServerKeyRotation, check_key_free, key_pin_lock,
-  lock_key_rotation, may_name_server, periphery_before_v2_4,
+  lock_key_rotation, periphery_before_v2_4,
   promote_pending_public_key, rotate_server_keys, server_with_key,
   update_server_key,
 };
@@ -113,13 +108,6 @@ pub trait KomodoResource {
     Document::new()
   }
 
-  /// The resources of this type in the all resources cache
-  /// ([crate::state::all_resources_cache]), reloaded after every
-  /// write and every 15 s: to read many of them without the database.
-  fn cached(
-    all: &crate::helpers::all_resources::AllResourcesById,
-  ) -> &HashMap<String, Resource<Self::Config, Self::Info>>;
-
   async fn to_list_item(
     resource: Resource<Self::Config, Self::Info>,
   ) -> Self::ListItem;
@@ -137,12 +125,6 @@ pub trait KomodoResource {
   /// The name as it is stored.
   fn validated_name(name: &str) -> String {
     to_general_name(name)
-  }
-
-  /// These permissions go to the creator of the resource,
-  /// and include full access to the resource.
-  fn creator_specific_permissions() -> IndexSet<SpecificPermission> {
-    IndexSet::new()
   }
 
   /// The secrets of the config which are stored encrypted,
@@ -168,11 +150,8 @@ pub trait KomodoResource {
 
   fn create_operation() -> Operation;
 
-  fn user_can_create(user: &User) -> bool;
-
   async fn validate_create_config(
     config: &mut Self::PartialConfig,
-    user: &User,
   ) -> anyhow::Result<()>;
 
   async fn default_info() -> anyhow::Result<Self::Info> {
@@ -205,7 +184,6 @@ pub trait KomodoResource {
   async fn validate_update_config(
     id: &str,
     config: &mut Self::PartialConfig,
-    user: &User,
   ) -> anyhow::Result<()>;
 
   /// Should be overridden for enum configs, eg Alerter.
@@ -294,7 +272,7 @@ fn empty_name_or_id<T: KomodoResource>() -> String {
 // LIST
 // ======
 
-/// Get full resource list with no permissions check.
+/// The full resources, sorted by name.
 pub async fn list_all_resources<T: KomodoResource>(
   filters: impl Into<Option<Document>>,
   limit: impl Into<Option<i64>>,
@@ -320,14 +298,13 @@ pub struct ListItemsQueryOptions<T: KomodoResource> {
 
 /// List item pagination for the `List<Resource>` apis, driving the
 /// mongo cursor directly instead of collecting the full resource
-/// list in memory. Each resource pulled from the cursor is checked
-/// against the user permissions and converted to its list item, and
-/// `filter` is applied before the item counts toward `limit` / `page`.
+/// list in memory. Each resource pulled from the cursor is converted
+/// to its list item, and `filter` is applied before the item counts toward `limit` / `page`.
 /// This is required because some list item fields (eg. state,
 /// update available) are computed from in-memory caches rather than
 /// stored on the database, so they cannot be part of the db query.
 /// Stops pulling from the cursor as soon as the page is full.
-pub async fn list_items_for_user<T: KomodoResource>(
+pub async fn list_items<T: KomodoResource>(
   query: ResourceQuery<T::QuerySpecifics>,
   ListItemsQueryOptions {
     limit,
@@ -335,16 +312,10 @@ pub async fn list_items_for_user<T: KomodoResource>(
     sort_desc,
     sort_by,
   }: ListItemsQueryOptions<T>,
-  user: &User,
-  permission: PermissionLevelAndSpecifics,
   filter: impl Fn(&T::ListItem) -> bool,
 ) -> anyhow::Result<Vec<T::ListItem>> {
   let mut filters = Document::new();
   query.add_filters(&mut filters);
-
-  let permits =
-    crate::permission::load_list_permits::<T>(user, permission)
-      .await?;
 
   let direction = if sort_desc { -1 } else { 1 };
   let sort = match &sort_by {
@@ -382,9 +353,6 @@ pub async fn list_items_for_user<T: KomodoResource>(
       .await
       .context("Failed to pull next resource from db cursor")?
     {
-      if !permits.permitted::<T>(&resource) {
-        continue;
-      }
       let item = T::to_list_item(resource).await;
       if !filter(&item) {
         continue;
@@ -406,9 +374,6 @@ pub async fn list_items_for_user<T: KomodoResource>(
       .await
       .context("Failed to pull next resource from db cursor")?
     {
-      if !permits.permitted::<T>(&resource) {
-        continue;
-      }
       let item = T::to_list_item(resource).await;
       if !filter(&item) {
         continue;
@@ -444,37 +409,41 @@ pub enum ListItemSort<I> {
 pub type InMemoryListItemSortFn<I> =
   Box<dyn Fn(&I, &I) -> std::cmp::Ordering + Send>;
 
-pub async fn list_for_user<T: KomodoResource>(
+/// The list items of the resources matching `query`, sorted by name.
+pub async fn list_for_query<T: KomodoResource>(
   query: ResourceQuery<T::QuerySpecifics>,
-  limit: impl Into<Option<i64>>,
-  skip: impl Into<Option<u64>>,
-  user: &User,
-  permission: PermissionLevelAndSpecifics,
 ) -> anyhow::Result<Vec<T::ListItem>> {
   let mut filters = Document::new();
   query.add_filters(&mut filters);
-  let list = list_resources_for_user::<T>(
-    filters, limit, skip, user, permission,
-  )
-  .await?
-  .into_iter()
-  .map(|resource| T::to_list_item(resource));
+  let list = list_all_resources::<T>(filters, None, None)
+    .await?
+    .into_iter()
+    .map(|resource| T::to_list_item(resource));
   Ok(join_all(list).await)
 }
 
-/// Same as [list_full_for_user], but applies an additional in-memory
+/// The full resources matching `query`, sorted by name.
+pub async fn list_full<T: KomodoResource>(
+  query: ResourceQuery<T::QuerySpecifics>,
+  limit: impl Into<Option<i64>>,
+  skip: impl Into<Option<u64>>,
+) -> anyhow::Result<Vec<Resource<T::Config, T::Info>>> {
+  let mut filters = Document::new();
+  query.add_filters(&mut filters);
+  list_all_resources::<T>(filters, limit, skip).await
+}
+
+/// Same as [list_full], but applies an additional in-memory
 /// `filter` (eg. by state computed from the in memory caches), with
 /// limit / page applied after the filter. Required because such
 /// filters cannot be expressed in the db level query.
 ///
 /// `filter` receives each resource by value, and returns
 /// `Some(resource)` to keep it in the results, or `None` to drop it.
-pub async fn list_full_for_user_filtered<T: KomodoResource, F>(
+pub async fn list_full_filtered<T: KomodoResource, F>(
   query: ResourceQuery<T::QuerySpecifics>,
   limit: u64,
   page: u64,
-  user: &User,
-  permission: PermissionLevelAndSpecifics,
   filter: impl Fn(Resource<T::Config, T::Info>) -> F,
 ) -> anyhow::Result<Vec<Resource<T::Config, T::Info>>>
 where
@@ -482,36 +451,37 @@ where
 {
   let mut filters = Document::new();
   query.add_filters(&mut filters);
-  let permits =
-    crate::permission::load_list_permits::<T>(user, permission)
-      .await?;
-  crate::permission::list_resources_with_permits::<T, _>(
-    &permits,
-    Some(filters),
-    Some(limit as i64),
-    Some(page.saturating_mul(limit)),
-    filter,
-  )
-  .await
-}
+  let mut cursor = T::coll()
+    .find(known::<T>(filters))
+    .sort(doc! { "name": 1 })
+    .await
+    .with_context(|| {
+      format!("Failed to query db for {}s", T::resource_type())
+    })?;
 
-pub async fn list_full_for_user<T: KomodoResource>(
-  query: ResourceQuery<T::QuerySpecifics>,
-  limit: impl Into<Option<i64>>,
-  skip: impl Into<Option<u64>>,
-  user: &User,
-  permissions: PermissionLevelAndSpecifics,
-) -> anyhow::Result<Vec<Resource<T::Config, T::Info>>> {
-  let mut filters = Document::new();
-  query.add_filters(&mut filters);
-  list_resources_for_user::<T>(
-    filters,
-    limit,
-    skip,
-    user,
-    permissions,
-  )
-  .await
+  let skip = page.saturating_mul(limit);
+  let mut skipped = 0;
+  let mut resources = Vec::new();
+
+  while let Some(resource) = cursor
+    .try_next()
+    .await
+    .context("Failed to pull next resource from db cursor")?
+  {
+    let Some(resource) = filter(resource).await else {
+      continue;
+    };
+    if skipped < skip {
+      skipped += 1;
+      continue;
+    }
+    resources.push(resource);
+    if limit != 0 && resources.len() as u64 >= limit {
+      break;
+    }
+  }
+
+  Ok(resources)
 }
 
 pub type IdResourceMap<T> = HashMap<
@@ -596,16 +566,6 @@ pub async fn create<T: KomodoResource>(
   info: Option<T::Info>,
   user: &User,
 ) -> mogh_error::Result<Resource<T::Config, T::Info>> {
-  if !T::user_can_create(user) {
-    return Err(
-      anyhow!(
-        "User does not have permissions to create {}.",
-        T::resource_type()
-      )
-      .status_code(StatusCode::FORBIDDEN),
-    );
-  }
-
   if name.is_empty() {
     return Err(
       anyhow!("Must provide non-empty name for resource")
@@ -640,7 +600,7 @@ pub async fn create<T: KomodoResource>(
   // carry no value to create with.
   secrets::clear_redacted_partial::<T>(&mut config);
 
-  T::validate_create_config(&mut config, user).await?;
+  T::validate_create_config(&mut config).await?;
 
   let mut resource = Resource::<T::Config, T::Info> {
     // Generated up front: the secrets are
@@ -654,7 +614,6 @@ pub async fn create<T: KomodoResource>(
     } else {
       T::default_info().await?
     },
-    base_permission: PermissionLevel::None.into(),
     updated_at: start_ts,
   };
 
@@ -684,14 +643,6 @@ pub async fn create<T: KomodoResource>(
   let mut resource = get::<T>(&resource_id).await?;
   let target = T::resource_target(resource_id);
 
-  create_permission(
-    user,
-    target.clone(),
-    PermissionLevel::Write,
-    T::creator_specific_permissions(),
-  )
-  .await;
-
   let mut update = make_update(target, T::create_operation(), user);
   update.start_ts = start_ts;
   update.push_simple_log(
@@ -718,12 +669,7 @@ pub async fn create<T: KomodoResource>(
   update.finalize();
   add_update(update).await?;
 
-  // The creator has write permissions.
-  secrets::open_or_redact_config::<T>(
-    &resource.id,
-    &mut resource.config,
-    true,
-  );
+  secrets::open_or_redact::<T>(&mut resource);
 
   Ok(resource)
 }
@@ -737,12 +683,7 @@ pub async fn update<T: KomodoResource>(
   mut config: T::PartialConfig,
   user: &User,
 ) -> anyhow::Result<Resource<T::Config, T::Info>> {
-  let resource = get_check_permissions::<T>(
-    id_or_name,
-    user,
-    PermissionLevel::Write.into(),
-  )
-  .await?;
+  let resource = get::<T>(id_or_name).await?;
 
   if T::busy_for_update(&resource.id).await? {
     return Err(busy::<T>());
@@ -754,7 +695,7 @@ pub async fn update<T: KomodoResource>(
   secrets::open_config::<T>(&resource.id, &mut current);
   secrets::restore_redacted_partial::<T>(&mut config, &current);
 
-  T::validate_update_config(&resource.id, &mut config, user).await?;
+  T::validate_update_config(&resource.id, &mut config).await?;
 
   // Gets a diff object.
   let diff = current.partial_diff(config);
@@ -829,17 +770,12 @@ pub async fn update<T: KomodoResource>(
 }
 
 /// The resource an update answers with, whether it changed anything
-/// or not: as Get<Resource> returns it to a user with Write (the
-/// updater), its config secrets opened.
+/// or not: as Get<Resource> returns it, its config secrets opened.
 /// The UI writes the response straight into its Get<Resource> cache.
 fn update_response<T: KomodoResource>(
   mut resource: Resource<T::Config, T::Info>,
 ) -> Resource<T::Config, T::Info> {
-  secrets::open_or_redact_config::<T>(
-    &resource.id,
-    &mut resource.config,
-    true,
-  );
+  secrets::open_or_redact::<T>(&mut resource);
   resource
 }
 
@@ -856,21 +792,15 @@ impl ResourceMetaUpdate {
 pub async fn update_meta<T: KomodoResource>(
   id_or_name: &str,
   meta: ResourceMetaUpdate,
-  user: &User,
 ) -> anyhow::Result<()> {
-  let resource = get_check_permissions::<T>(
-    id_or_name,
-    user,
-    PermissionLevel::Write.into(),
-  )
-  .await?;
+  let resource = get::<T>(id_or_name).await?;
   // Nothing to write, nor to reload the cache for.
   if meta.is_none() {
     return Ok(());
   }
   let set = meta_set(meta.description);
-  // By the id of the resource the permission was checked on, so a
-  // rename meanwhile can't move the write to another resource.
+  // By the id of the resource found above, so a rename
+  // meanwhile can't move the write to another resource.
   T::coll()
     .update_one(
       doc! { "_id": ObjectId::from_str(&resource.id)? },
@@ -900,12 +830,7 @@ pub async fn rename<T: KomodoResource>(
   name: &str,
   user: &User,
 ) -> anyhow::Result<Update> {
-  let resource = get_check_permissions::<T>(
-    id_or_name,
-    user,
-    PermissionLevel::Write.into(),
-  )
-  .await?;
+  let resource = get::<T>(id_or_name).await?;
 
   let mut update = make_update(
     T::resource_target(resource.id.clone()),
@@ -1059,12 +984,7 @@ pub async fn delete<T: KomodoResource>(
   id_or_name: &str,
   user: &User,
 ) -> anyhow::Result<Resource<T::Config, T::Info>> {
-  let resource = get_check_permissions::<T>(
-    id_or_name,
-    user,
-    PermissionLevel::Write.into(),
-  )
-  .await?;
+  let resource = get::<T>(id_or_name).await?;
 
   if T::busy(&resource.id).await? {
     return Err(busy::<T>());
@@ -1084,9 +1004,6 @@ pub async fn delete<T: KomodoResource>(
       format!("Failed to delete {} from database", T::resource_type())
     })?;
 
-  // Only once the resource is gone: should the delete fail, the users
-  // keep their permissions on the resource, to see it and try again.
-  delete_all_permissions_on_resource(target.clone()).await;
   remove_from_recently_viewed(target.clone()).await;
 
   update.push_simple_log(
@@ -1116,13 +1033,8 @@ pub async fn delete<T: KomodoResource>(
   update.finalize();
   add_update(update).await?;
 
-  // The deleter has write permissions.
   let mut resource = resource;
-  secrets::open_or_redact_config::<T>(
-    &resource.id,
-    &mut resource.config,
-    true,
-  );
+  secrets::open_or_redact::<T>(&mut resource);
 
   Ok(resource)
 }
@@ -1277,27 +1189,6 @@ impl AlerterSweep {
 }
 
 // =======
-
-#[instrument("DeleteAllPermissionsOnResource")]
-pub async fn delete_all_permissions_on_resource<T>(target: T)
-where
-  T: Into<ResourceTarget> + std::fmt::Debug,
-{
-  let target: ResourceTarget = target.into();
-  let (variant, id) = target.extract_variant_id();
-  if let Err(e) = db_client()
-    .permissions
-    .delete_many(doc! {
-      "resource_target.type": variant.as_ref(),
-      "resource_target.id": &id
-    })
-    .await
-  {
-    warn!(
-      "Failed to delete_many permissions matching target {target:?} | {e:#}"
-    );
-  }
-}
 
 #[instrument("RemoveFromRecentlyViewed")]
 pub async fn remove_from_recently_viewed<T>(resource: T)
@@ -1565,8 +1456,7 @@ mod tests {
     );
   }
 
-  /// An update answers like Get<Resource> does its Write user, also
-  /// when it changes nothing: the resource as `get` reads it, its
+  /// An update answers like Get<Resource> does, also when it changes nothing: the resource as `get` reads it, its
   /// config secrets opened.
   #[test]
   fn update_responses_open_the_secrets() {

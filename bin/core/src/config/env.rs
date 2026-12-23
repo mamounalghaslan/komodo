@@ -17,23 +17,7 @@ use zeroize::Zeroizing;
 /// The older names of variables, still read: `(older, current)`.
 /// With both set, the current one is used and the older one ignored
 /// with a warning.
-///
-/// The OAuth client credentials were named when their fields were
-/// `id` / `secret` (`KOMODO_GITHUB_OAUTH_ID`). They are read under
-/// the names of their fields too (`KOMODO_GITHUB_OAUTH_CLIENT_ID`),
-/// the form of `KOMODO_OIDC_CLIENT_ID` and of Cicada's variables, as
-/// the current ones.
-pub(super) const ALIASES: [(&str, &str); 14] = [
-  ("KOMODO_GITHUB_OAUTH_ID", "KOMODO_GITHUB_OAUTH_CLIENT_ID"),
-  (
-    "KOMODO_GITHUB_OAUTH_SECRET",
-    "KOMODO_GITHUB_OAUTH_CLIENT_SECRET",
-  ),
-  ("KOMODO_GOOGLE_OAUTH_ID", "KOMODO_GOOGLE_OAUTH_CLIENT_ID"),
-  (
-    "KOMODO_GOOGLE_OAUTH_SECRET",
-    "KOMODO_GOOGLE_OAUTH_CLIENT_SECRET",
-  ),
+pub(super) const ALIASES: [(&str, &str); 10] = [
   (
     "KOMODO_PERIPHERY_PUBLIC_KEY",
     "KOMODO_PERIPHERY_PUBLIC_KEYS",
@@ -54,38 +38,18 @@ pub(super) const ALIASES: [(&str, &str); 14] = [
 /// (`#[serde(alias)]`), which a config file may use: `(field, key)`.
 /// The file's value moves to the field's own key before the
 /// variables are set, so they set one field of it.
-const KEY_ALIASES: [(&str, &str); 7] = [
+const KEY_ALIASES: [(&str, &str); 3] = [
   ("database", "mongo"),
   ("first_server_address", "first_server"),
   ("periphery_public_keys", "periphery_public_key"),
-  ("google_oauth.client_id", "id"),
-  ("google_oauth.client_secret", "secret"),
-  ("github_oauth.client_id", "id"),
-  ("github_oauth.client_secret", "secret"),
-];
-
-/// The login provider tables a config file may also spell flat, as
-/// top-level keys with a prefix (`oidc_enabled` for `oidc.enabled`,
-/// the spelling of every config since 2.3.3): `(table, prefix)`.
-/// The table spelling loads too (`[google_oauth]`, as 2.3.3 wrote
-/// it), and the variables are the same either way.
-const FLAT_PREFIXES: [(&str, &str); 5] = [
-  ("oidc", "oidc_"),
-  ("oidc_token_exchange", "oidc_token_exchange_"),
-  ("github_oauth", "github_oauth_"),
-  ("google_oauth", "google_oauth_"),
-  (
-    "google_oauth_token_exchange",
-    "google_oauth_token_exchange_",
-  ),
 ];
 
 /// Core's environment variables, see the module docs. The table is
 /// derived from the config type: every leaf of `CoreConfig::default()`
 /// (as it serializes, so a field added to the config gets its
 /// variable with it), named `KOMODO_` and its path uppercased. The
-/// older names, the keys a field is also read under and the tables spelled
-/// flat are listed here, as the type doesn't carry them.
+/// older names and the keys a field is also read under are listed here,
+/// as the type doesn't carry them.
 pub(super) fn core_env_source() -> EnvSource {
   let env = EnvSource::new("KOMODO_")
     .fields_of(&CoreConfig::default())
@@ -99,12 +63,9 @@ pub(super) fn core_env_source() -> EnvSource {
   let env = ALIASES
     .into_iter()
     .fold(env, |env, (older, current)| env.alias(older, current));
-  let env = KEY_ALIASES
+  KEY_ALIASES
     .into_iter()
-    .fold(env, |env, (path, key)| env.key_alias(path, key));
-  FLAT_PREFIXES
-    .into_iter()
-    .fold(env, |env, (path, prefix)| env.flat_prefix(path, prefix))
+    .fold(env, |env, (path, key)| env.key_alias(path, key))
     // Compose files and container platforms set `TZ`, also for the
     // other programs of the container: read when KOMODO_TIMEZONE
     // isn't set, without a warning when both are.
@@ -253,9 +214,7 @@ mod tests {
   /// Every variable Core reads, by the name it had before the
   /// environment became a mogh_config source (the fields of the
   /// `Env` struct it was read into, and the config template's `Env:`
-  /// lines): each keeps working under that name. The OAuth client
-  /// credentials are here under their current names, their earlier
-  /// ones in [OLD_NAME_ROWS].
+  /// lines): each keeps working under that name.
   const ROWS: &[Row] = rows! {
     "KOMODO_TITLE" = "Env Title" => |c| c.title == "Env Title";
     "KOMODO_HOST" = "https://komodo.env.example" => |c| c.host == "https://komodo.env.example";
@@ -279,57 +238,18 @@ mod tests {
     "KOMODO_KEEP_UPDATES_FOR_DAYS" = "5" => |c| c.keep_updates_for_days == 5;
     "KOMODO_BACKUPS_FOLDER" = "/env/backups" => |c| c.backups_folder == Path::new("/env/backups");
     "KOMODO_MAX_BACKUPS" = "6" => |c| c.max_backups == 6;
-    "KOMODO_TRANSPARENT_MODE" = "true" => |c| c.transparent_mode;
     "KOMODO_DEFAULT_PAGINATION_LIMIT" = "25" => |c| c.default_pagination_limit == 25;
     "KOMODO_UI_WRITE_DISABLED" = "true" => |c| c.ui_write_disabled;
-    "KOMODO_ENABLE_NEW_USERS" = "true" => |c| c.enable_new_users;
-    "KOMODO_DISABLE_USER_REGISTRATION" = "true" => |c| c.disable_user_registration;
-    "KOMODO_DISABLE_LOCAL_USER_REGISTRATION" = "false" => |c| c.disable_local_user_registration == Some(false);
-    "KOMODO_DISABLE_OIDC_USER_REGISTRATION" = "true" => |c| c.disable_oidc_user_registration == Some(true);
     "KOMODO_LOCK_LOGIN_CREDENTIALS_FOR" = "demo, admin" => |c| c.lock_login_credentials_for == ["demo", "admin"];
     "KOMODO_DISABLE_CONFIRM_DIALOG" = "true" => |c| c.disable_confirm_dialog;
-    "KOMODO_DISABLE_NON_ADMIN_CREATE" = "true" => |c| c.disable_non_admin_create;
     "KOMODO_DISABLE_WEBSOCKET_RECONNECT" = "true" => |c| c.disable_websocket_reconnect;
     "KOMODO_LOCAL_AUTH" = "true" => |c| c.local_auth;
     "KOMODO_MIN_PASSWORD_LENGTH" = "12" => |c| c.min_password_length == 12;
     "KOMODO_INIT_ADMIN_USERNAME" = "env-admin" => |c| c.init_admin_username.as_deref() == Some("env-admin");
     "KOMODO_INIT_ADMIN_PASSWORD" = "env-admin-password" => |c| c.init_admin_password == "env-admin-password";
-    "KOMODO_INIT_ADMIN_SIGNING_KEY" = "MCowBQYDK2VwAyEAenvpublickey" => |c| c.init_admin_signing_key.as_deref() == Some("MCowBQYDK2VwAyEAenvpublickey");
-    "KOMODO_INIT_ADMIN_SIGNING_KEY_NAME" = "terraform" => |c| c.init_admin_signing_key_name == "terraform";
-    "KOMODO_INIT_ADMIN_SIGNING_KEY_EXPIRES" = "90d" => |c| c.init_admin_signing_key_expires == "90d";
-    "KOMODO_INIT_ADMIN_SIGNING_KEY_CIDR_WHITELIST" = "10.0.0.0/8, 192.168.1.1" => |c| c.init_admin_signing_key_cidr_whitelist == ["10.0.0.0/8", "192.168.1.1"];
-    "KOMODO_EXTRA_HOSTS" = "http://komodo-core:9120, http://10.0.0.5:9120" => |c| c.extra_hosts == ["http://komodo-core:9120", "http://10.0.0.5:9120"];
-    "KOMODO_SIGNED_REQUEST_TIMESTAMP_TOLERANCE_MS" = "5000" => |c| c.signed_request_timestamp_tolerance_ms == 5000;
-    "KOMODO_SIGNED_REQUEST_POST_QUANTUM_SIGNATURES" = "required" => |c| c.signed_request_post_quantum_signatures == mogh_auth_client::config::PostQuantumSignatures::Required;
-    "KOMODO_OIDC_ENABLED" = "true" => |c| c.oidc.enabled;
-    "KOMODO_OIDC_PROVIDER" = "https://oidc.env.example" => |c| c.oidc.provider == "https://oidc.env.example";
-    "KOMODO_OIDC_REDIRECT_HOST" = "https://oidc.public.example" => |c| c.oidc.redirect_host == "https://oidc.public.example";
-    "KOMODO_OIDC_CLIENT_ID" = "env-oidc-client" => |c| c.oidc.client_id == "env-oidc-client";
-    "KOMODO_OIDC_CLIENT_SECRET" = "env-oidc-secret" => |c| c.oidc.client_secret == "env-oidc-secret";
-    "KOMODO_OIDC_USE_FULL_EMAIL" = "true" => |c| c.oidc.use_full_email;
-    "KOMODO_OIDC_ADDITIONAL_AUDIENCES" = "cli, other" => |c| c.oidc.additional_audiences == ["cli", "other"];
-    "KOMODO_OIDC_AUTO_REDIRECT" = "true" => |c| c.oidc.auto_redirect;
-    "KOMODO_OIDC_ADDITIONAL_SCOPES" = "groups" => |c| c.oidc.additional_scopes == ["groups"];
-    "KOMODO_OIDC_GROUPS_CLAIM" = "realm_access.roles" => |c| c.oidc.groups_claim == "realm_access.roles";
-    "KOMODO_OIDC_ALLOWED_GROUPS" = " users ,ops," => |c| c.oidc.allowed_groups == ["users", "ops"];
-    "KOMODO_OIDC_ADMIN_GROUPS" = "admins" => |c| c.oidc.admin_groups == ["admins"];
-    "KOMODO_OIDC_TOKEN_EXCHANGE_ENABLED" = "true" => |c| c.oidc_token_exchange.enabled;
-    "KOMODO_OIDC_TOKEN_EXCHANGE_AUDIENCES" = "cli" => |c| c.oidc_token_exchange.audiences == ["cli"];
-    "KOMODO_OIDC_TOKEN_EXCHANGE_MAX_TOKEN_AGE_SECS" = "300" => |c| c.oidc_token_exchange.max_token_age_secs == 300;
-    "KOMODO_GOOGLE_OAUTH_ENABLED" = "true" => |c| c.google_oauth.enabled;
-    "KOMODO_GOOGLE_OAUTH_CLIENT_ID" = "env-google-id" => |c| c.google_oauth.client_id == "env-google-id";
-    "KOMODO_GOOGLE_OAUTH_CLIENT_SECRET" = "env-google-secret" => |c| c.google_oauth.client_secret == "env-google-secret";
-    "KOMODO_GOOGLE_OAUTH_TOKEN_EXCHANGE_ENABLED" = "true" => |c| c.google_oauth_token_exchange.enabled;
-    "KOMODO_GOOGLE_OAUTH_TOKEN_EXCHANGE_AUDIENCES" = "a, b" => |c| c.google_oauth_token_exchange.audiences == ["a", "b"];
-    "KOMODO_GOOGLE_OAUTH_TOKEN_EXCHANGE_MAX_TOKEN_AGE_SECS" = "120" => |c| c.google_oauth_token_exchange.max_token_age_secs == 120;
-    "KOMODO_GITHUB_OAUTH_ENABLED" = "true" => |c| c.github_oauth.enabled;
-    "KOMODO_GITHUB_OAUTH_CLIENT_ID" = "env-github-id" => |c| c.github_oauth.client_id == "env-github-id";
-    "KOMODO_GITHUB_OAUTH_CLIENT_SECRET" = "env-github-secret" => |c| c.github_oauth.client_secret == "env-github-secret";
     "KOMODO_AUTH_RATE_LIMIT_DISABLED" = "true" => |c| c.auth_rate_limit_disabled;
     "KOMODO_AUTH_RATE_LIMIT_MAX_ATTEMPTS" = "9" => |c| c.auth_rate_limit_max_attempts == 9;
     "KOMODO_AUTH_RATE_LIMIT_WINDOW_SECONDS" = "45" => |c| c.auth_rate_limit_window_seconds == 45;
-    "KOMODO_AUTH_LOGIN_START_LIMIT" = "10" => |c| c.auth_login_start_limit == 10;
-    "KOMODO_AUTH_LOGIN_START_WINDOW_SECONDS" = "30" => |c| c.auth_login_start_window_seconds == 30;
     "KOMODO_CORS_ALLOWED_ORIGINS" = "https://a.example, https://b.example" => |c| c.cors_allowed_origins == ["https://a.example", "https://b.example"];
     "KOMODO_CORS_ALLOW_CREDENTIALS" = "true" => |c| c.cors_allow_credentials;
     "KOMODO_SESSION_ALLOW_CROSS_SITE" = "true" => |c| c.session_allow_cross_site;
@@ -376,10 +296,6 @@ mod tests {
     "KOMODO_MONGO_PASSWORD" = "old-password" => |c| c.database.password == "old-password";
     "KOMODO_MONGO_APP_NAME" = "old_app" => |c| c.database.app_name == "old_app";
     "KOMODO_MONGO_DB_NAME" = "old_db" => |c| c.database.db_name == "old_db";
-    "KOMODO_GOOGLE_OAUTH_ID" = "old-google-id" => |c| c.google_oauth.client_id == "old-google-id";
-    "KOMODO_GOOGLE_OAUTH_SECRET" = "old-google-secret" => |c| c.google_oauth.client_secret == "old-google-secret";
-    "KOMODO_GITHUB_OAUTH_ID" = "old-github-id" => |c| c.github_oauth.client_id == "old-github-id";
-    "KOMODO_GITHUB_OAUTH_SECRET" = "old-github-secret" => |c| c.github_oauth.client_secret == "old-github-secret";
     "KOMODO_CLI_BACKUPS_FOLDER" = "/old/backups" => |c| c.backups_folder == Path::new("/old/backups");
     "KOMODO_CLI_MAX_BACKUPS" = "8" => |c| c.max_backups == 8;
     "TZ" = "Europe/Berlin" => |c| c.timezone == "Europe/Berlin";
@@ -431,30 +347,6 @@ mod tests {
     .unwrap();
     assert_eq!(config.database.address, "current:27017");
     assert_eq!(config.timezone, "America/New_York");
-    // The OAuth client credentials under the names of their fields
-    // (KOMODO_GITHUB_OAUTH_CLIENT_ID, as KOMODO_OIDC_CLIENT_ID) are
-    // the current names.
-    let config = load(&[
-      ("KOMODO_GITHUB_OAUTH_CLIENT_ID", "current-github-id"),
-      ("KOMODO_GITHUB_OAUTH_ID", "old-github-id"),
-      ("KOMODO_GITHUB_OAUTH_CLIENT_SECRET", "current-github-secret"),
-      ("KOMODO_GITHUB_OAUTH_SECRET", "old-github-secret"),
-      ("KOMODO_GOOGLE_OAUTH_CLIENT_ID", "current-google-id"),
-      ("KOMODO_GOOGLE_OAUTH_ID", "old-google-id"),
-      ("KOMODO_GOOGLE_OAUTH_CLIENT_SECRET", "current-google-secret"),
-      ("KOMODO_GOOGLE_OAUTH_SECRET", "old-google-secret"),
-    ])
-    .unwrap();
-    assert_eq!(config.github_oauth.client_id, "current-github-id");
-    assert_eq!(
-      config.github_oauth.client_secret,
-      "current-github-secret"
-    );
-    assert_eq!(config.google_oauth.client_id, "current-google-id");
-    assert_eq!(
-      config.google_oauth.client_secret,
-      "current-google-secret"
-    );
   }
 
   /// The backup settings had other names before Core took the
@@ -642,14 +534,14 @@ mod tests {
     let dir = TestDir::new("blank");
     dir.write(
       "config.toml",
-      "title = \"File Title\"\njwt_ttl = \"2-day\"\noidc_allowed_groups = [\"file-group\"]\n",
+      "title = \"File Title\"\njwt_ttl = \"2-day\"\ntrusted_proxies = [\"10.0.0.1\"]\n",
     );
     let paths = dir.0.display().to_string();
     let config = load(&[
       ("KOMODO_CONFIG_PATHS", &paths),
       ("KOMODO_TITLE", ""),
       ("KOMODO_JWT_TTL", "  "),
-      ("KOMODO_OIDC_ALLOWED_GROUPS", " , "),
+      ("KOMODO_TRUSTED_PROXIES", " , "),
       ("KOMODO_PORT", ""),
       ("KOMODO_LOCAL_AUTH", " "),
       ("KOMODO_JWT_SECRET_FILE", ""),
@@ -657,7 +549,7 @@ mod tests {
     .unwrap();
     assert_eq!(config.title, "File Title");
     assert_eq!(config.jwt_ttl, Timelength::TwoDays);
-    assert_eq!(config.oidc.allowed_groups, ["file-group"]);
+    assert_eq!(config.trusted_proxies, ["10.0.0.1"]);
     assert_eq!(config.port, 9120);
     assert!(!config.local_auth);
   }
@@ -715,41 +607,31 @@ mod tests {
 
   /// A variable of a section sets that field only: the file's other
   /// fields of the section stay, also under the section's older name
-  /// (`[mongo]`), and a field's older name in the file (`id`).
+  /// (`[mongo]`).
   #[test]
   fn variables_set_one_field_of_a_config_file_section() {
     let dir = TestDir::new("sections");
     dir.write(
       "config.toml",
-      "[mongo]\naddress = \"file:27017\"\nusername = \"file-user\"\n\n[github_oauth]\nenabled = true\nid = \"file-id\"\n",
+      "[mongo]\naddress = \"file:27017\"\nusername = \"file-user\"\n",
     );
     let paths = dir.0.display().to_string();
     let config = load(&[
       ("KOMODO_CONFIG_PATHS", &paths),
       ("KOMODO_DATABASE_PASSWORD", "env-password"),
-      ("KOMODO_GITHUB_OAUTH_SECRET", "env-github-secret"),
     ])
     .unwrap();
     assert_eq!(config.database.address, "file:27017");
     assert_eq!(config.database.username, "file-user");
     assert_eq!(config.database.password, "env-password");
-    assert!(config.github_oauth.enabled);
-    assert_eq!(config.github_oauth.client_id, "file-id");
-    assert_eq!(
-      config.github_oauth.client_secret,
-      "env-github-secret"
-    );
-    // The environment's value of a field the file has under its older
-    // name wins.
+    // The environment's value of a field the file has too wins.
     let config = load(&[
       ("KOMODO_CONFIG_PATHS", &paths),
       ("KOMODO_DATABASE_ADDRESS", "env:27017"),
-      ("KOMODO_GITHUB_OAUTH_ID", "env-id"),
     ])
     .unwrap();
     assert_eq!(config.database.address, "env:27017");
     assert_eq!(config.database.username, "file-user");
-    assert_eq!(config.github_oauth.client_id, "env-id");
   }
 
   /// `TZ` sets the timezone when KOMODO_TIMEZONE doesn't, also when
@@ -818,56 +700,6 @@ mod tests {
       .collect()
   }
 
-  /// A 2.3.3 config file loads as it did: the flat `oidc_*` keys,
-  /// and the `[google_oauth]` / `[github_oauth]` tables with `id` /
-  /// `secret`. So does the flat spelling of the oauth tables and the
-  /// token exchange fields, the config template's since.
-  #[test]
-  fn config_files_of_2_3_3_still_load() {
-    let dir = TestDir::new("compat-2-3-3");
-    let file = dir.write(
-      "core.config.toml",
-      "oidc_enabled = true\n\
-       oidc_provider = \"https://oidc.file.example\"\n\
-       oidc_client_id = \"file-client\"\n\
-       oidc_additional_audiences = [\"a\"]\n\n\
-       [google_oauth]\nenabled = true\nid = \"file-google\"\n\
-       secret = \"file-google-secret\"\n\n\
-       [github_oauth]\nenabled = true\nid = \"file-github\"\n",
-    );
-    let config = load(&[
-      ("KOMODO_CONFIG_PATHS", &file),
-      ("KOMODO_OIDC_CLIENT_SECRET", "env-secret"),
-    ])
-    .unwrap();
-    assert!(config.oidc.enabled);
-    assert_eq!(config.oidc.provider, "https://oidc.file.example");
-    assert_eq!(config.oidc.client_id, "file-client");
-    assert_eq!(config.oidc.client_secret, "env-secret");
-    assert_eq!(config.oidc.additional_audiences, ["a"]);
-    assert!(config.google_oauth.enabled);
-    assert_eq!(config.google_oauth.client_id, "file-google");
-    assert_eq!(
-      config.google_oauth.client_secret,
-      "file-google-secret"
-    );
-    assert!(config.github_oauth.enabled);
-    assert_eq!(config.github_oauth.client_id, "file-github");
-    // The flat spelling of the oauth tables and the token exchange.
-    let file = dir.write(
-      "core.config.toml",
-      "google_oauth_enabled = true\n\
-       google_oauth_client_id = \"flat-google\"\n\
-       google_oauth_token_exchange_enabled = true\n\
-       oidc_token_exchange_audiences = [\"cli\"]\n",
-    );
-    let config = load(&[("KOMODO_CONFIG_PATHS", &file)]).unwrap();
-    assert!(config.google_oauth.enabled);
-    assert_eq!(config.google_oauth.client_id, "flat-google");
-    assert!(config.google_oauth_token_exchange.enabled);
-    assert_eq!(config.oidc_token_exchange.audiences, ["cli"]);
-  }
-
   /// Every variable the config template (its `Env:` lines) and the
   /// compose env file name is one Core reads: a variable of the
   /// table or the loader, an older name, or a `_FILE` of either.
@@ -893,7 +725,7 @@ mod tests {
       .flat_map(|line| variables_in(line, "KOMODO_"))
       .chain(variables_in(compose, "KOMODO_"))
       .collect::<Vec<_>>();
-    assert!(documented.len() > 100, "{documented:?}");
+    assert!(documented.len() > 60, "{documented:?}");
     for var in &documented {
       assert!(is_read(var), "{var} is documented, but not read");
     }

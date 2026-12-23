@@ -7,14 +7,8 @@
 //! - Path: `/auth`, `/user`, `/read`, `/write`, `/execute`
 //! - Headers:
 //!   - Content-Type: `application/json`
-//!   - Authorization: `your_jwt`
-//!   - X-Api-Key: `your_api_key`
-//!   - X-Api-Secret: `your_api_secret`
-//!   - Use either Authorization *or* X-Api-Key and X-Api-Secret to authenticate requests.
+//!   - Authorization: `your_jwt`, the token logging in answers with (`/auth/login`)
 //! - Body: JSON specifying the request type (`type`) and the parameters (`params`).
-//!
-//! You can create API keys for your user, or for a Service User with limited permissions,
-//! from the Komodo UI Settings page.
 //!
 //! To call the api, construct JSON bodies following
 //! the schemas in [read], [mod@write], [execute], and so on.
@@ -35,8 +29,7 @@
 //!
 //! ```text
 //! curl --header "Content-Type: application/json" \
-//!     --header "X-Api-Key: your_api_key" \
-//!     --header "X-Api-Secret: your_api_secret" \
+//!     --header "Authorization: your_jwt" \
 //!     --data '{ "id": "my-server", "config": { "region": "eu" } }' \
 //!     https://komodo.example.com/write/UpdateServer
 //! ```

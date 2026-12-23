@@ -16,7 +16,6 @@ use komodo_client::{
   api::read::{GetUpdate, ListUpdates, ListUpdatesResponse},
   entities::{
     ResourceTarget,
-    permission::PermissionLevel,
     update::{Update, UpdateListItem},
     user::User,
   },
@@ -26,17 +25,8 @@ use serde::Deserialize;
 
 use crate::{
   helpers::{
-    query::{
-      check_update_query, user_query_error, user_query_max_time,
-    },
     status::{NotFoundContext as _, request_object_id},
-    update::{
-      UpdateListFields, can_read_texts, find_sealed_update,
-      hide_texts,
-    },
-  },
-  permission::{
-    check_user_target_access, user_resource_target_query,
+    update::{UpdateListFields, find_sealed_update},
   },
   state::db_client,
 };
@@ -66,26 +56,16 @@ const RETIRED_COLLECTIONS: [(&str, &str); 10] = [
 impl Resolve<ReadArgs> for ListUpdates {
   async fn resolve(
     self,
-    ReadArgs { user }: &ReadArgs,
+    _: &ReadArgs,
   ) -> mogh_error::Result<ListUpdatesResponse> {
-    // The texts GetUpdate hides from a non admin can't be matched on
-    // either: which Updates a query lists would tell what they hold.
-    if !user.admin
-      && let Some(query) = &self.query
-    {
-      check_update_query(query)?;
-    }
-    let query = user_resource_target_query(user, self.query).await?;
-
     let updates = find_update_list_items(
-      query,
+      self.query,
       FindOptions::builder()
         .sort(doc! { "start_ts": -1 })
         .skip(
           (self.page as u64).saturating_mul(UPDATES_PER_PAGE as u64),
         )
         .limit(UPDATES_PER_PAGE)
-        .max_time(user_query_max_time(user))
         .build(),
     )
     .await?;
@@ -123,9 +103,7 @@ pub async fn find_update_list_items(
     options,
   )
   .await
-  .map_err(|e| {
-    user_query_error(e, "failed to pull updates from db")
-  })?;
+  .context("failed to pull updates from db")?;
   if updates.is_empty() {
     return Ok(Vec::new());
   }
@@ -222,36 +200,13 @@ async fn retired_names(
 }
 
 impl Resolve<ReadArgs> for GetUpdate {
-  async fn resolve(
-    self,
-    ReadArgs { user }: &ReadArgs,
-  ) -> mogh_error::Result<Update> {
+  async fn resolve(self, _: &ReadArgs) -> mogh_error::Result<Update> {
     request_object_id(&self.id)?;
-    // Its texts are stored encrypted, and opened only once the user's
-    // access is checked on the fields stored in plaintext: opening
-    // them is work (up to 15 MiB to decrypt and inflate) which a user
-    // without access must not get done.
     let stored = find_sealed_update(&self.id)
       .await
       .context("failed to query to db")?
       .not_found_context("no update exists with given id")?;
-    // Transparent mode is applied by the target check,
-    // which keeps System targets admin only.
-    if user.admin {
-      return Ok(stored.open().await);
-    }
-    check_user_target_access(
-      stored.target(),
-      user,
-      PermissionLevel::Read.into(),
-    )
-    .await?;
-    let readable = can_read_texts(stored.target(), user).await?;
-    let mut update = stored.open().await;
-    if !readable {
-      hide_texts(&mut update);
-    }
-    Ok(update)
+    Ok(stored.open().await)
   }
 }
 

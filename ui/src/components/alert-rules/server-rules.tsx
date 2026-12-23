@@ -7,7 +7,7 @@ import {
 } from "@/components/disk-rule";
 import {
   requestErrorMessage,
-  useCanManage,
+  useCanWrite,
   useRead,
   useWrite,
 } from "@/lib/hooks";
@@ -63,7 +63,7 @@ function ServerRule({
   server: Types.ServerListItem;
   global: Types.DiskLimits;
 }) {
-  const canManage = useCanManage();
+  const canWrite = useCanWrite();
   // The rule on its way to Core shows at once.
   const [sent, setSent] = useState<Types.DiskAlertRule>();
   // Own limits while they are typed.
@@ -107,7 +107,7 @@ function ServerRule({
               setDraft(undefined);
               save(ruleOfMode(mode, limits));
             }}
-            disabled={!canManage}
+            disabled={!canWrite}
           />
         </Table.Td>
         {rule.type === "Off" ? (
@@ -122,7 +122,7 @@ function ServerRule({
                 value={own.warning}
                 onChange={(warning) => editOwn({ warning })}
                 onEnter={saveOwn}
-                disabled={!canManage}
+                disabled={!canWrite}
               />
             </Table.Td>
             <Table.Td>
@@ -132,7 +132,7 @@ function ServerRule({
                   value={own.critical}
                   onChange={(critical) => editOwn({ critical })}
                   onEnter={saveOwn}
-                  disabled={!canManage}
+                  disabled={!canWrite}
                 />
                 {draft && (
                   <Button size="xs" onClick={saveOwn} loading={isPending}>

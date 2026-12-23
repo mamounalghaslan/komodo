@@ -1,4 +1,4 @@
-import { useInvalidate, usePermissions, useRead, useWrite } from "@/lib/hooks";
+import { useInvalidate, useCanWrite, useRead, useWrite } from "@/lib/hooks";
 import { usableResourceGetParams } from "@/lib/utils";
 import { UsableResource } from ".";
 import { notifications } from "@mantine/notifications";
@@ -13,7 +13,7 @@ export default function ResourceDescription({
   type: UsableResource;
   id: string;
 }) {
-  const { canWrite } = usePermissions({ type, id });
+  const canWrite = useCanWrite();
   const inv = useInvalidate();
   const resource = useRead(
     `Get${type}`,

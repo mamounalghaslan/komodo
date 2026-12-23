@@ -1,7 +1,6 @@
-// The label of a key's post-quantum enrollment. What the UI otherwise
-// knows about signing keys is mogh_ui's `signing-key.ts`.
+// The label of a key's post-quantum enrollment.
 //
-// No `@/` or package imports: `node --test src/lib/signing-key.test.mjs`
+// No `@/` or package imports: `node --test src/lib/post-quantum.test.mjs`
 // loads this file directly.
 
 export const ENROLLED_LABEL = "Post-quantum enrolled";

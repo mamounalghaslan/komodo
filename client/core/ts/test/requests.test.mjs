@@ -20,11 +20,8 @@ async function server(handle) {
   return { url: `http://127.0.0.1:${port}`, requests, http };
 }
 
-const apiKey = (url) =>
-  KomodoClient(url, {
-    type: "api-key",
-    params: { key: "K-key", secret: "S-secret" },
-  });
+const komodo_at = (url) =>
+  KomodoClient(url, { type: "jwt", params: { jwt: "J-jwt" } });
 
 /**
  * `globalThis.fetch` replaced while `run` runs: every call is recorded
@@ -46,65 +43,41 @@ async function recordingFetch(answer, run) {
 }
 
 /**
- * A request goes out with the credential's headers, cookies included
- * (`credentials: "include"`), and no redirect followed, whatever the
- * credential (a 307 / 308 would send the body again).
+ * A request goes out with the login token, cookies included
+ * (`credentials: "include"`), and no redirect followed: a 307 / 308
+ * would send the body again.
  */
 test("a request carries its credential and follows no redirect", async () => {
   const answer = () => Response.json({ version: "2.4.0" });
-  for (const [client, credential, redirect] of [
-    [
-      KomodoClient("http://komodo.test", {
-        type: "jwt",
-        params: { jwt: "J-jwt" },
-      }),
-      { authorization: "J-jwt" },
-      "error",
-    ],
-    [
-      apiKey("http://komodo.test"),
-      { "x-api-key": "K-key", "x-api-secret": "S-secret" },
-      "error",
-    ],
-  ]) {
-    const calls = await recordingFetch(answer, async () => {
-      assert.equal(await client.core_version(), "2.4.0");
-    });
-    assert.deepEqual(
-      calls.map((call) => call.url),
-      ["http://komodo.test/read/GetVersion"],
-    );
-    for (const { url, init } of calls) {
-      assert.equal(init.method, "POST", url);
-      assert.equal(init.credentials, "include", url);
-      assert.equal(init.redirect, redirect, url);
-      assert.deepEqual(
-        Object.fromEntries(new Headers(init.headers)),
-        { ...credential, "content-type": "application/json" },
-        url,
-      );
-    }
-  }
+  const calls = await recordingFetch(answer, async () => {
+    const client = komodo_at("http://komodo.test");
+    assert.equal(await client.core_version(), "2.4.0");
+  });
+  assert.equal(calls.length, 1);
+  const [{ url, init }] = calls;
+  assert.equal(url, "http://komodo.test/read/GetVersion");
+  assert.equal(init.method, "POST");
+  assert.equal(init.credentials, "include");
+  assert.equal(init.redirect, "error");
+  assert.deepEqual(Object.fromEntries(new Headers(init.headers)), {
+    authorization: "J-jwt",
+    "content-type": "application/json",
+  });
 });
 
-/**
- * A request with an api key follows no redirect: the key would go
- * along to wherever it points (fetch outside a browser keeps every
- * header but `Authorization` on a redirect to another origin).
- */
-test("api key requests follow no redirect", async () => {
+test("a redirect is refused, not followed", async () => {
   const target = await server((_req, res) => res.end("{}"));
   const komodo = await server((_req, res) => {
     res.writeHead(307, { location: `${target.url}/read/GetVersion` });
     res.end();
   });
   try {
-    await assert.rejects(apiKey(komodo.url).core_version(), (e) => {
+    await assert.rejects(komodo_at(komodo.url).core_version(), (e) => {
       assert.equal(e.status, 1);
       return true;
     });
     assert.equal(komodo.requests.length, 1);
-    assert.equal(komodo.requests[0].headers["x-api-key"], "K-key");
+    assert.equal(komodo.requests[0].headers.authorization, "J-jwt");
     assert.equal(target.requests.length, 0);
   } finally {
     target.http.close();
@@ -124,7 +97,7 @@ test("core's errors are told from a proxy's", async () => {
       res.writeHead(401, { "content-type": "application/json" });
       res.end(JSON.stringify({ error: "Invalid user credentials", trace: [] }));
     };
-    await assert.rejects(apiKey(komodo.url).core_version(), (e) => {
+    await assert.rejects(komodo_at(komodo.url).core_version(), (e) => {
       assert.equal(e.status, 401);
       assert.equal(e.server, true);
       assert.equal(e.result.error, "Invalid user credentials");
@@ -134,7 +107,7 @@ test("core's errors are told from a proxy's", async () => {
       res.writeHead(401, { "content-type": "text/html" });
       res.end("<html>Sign in to the gateway</html>");
     };
-    await assert.rejects(apiKey(komodo.url).core_version(), (e) => {
+    await assert.rejects(komodo_at(komodo.url).core_version(), (e) => {
       assert.equal(e.status, 401);
       assert.equal(e.server, undefined);
       return true;

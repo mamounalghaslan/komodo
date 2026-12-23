@@ -15,7 +15,6 @@ import App from "@/app";
 import ResourceNotFound from "@/resources/not-found";
 
 const Login = lazy(() => import("@/pages/login"));
-const UserDisabled = lazy(() => import("@/pages/user-disabled"));
 const Settings = lazy(() => import("@/pages/settings"));
 const Updates = lazy(() => import("@/pages/updates"));
 const Update = lazy(() => import("@/pages/update"));
@@ -54,11 +53,6 @@ export const Router = () => {
           <Route path="/" element={<App />}>
             <Route path="" element={<Dashboard />} />
             <Route path="settings" element={<Settings />} />
-            {/* The user menu's link */}
-            <Route
-              path="profile"
-              element={<Navigate to="/settings?tab=Account" replace />}
-            />
             <Route path="containers" element={<Containers />} />
             {/* Keyed: the filters of one don't fit the other */}
             <Route
@@ -123,10 +117,6 @@ const RequireAuth = () => {
   const failure = failureReason ?? error;
   if (!user || (failure && failureCount >= 2)) {
     return <WaitingForCore failure={failure} />;
-  }
-
-  if (!user.enabled) {
-    return <UserDisabled />;
   }
 
   return <Outlet />;

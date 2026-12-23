@@ -43,12 +43,10 @@ impl Resolve<WriteArgs> for UpdateResourceMeta {
         );
       }
       ResourceTarget::Server(id) => {
-        resource::update_meta::<Server>(&id, meta, &args.user)
-          .await?;
+        resource::update_meta::<Server>(&id, meta).await?;
       }
       ResourceTarget::Alerter(id) => {
-        resource::update_meta::<Alerter>(&id, meta, &args.user)
-          .await?;
+        resource::update_meta::<Alerter>(&id, meta).await?;
       }
     }
     Ok(UpdateResourceMetaResponse {})

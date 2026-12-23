@@ -63,9 +63,8 @@ pub struct CreateServer {
 pub fn copy_server() {}
 
 /// Creates a new server with given `name` and the configuration
-/// of the server at the given `id`. The `address` is copied only for
-/// a user with Write on the source, otherwise the copy has none (an
-/// inbound Server). The Periphery public key is never copied.
+/// of the server at the given `id`, `address` included. The Periphery
+/// public key is never copied.
 /// Response: [Server].
 #[typeshare]
 #[derive(Serialize, Deserialize, Debug, Clone, Resolve)]

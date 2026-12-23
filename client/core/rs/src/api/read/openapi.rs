@@ -8,7 +8,6 @@ use crate::api::read;
     // misc
     read::get_version,
     read::get_core_info,
-    read::list_onboarding_keys,
     // server
     read::list_servers,
     read::list_full_servers,
@@ -56,21 +55,8 @@ use crate::api::read;
     read::get_monitor_settings,
     read::list_jobs,
     // user
-    read::list_api_keys,
-    read::list_api_keys_for_service_user,
-    read::list_signing_keys,
-    read::list_signing_keys_for_service_user,
     read::list_login_records,
-    read::list_users,
-    read::find_user,
     read::get_username,
-    // permissions
-    read::list_permissions,
-    read::get_permission,
-    read::list_user_target_permissions,
-    // user group
-    read::list_user_groups,
-    read::get_user_group,
   ),
 )]
 pub struct KomodoReadApi;

@@ -1,7 +1,7 @@
 import {
   readQueryOptions,
   sendRead,
-  useCanManage,
+  useCanWrite,
   useIsAuthenticated,
   useRead,
   useWrite,
@@ -72,7 +72,7 @@ function ServerRow({
   /** Undefined while loading, `null` without a record of one. */
   rotated: number | null | undefined;
 }) {
-  const canManage = useCanManage();
+  const canWrite = useCanWrite();
   const { mutate, isPending } = useWrite("UpdateServer");
   return (
     <Table.Tr>
@@ -110,7 +110,7 @@ function ServerRow({
               config: { enabled: e.currentTarget.checked },
             })
           }
-          disabled={!canManage || isPending}
+          disabled={!canWrite || isPending}
           aria-label={`Monitor ${server.name}`}
         />
       </Table.Td>
@@ -179,7 +179,7 @@ function CoreKey({ servers }: { servers: Types.ServerListItem[] }) {
 }
 
 function RotateCoreKey({ servers }: { servers: Types.ServerListItem[] }) {
-  const canManage = useCanManage();
+  const canWrite = useCanWrite();
   const { run, running } = useRunAndReport("RotateCoreKeys");
   // Core refuses to go on without them, unless told to.
   const offline = servers.filter(
@@ -191,7 +191,7 @@ function RotateCoreKey({ servers }: { servers: Types.ServerListItem[] }) {
       title="Rotate Komodo's own key"
       // Closes once Core accepted it, and stays open when it refused.
       onConfirm={() => run({ force: offline.length > 0 })}
-      disabled={!canManage || running}
+      disabled={!canWrite || running}
       targetProps={{ size: "xs" }}
       confirmButtonContent="Rotate"
       topAdditonal={

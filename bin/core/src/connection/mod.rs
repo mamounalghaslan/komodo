@@ -20,7 +20,6 @@ use encoding::{
 use komodo_client::entities::{
   optional_str,
   server::{Server, ServerInfo, ServerListItem},
-  user::User,
 };
 use mogh_cache::CloneCache;
 use mogh_error::{Serror, serror_into_anyhow_error};
@@ -51,9 +50,7 @@ use uuid::Uuid;
 
 use crate::{
   config::{core_keys, periphery_public_keys},
-  resource::{
-    PeripheryKey, key_pin_lock, may_name_server, server_with_key,
-  },
+  resource::{PeripheryKey, key_pin_lock, server_with_key},
   state::{db_client, periphery_connections},
 };
 
@@ -1141,8 +1138,7 @@ fn pins_logged_in_key(args: PeripheryConnectionArgs<'_>) -> bool {
 const KEY_TAKEN_BY: &str = "which another Server has already";
 
 /// The error of a login refused as another Server has the key
-/// (`RefuseTaken`). It names no Server: every reader of the refused
-/// Server reads it, and Periphery is sent it.
+/// (`RefuseTaken`). It names no Server, as Periphery is sent it.
 fn key_taken_login_error(public_key: &str) -> anyhow::Error {
   anyhow!(
     "Periphery logged in with the public key {public_key}, {KEY_TAKEN_BY}. A Periphery is the identity of one Server, so it can't log in as this one too. If it is another host, give its Periphery a key of its own (move its key file away and restart it to generate a new one). If it is the same Periphery, use the Server which has its key."
@@ -1160,13 +1156,9 @@ fn key_holders() -> &'static CloneCache<String, String> {
 }
 
 /// Names the Server which has the key in the error of each listed
-/// Server whose login was refused for it, for a `user` who can read
-/// that Server ([may_name_server]). The stored error names none, as
-/// every reader of the refused Server sees it.
-pub async fn name_key_holders(
-  servers: &mut [ServerListItem],
-  user: &User,
-) {
+/// Server whose login was refused for it. The stored error names none,
+/// as Periphery is sent it.
+pub async fn name_key_holders(servers: &mut [ServerListItem]) {
   for server in servers {
     let Some(err) = server.info.err.as_mut() else {
       continue;
@@ -1177,9 +1169,6 @@ pub async fn name_key_holders(
     let Some(holder) = key_holders().get(&server.id).await else {
       continue;
     };
-    if !may_name_server(user, &holder).await {
-      continue;
-    }
     if let Ok(holder) = crate::resource::get::<Server>(&holder).await
     {
       name_key_holder(err, &holder.name);

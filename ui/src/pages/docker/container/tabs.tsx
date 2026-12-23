@@ -1,4 +1,3 @@
-import { usePermissions } from "@/lib/hooks";
 import { ColorIntention } from "mogh_ui";
 import TabsView, { ViewTab } from "@/components/tabs-view";
 import { Types } from "komodo_client";
@@ -27,33 +26,24 @@ export default function ContainerTabs({
   inspectPending,
   inspectError,
 }: ContainerTabsProps) {
-  const { specificLogs, specificInspect } = usePermissions({
-    type: "Server",
-    id: server,
-  });
-  const logDisabled =
-    !specificLogs || state === Types.ContainerStateStatusEnum.Empty;
-  const inspectDisabled =
-    !specificInspect || state === Types.ContainerStateStatusEnum.Empty;
+  const disabled = state === Types.ContainerStateStatusEnum.Empty;
 
   const tabs: ViewTab<ContainerTabsView>[] = [
     {
       value: "Log",
-      hidden: !specificLogs,
-      disabled: logDisabled,
+      disabled,
       icon: ICONS.Log,
       render: (selector) => (
         <LogSection
           target={{ serverId: server, container }}
           titleOther={selector}
-          disabled={logDisabled}
+          disabled={disabled}
         />
       ),
     },
     {
       value: "Inspect",
-      hidden: !specificInspect,
-      disabled: inspectDisabled,
+      disabled,
       icon: ICONS.Inspect,
       render: (selector) => (
         <InspectSection

@@ -1,12 +1,10 @@
 use komodo_client::{
   api::write::*,
-  entities::{
-    alerter::Alerter, permission::PermissionLevel, update::Update,
-  },
+  entities::{alerter::Alerter, update::Update},
 };
 use mogh_resolver::Resolve;
 
-use crate::{permission::get_check_permissions, resource};
+use crate::resource;
 
 use super::WriteArgs;
 
@@ -24,7 +22,7 @@ impl Resolve<WriteArgs> for CreateAlerter {
   )]
   async fn resolve(
     self,
-    WriteArgs { user, .. }: &WriteArgs,
+    WriteArgs { user }: &WriteArgs,
   ) -> mogh_error::Result<Alerter> {
     resource::create::<Alerter>(&self.name, self.config, None, user)
       .await
@@ -43,21 +41,10 @@ impl Resolve<WriteArgs> for CopyAlerter {
   )]
   async fn resolve(
     self,
-    WriteArgs { user, .. }: &WriteArgs,
+    WriteArgs { user }: &WriteArgs,
   ) -> mogh_error::Result<Alerter> {
-    let mut source = get_check_permissions::<Alerter>(
-      &self.id,
-      user,
-      PermissionLevel::Write.into(),
-    )
-    .await?;
-    // The secrets are copied if the user can write to the source,
-    // otherwise they are redacted (and cleared on create).
-    resource::secrets::open_or_redact_for_user::<Alerter>(
-      &mut source,
-      user,
-    )
-    .await?;
+    let mut source = resource::get::<Alerter>(&self.id).await?;
+    resource::secrets::open_or_redact::<Alerter>(&mut source);
     let Alerter { config, .. } = source;
     resource::create::<Alerter>(&self.name, config.into(), None, user)
       .await
@@ -75,7 +62,7 @@ impl Resolve<WriteArgs> for DeleteAlerter {
   )]
   async fn resolve(
     self,
-    WriteArgs { user, .. }: &WriteArgs,
+    WriteArgs { user }: &WriteArgs,
   ) -> mogh_error::Result<Alerter> {
     Ok(resource::delete::<Alerter>(&self.id, user).await?)
   }
@@ -95,7 +82,7 @@ impl Resolve<WriteArgs> for UpdateAlerter {
   )]
   async fn resolve(
     self,
-    WriteArgs { user, .. }: &WriteArgs,
+    WriteArgs { user }: &WriteArgs,
   ) -> mogh_error::Result<Alerter> {
     Ok(
       resource::update::<Alerter>(&self.id, self.config, user)
@@ -116,7 +103,7 @@ impl Resolve<WriteArgs> for RenameAlerter {
   )]
   async fn resolve(
     self,
-    WriteArgs { user, .. }: &WriteArgs,
+    WriteArgs { user }: &WriteArgs,
   ) -> mogh_error::Result<Update> {
     Ok(resource::rename::<Alerter>(&self.id, &self.name, user).await?)
   }

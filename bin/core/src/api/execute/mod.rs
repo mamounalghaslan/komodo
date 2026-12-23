@@ -32,8 +32,7 @@ mod target;
 use disk::DiskWork;
 
 pub use target::{
-  check_execution_target, create_execution_update,
-  init_execution_update,
+  create_execution_update, execution_target, init_execution_update,
 };
 
 pub struct ExecuteArgs {
@@ -71,7 +70,7 @@ pub enum ExecuteRequest {
 }
 
 pub fn router() -> Router {
-  authenticated::<true>(
+  authenticated(
     Router::new()
       .route("/", post(handler))
       .route("/{variant}", post(variant_handler)),
@@ -115,8 +114,7 @@ pub fn inner_handler(
   Box::pin(async move {
     let task_id = Uuid::new_v4();
 
-    // Refuse the user before looking into, or recording, anything.
-    let target = check_execution_target(&request, &user).await?;
+    let target = execution_target(&request).await?;
 
     // Last, as it keeps the Server from here on. Given back when it is
     // dropped, also when anything below fails.
@@ -250,8 +248,7 @@ async fn task(
 }
 
 /// Runs an execution inline as `user`, outside the `/execute`
-/// handler: creates its Update (checking `user` may run it, see
-/// [init_execution_update]), resolves it, and finalizes the Update
+/// handler: creates its Update ([init_execution_update]), resolves it, and finalizes the Update
 /// with the error should the execution return one, as the handler's
 /// monitor (which doesn't watch inline runs) does, so it is never
 /// left In Progress. `wrap` is the request's [ExecuteRequest]

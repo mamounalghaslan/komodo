@@ -1076,26 +1076,6 @@ async fn a_core_which_lost_the_claim_changes_nothing() {
   db.db.drop().await.unwrap();
 }
 
-#[test]
-fn the_advice_fits_why_nobody_can_log_in() {
-  use LogIn::*;
-  assert_eq!(no_log_in_advice(&[No, NeedsPassword, Yes]), None);
-  // The first account is created at this start, or by a sign up.
-  assert_eq!(no_log_in_advice(&[]), None);
-  let advice = no_log_in_advice(&[No, NeedsPassword]).unwrap();
-  assert!(!advice.contains("super_admin"), "{advice}");
-  let advice = no_log_in_advice(&[No, No]).unwrap();
-  assert!(advice.contains("super_admin"), "{advice}");
-  // Following it works.
-  let fixed = Account {
-    enabled: true,
-    super_admin: true,
-    has_password: true,
-    ..Default::default()
-  };
-  assert_eq!(who_can_log_in(&[fixed]), [Yes]);
-}
-
 #[tokio::test]
 #[ignore = "needs a throwaway MongoDB at KOMODO_TEST_MONGO_URI"]
 async fn a_new_database_is_only_recorded() {

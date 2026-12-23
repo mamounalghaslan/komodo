@@ -20,30 +20,14 @@ use crate::{
 
 mod alert;
 mod alerter;
-mod credential;
 mod onboarding;
-mod permissions;
 mod resource;
 mod server;
-mod service_user;
 mod settings;
 mod user;
-mod user_group;
 
 pub struct WriteArgs {
   pub user: User,
-  /// When the user logged in, for a request made with a login token
-  /// (the auth server's [AuthenticatedAt]). `None` for the credentials
-  /// without a login: api keys, signing keys, and the writes Core
-  /// makes itself. The writes which widen what a credential or an
-  /// account lets in need a recent one (`UpdateApiKey` /
-  /// `UpdateSigningKey` enabling a key again, or widening its
-  /// whitelist; `UpdateUserAdmin` making a user an admin;
-  /// `UpdateUserBasePermissions` enabling a disabled user:
-  /// [require_recent_login], judged on the stored state), as the
-  /// dispatcher asks of the writes minting credentials
-  /// ([check_recent_login]).
-  pub authenticated_at: Option<u64>,
 }
 
 #[typeshare]
@@ -80,42 +64,11 @@ pub enum WriteRequest {
 
   // ==== ONBOARDING KEY ====
   CreateOnboardingKey(CreateOnboardingKey),
-  UpdateOnboardingKey(UpdateOnboardingKey),
-  DeleteOnboardingKey(DeleteOnboardingKey),
 
   // ==== USER ====
   PushRecentlyViewed(PushRecentlyViewed),
   SetLastSeenUpdate(SetLastSeenUpdate),
-  CreateLocalUser(CreateLocalUser),
   EndUserSessions(EndUserSessions),
-  DeleteUser(DeleteUser),
-
-  // ==== SERVICE USER ====
-  CreateServiceUser(CreateServiceUser),
-  UpdateServiceUserDescription(UpdateServiceUserDescription),
-  CreateApiKeyForServiceUser(CreateApiKeyForServiceUser),
-  DeleteApiKeyForServiceUser(DeleteApiKeyForServiceUser),
-  CreateSigningKeyForServiceUser(CreateSigningKeyForServiceUser),
-  DeleteSigningKeyForServiceUser(DeleteSigningKeyForServiceUser),
-
-  // ==== CREDENTIAL ====
-  UpdateApiKey(UpdateApiKey),
-  UpdateSigningKey(UpdateSigningKey),
-
-  // ==== USER GROUP ====
-  CreateUserGroup(CreateUserGroup),
-  RenameUserGroup(RenameUserGroup),
-  DeleteUserGroup(DeleteUserGroup),
-  AddUserToUserGroup(AddUserToUserGroup),
-  RemoveUserFromUserGroup(RemoveUserFromUserGroup),
-  SetUsersInUserGroup(SetUsersInUserGroup),
-  SetEveryoneUserGroup(SetEveryoneUserGroup),
-
-  // ==== PERMISSIONS ====
-  UpdateUserAdmin(UpdateUserAdmin),
-  UpdateUserBasePermissions(UpdateUserBasePermissions),
-  UpdatePermissionOnResourceType(UpdatePermissionOnResourceType),
-  UpdatePermissionOnTarget(UpdatePermissionOnTarget),
 
   // ==== ALERT ====
   CloseAlert(CloseAlert),
@@ -126,7 +79,7 @@ pub enum WriteRequest {
 }
 
 pub fn router() -> Router {
-  authenticated::<true>(
+  authenticated(
     Router::new()
       .route("/", post(handler))
       .route("/{variant}", post(variant_handler)),
@@ -152,51 +105,35 @@ async fn handler(
   Json(request): Json<WriteRequest>,
 ) -> mogh_error::Result<axum::response::Response> {
   check_recent_login(&KomodoAuthImpl, &request, authenticated_at)?;
-  let res = tokio::spawn(task(request, user, authenticated_at))
+  let res = tokio::spawn(task(request, user))
     .await
     .context("failure in spawned task");
 
   res?
 }
 
-/// The writes which mint credentials outliving the session which
-/// makes them: a service user and its api keys and signing keys, a
-/// local user with a password, an onboarding key.
-fn mints_credentials(request: &WriteRequest) -> bool {
-  matches!(
-    request,
-    WriteRequest::CreateServiceUser(_)
-      | WriteRequest::CreateApiKeyForServiceUser(_)
-      | WriteRequest::CreateSigningKeyForServiceUser(_)
-      | WriteRequest::CreateLocalUser(_)
-      | WriteRequest::CreateOnboardingKey(_)
-  )
-}
-
-/// Made with a login token (a session), the writes which mint
-/// credentials need a login within `reauthentication_window_seconds`,
-/// like the account requests of the auth api (D16, K1-1): a stolen or
-/// forgotten session can't mint a credential which outlives it. The
-/// refusal is the auth api's `403 Reauthentication required ...`
-/// (`isReauthenticationRequired` in the typescript client). Api keys
-/// and signing keys have no login (`authenticated_at` is `None`):
-/// they make these as before, as the automation they are.
+/// An onboarding key lets a machine in: made with a login older than
+/// `reauthentication_window_seconds`, it is refused, like the account
+/// requests of the auth api (D16, K1-1). So a stolen or forgotten
+/// session can't make one. The refusal is the auth api's
+/// `403 Reauthentication required ...` (`isReauthenticationRequired`
+/// in the typescript client).
 fn check_recent_login<I: AuthImpl>(
   auth: &I,
   request: &WriteRequest,
   authenticated_at: Option<u64>,
 ) -> mogh_error::Result<()> {
-  if mints_credentials(request) {
-    require_recent_login(auth, authenticated_at)
-  } else {
-    Ok(())
+  match request {
+    WriteRequest::CreateOnboardingKey(_) => {
+      require_recent_login(auth, authenticated_at)
+    }
+    _ => Ok(()),
   }
 }
 
 async fn task(
   request: WriteRequest,
   user: User,
-  authenticated_at: Option<u64>,
 ) -> mogh_error::Result<axum::response::Response> {
   let task_id = Uuid::new_v4();
   let method: WriteRequestMethod = (&request).into();
@@ -218,12 +155,7 @@ async fn task(
     );
   }
 
-  let res = request
-    .resolve(&WriteArgs {
-      user,
-      authenticated_at,
-    })
-    .await;
+  let res = request.resolve(&WriteArgs { user }).await;
 
   if let Err(e) = &res {
     warn!(
@@ -278,13 +210,13 @@ mod tests {
       variant_error("DeleteDockerRegistryAccount", json!({})).await;
     assert_eq!(e.status, StatusCode::UNPROCESSABLE_ENTITY);
     let e = variant_error(
-      "CreateLocalUser",
-      json!({ "username": "local", "password": ["hunter2"] }),
+      "CreateServer",
+      json!({ "name": "web-1", "public_key": ["hunter2"] }),
     )
     .await;
     assert_eq!(e.status, StatusCode::UNPROCESSABLE_ENTITY);
     let e = format!("{:#}", e.error);
-    assert!(e.contains("password"), "{e}");
+    assert!(e.contains("public_key"), "{e}");
     assert!(!e.contains("hunter2"), "{e}");
   }
 
@@ -337,50 +269,28 @@ mod tests {
     mogh_error::variant_request(variant, params).unwrap()
   }
 
-  /// A session (login token) whose login is older than the window
-  /// can't mint a lasting credential, with the auth api's refusal; a
-  /// fresh one can, and so can an api key (no login).
+  /// A session whose login is older than the window can't make an
+  /// onboarding key, with the auth api's refusal; a fresh one can.
   /// Other writes don't need a recent login (D16).
   #[test]
-  fn minting_credentials_needs_a_recent_login() {
+  fn an_onboarding_key_needs_a_recent_login() {
     let auth = FifteenMinutes::new();
     let now = std::time::SystemTime::now()
       .duration_since(std::time::UNIX_EPOCH)
       .unwrap()
       .as_secs();
     let stale = Some(now - 3_600);
-    for minting in [
-      request(
-        "CreateServiceUser",
-        json!({ "username": "ci", "description": "" }),
-      ),
-      request(
-        "CreateApiKeyForServiceUser",
-        json!({ "user_id": "ci", "name": "key", "expires": 0 }),
-      ),
-      request(
-        "CreateSigningKeyForServiceUser",
-        json!({ "user_id": "ci", "name": "key", "expires": 0 }),
-      ),
-      request(
-        "CreateLocalUser",
-        json!({ "username": "local", "password": "a-password" }),
-      ),
-      request("CreateOnboardingKey", json!({ "name": "onboard" })),
-    ] {
-      assert!(mints_credentials(&minting), "{minting:?}");
-      let e = check_recent_login(&auth, &minting, stale).unwrap_err();
-      assert_eq!(e.status, StatusCode::FORBIDDEN);
-      assert!(
-        e.error.to_string().starts_with("Reauthentication required"),
-        "{:#}",
-        e.error
-      );
-      check_recent_login(&auth, &minting, Some(now)).unwrap();
-      check_recent_login(&auth, &minting, None).unwrap();
-    }
+    let create =
+      request("CreateOnboardingKey", json!({ "name": "onboard" }));
+    let e = check_recent_login(&auth, &create, stale).unwrap_err();
+    assert_eq!(e.status, StatusCode::FORBIDDEN);
+    assert!(
+      e.error.to_string().starts_with("Reauthentication required"),
+      "{:#}",
+      e.error
+    );
+    check_recent_login(&auth, &create, Some(now)).unwrap();
     let other = request("CreateServer", json!({ "name": "web-1" }));
-    assert!(!mints_credentials(&other));
     check_recent_login(&auth, &other, stale).unwrap();
   }
 }

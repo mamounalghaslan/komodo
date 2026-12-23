@@ -10,19 +10,15 @@ use komodo_client::entities::{
     NtfyAlerterEndpoint, PartialAlerterConfig,
     PushoverAlerterEndpoint, SlackAlerterEndpoint,
   },
-  permission::{PermissionLevel, PermissionLevelAndSpecifics},
   resource::Resource,
   server::Server,
   update::Update,
-  user::User,
 };
 
 use crate::{
   encryption::ALERTER_ENDPOINT_URL, helpers::status::bad_request,
   state::db_client,
 };
-
-use super::get_check_permissions;
 
 impl super::KomodoResource for Alerter {
   type Config = AlerterConfig;
@@ -61,15 +57,6 @@ impl super::KomodoResource for Alerter {
     &db_client().alerters
   }
 
-  fn cached(
-    all: &crate::helpers::all_resources::AllResourcesById,
-  ) -> &std::collections::HashMap<
-    String,
-    Resource<Self::Config, Self::Info>,
-  > {
-    &all.alerters
-  }
-
   async fn to_list_item(
     alerter: Resource<Self::Config, Self::Info>,
   ) -> Self::ListItem {
@@ -94,16 +81,11 @@ impl super::KomodoResource for Alerter {
     Operation::CreateAlerter
   }
 
-  fn user_can_create(user: &User) -> bool {
-    user.admin
-  }
-
   async fn validate_create_config(
     config: &mut Self::PartialConfig,
-    user: &User,
   ) -> anyhow::Result<()> {
     refuse_unknown_names(config, None)?;
-    validate_config(config, user).await
+    validate_config(config).await
   }
 
   async fn post_create(
@@ -122,11 +104,10 @@ impl super::KomodoResource for Alerter {
   async fn validate_update_config(
     id: &str,
     config: &mut Self::PartialConfig,
-    user: &User,
   ) -> anyhow::Result<()> {
     let stored = super::get::<Alerter>(id).await?;
     refuse_unknown_names(config, Some(&stored.config))?;
-    validate_config(config, user).await
+    validate_config(config).await
   }
 
   async fn post_update(
@@ -225,7 +206,6 @@ fn refuse_unknown_names(
 #[instrument("ValidateAlerterConfig", skip_all)]
 async fn validate_config(
   config: &mut PartialAlerterConfig,
-  user: &User,
 ) -> anyhow::Result<()> {
   if let Some(windows) = &config.maintenance_windows {
     crate::helpers::maintenance::validate_maintenance_windows(
@@ -233,30 +213,18 @@ async fn validate_config(
     )?;
   }
   if let Some(resources) = &mut config.resources {
-    resolve_targets(resources, user).await?;
+    resolve_targets(resources).await?;
   }
   if let Some(resources) = &mut config.except_resources {
-    resolve_targets(resources, user).await?;
+    resolve_targets(resources).await?;
   }
   Ok(())
 }
 
-/// What listing a resource in an Alerter's `resources` /
-/// `except_resources` needs on it: plain Read (K7-14). A filter only
-/// narrows which alerts the Alerter sends, and an Alerter without one
-/// sends the alerts of every resource, so asking more of a listed
-/// resource (it was Attach) kept nothing from the Alerter's writers,
-/// while Attach can't be granted on most resource types (the
-/// permission editor offers it for Servers only).
-fn filter_target_permission() -> PermissionLevelAndSpecifics {
-  PermissionLevel::Read.into()
-}
-
-/// Resolves the targets to their ids, checking the user may list
-/// each ([filter_target_permission]).
+/// Resolves the targets to their ids. Fails for one which doesn't
+/// exist.
 async fn resolve_targets(
   targets: &mut [ResourceTarget],
-  user: &User,
 ) -> anyhow::Result<()> {
   for target in targets {
     macro_rules! resolve_target_id {
@@ -264,11 +232,7 @@ async fn resolve_targets(
         match target {
           $(
             ResourceTarget::$Variant(id) => {
-              *id = get_check_permissions::<$Type>(
-                id,
-                user,
-                filter_target_permission(),
-              )
+              *id = super::get::<$Type>(id)
               .await?
               .id;
             }
@@ -286,33 +250,7 @@ async fn resolve_targets(
 
 #[cfg(test)]
 mod tests {
-  use komodo_client::entities::permission::SpecificPermission;
-
   use super::*;
-
-  /// Plain Read on a resource is enough to list it in an Alerter's
-  /// filters; it took Attach, which the permission editor can't grant
-  /// on an Alerter. No permission is still
-  /// refused.
-  #[test]
-  fn alerter_filters_need_read_on_the_resource() {
-    let read =
-      PermissionLevelAndSpecifics::from(PermissionLevel::Read);
-    assert!(read.fulfills(&filter_target_permission()));
-    let write =
-      PermissionLevelAndSpecifics::from(PermissionLevel::Write);
-    assert!(write.fulfills(&filter_target_permission()));
-    let none =
-      PermissionLevelAndSpecifics::from(PermissionLevel::None);
-    assert!(!none.fulfills(&filter_target_permission()));
-    // Nothing specific is asked.
-    assert!(filter_target_permission().specific.is_empty());
-    assert!(
-      !filter_target_permission()
-        .specific
-        .contains(&SpecificPermission::Attach)
-    );
-  }
 
   #[test]
   fn unknown_names_are_refused_unless_already_stored() {

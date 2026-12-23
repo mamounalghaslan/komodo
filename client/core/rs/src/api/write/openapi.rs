@@ -7,8 +7,6 @@ use crate::api::write;
   paths(
     // onboarding key
     write::create_onboarding_key,
-    write::update_onboarding_key,
-    write::delete_onboarding_key,
     // resource
     write::update_resource_meta,
     // server
@@ -30,35 +28,10 @@ use crate::api::write;
     // settings
     write::update_disk_limits,
     write::update_job,
-    // permissions
-    write::update_permission_on_target,
-    write::update_permission_on_resource_type,
-    write::update_user_base_permissions,
-    write::update_user_admin,
-    // user group
-    write::create_user_group,
-    write::rename_user_group,
-    write::delete_user_group,
-    write::add_user_to_user_group,
-    write::remove_user_from_user_group,
-    write::set_users_in_user_group,
-    write::set_everyone_user_group,
     // user
     write::push_recently_viewed,
     write::set_last_seen_update,
     write::end_user_sessions,
-    write::delete_user,
-    write::create_local_user,
-    write::create_service_user,
-    write::update_service_user_description,
-    // api key
-    write::create_api_key_for_service_user,
-    write::delete_api_key_for_service_user,
-    write::update_api_key,
-    // signing key
-    write::create_signing_key_for_service_user,
-    write::delete_signing_key_for_service_user,
-    write::update_signing_key,
   ),
 )]
 pub struct KomodoWriteApi;

@@ -685,20 +685,21 @@ async fn onboard_new_server_handler(
       return;
     };
 
-    let server_id =
-      match create_onboarded_server(server_query, public_key).await {
-        Ok(server_id) => server_id,
-        Err(e) => {
-          warn!("{e:#}");
-          if let Err(e) = socket.send_login_error(&e).await.context(
-            "Failed to send Server creation failed to client",
-          ) {
-            // Log additional error
-            warn!("{e:#}");
-          }
-          return;
-        }
-      };
+    if let Err(e) =
+      add_onboarded_server(&onboarding_key, server_query, public_key)
+        .await
+    {
+      warn!("{e:#}");
+      if let Err(e) = socket
+        .send_login_error(&e)
+        .await
+        .context("Failed to send Server creation failed to client")
+      {
+        // Log additional error
+        warn!("{e:#}");
+      }
+      return;
+    }
 
     if let Err(e) = socket
       .send_message(LoginMessage::Success)
@@ -712,19 +713,54 @@ async fn onboard_new_server_handler(
     // Server created, close and trigger reconnect
     // and handling using existing server handler.
     let _ = socket.close().await;
-
-    // Add the server to onboarding key "Onboarded"
-    let res = db_client()
-      .onboarding_keys
-      .update_one(
-        doc! { "public_key": &onboarding_key.public_key },
-        doc! { "$push": { "onboarded": server_id } },
-      )
-      .await;
-    if let Err(e) = res {
-      warn!("Failed to update onboarding key 'onboarded' | {e:?}");
-    }
   }))
+}
+
+/// Adds the Server of a Periphery which logged in with
+/// `onboarding_key`.
+///
+/// A key adds one Server: it is switched off before the Server is
+/// created, by the one of several Peripheries which gets to it first.
+/// On again when that fails, eg. as the name is taken meanwhile: the
+/// Periphery tries again.
+async fn add_onboarded_server(
+  onboarding_key: &OnboardingKey,
+  server_query: String,
+  public_key: String,
+) -> anyhow::Result<()> {
+  let keys = &db_client().onboarding_keys;
+  let this_key = doc! { "public_key": &onboarding_key.public_key };
+  let claimed = keys
+    .update_one(
+      doc! {
+        "public_key": &onboarding_key.public_key,
+        "enabled": true,
+        "onboarded": [],
+      },
+      doc! { "$set": { "enabled": false } },
+    )
+    .await
+    .context("Failed to use the Server onboarding key on database")?;
+  if claimed.matched_count == 0 {
+    return Err(unusable_onboarding_key());
+  }
+  let (change, res) =
+    match create_onboarded_server(server_query, public_key).await {
+      Ok(server_id) => {
+        (doc! { "$push": { "onboarded": server_id } }, Ok(()))
+      }
+      Err(e) => (doc! { "$set": { "enabled": true } }, Err(e)),
+    };
+  if let Err(e) = keys.update_one(this_key, change).await {
+    warn!("Failed to update the Server onboarding key | {e:#}");
+  }
+  res
+}
+
+fn unusable_onboarding_key() -> anyhow::Error {
+  anyhow!(
+    "This onboarding key can't add a Server: it works once, for a day. Create a new one in Komodo"
+  )
 }
 
 async fn create_onboarded_server(
@@ -741,7 +777,6 @@ async fn create_onboarded_server(
   }
   .resolve(&WriteArgs {
     user: system_user().to_owned(),
-    authenticated_at: None,
   })
   .await
   .map_err(|e| e.error)
@@ -787,7 +822,8 @@ impl PublicKeyValidator for OnboardingKeyValidator {
 
 /// Whether the Periphery which proved to hold `proved` may onboard
 /// with `onboarding_key` (the one with that public key) at `now`:
-/// the key is enabled and not expired, the Server doesn't exist yet,
+/// the key wasn't used, is less than a day old, the Server doesn't
+/// exist yet,
 /// and the Periphery proved the post-quantum key the onboarding key
 /// was created with, if any.
 ///
@@ -797,9 +833,11 @@ impl PublicKeyValidator for OnboardingKeyValidator {
 ///
 /// That one is known from the start (it comes with the private key
 /// the admin copies to the Periphery), so there is nothing to pin at
-/// the first use: a key created with one requires it, and a key
-/// without one (a private key of 32 characters, or made by a Core
-/// before v2.4) is its public key alone, as before.
+/// the first use: a key created with one requires it. One of 2.4 may
+/// have none, and is its public key alone, as before.
+///
+/// An agent whose Server exists needs none of this: it logs in with
+/// its own key ([existing_server_handler]).
 fn check_onboarding_key(
   onboarding_key: OnboardingKey,
   proved: &HybridPublicKey,
@@ -813,11 +851,13 @@ fn check_onboarding_key(
       "This Server exists already, and an onboarding key only adds new ones: check in Komodo that the Server is enabled and has no address"
     ));
   }
-  // Check enabled and not expired.
+  // One of 2.4 could be used any number of times, and without an
+  // expiry forever: it is no more than a new one.
   if !onboarding_key.enabled
-    || (onboarding_key.expires != 0 && onboarding_key.expires <= now)
+    || !onboarding_key.onboarded.is_empty()
+    || onboarding_key.expires <= now
   {
-    return Err(anyhow!("Onboarding key is invalid"));
+    return Err(unusable_onboarding_key());
   }
   let pinned = match onboarding_key.post_quantum.as_str() {
     "" => None,
@@ -841,7 +881,7 @@ fn check_onboarding_key(
     PinVerdict::PostQuantumRequired => {
       Err(match &proved.post_quantum {
         None => anyhow!(
-          "This onboarding key comes with a post-quantum key, which the Periphery didn't prove to hold: it takes Periphery v2.4 or later, with the onboarding key as Komodo showed it. For an older Periphery, create an onboarding key from a private key of your own (32 characters)"
+          "This onboarding key comes with a post-quantum key, which the Periphery didn't prove to hold: it takes Periphery v2.4 or later, with the onboarding key as Komodo showed it"
         ),
         Some(_) => anyhow!(
           "The Periphery proved another post-quantum key than the one this onboarding key was created with: give it the onboarding key as Komodo showed it"
@@ -856,7 +896,7 @@ fn check_onboarding_key(
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
   use std::time::Instant;
 
   use bytes::Bytes;
@@ -875,6 +915,8 @@ mod tests {
       session::{test_legacy, test_session},
     },
   };
+
+  use komodo_client::api::write::CreateOnboardingKey;
 
   use super::super::tests::FakeKeys;
   use super::*;
@@ -1229,13 +1271,13 @@ mod tests {
   /// Keeps the messages logged at one level on the thread it is set
   /// for.
   #[derive(Clone)]
-  struct Logged {
+  pub(crate) struct Logged {
     level: tracing::Level,
     messages: Arc<std::sync::Mutex<Vec<String>>>,
   }
 
   impl Logged {
-    fn at(level: tracing::Level) -> Logged {
+    pub(crate) fn at(level: tracing::Level) -> Logged {
       Logged {
         level,
         messages: Default::default(),
@@ -1243,7 +1285,7 @@ mod tests {
     }
 
     /// The messages since the last call.
-    fn take(&self) -> Vec<String> {
+    pub(crate) fn take(&self) -> Vec<String> {
       std::mem::take(&mut *self.messages.lock().unwrap())
     }
   }
@@ -1364,6 +1406,7 @@ mod tests {
       public_key: String::from("onboarding"),
       post_quantum: post_quantum.to_string(),
       enabled: true,
+      expires: now + 1,
       ..Default::default()
     };
     let proved = |post_quantum: Option<&str>| HybridPublicKey {
@@ -1381,7 +1424,6 @@ mod tests {
     assert_eq!(check(onboarding_key(&key_fp), Some(&key_fp)), ok);
     let none = check(onboarding_key(&key_fp), None).unwrap_err();
     assert!(none.contains("Periphery v2.4 or later"), "{none}");
-    assert!(none.contains("32 characters"), "{none}");
     let another =
       check(onboarding_key(&key_fp), Some(&other_fp)).unwrap_err();
     assert!(
@@ -1407,23 +1449,9 @@ mod tests {
         .unwrap_err()
         .to_string()
     };
-    let disabled = OnboardingKey {
-      enabled: false,
-      ..onboarding_key(&key_fp)
-    };
-    assert_eq!(refused(disabled, false), "Onboarding key is invalid");
-    let expired = OnboardingKey {
-      expires: now,
-      ..onboarding_key(&key_fp)
-    };
-    assert_eq!(refused(expired, false), "Onboarding key is invalid");
-    let later = OnboardingKey {
-      expires: now + 1,
-      ..onboarding_key(&key_fp)
-    };
-    assert!(check_onboarding_key(later, &both, false, now).is_ok());
-    // Also with a key which Komodo 2.4 let change it.
-    let privileged =
+    // As Komodo 2.4 stored them: `privileged` ones could change a
+    // Server, and one without an expiry (0) worked forever.
+    let of_2_4 = |expires: i64| {
       database::bson::from_document::<OnboardingKey>(doc! {
         "public_key": "onboarding",
         "post_quantum": &key_fp,
@@ -1431,22 +1459,36 @@ mod tests {
         "enabled": true,
         "onboarded": [],
         "created_at": 0_i64,
-        "expires": 0_i64,
+        "expires": expires,
         "privileged": true,
         "tags": ["tag"],
         "copy_server": "web-1",
         "create_builder": true,
       })
-      .unwrap();
+      .unwrap()
+    };
+    let disabled = OnboardingKey {
+      enabled: false,
+      ..onboarding_key(&key_fp)
+    };
+    let expired = OnboardingKey {
+      expires: now,
+      ..onboarding_key(&key_fp)
+    };
+    let used = OnboardingKey {
+      onboarded: vec![String::from("web-0")],
+      ..onboarding_key(&key_fp)
+    };
+    for key in [disabled.clone(), expired, used, of_2_4(0)] {
+      let e = refused(key, false);
+      assert!(e.contains("works once, for a day"), "{e}");
+    }
+    let privileged = of_2_4(now + 1);
     assert!(
       check_onboarding_key(privileged.clone(), &both, false, now)
         .is_ok()
     );
-    let switched_off = OnboardingKey {
-      enabled: false,
-      ..privileged.clone()
-    };
-    for key in [onboarding_key(&key_fp), privileged, switched_off] {
+    for key in [onboarding_key(&key_fp), privileged, disabled] {
       let exists = refused(key, true);
       assert!(exists.contains("only adds new ones"), "{exists}");
     }
@@ -1633,7 +1675,7 @@ mod tests {
   async fn existing_server_login(
     socket: &mut SessionWebsocket<MemorySocket>,
     core: &EncodedKeyPair,
-    keys: &FakeKeys,
+    keys: &(impl LoginKeyStore + Sync),
     server: &Server,
     ip: IpAddr,
   ) -> Option<(
@@ -1777,6 +1819,168 @@ mod tests {
     assert!(current.cancel.is_cancelled());
     assert_eq!(keys.logged_in().len(), 1);
     assert_eq!(keys.attempted().len(), 1);
+  }
+
+  /// The onboarding keys of a database from 2.4 are all switched off,
+  /// and an agent keeps the one it was added with. It has its own key,
+  /// and no onboarding key matters for a Server which exists.
+  #[tokio::test]
+  #[ignore = "needs a throwaway MongoDB at KOMODO_TEST_MONGO_URI"]
+  async fn an_agent_with_a_disabled_onboarding_key_still_connects() {
+    let db =
+      crate::state::init_test_db_client("disabled_onboarding_key")
+        .await;
+    let core = generated();
+    let now = komodo_timestamp();
+    let unused = OnboardingKey {
+      enabled: true,
+      expires: now + 60_000,
+      ..Default::default()
+    };
+    let disabled = OnboardingKey {
+      enabled: false,
+      ..unused.clone()
+    };
+    let used = OnboardingKey {
+      onboarded: vec![String::from("web-0")],
+      ..disabled.clone()
+    };
+    let expired = OnboardingKey {
+      expires: now - 1,
+      ..unused
+    };
+    for (name, key) in
+      [("disabled", disabled), ("used", used), ("expired", expired)]
+    {
+      let (periphery, onboarding) = (generated(), generated());
+      let stored = OnboardingKey {
+        public_key: onboarding.public.to_string(),
+        ..key
+      };
+      db.onboarding_keys.insert_one(&stored).await.unwrap();
+      let id = ObjectId::new().to_hex();
+      let mut server = inbound_server(&id, &periphery);
+      server.name = name.to_string();
+      db.servers.insert_one(&server).await.unwrap();
+      let (periphery_end, mut core_end) = socket_pair(None);
+      let (logged_in, periphery_login) = tokio::join!(
+        existing_server_login(
+          &mut core_end,
+          &core,
+          &ServerKeys,
+          &server,
+          PERIPHERY
+        ),
+        periphery_logs_in(
+          periphery_end,
+          &server.name,
+          &periphery,
+          Some(&onboarding)
+        ),
+      );
+      periphery_login.unwrap_or_else(|e| panic!("{name}: {e:#}"));
+      assert!(logged_in.is_some(), "{name}");
+      // The key is as it was.
+      let after = db
+        .onboarding_keys
+        .find_one(doc! { "public_key": &stored.public_key })
+        .await
+        .unwrap()
+        .unwrap();
+      assert_eq!(after.enabled, stored.enabled, "{name}");
+      assert_eq!(after.onboarded, stored.onboarded, "{name}");
+    }
+  }
+
+  #[tokio::test]
+  #[ignore = "needs a throwaway MongoDB at KOMODO_TEST_MONGO_URI"]
+  async fn an_onboarding_key_works_once_and_expires_after_a_day() {
+    crate::encryption::init_test_keys();
+    let db =
+      crate::state::init_test_db_client("onboarding_key_once").await;
+    let args = WriteArgs {
+      user: system_user().to_owned(),
+    };
+    let before = komodo_timestamp();
+    let created = CreateOnboardingKey {
+      name: String::from("rack 1"),
+    }
+    .resolve(&args)
+    .await
+    .map_err(|e| e.error)
+    .unwrap();
+    let key = created.created;
+    // What the agent has proves the key which is stored.
+    let proved = EncodedKeyPair::from_private_key(
+      PkiKind::Mutual,
+      &created.private_key,
+    )
+    .unwrap()
+    .hybrid_public_key(PkiKind::Mutual)
+    .unwrap();
+    assert_eq!(proved.public_key.as_str(), key.public_key);
+
+    let day = 24 * 60 * 60 * 1000;
+    assert!(key.expires >= before + day);
+    assert!(key.expires <= komodo_timestamp() + day);
+    let at = |now: i64| {
+      check_onboarding_key(key.clone(), &proved, false, now)
+    };
+    at(key.expires - 1).unwrap();
+    let e = at(key.expires).unwrap_err();
+    assert!(e.to_string().contains("for a day"), "{e}");
+
+    // The name is taken: the key isn't used up by that.
+    let new_key = || generated().public.to_string();
+    db.servers
+      .insert_one(Server {
+        name: String::from("taken"),
+        ..Default::default()
+      })
+      .await
+      .unwrap();
+    add_onboarded_server(&key, "taken".into(), new_key())
+      .await
+      .unwrap_err();
+    let validate = || {
+      OnboardingKeyValidator {
+        server_exists: false,
+      }
+      .validate(proved.clone())
+    };
+    let key = validate().await.unwrap();
+
+    // Two agents logged in with it at the same time.
+    let (one, two) = tokio::join!(
+      add_onboarded_server(&key, "web-1".into(), new_key()),
+      add_onboarded_server(&key, "web-2".into(), new_key()),
+    );
+    let (added, refused) = match (one, two) {
+      (Ok(()), Err(e)) => ("web-1", e),
+      (Err(e), Ok(())) => ("web-2", e),
+      both => panic!("{both:?}"),
+    };
+    assert!(refused.to_string().contains("works once"), "{refused}");
+    let server = db
+      .servers
+      .find_one(doc! { "name": added })
+      .await
+      .unwrap()
+      .unwrap();
+    assert!(server.config.enabled);
+    assert_eq!(db.servers.count_documents(doc! {}).await.unwrap(), 2);
+    let used = db
+      .onboarding_keys
+      .find_one(doc! { "public_key": &key.public_key })
+      .await
+      .unwrap()
+      .unwrap();
+    assert!(!used.enabled);
+    assert_eq!(used.onboarded, [server.id]);
+
+    // From now on its login is refused.
+    let e = validate().await.unwrap_err();
+    assert!(e.to_string().contains("works once"), "{e}");
   }
 
   /// O-K-1: a login which went through takes the place of the

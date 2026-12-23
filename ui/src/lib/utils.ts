@@ -83,8 +83,8 @@ export function resourceTypeCrumb(type: UsableResource): Crumb {
 export { clearLocalDrafts, userDraftKey } from "@/lib/drafts";
 
 /**
- * Whether the user can log in with a password, either as a Local user
- * or through a password linked to a user from a login provider.
+ * Whether the user has a password: their own, or one added to an account
+ * which signed up through GitHub, Google or OIDC before v3.
  * The password (hash) itself is always sanitized away by Core.
  */
 export function userPasswordSet(user: Types.User) {
@@ -93,23 +93,6 @@ export function userPasswordSet(user: Types.User) {
   }
   const linked = user.linked_logins?.Local;
   return linked?.type === "Local" && !!linked.data.password;
-}
-
-/**
- * The users avatar from their primary login provider, falling back
- * to any other linked provider with one. Matches `User::avatar` in Core.
- */
-export function userAvatar(user: Types.User | undefined) {
-  if (!user) return undefined;
-  const logins = user.external_logins ?? [];
-  const config = user.config;
-  const primary =
-    config.type === "External"
-      ? logins.find((login) => login.provider_id === config.data.provider_id)
-      : undefined;
-  return (
-    primary?.avatar_url || logins.find((login) => login.avatar_url)?.avatar_url
-  );
 }
 
 /**

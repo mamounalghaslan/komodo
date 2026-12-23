@@ -1,6 +1,6 @@
 import { useNavigate } from "react-router-dom";
 import { UsableResource } from ".";
-import { usePermissions, useRead, useWrite } from "@/lib/hooks";
+import { useCanWrite, useRead, useWrite } from "@/lib/hooks";
 import { usableResourceGetParams, usableResourcePath } from "@/lib/utils";
 import { ConfirmModal } from "mogh_ui";
 import { ICONS } from "@/lib/icons";
@@ -13,7 +13,7 @@ export default function DeleteResource({
   id: string;
 }) {
   const nav = useNavigate();
-  const { canWrite } = usePermissions({ type, id });
+  const canWrite = useCanWrite();
   const resource = useRead(
     `Get${type}`,
     usableResourceGetParams(type, id),

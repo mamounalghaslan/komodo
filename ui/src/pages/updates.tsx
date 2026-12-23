@@ -1,5 +1,5 @@
 import { useUpdateDetails } from "@/components/updates/details";
-import UserAvatar from "@/components/user-avatar";
+import UserName from "@/components/user-name";
 import { useRead, useSetTitle } from "@/lib/hooks";
 import { NOT_NO_OP_QUERY } from "@/lib/utils";
 import HistoryTarget from "@/components/history-target";
@@ -151,7 +151,7 @@ export default function Updates() {
               header: "Operator",
               accessorKey: "operator",
               cell: ({ row }) => (
-                <UserAvatar userId={row.original.operator} fz="md" />
+                <UserName userId={row.original.operator} fz="md" />
               ),
             },
           ]}

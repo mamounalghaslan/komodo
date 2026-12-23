@@ -1,7 +1,7 @@
 import ContainersSection from "@/components/docker/containers-section";
 import DockerLabelsSection from "@/components/docker/labels-section";
 import InspectSection from "@/components/inspect-section";
-import { usePermissions, useRead, useSetTitle } from "@/lib/hooks";
+import { useRead, useSetTitle } from "@/lib/hooks";
 import { useServer } from "@/resources/server";
 import ResourceSubPage from "@/resources/sub-page";
 import { ICONS } from "@/lib/icons";
@@ -41,32 +41,13 @@ function ImageInner({
   const server = useServer(serverId);
   useSetTitle(`${server?.name} | Image | ${imageName}`);
 
-  // Image inspect and history need the Inspect permission on the Server.
-  // Without it, the page shows what the image list carries.
-  const { specificInspect } = usePermissions({
-    type: "Server",
-    id: serverId,
-  });
+  const {
+    data: image,
+    isPending,
+    isError,
+  } = useRead("InspectImage", { server: serverId, image: imageName });
 
-  const inspect = useRead(
-    "InspectImage",
-    { server: serverId, image: imageName },
-    { enabled: specificInspect },
-  );
-  const list = useRead(
-    "ListImages",
-    { server: serverId },
-    { enabled: !specificInspect },
-  );
-  const image = specificInspect ? inspect.data : undefined;
-  const listItem = specificInspect
-    ? undefined
-    : list.data?.find((image) => image.name === imageName);
-  const isPending = specificInspect ? inspect.isPending : list.isPending;
-  const isError = specificInspect ? inspect.isError : list.isError;
-  const found = specificInspect ? !!image : !!listItem;
-
-  const imageId = image?.Id ?? listItem?.id;
+  const imageId = image?.Id;
   const containers = useRead(
     "ListContainers",
     {
@@ -77,11 +58,10 @@ function ImageInner({
     !imageId ? false : container.image_id === imageId,
   );
 
-  const history = useRead(
-    "ListImageHistory",
-    { server: serverId, image: imageName },
-    { enabled: specificInspect },
-  ).data;
+  const history = useRead("ListImageHistory", {
+    server: serverId,
+    image: imageName,
+  }).data;
 
   const unused = containers && containers.length === 0 ? true : false;
   const intention = unused ? "Critical" : "Good";
@@ -89,7 +69,7 @@ function ImageInner({
   const details = {
     Architecture: image?.Architecture,
     Os: image?.Os,
-    Size: image?.Size ?? listItem?.size,
+    Size: image?.Size,
   };
 
   return (
@@ -98,12 +78,12 @@ function ImageInner({
       error={
         isError
           ? "Failed to inspect image."
-          : !found
+          : !image
             ? "No image found with name: " + imageName
             : undefined
       }
     >
-      {found && (
+      {image && (
         <ResourceSubPage
           entityTypeName="Image"
           parentType="Server"
@@ -133,18 +113,14 @@ function ImageInner({
               tableKey="image-info"
               data={[details]}
               columns={[
-                ...(specificInspect
-                  ? [
-                      {
-                        accessorKey: "Architecture",
-                        header: "Architecture",
-                      },
-                      {
-                        accessorKey: "Os",
-                        header: "Os",
-                      },
-                    ]
-                  : []),
+                {
+                  accessorKey: "Architecture",
+                  header: "Architecture",
+                },
+                {
+                  accessorKey: "Os",
+                  header: "Os",
+                },
                 {
                   accessorKey: "Size",
                   header: "Size",
@@ -190,9 +166,9 @@ function ImageInner({
             </Section>
           )}
 
-          {image && <InspectSection json={image} showToggle />}
+          <InspectSection json={image} showToggle />
 
-          <DockerLabelsSection labels={image?.Config?.Labels} />
+          <DockerLabelsSection labels={image.Config?.Labels} />
         </ResourceSubPage>
       )}
     </PageGuard>

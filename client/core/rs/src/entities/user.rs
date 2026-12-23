@@ -1,18 +1,19 @@
 use std::{collections::HashMap, sync::OnceLock};
 
 use anyhow::anyhow;
-use indexmap::IndexMap;
 use serde::{Deserialize, Serialize};
 use strum::{AsRefStr, Display, EnumDiscriminants, EnumString};
 use typeshare::typeshare;
 
 use crate::entities::{I64, MongoId};
 
-use super::{
-  JsonValue, ResourceTargetVariant, known_resource_types,
-  permission::PermissionLevelAndSpecifics,
-};
+use super::{JsonValue, ResourceTargetVariant, known_resource_types};
 
+/// An account. Komodo has one admin, but a database from before v3
+/// may hold more: they stay stored, and can't log in. So do the
+/// fields v3 doesn't have (the permissions on resource types, the
+/// logins through GitHub, Google or OIDC): a user is only ever
+/// written field by field.
 #[typeshare]
 #[derive(Serialize, Deserialize, Debug, Clone, Default)]
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
@@ -20,9 +21,6 @@ use super::{
   feature = "mongo",
   derive(mongo_indexed::derive::MongoIndexed)
 )]
-#[cfg_attr(feature = "mongo", doc_index({ "config.type": 1 }))]
-#[cfg_attr(feature = "mongo", doc_index({ "external_logins.provider_id": 1, "external_logins.external_id": 1 }))]
-#[cfg_attr(feature = "mongo", sparse_doc_index({ "config.data.issuer_id": 1, "config.data.rule_id": 1 }))]
 pub struct User {
   /// The Mongo ID of the User.
   /// This field is de/serialized from/to JSON as
@@ -40,37 +38,26 @@ pub struct User {
   pub username: String,
 
   /// Whether user is enabled / able to access the api.
-  /// A Workload user is enabled while its trusted issuer
-  /// rule and the issuer are.
   #[serde(default)]
   pub enabled: bool,
 
-  /// Can give / take other users admin priviledges.
+  /// Whether this is the admin who logs in. Without an enabled super
+  /// admin, the enabled admins do.
   #[serde(default)]
   pub super_admin: bool,
 
-  /// Whether the user has global admin permissions.
+  /// Whether the user is an admin.
   #[serde(default)]
   pub admin: bool,
-
-  /// Whether the user has permission to create servers.
-  #[serde(default)]
-  pub create_server_permissions: bool,
 
   /// The primary user login.
   pub config: UserConfig,
 
   /// Additional linked login methods.
   /// Only holds a 'Local' login (a password set on
-  /// a user who signed up through a login provider).
+  /// a user who signed up through GitHub, Google or OIDC).
   #[serde(default)]
   pub linked_logins: LinkedLoginsMap,
-
-  /// The users logins through external login providers,
-  /// at most one per provider. This is the source of truth
-  /// for external logins, including the primary one.
-  #[serde(default)]
-  pub external_logins: Vec<UserExternalLogin>,
 
   /// TOTP 2fa credentials
   #[serde(default)]
@@ -79,10 +66,6 @@ pub struct User {
   /// WebAuthn Passkey 2fa credentials
   #[serde(default)]
   pub passkey: UserPasskeyConfig,
-
-  /// Allow external / third party logins to skip 2fa.
-  #[serde(default = "default_external_skip_2fa")]
-  pub external_skip_2fa: bool,
 
   /// Ends the user's login sessions issued before a time:
   /// on a password or 2FA change, and on request (log out everywhere).
@@ -97,18 +80,8 @@ pub struct User {
   #[serde(default, deserialize_with = "known_resource_types")]
   pub recents: HashMap<ResourceTargetVariant, Vec<String>>,
 
-  /// Give the user elevated permissions on all resources of a certain type
-  #[serde(default, deserialize_with = "known_resource_types")]
-  #[cfg_attr(feature = "utoipa", schema(value_type = HashMap<ResourceTargetVariant, PermissionLevelAndSpecifics>))]
-  pub all:
-    IndexMap<ResourceTargetVariant, PermissionLevelAndSpecifics>,
-
   #[serde(default)]
   pub updated_at: I64,
-}
-
-fn default_external_skip_2fa() -> bool {
-  true
 }
 
 pub struct NewUserParams {
@@ -137,17 +110,13 @@ impl User {
       enabled,
       admin,
       super_admin,
-      create_server_permissions: admin,
       updated_at,
       last_update_view: 0,
       config,
       recents: Default::default(),
-      all: Default::default(),
       linked_logins: Default::default(),
-      external_logins: Default::default(),
       totp: Default::default(),
       passkey: Default::default(),
-      external_skip_2fa: Default::default(),
       sessions: Default::default(),
     }
   }
@@ -189,18 +158,14 @@ pub enum UserConfig {
   /// User that logs in with username / password
   Local { password: String },
 
-  /// User that signed up through an external login provider.
-  /// The logins themselves are [User::external_logins],
-  /// this marks which provider the user came from.
-  /// Empty `provider_id` if that login is no longer linked.
+  /// User that signed up through GitHub, Google or OIDC, before v3.
+  /// Logs in with the password in [User::linked_logins], if any.
   External { provider_id: String },
 
-  /// Non-human managed user, can have it's own permissions / api keys
+  /// A user for automation, before v3. Can't log in.
   Service { description: String },
 
-  /// The user of a workload identity rule, which only acts
-  /// through short lived tokens gained by token exchange.
-  /// The rule fully defines its admin status and groups.
+  /// A user for the tokens of a trusted issuer, before v3. Can't log in.
   Workload {
     /// The id of the trusted issuer.
     issuer_id: String,
@@ -258,43 +223,6 @@ impl LinkedLoginsMap {
   }
 }
 
-/// A users login through an external login provider.
-#[typeshare]
-#[derive(
-  Debug, Clone, Default, PartialEq, Serialize, Deserialize,
-)]
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
-pub struct UserExternalLogin {
-  /// The id of the login provider.
-  /// The providers configured in the Core config use
-  /// the reserved ids `oidc`, `github`, and `google`.
-  pub provider_id: String,
-  /// The id of the user at the provider
-  /// (OIDC subject, Github user id, Google subject).
-  /// Only unique per provider.
-  pub external_id: String,
-  /// The users avatar at the provider.
-  #[serde(default, skip_serializing_if = "Option::is_none")]
-  pub avatar_url: Option<String>,
-  /// The ids of the UserGroups this login added the user to,
-  /// through the providers group mapping. These are removed
-  /// again when the provider stops reporting the group.
-  #[serde(default)]
-  pub user_groups: Vec<String>,
-  /// Whether this login owns the users admin status: its provider
-  /// made the user admin through its admin groups, or reports the
-  /// user as admin while another login owns it. Admin status granted
-  /// inside Komodo is never owned by a login. Owned admin status is
-  /// taken away when the provider reports the user as not admin, the
-  /// login is unlinked, or its provider is deleted, unless another
-  /// login owns it too.
-  #[serde(default)]
-  pub admin: bool,
-  /// Unix timestamp in milliseconds when the login was linked.
-  #[serde(default)]
-  pub linked_at: I64,
-}
-
 #[typeshare]
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
@@ -339,8 +267,8 @@ impl UserPasskeyConfig {
   }
 }
 
-/// Ends a user's login sessions (the login tokens of the UI) issued before [UserSessions::valid_after]. Api keys are
-/// separate credentials, these don't end them.
+/// Ends a user's login sessions (the login tokens of the UI) issued
+/// before [UserSessions::valid_after].
 #[typeshare]
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
@@ -386,42 +314,6 @@ impl User {
       },
     };
     (!password.is_empty()).then_some(password.as_str())
-  }
-
-  /// The users login through the given provider.
-  pub fn external_login(
-    &self,
-    provider_id: &str,
-  ) -> Option<&UserExternalLogin> {
-    self
-      .external_logins
-      .iter()
-      .find(|login| login.provider_id == provider_id)
-  }
-
-  /// Whether this is the user of a workload identity rule.
-  pub fn is_workload(&self) -> bool {
-    matches!(self.config, UserConfig::Workload { .. })
-  }
-
-  /// The users avatar from their primary login provider,
-  /// falling back to any other linked provider with one.
-  pub fn avatar(&self) -> Option<&str> {
-    let primary = match &self.config {
-      UserConfig::External { provider_id } => {
-        self.external_login(provider_id)
-      }
-      _ => None,
-    };
-    primary
-      .and_then(|login| login.avatar_url.as_deref())
-      .or_else(|| {
-        self
-          .external_logins
-          .iter()
-          .find_map(|login| login.avatar_url.as_deref())
-      })
-      .filter(|avatar| !avatar.is_empty())
   }
 
   /// Returns whether user is an inbuilt service user

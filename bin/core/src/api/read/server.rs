@@ -15,13 +15,11 @@ use database::mungos::{
 use komodo_client::{
   api::read::*,
   entities::{
-    permission::PermissionLevel,
     server::{
       Server, ServerActionState, ServerListItem, ServerSortBy,
       ServerState,
     },
     stats::{MinimalSystemStats, SystemInformation, SystemProcess},
-    user::User,
   },
 };
 use mogh_error::AddStatusCode;
@@ -35,7 +33,6 @@ use crate::{
     all_resources::AllResourcesById, query::get_cached_server_state,
     reachable_periphery_client, status::bad_request,
   },
-  permission::{cached_resources_for_user, get_check_permissions},
   resource,
   state::{
     action_states, all_resources_cache, db_client,
@@ -48,33 +45,22 @@ use super::{ReadArgs, list_limit};
 impl Resolve<ReadArgs> for GetServersSummary {
   async fn resolve(
     self,
-    ReadArgs { user }: &ReadArgs,
+    _: &ReadArgs,
   ) -> mogh_error::Result<GetServersSummaryResponse> {
-    Ok(
-      servers_summary(&all_resources_cache().load_full(), user)
-        .await?,
-    )
+    Ok(servers_summary(&all_resources_cache().load_full()).await)
   }
 }
 
-/// The user's Servers counted by state, from the all resources cache
+/// The Servers counted by state, from the all resources cache
 /// and the status cache (where the list items read the state and the
 /// version too): the dashboard polls this every 10 s.
 async fn servers_summary(
   all: &AllResourcesById,
-  user: &User,
-) -> anyhow::Result<GetServersSummaryResponse> {
-  let servers = cached_resources_for_user::<Server>(
-    all,
-    user,
-    PermissionLevel::Read.into(),
-  )
-  .await?;
-
+) -> GetServersSummaryResponse {
   let core_version = env!("CARGO_PKG_VERSION");
   let mut res = GetServersSummaryResponse::default();
 
-  for server in servers {
+  for server in all.servers.values() {
     res.total += 1;
     let status = server_status_cache().get(&server.id).await;
     let state = status.as_ref().map(|s| s.state).unwrap_or_default();
@@ -100,25 +86,13 @@ async fn servers_summary(
       }
     }
   }
-  Ok(res)
+  res
 }
 
 impl Resolve<ReadArgs> for GetServer {
-  async fn resolve(
-    self,
-    ReadArgs { user }: &ReadArgs,
-  ) -> mogh_error::Result<Server> {
-    let mut server = get_check_permissions::<Server>(
-      &self.server,
-      user,
-      PermissionLevel::Read.into(),
-    )
-    .await?;
-    resource::secrets::open_or_redact_for_user::<Server>(
-      &mut server,
-      user,
-    )
-    .await?;
+  async fn resolve(self, _: &ReadArgs) -> mogh_error::Result<Server> {
+    let mut server = resource::get::<Server>(&self.server).await?;
+    resource::secrets::open_or_redact::<Server>(&mut server);
     Ok(server)
   }
 }
@@ -126,7 +100,7 @@ impl Resolve<ReadArgs> for GetServer {
 impl Resolve<ReadArgs> for ListServers {
   async fn resolve(
     self,
-    ReadArgs { user }: &ReadArgs,
+    _: &ReadArgs,
   ) -> mogh_error::Result<Vec<ServerListItem>> {
     let states = self.query.specific.states.clone();
     let limit = list_limit(self.limit);
@@ -166,7 +140,7 @@ impl Resolve<ReadArgs> for ListServers {
       }),
       ServerSortBy::Gpu => stats_sort(|stats| stats.gpu_perc as f64),
     };
-    let mut servers = resource::list_items_for_user::<Server>(
+    let mut servers = resource::list_items::<Server>(
       self.query,
       resource::ListItemsQueryOptions {
         limit,
@@ -174,14 +148,12 @@ impl Resolve<ReadArgs> for ListServers {
         sort_desc: self.sort_desc,
         sort_by,
       },
-      user,
-      PermissionLevel::Read.into(),
       |server| {
         states.is_empty() || states.contains(&server.info.state)
       },
     )
     .await?;
-    crate::connection::name_key_holders(&mut servers, user).await;
+    crate::connection::name_key_holders(&mut servers).await;
     Ok(servers)
   }
 }
@@ -226,37 +198,30 @@ fn fullest_disk_percent(stats: &MinimalSystemStats) -> f64 {
 impl Resolve<ReadArgs> for ListFullServers {
   async fn resolve(
     self,
-    ReadArgs { user }: &ReadArgs,
+    _: &ReadArgs,
   ) -> mogh_error::Result<ListFullServersResponse> {
     let states = self.query.specific.states.clone();
     let limit = list_limit(self.limit);
-    let mut resources =
-      resource::list_full_for_user_filtered::<Server, _>(
-        self.query,
-        limit,
-        self.page,
-        user,
-        PermissionLevel::Read.into(),
-        |server| {
-          let states = states.clone();
-          async move {
-            if states.is_empty()
-              || states
-                .contains(&get_cached_server_state(&server.id).await)
-            {
-              Some(server)
-            } else {
-              None
-            }
+    let mut resources = resource::list_full_filtered::<Server, _>(
+      self.query,
+      limit,
+      self.page,
+      |server| {
+        let states = states.clone();
+        async move {
+          if states.is_empty()
+            || states
+              .contains(&get_cached_server_state(&server.id).await)
+          {
+            Some(server)
+          } else {
+            None
           }
-        },
-      )
-      .await?;
-    // Secrets opened for admins, redacted for everyone else.
-    resource::secrets::open_or_redact_list::<Server>(
-      &mut resources,
-      user,
-    );
+        }
+      },
+    )
+    .await?;
+    resource::secrets::open_or_redact_list::<Server>(&mut resources);
     Ok(resources)
   }
 }
@@ -264,14 +229,9 @@ impl Resolve<ReadArgs> for ListFullServers {
 impl Resolve<ReadArgs> for GetServerState {
   async fn resolve(
     self,
-    ReadArgs { user }: &ReadArgs,
+    _: &ReadArgs,
   ) -> mogh_error::Result<GetServerStateResponse> {
-    let server = get_check_permissions::<Server>(
-      &self.server,
-      user,
-      PermissionLevel::Read.into(),
-    )
-    .await?;
+    let server = resource::get::<Server>(&self.server).await?;
     let status = server_status_cache()
       .get(&server.id)
       .await
@@ -286,14 +246,9 @@ impl Resolve<ReadArgs> for GetServerState {
 impl Resolve<ReadArgs> for GetServerActionState {
   async fn resolve(
     self,
-    ReadArgs { user }: &ReadArgs,
+    _: &ReadArgs,
   ) -> mogh_error::Result<ServerActionState> {
-    let server = get_check_permissions::<Server>(
-      &self.server,
-      user,
-      PermissionLevel::Read.into(),
-    )
-    .await?;
+    let server = resource::get::<Server>(&self.server).await?;
     let action_state = action_states()
       .server
       .get(&server.id)
@@ -307,14 +262,9 @@ impl Resolve<ReadArgs> for GetServerActionState {
 impl Resolve<ReadArgs> for GetPeripheryInformation {
   async fn resolve(
     self,
-    ReadArgs { user }: &ReadArgs,
+    _: &ReadArgs,
   ) -> mogh_error::Result<GetPeripheryInformationResponse> {
-    let server = get_check_permissions::<Server>(
-      &self.server,
-      user,
-      PermissionLevel::Read.into(),
-    )
-    .await?;
+    let server = resource::get::<Server>(&self.server).await?;
     server_status_cache()
       .get(&server.id)
       .await
@@ -330,14 +280,9 @@ impl Resolve<ReadArgs> for GetPeripheryInformation {
 impl Resolve<ReadArgs> for GetSystemInformation {
   async fn resolve(
     self,
-    ReadArgs { user }: &ReadArgs,
+    _: &ReadArgs,
   ) -> mogh_error::Result<SystemInformation> {
-    let server = get_check_permissions::<Server>(
-      &self.server,
-      user,
-      PermissionLevel::Read.into(),
-    )
-    .await?;
+    let server = resource::get::<Server>(&self.server).await?;
     server_status_cache()
       .get(&server.id)
       .await
@@ -353,14 +298,9 @@ impl Resolve<ReadArgs> for GetSystemInformation {
 impl Resolve<ReadArgs> for GetSystemStats {
   async fn resolve(
     self,
-    ReadArgs { user }: &ReadArgs,
+    _: &ReadArgs,
   ) -> mogh_error::Result<GetSystemStatsResponse> {
-    let server = get_check_permissions::<Server>(
-      &self.server,
-      user,
-      PermissionLevel::Read.into(),
-    )
-    .await?;
+    let server = resource::get::<Server>(&self.server).await?;
     server_status_cache()
       .get(&server.id)
       .await
@@ -416,14 +356,9 @@ async fn processes_or_fetch(
 impl Resolve<ReadArgs> for ListSystemProcesses {
   async fn resolve(
     self,
-    ReadArgs { user }: &ReadArgs,
+    _: &ReadArgs,
   ) -> mogh_error::Result<ListSystemProcessesResponse> {
-    let server = get_check_permissions::<Server>(
-      &self.server,
-      user,
-      PermissionLevel::Read.processes(),
-    )
-    .await?;
+    let server = resource::get::<Server>(&self.server).await?;
     let processes =
       processes_or_fetch(&server_processes(&server.id), async {
         reachable_periphery_client(&server, "list processes")
@@ -468,19 +403,14 @@ fn stats_page_timestamps(
 impl Resolve<ReadArgs> for GetHistoricalServerStats {
   async fn resolve(
     self,
-    ReadArgs { user }: &ReadArgs,
+    _: &ReadArgs,
   ) -> mogh_error::Result<GetHistoricalServerStatsResponse> {
     let GetHistoricalServerStats {
       server,
       granularity,
       page,
     } = self;
-    let server = get_check_permissions::<Server>(
-      &server,
-      user,
-      PermissionLevel::Read.into(),
-    )
-    .await?;
+    let server = resource::get::<Server>(&server).await?;
     let granularity =
       get_timelength_in_ms(granularity.to_string().parse().unwrap())
         as i64;
@@ -585,7 +515,7 @@ mod tests {
     }
   }
 
-  /// The summary counts the Servers the user can read from the
+  /// The summary counts the Servers from the
   /// caches (there is no database in the tests), as the list items
   /// show their state and version.
   #[tokio::test]
@@ -632,11 +562,7 @@ mod tests {
         )
         .await;
     }
-    let admin = User {
-      admin: true,
-      ..Default::default()
-    };
-    let res = servers_summary(&all, &admin).await.unwrap();
+    let res = servers_summary(&all).await;
     assert_eq!(res.total, 5);
     assert_eq!(res.healthy, 1);
     assert_eq!(res.warning, 1);

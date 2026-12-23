@@ -2,14 +2,14 @@ import { Button, Stack, Text } from "@mantine/core";
 import { notifications } from "@mantine/notifications";
 import { CircleOff } from "lucide-react";
 import { useState } from "react";
-import { usePermissions, useWrite } from "@/lib/hooks";
+import { useCanWrite, useWrite } from "@/lib/hooks";
 import { attemptedKeyNote, removesPostQuantumKey } from "@/lib/server-identity";
 import { ConfirmModal } from "mogh_ui";
 import { useServer } from ".";
 
 export default function ConfirmServerPubkey({ id }: { id: string }) {
   const server = useServer(id);
-  const { canWrite } = usePermissions({ type: "Server", id });
+  const canWrite = useCanWrite();
   // The key the dialog was opened on. Each refused login records the
   // key it tried, also while the dialog is open: the dialog keeps
   // showing the key the user read, and confirms that one.

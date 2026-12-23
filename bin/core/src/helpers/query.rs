@@ -1,280 +1,20 @@
-use std::{str::FromStr, time::Duration};
+use std::str::FromStr;
 
 use anyhow::Context;
 use database::{
   MONITOR_SETTINGS_ID,
-  mungos::{
-    find::find_collect,
-    mongodb::{
-      bson::{Bson, Document, doc, oid::ObjectId},
-      error::ErrorKind,
-      options::FindOptions,
-    },
-  },
+  mungos::mongodb::bson::{Document, doc, oid::ObjectId},
 };
 use komodo_client::entities::{
-  ResourceTarget,
-  alerter::Alerter,
   monitor_settings::MonitorSettings,
-  permission::{PermissionLevel, PermissionLevelAndSpecifics},
   server::{Server, ServerState},
   user::{User, admin_service_user},
-  user_group::UserGroup,
 };
 
 use crate::{
-  config::core_config,
-  helpers::status::{NotFoundContext as _, bad_request, conflict},
-  permission::get_user_permission_on_resource,
+  helpers::status::{NotFoundContext as _, conflict},
   state::{db_client, server_status_cache},
 };
-
-/// The query operators a non admin's raw query (the `query` of
-/// ListUpdates and ListAlerts) may use: matching on values.
-/// The others evaluate expressions (`$expr`, `$where`, `$function`,
-/// ...), which MongoDB may run on documents the permission filter
-/// excludes before it excludes them: one which fails to evaluate
-/// aborts the query with an error carrying its contents.
-const USER_QUERY_OPERATORS: &[&str] = &[
-  "$and",
-  "$or",
-  "$nor",
-  "$not",
-  "$eq",
-  "$ne",
-  "$gt",
-  "$gte",
-  "$lt",
-  "$lte",
-  "$in",
-  "$nin",
-  "$exists",
-  "$regex",
-  "$options",
-  "$elemMatch",
-  "$all",
-  "$size",
-  "$type",
-];
-
-/// How long a list query with a non admin's raw query
-/// ([check_user_query]) may run: a `$regex` can force a slow scan
-/// of a large collection.
-const USER_QUERY_MAX_TIME: Duration = Duration::from_secs(10);
-
-/// The time limit of a list query which may carry the `user`'s raw
-/// query: [USER_QUERY_MAX_TIME] for non admins, none for admins.
-pub fn user_query_max_time(user: &User) -> Option<Duration> {
-  (!user.admin).then_some(USER_QUERY_MAX_TIME)
-}
-
-/// The error of a list query given [user_query_max_time]: running
-/// out of time is the query's fault (`400`), anything else is
-/// `context`.
-pub fn user_query_error(
-  e: database::mungos::mongodb::error::Error,
-  context: &'static str,
-) -> anyhow::Error {
-  // MaxTimeMSExpired
-  if matches!(e.kind.as_ref(), ErrorKind::Command(e) if e.code == 50)
-  {
-    bad_request(
-      "The query took too long. Narrow it down, eg. without a regex.",
-    )
-  } else {
-    anyhow::Error::from(e).context(context)
-  }
-}
-
-/// Refuses (`400`) a raw query from a non admin using an operator
-/// outside [USER_QUERY_OPERATORS], or JavaScript.
-pub fn check_user_query(query: &Document) -> anyhow::Result<()> {
-  for (key, value) in query {
-    // The driver can't send these (BSON keys end at NUL).
-    if key.contains('\0') {
-      return Err(bad_request("Query keys can't contain NUL"));
-    }
-    if key.starts_with('$')
-      && !USER_QUERY_OPERATORS.contains(&key.as_str())
-    {
-      return Err(bad_request(format!(
-        "Query operator '{key}' is not supported"
-      )));
-    }
-    check_user_query_value(value)?;
-  }
-  Ok(())
-}
-
-fn check_user_query_value(value: &Bson) -> anyhow::Result<()> {
-  match value {
-    Bson::Document(query) => check_user_query(query),
-    Bson::Array(values) => {
-      values.iter().try_for_each(check_user_query_value)
-    }
-    Bson::JavaScriptCode(_) | Bson::JavaScriptCodeWithScope(_) => {
-      Err(bad_request("JavaScript is not supported in queries"))
-    }
-    _ => Ok(()),
-  }
-}
-
-/// The texts of an Update besides its logs', which a non admin's
-/// ListUpdates query may not name ([check_update_query]): the tomls
-/// in their own places, and the texts sealed together (`sealed`:
-/// ciphertext, but a comparison tells its length, and with it how
-/// well the texts compress).
-const UPDATE_TEXT_FIELDS: &[&str] =
-  &["prev_toml", "current_toml", "sealed"];
-
-/// The fields of a log a non admin's ListUpdates query may name: all
-/// but its texts (`command`, `stdout`, `stderr`).
-const LOG_QUERY_FIELDS: &[&str] =
-  &["stage", "success", "start_ts", "end_ts"];
-
-/// Refuses (`400`) a non admin's ListUpdates query which names a text
-/// of the Updates: `prev_toml`, `current_toml`, `sealed` (where they
-/// are stored encrypted, or anything below it), the `logs` as a whole,
-/// or a log's `command`, `stdout` or `stderr`, at any depth of `$and`
-/// / `$or` / `$nor`, under `$not`, and inside an `$elemMatch` (or an
-/// `$all` of them) on the logs. GetUpdate hides those texts from users
-/// without Write, while a query matching on them (eg. a `$regex` on `logs.stdout`)
-/// tells, by which Updates it lists, what they hold character by
-/// character: of the texts stored in plaintext (Updates from before
-/// v2.4 until the pass of a start encrypts them). A query may still
-/// match the logs on their [LOG_QUERY_FIELDS].
-///
-/// Run besides [check_user_query], which already refuses the
-/// operators evaluating expressions (`$expr`, `$where`, `$function`,
-/// ...): of the operators left, only the logical ones, `$not`,
-/// `$elemMatch` and `$all` can name a field below a key, and they are
-/// followed here.
-pub fn check_update_query(query: &Document) -> anyhow::Result<()> {
-  check_update_query_in(query, false)
-}
-
-/// [check_update_query] on `query`, which matches a log of an Update
-/// when `in_log` (the inside of an `$elemMatch` on the logs), else the
-/// Update.
-fn check_update_query_in(
-  query: &Document,
-  in_log: bool,
-) -> anyhow::Result<()> {
-  for (key, value) in query {
-    match key.as_str() {
-      "$and" | "$or" | "$nor" => {
-        let Bson::Array(queries) = value else {
-          continue;
-        };
-        for query in queries {
-          if let Bson::Document(query) = query {
-            check_update_query_in(query, in_log)?;
-          }
-        }
-      }
-      // An operator inside `$elemMatch` applies to the log as a whole
-      // (eg. `$eq` with a log's every field).
-      operator if in_log && operator.starts_with('$') => {
-        return Err(update_text_refused(&format!(
-          "logs ({operator})"
-        )));
-      }
-      // No other operator names a field at the top of a query (MongoDB
-      // refuses them there, and check_user_query the expressions).
-      operator if operator.starts_with('$') => {}
-      field if in_log => {
-        if !LOG_QUERY_FIELDS.contains(&field) {
-          return Err(update_text_refused(&format!("logs.{field}")));
-        }
-      }
-      "logs" => check_logs_condition(value)?,
-      field => check_update_field(field)?,
-    }
-  }
-  Ok(())
-}
-
-/// A dotted path of an Update in a query: none of its texts. A path
-/// into the logs (`logs.<field>`, also through an index, eg.
-/// `logs.0.stage`) must end on one of the [LOG_QUERY_FIELDS].
-fn check_update_field(field: &str) -> anyhow::Result<()> {
-  let root = field.split('.').next().unwrap_or(field);
-  if UPDATE_TEXT_FIELDS.contains(&root) {
-    return Err(update_text_refused(field));
-  }
-  let Some(path) = field.strip_prefix("logs.") else {
-    return Ok(());
-  };
-  let path = path
-    .split('.')
-    .skip_while(|part| {
-      !part.is_empty()
-        && part.bytes().all(|byte| byte.is_ascii_digit())
-    })
-    .collect::<Vec<_>>();
-  match path.as_slice() {
-    [name] if LOG_QUERY_FIELDS.contains(name) => Ok(()),
-    _ => Err(update_text_refused(field)),
-  }
-}
-
-/// A condition on `logs`: only operators which match on a log's
-/// [LOG_QUERY_FIELDS] (`$elemMatch`, an `$all` of them, their `$not`)
-/// or on none of its texts (`$size`, `$exists`, `$type`). Equality,
-/// `$in`, `$regex`, ... compare whole logs, texts included.
-fn check_logs_condition(condition: &Bson) -> anyhow::Result<()> {
-  let Bson::Document(condition) = condition else {
-    return Err(update_text_refused("logs"));
-  };
-  if condition.is_empty()
-    || !condition.keys().all(|key| key.starts_with('$'))
-  {
-    return Err(update_text_refused("logs"));
-  }
-  for (operator, value) in condition {
-    match operator.as_str() {
-      "$elemMatch" => {
-        let Bson::Document(log) = value else {
-          return Err(update_text_refused("logs ($elemMatch)"));
-        };
-        check_update_query_in(log, true)?;
-      }
-      "$not" => check_logs_condition(value)?,
-      "$all" => {
-        let Bson::Array(items) = value else {
-          return Err(update_text_refused("logs ($all)"));
-        };
-        for item in items {
-          match item {
-            Bson::Document(item)
-              if item.len() == 1
-                && item.contains_key("$elemMatch") =>
-            {
-              check_logs_condition(&Bson::Document(item.clone()))?
-            }
-            _ => return Err(update_text_refused("logs ($all)")),
-          }
-        }
-      }
-      "$size" | "$exists" | "$type" => {}
-      operator => {
-        return Err(update_text_refused(&format!(
-          "logs ({operator})"
-        )));
-      }
-    }
-  }
-  Ok(())
-}
-
-fn update_text_refused(field: &str) -> anyhow::Error {
-  bad_request(format!(
-    "The query can't name '{field}': the texts of an Update (its tomls, and \
-    the command and output of its logs) are read through GetUpdate, which \
-    hides them from users without Write. The logs can be matched on \
-    'logs.stage', 'logs.success', 'logs.start_ts' and 'logs.end_ts'."
-  ))
-}
 
 /// The disk limits and job settings, the defaults while nothing was
 /// changed.
@@ -290,21 +30,17 @@ pub async fn get_monitor_settings() -> anyhow::Result<MonitorSettings>
 
 /// `user`: id or username.
 pub async fn get_user(user: &str) -> anyhow::Result<User> {
-  find_user(user).await?.with_not_found_context(|| {
-    format!("No user found matching '{user}'")
-  })
-}
-
-/// [get_user], `None` when there is no such user.
-pub async fn find_user(user: &str) -> anyhow::Result<Option<User>> {
   if let Some(user) = admin_service_user(user) {
-    return Ok(Some(user));
+    return Ok(user);
   }
   db_client()
     .users
     .find_one(id_or_username_filter(user))
     .await
-    .context("Failed to query mongo for user")
+    .context("Failed to query mongo for user")?
+    .with_not_found_context(|| {
+      format!("No user found matching '{user}'")
+    })
 }
 
 /// The Server state as computed for the server list items,
@@ -315,81 +51,6 @@ pub async fn get_cached_server_state(id: &String) -> ServerState {
     .await
     .map(|status| status.state)
     .unwrap_or_default()
-}
-
-/// The UserGroups the user may list (ListUserGroups): every one for
-/// an admin, else the ones the user is in. Sorted by name.
-pub async fn list_user_groups_for(
-  user: &User,
-) -> anyhow::Result<Vec<UserGroup>> {
-  let mut filter = Document::new();
-  if !user.admin {
-    filter.insert("users", &user.id);
-  }
-  find_collect(
-    &db_client().user_groups,
-    filter,
-    FindOptions::builder().sort(doc! { "name": 1 }).build(),
-  )
-  .await
-  .context("failed to query db for UserGroups")
-}
-
-pub async fn get_user_user_groups(
-  user_id: &str,
-) -> anyhow::Result<Vec<UserGroup>> {
-  find_collect(
-    &db_client().user_groups,
-    doc! {
-      "$or": [
-        { "everyone": true },
-        { "users": user_id },
-      ]
-    },
-    None,
-  )
-  .await
-  .context("failed to query db for user groups")
-}
-
-pub fn user_target_query(
-  user_id: &str,
-  user_groups: &[UserGroup],
-) -> anyhow::Result<Vec<Document>> {
-  let mut user_target_query = vec![
-    doc! { "user_target.type": "User", "user_target.id": user_id },
-  ];
-  let user_groups = user_groups.iter().map(|ug| {
-    doc! {
-      "user_target.type": "UserGroup", "user_target.id": &ug.id,
-    }
-  });
-  user_target_query.extend(user_groups);
-  Ok(user_target_query)
-}
-
-pub async fn get_user_permission_on_target(
-  user: &User,
-  target: &ResourceTarget,
-) -> anyhow::Result<PermissionLevelAndSpecifics> {
-  match target {
-    ResourceTarget::System(_) => Ok(PermissionLevel::None.into()),
-    // Nothing can grant a permission on a removed type: admins
-    // have everything, others what transparent mode gives.
-    ResourceTarget::Removed { .. } => Ok(if user.admin {
-      PermissionLevel::Write.all()
-    } else if core_config().transparent_mode {
-      PermissionLevel::Read.into()
-    } else {
-      PermissionLevel::None.into()
-    }),
-    ResourceTarget::Server(id) => {
-      get_user_permission_on_resource::<Server>(user, id).await
-    }
-    ResourceTarget::Alerter(id) => {
-      get_user_permission_on_resource::<Alerter>(user, id).await
-    }
-  }
 }
 
 pub fn id_or_name_filter(id_or_name: &str) -> Document {
@@ -443,13 +104,13 @@ pub async fn check_server_reachable(
 mod tests {
   use super::*;
 
-  /// What every by id or name lookup (user groups, users,
-  /// permission targets, tags) filters with.
+  /// What every by id or name lookup (servers, alerters, users)
+  /// filters with.
   #[test]
   fn ids_and_names_are_told_apart() {
     let id = ObjectId::new();
     assert_eq!(id_or_name_filter(&id.to_hex()), doc! { "_id": id });
-    assert_eq!(id_or_name_filter("group"), doc! { "name": "group" });
+    assert_eq!(id_or_name_filter("web-1"), doc! { "name": "web-1" });
     assert_eq!(
       id_or_username_filter(&id.to_hex()),
       doc! { "_id": id }
@@ -462,214 +123,6 @@ mod tests {
     assert_eq!(
       id_or_name_filter(&id.to_hex()[1..]),
       doc! { "name": &id.to_hex()[1..] }
-    );
-  }
-
-  #[test]
-  fn user_queries_only_match_values() {
-    // What the UI sends.
-    check_user_query(&doc! {
-      "$or": [
-        { "target.type": "Alerter", "target.id": "a" },
-        {
-          "target.type": "Server",
-          "operation": { "$in": ["ScanDisk", "CleanDisk"] },
-        },
-      ]
-    })
-    .unwrap();
-    check_user_query(&doc! {
-      "logs": { "$elemMatch": { "stage": { "$regex": "^dep", "$options": "i" } } },
-      "end_ts": { "$exists": true, "$gte": 1 },
-    })
-    .unwrap();
-    for query in [
-      doc! { "$expr": { "$eq": ["$target.type", "System"] } },
-      doc! { "$or": [{ "_id": null }, { "$where": "sleep(1)" }] },
-      doc! { "target": { "$not": { "$expr": true } } },
-      doc! { "$and": [{ "logs": [{ "$function": {} }] }] },
-      doc! { "$jsonSchema": {} },
-      doc! { "$comment": "x" },
-    ] {
-      let e = check_user_query(&query).unwrap_err();
-      assert!(
-        e.downcast_ref::<crate::helpers::status::BadRequest>()
-          .is_some(),
-        "{query}"
-      );
-    }
-    let e = check_user_query(&doc! {
-      "operator": Bson::JavaScriptCode(String::from("1")),
-    })
-    .unwrap_err();
-    assert_eq!(
-      e.to_string(),
-      "JavaScript is not supported in queries"
-    );
-    let e = check_user_query(&doc! { "a\0b": 1 }).unwrap_err();
-    assert_eq!(e.to_string(), "Query keys can't contain NUL");
-  }
-
-  /// K-A-2: a non admin's ListUpdates query can't name the texts of
-  /// the Updates, whichever operator it goes through, and keeps
-  /// matching on everything else (what the UI sends among it).
-  #[test]
-  fn update_queries_name_no_texts() {
-    use crate::helpers::status::BadRequest;
-    for query in [
-      // What the UI sends (getUpdateQuery, NOT_NO_OP_QUERY, the
-      // Updates page, the resource pages).
-      doc! { "target.type": "Alerter", "target.id": "a" },
-      doc! { "no_op": { "$in": [false, null] } },
-      doc! {
-        "target.type": "Server",
-        "target.id": "b",
-        "operation": "ScanDisk",
-        "no_op": { "$in": [false, null] },
-      },
-      doc! { "$or": [
-        { "target.type": "Server", "target.id": "d" },
-        {
-          "target.type": "Server",
-          "target.id": "b",
-          "operation": { "$in": ["ScanDisk", "CleanDisk"] },
-        },
-      ] },
-      // The logs by what isn't a text.
-      doc! { "logs.stage": { "$regex": "^Docker" } },
-      doc! { "logs.0.success": false, "logs.12.end_ts": { "$gt": 1 } },
-      doc! { "logs": { "$elemMatch": {
-        "stage": "Docker Pull",
-        "success": false,
-        "$or": [{ "start_ts": { "$gt": 1 } }, { "end_ts": null }],
-      } } },
-      doc! { "logs": { "$size": 0 } },
-      doc! { "logs": { "$exists": true, "$type": "array" } },
-      doc! { "logs": { "$not": { "$elemMatch": { "success": false } } } },
-      doc! { "logs": { "$all": [
-        { "$elemMatch": { "stage": "Pull" } },
-        { "$elemMatch": { "stage": "Delete" } },
-      ] } },
-      doc! { "$nor": [{ "status": "InProgress" }], "version.major": 1 },
-      // Fields which only start like a text field.
-      doc! { "prev_tomlx": 1, "logsx.stdout": 1, "sealedx": 1 },
-    ] {
-      check_update_query(&query).unwrap_or_else(|e| {
-        panic!("{query} | {e:#}");
-      });
-      check_user_query(&query).unwrap();
-    }
-    for (query, field) in [
-      (doc! { "prev_toml": { "$regex": "^a" } }, "prev_toml"),
-      (doc! { "current_toml": { "$exists": true } }, "current_toml"),
-      (doc! { "current_toml.x": 1 }, "current_toml.x"),
-      // The sealed texts: a comparison would tell their length.
-      (doc! { "sealed": { "$exists": true } }, "sealed"),
-      (doc! { "sealed.data": { "$gt": "x" } }, "sealed.data"),
-      (doc! { "sealed.kid": "0123456789abcdef" }, "sealed.kid"),
-      (doc! { "logs.stdout": { "$regex": "^a" } }, "logs.stdout"),
-      (doc! { "logs.command": "docker run" }, "logs.command"),
-      (doc! { "logs.3.stderr": { "$ne": "" } }, "logs.3.stderr"),
-      (doc! { "logs.0": { "stage": "x", "stdout": "y" } }, "logs.0"),
-      (doc! { "logs.$.stdout": "x" }, "logs.$.stdout"),
-      (doc! { "logs..stage": "x" }, "logs..stage"),
-      (doc! { "logs.stage.x": "x" }, "logs.stage.x"),
-      (doc! { "logs": [] }, "logs"),
-      (doc! { "logs": { "stage": "x", "stdout": "y" } }, "logs"),
-      (doc! { "logs": { "$eq": [] } }, "logs ($eq)"),
-      (
-        doc! { "logs": { "$in": [{ "stdout": "y" }] } },
-        "logs ($in)",
-      ),
-      (doc! { "logs": { "$regex": "x" } }, "logs ($regex)"),
-      (
-        doc! { "logs": { "$not": Bson::RegularExpression(
-          database::mungos::mongodb::bson::Regex {
-            pattern: String::from("x"),
-            options: String::new(),
-          },
-        ) } },
-        "logs",
-      ),
-      (
-        doc! { "logs": { "$elemMatch": { "stdout": { "$regex": "^a" } } } },
-        "logs.stdout",
-      ),
-      (
-        doc! { "logs": { "$elemMatch": { "stage": "x", "$and": [
-          { "$or": [{ "command": "x" }] },
-        ] } } },
-        "logs.command",
-      ),
-      (
-        doc! { "logs": { "$elemMatch": { "$eq": {
-          "stage": "x", "command": "", "stdout": "y", "stderr": "",
-        } } } },
-        "logs ($eq)",
-      ),
-      (
-        doc! { "logs": { "$not": { "$elemMatch": { "stderr": "" } } } },
-        "logs.stderr",
-      ),
-      (
-        doc! { "logs": { "$all": [{ "$elemMatch": { "stdout": "y" } }] } },
-        "logs.stdout",
-      ),
-      (
-        doc! { "logs": { "$all": [{ "stage": "x", "stdout": "y" }] } },
-        "logs ($all)",
-      ),
-      (
-        doc! { "$or": [
-          { "target.type": "Alerter" },
-          { "$and": [{ "$nor": [{ "prev_toml": "x" }] }] },
-        ] },
-        "prev_toml",
-      ),
-    ] {
-      let e = check_update_query(&query).unwrap_err();
-      assert!(e.downcast_ref::<BadRequest>().is_some(), "{query}");
-      let text = e.to_string();
-      assert!(
-        text.starts_with(&format!("The query can't name '{field}'")),
-        "{query} | {text}"
-      );
-    }
-  }
-
-  #[test]
-  fn user_queries_out_of_time_are_bad_requests() {
-    use database::mungos::mongodb::{bson, error::CommandError};
-    let command_error = |code: i32| {
-      let e: CommandError = bson::from_document(doc! {
-        "code": code,
-        "codeName": "x",
-        "errmsg": "x",
-      })
-      .unwrap();
-      database::mungos::mongodb::error::Error::from(
-        ErrorKind::Command(e),
-      )
-    };
-    let e = user_query_error(command_error(50), "listing");
-    assert!(
-      e.downcast_ref::<crate::helpers::status::BadRequest>()
-        .is_some()
-    );
-    let e = user_query_error(command_error(2), "listing");
-    assert!(
-      e.downcast_ref::<crate::helpers::status::BadRequest>()
-        .is_none()
-    );
-    assert_eq!(e.to_string(), "listing");
-    let admin = User {
-      admin: true,
-      ..Default::default()
-    };
-    assert_eq!(user_query_max_time(&admin), None);
-    assert_eq!(
-      user_query_max_time(&User::default()),
-      Some(USER_QUERY_MAX_TIME)
     );
   }
 

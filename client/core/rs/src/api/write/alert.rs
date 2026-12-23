@@ -10,7 +10,7 @@ use crate::{api::write::KomodoWriteRequest, entities::NoData};
 #[utoipa::path(
   post,
   path = "/CloseAlert",
-  description = "**Admin only.** Close the Alert at the given id.",
+  description = "Close the Alert at the given id.",
   request_body(content = CloseAlert),
   responses(
     (status = 200, description = "Alert closed", body = NoData),
@@ -18,7 +18,7 @@ use crate::{api::write::KomodoWriteRequest, entities::NoData};
 )]
 pub fn close_alert() {}
 
-/// **Admin only.** Close the Alert at the given id.
+/// Close the Alert at the given id.
 /// Response: [NoData]
 #[typeshare]
 #[derive(Debug, Clone, Serialize, Deserialize, Resolve)]

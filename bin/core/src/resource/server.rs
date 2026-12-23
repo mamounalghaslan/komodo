@@ -5,12 +5,10 @@ use database::mungos::mongodb::{
   Collection,
   bson::{Bson, Document, doc, oid::ObjectId},
 };
-use indexmap::IndexSet;
 use komodo_client::entities::{
   Operation, ResourceTarget, ResourceTargetVariant, komodo_timestamp,
   monitor_settings::DiskAlertRule,
   optional_string,
-  permission::{PermissionLevel, SpecificPermission},
   resource::Resource,
   server::{
     PartialServerConfig, Server, ServerConfig, ServerConfigDiff,
@@ -23,7 +21,6 @@ use komodo_client::entities::{
 use periphery_client::api;
 
 use crate::{
-  config::core_config,
   disk,
   helpers::{
     maintenance::validate_maintenance_windows,
@@ -53,17 +50,6 @@ impl super::KomodoResource for Server {
     ResourceTarget::Server(id.into())
   }
 
-  fn creator_specific_permissions() -> IndexSet<SpecificPermission> {
-    [
-      SpecificPermission::Inspect,
-      SpecificPermission::Attach,
-      SpecificPermission::Logs,
-      SpecificPermission::Processes,
-    ]
-    .into_iter()
-    .collect()
-  }
-
   fn coll() -> &'static Collection<Resource<Self::Config, Self::Info>>
   {
     &db_client().servers
@@ -74,15 +60,6 @@ impl super::KomodoResource for Server {
   /// database, and the summary of the upgrade names them.
   fn known_filter() -> Document {
     doc! { "template": { "$ne": true } }
-  }
-
-  fn cached(
-    all: &crate::helpers::all_resources::AllResourcesById,
-  ) -> &std::collections::HashMap<
-    String,
-    Resource<Self::Config, Self::Info>,
-  > {
-    &all.servers
   }
 
   async fn to_list_item(
@@ -166,15 +143,8 @@ impl super::KomodoResource for Server {
     Operation::CreateServer
   }
 
-  fn user_can_create(user: &User) -> bool {
-    user.admin
-      || (!core_config().disable_non_admin_create
-        && user.create_server_permissions)
-  }
-
   async fn validate_create_config(
     config: &mut Self::PartialConfig,
-    _user: &User,
   ) -> anyhow::Result<()> {
     validate_alert_config(config)
   }
@@ -212,7 +182,6 @@ impl super::KomodoResource for Server {
   async fn validate_update_config(
     _id: &str,
     config: &mut Self::PartialConfig,
-    _user: &User,
   ) -> anyhow::Result<()> {
     validate_alert_config(config)
   }
@@ -448,8 +417,8 @@ pub async fn server_with_key(
 
 /// The refusal (`409`) of a write giving a Server the Periphery
 /// `public_key`, which another Server has: a Periphery is the identity
-/// of one Server. That Server is named (`holder`) only for a user who
-/// can read it ([may_name_server]).
+/// of one Server. That Server is named (`holder`) unless
+/// [may_name_holder] says not to.
 pub fn key_taken(
   public_key: &str,
   holder: Option<&str>,
@@ -463,19 +432,11 @@ pub fn key_taken(
   ))
 }
 
-/// Whether the name of the Server `id` may be given to `user` in an
-/// error: when they can read it (an admin can). Never to the System
-/// user, whose errors (a Server onboarding) go to the Periphery
-/// onboarding.
-pub async fn may_name_server(user: &User, id: &str) -> bool {
+/// Whether an error may name the Server which has a key already. Not
+/// for the System user, whose errors (a Server onboarding) go to the
+/// Periphery onboarding.
+pub fn may_name_holder(user: &User) -> bool {
   user.id != system_user().id
-    && crate::permission::get_check_permissions::<Server>(
-      id,
-      user,
-      PermissionLevel::Read.into(),
-    )
-    .await
-    .is_ok()
 }
 
 /// Refuses ([key_taken], `409`) to give the Server `except` (None for
@@ -487,15 +448,17 @@ pub async fn check_key_free_in(
   servers: &Collection<Server>,
   public_key: &str,
   except: Option<&str>,
-  may_name: impl AsyncFnOnce(&Server) -> bool,
+  may_name: bool,
 ) -> anyhow::Result<()> {
   let Some(holder) =
     server_with_key_in(servers, public_key, except).await?
   else {
     return Ok(());
   };
-  let named = may_name(&holder).await;
-  Err(key_taken(public_key, named.then_some(holder.name.as_str())))
+  Err(key_taken(
+    public_key,
+    may_name.then_some(holder.name.as_str()),
+  ))
 }
 
 /// [check_key_free_in] Core's Servers, for a write by `user`.
@@ -508,7 +471,7 @@ pub async fn check_key_free(
     &db_client().servers,
     public_key,
     except,
-    async |holder: &Server| may_name_server(user, &holder.id).await,
+    may_name_holder(user),
   )
   .await
 }
@@ -1161,13 +1124,11 @@ mod tests {
   #[ignore = "needs a throwaway MongoDB at KOMODO_TEST_MONGO_URI"]
   async fn templates_are_no_servers_on_mongodb() {
     use crate::{
-      api::write::WriteArgs,
-      helpers::status::marked_status,
-      resource::{self, list_full_for_user},
+      api::write::WriteArgs, helpers::status::marked_status, resource,
     };
     use komodo_client::{
       api::write::{CreateServer, UpdateResourceMeta},
-      entities::{permission::PermissionLevel, user::system_user},
+      entities::user::system_user,
     };
     use mogh_resolver::Resolve as _;
 
@@ -1209,13 +1170,8 @@ mod tests {
         .map(|server| server.name)
         .collect::<Vec<_>>()
     };
-    let listed = list_full_for_user::<Server>(
-      Default::default(),
-      None,
-      None,
-      system_user(),
-      PermissionLevel::Read.into(),
-    );
+    let listed =
+      resource::list_full::<Server>(Default::default(), None, None);
     assert_eq!(names(listed.await.unwrap()), ["web-1"]);
     let all =
       resource::list_all_resources::<Server>(None, None, None).await;
@@ -1225,7 +1181,6 @@ mod tests {
 
     let args = WriteArgs {
       user: system_user().to_owned(),
-      authenticated_at: None,
     };
     let create = CreateServer {
       name: String::from("blueprint"),
@@ -2648,12 +2603,10 @@ mod tests {
     let shared_a = insert("shared-a", "shared-key", "").await;
     let shared_b = insert("shared-b", "shared-key", "").await;
 
-    let check = async |key: &str,
-                       except: Option<&str>,
-                       name: bool| {
-      check_key_free_in(&client.servers, key, except, async |_| name)
-        .await
-    };
+    let check =
+      async |key: &str, except: Option<&str>, name: bool| {
+        check_key_free_in(&client.servers, key, except, name).await
+      };
     // Another Server's key, or the next key of its rotation.
     for (key, holder) in
       [("prod-key", "prod-db"), ("next-key", "rotating")]

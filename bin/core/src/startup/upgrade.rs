@@ -760,9 +760,6 @@ impl Upgrade<'_> {
         }
       }
     }
-    if let Some(advice) = no_log_in_advice(&log_ins) {
-      warn!("{advice}");
-    }
     Ok(notes)
   }
 }
@@ -804,20 +801,6 @@ fn account_title(
     LogIn::No if !account.enabled => None,
     LogIn::No if account.machine => Some(MACHINE_USER),
     LogIn::No => Some(LOSES_LOG_IN),
-  }
-}
-
-/// What to do when none of the accounts can log in.
-fn no_log_in_advice(log_ins: &[LogIn]) -> Option<&'static str> {
-  match log_ins.iter().max()? {
-    LogIn::Yes => None,
-    LogIn::NeedsPassword => Some(
-      "Nobody can log in: no admin account has a password. Set one with 'core set-password <username>'",
-    ),
-    // No command enables an account or makes it an admin.
-    LogIn::No => Some(
-      "Nobody can log in: there is no enabled admin account. In the database, set 'enabled' and 'super_admin' to true on an account in the collection 'User' which isn't a service user. Then give it a password with 'core set-password <username>'",
-    ),
   }
 }
 

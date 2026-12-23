@@ -1,6 +1,5 @@
 import { agentSettings } from "@/lib/agent-settings";
-import { expiresAt } from "@/lib/expiry";
-import { requestErrorMessage, useCanManage, useWrite } from "@/lib/hooks";
+import { requestErrorMessage, useCanWrite, useWrite } from "@/lib/hooks";
 import { ICONS } from "@/lib/icons";
 import {
   Button,
@@ -25,7 +24,7 @@ export default function AddServer({
   /** The names of the servers there are. */
   taken: string[];
 }) {
-  const canManage = useCanManage();
+  const canWrite = useCanWrite();
   const [opened, { open, close: _close }] = useDisclosure();
   const [name, setName] = useState("");
   const [address, setAddress] = useState(location.origin);
@@ -76,8 +75,7 @@ export default function AddServer({
               e.preventDefault();
               if (!newName || inUse || isPending) return;
               setError(undefined);
-              // The key works for a day.
-              mutate({ name: newName, expires: expiresAt(1) });
+              mutate({ name: newName });
             }}
           >
             <TextInput
@@ -147,7 +145,7 @@ export default function AddServer({
       <Button
         leftSection={<ICONS.Create size="1rem" />}
         onClick={open}
-        disabled={!canManage}
+        disabled={!canWrite}
       >
         Add server
       </Button>

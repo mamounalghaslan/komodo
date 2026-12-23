@@ -39,8 +39,7 @@
 //! much the texts repeat, besides how long they are. That tells
 //! something only to who can both choose a part of the texts and read
 //! the stored length back, again and again: Core returns the length to
-//! no one (a non admin's ListUpdates query can't name `sealed`), and
-//! the database's own compression of the plaintext stored before 2.4
+//! no one, and the database's own compression of the plaintext stored before 2.4
 //! told the same.
 
 use std::{

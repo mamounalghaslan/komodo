@@ -2,7 +2,7 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { ENROLLED_LABEL, postQuantumLabel } from "./signing-key.ts";
+import { ENROLLED_LABEL, postQuantumLabel } from "./post-quantum.ts";
 
 test("a badge without a header says what the key is enrolled for", () => {
   assert.equal(postQuantumLabel("fp"), ENROLLED_LABEL);

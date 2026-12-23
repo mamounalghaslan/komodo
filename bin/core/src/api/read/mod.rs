@@ -18,17 +18,12 @@ mod alert;
 mod alerter;
 mod disk;
 mod docker;
-mod onboarding_key;
-mod permission;
 mod server;
 mod settings;
 mod update;
 mod user;
-mod user_group;
 
-pub struct ReadArgs {
-  pub user: User,
-}
+pub struct ReadArgs;
 
 /// Resolve the page limit for List apis, falling back to the
 /// configured `default_pagination_limit` when not provided.
@@ -114,20 +109,7 @@ enum ReadRequest {
 
   // ==== USER ====
   GetUsername(GetUsername),
-  GetPermission(GetPermission),
-  FindUser(FindUser),
-  ListUsers(ListUsers),
-  ListApiKeys(ListApiKeys),
-  ListApiKeysForServiceUser(ListApiKeysForServiceUser),
-  ListSigningKeys(ListSigningKeys),
-  ListSigningKeysForServiceUser(ListSigningKeysForServiceUser),
   ListLoginRecords(ListLoginRecords),
-  ListPermissions(ListPermissions),
-  ListUserTargetPermissions(ListUserTargetPermissions),
-
-  // ==== USER GROUP ====
-  GetUserGroup(GetUserGroup),
-  ListUserGroups(ListUserGroups),
 
   // ==== UPDATE ====
   GetUpdate(GetUpdate),
@@ -145,13 +127,10 @@ enum ReadRequest {
   // ==== SETTINGS ====
   GetMonitorSettings(GetMonitorSettings),
   ListJobs(ListJobs),
-
-  // ==== ONBOARDING KEY ====
-  ListOnboardingKeys(ListOnboardingKeys),
 }
 
 pub fn router() -> Router {
-  authenticated::<true>(
+  authenticated(
     Router::new()
       .route("/", post(handler))
       .route("/{variant}", post(variant_handler)),
@@ -177,8 +156,11 @@ async fn handler(
   let req_id = Uuid::new_v4();
   let method: ReadRequestMethod = (&request).into();
 
-  let user_id = user.id.clone();
-  let username = user.username.clone();
+  let User {
+    id: user_id,
+    username,
+    ..
+  } = user;
 
   trace!(
     req_id = req_id.to_string(),
@@ -188,7 +170,7 @@ async fn handler(
     "READ REQUEST",
   );
 
-  let res = request.resolve(&ReadArgs { user }).await;
+  let res = request.resolve(&ReadArgs).await;
 
   if let Err(e) = &res {
     trace!(
@@ -226,10 +208,8 @@ impl Resolve<ReadArgs> for GetCoreInfo {
     let info = GetCoreInfoResponse {
       title: config.title.clone(),
       monitoring_interval: config.monitoring_interval,
-      transparent_mode: config.transparent_mode,
       ui_write_disabled: config.ui_write_disabled,
       disable_confirm_dialog: config.disable_confirm_dialog,
-      disable_non_admin_create: config.disable_non_admin_create,
       disable_websocket_reconnect: config.disable_websocket_reconnect,
       timezone: config.timezone.clone(),
       default_pagination_limit: config.default_pagination_limit,
@@ -273,34 +253,5 @@ mod tests {
     // Aliases are methods too.
     let e = variant_error("ListDockerContainers", json!({})).await;
     assert_eq!(e.status, StatusCode::UNPROCESSABLE_ENTITY);
-  }
-
-  /// What Docker holds (the environment of a container, a build
-  /// argument in the history of an image, the options of a volume) can
-  /// be a secret, so every request which answers it needs Write
-  /// besides Inspect. A new one has to be added here.
-  #[test]
-  fn every_inspect_request_needs_write() {
-    let source = include_str!("docker.rs");
-    assert!(!source.contains("PermissionLevel::Read.inspect()"));
-    let mut names = Vec::new();
-    for handler in source.split("\nimpl Resolve<").skip(1) {
-      // Up to the end of the impl block.
-      let handler = handler.split("\n}\n").next().unwrap();
-      if handler.contains("PermissionLevel::Write.inspect()") {
-        let (_, rest) = handler.split_once(" for ").unwrap();
-        names.push(rest.split_whitespace().next().unwrap());
-      }
-    }
-    assert_eq!(
-      names,
-      [
-        "InspectContainer",
-        "InspectNetwork",
-        "InspectImage",
-        "ListImageHistory",
-        "InspectVolume",
-      ]
-    );
   }
 }

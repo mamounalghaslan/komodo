@@ -179,8 +179,8 @@ pub fn inspect_container() {}
 
 /// Inspect a container on the server. Response: [Container].
 ///
-/// Needs Write and the Inspect permission on the Server: the answer
-/// holds the container's environment, with the secrets in it.
+/// The answer holds the container's environment, with the secrets in
+/// it.
 ///
 /// Pre v2.3.0, called `InspectDockerContainer`
 #[typeshare]
@@ -349,8 +349,6 @@ pub fn inspect_network() {}
 
 /// Inspect a container network on the server. Response: [InspectNetworkResponse].
 ///
-/// Needs Write and the Inspect permission on the Server.
-///
 /// Pre v2.3.0, called `InspectDockerNetwork`
 #[typeshare]
 #[derive(Serialize, Deserialize, Debug, Clone, Resolve)]
@@ -445,8 +443,6 @@ pub fn inspect_image() {}
 
 /// Inspect a container image on the server. Response: [Image].
 ///
-/// Needs Write and the Inspect permission on the Server.
-///
 /// Pre v2.3.0, called `InspectDockerImage`
 #[typeshare]
 #[derive(Serialize, Deserialize, Debug, Clone, Resolve)]
@@ -480,8 +476,6 @@ pub type InspectImageResponse = Image;
 pub fn list_image_history() {}
 
 /// Get image history from the server. Response: [ListImageHistoryResponse].
-///
-/// Needs Write and the Inspect permission on the Server.
 ///
 /// Pre v2.3.0, called `ListDockerImageHistory`
 #[typeshare]
@@ -576,8 +570,6 @@ pub type ListAllVolumesResponse = Vec<ServerVolumeListItem>;
 pub fn inspect_volume() {}
 
 /// Inspect a container volume on the server. Response: [Volume].
-///
-/// Needs Write and the Inspect permission on the Server.
 ///
 /// Pre v2.3.0, called `InspectDockerVolume`
 #[typeshare]

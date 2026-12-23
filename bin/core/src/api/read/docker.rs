@@ -14,10 +14,8 @@ use komodo_client::{
       network::Network,
       volume::{ServerVolumeListItem, Volume},
     },
-    permission::PermissionLevel,
     server::{Server, ServerQuery},
     update::Log,
-    user::User,
   },
 };
 use mogh_resolver::Resolve;
@@ -30,7 +28,6 @@ use crate::{
     query::check_server_reachable, reachable_periphery_client,
     status::bad_request,
   },
-  permission::get_check_permissions,
   resource,
   state::server_status_cache,
 };
@@ -38,17 +35,12 @@ use crate::{
 impl Resolve<ReadArgs> for GetContainersSummary {
   async fn resolve(
     self,
-    ReadArgs { user }: &ReadArgs,
+    _: &ReadArgs,
   ) -> mogh_error::Result<GetContainersSummaryResponse> {
-    let servers = resource::list_full_for_user::<Server>(
-      Default::default(),
-      None,
-      None,
-      user,
-      PermissionLevel::Read.into(),
-    )
-    .await
-    .context("failed to get servers from db")?;
+    let servers =
+      resource::list_all_resources::<Server>(None, None, None)
+        .await
+        .context("failed to get servers from db")?;
 
     let mut res = GetContainersSummaryResponse::default();
 
@@ -84,14 +76,10 @@ impl Resolve<ReadArgs> for GetContainersSummary {
 impl Resolve<ReadArgs> for ListAllContainers {
   async fn resolve(
     self,
-    ReadArgs { user }: &ReadArgs,
+    _: &ReadArgs,
   ) -> mogh_error::Result<ListAllContainersResponse> {
-    let servers = resource::list_for_user::<Server>(
+    let servers = resource::list_for_query::<Server>(
       ServerQuery::builder().names(self.servers.clone()).build(),
-      None,
-      None,
-      user,
-      PermissionLevel::Read.into(),
     )
     .await?;
 
@@ -175,14 +163,9 @@ impl Resolve<ReadArgs> for ListAllContainers {
 impl Resolve<ReadArgs> for ListContainers {
   async fn resolve(
     self,
-    ReadArgs { user }: &ReadArgs,
+    _: &ReadArgs,
   ) -> mogh_error::Result<ListContainersResponse> {
-    let server = get_check_permissions::<Server>(
-      &self.server,
-      user,
-      PermissionLevel::Read.into(),
-    )
-    .await?;
+    let server = resource::get::<Server>(&self.server).await?;
     let cache = server_status_cache()
       .get_or_insert_default(&server.id)
       .await;
@@ -197,14 +180,9 @@ impl Resolve<ReadArgs> for ListContainers {
 impl Resolve<ReadArgs> for InspectContainer {
   async fn resolve(
     self,
-    ReadArgs { user }: &ReadArgs,
+    _: &ReadArgs,
   ) -> mogh_error::Result<Container> {
-    let server = get_check_permissions::<Server>(
-      &self.server,
-      user,
-      PermissionLevel::Write.inspect(),
-    )
-    .await?;
+    let server = resource::get::<Server>(&self.server).await?;
     check_server_reachable(&server, "inspect container").await?;
     let res = periphery_client(&server)
       .await?
@@ -219,22 +197,14 @@ impl Resolve<ReadArgs> for InspectContainer {
 const MAX_LOG_LENGTH: u64 = 5000;
 
 impl Resolve<ReadArgs> for GetContainerLog {
-  async fn resolve(
-    self,
-    ReadArgs { user }: &ReadArgs,
-  ) -> mogh_error::Result<Log> {
+  async fn resolve(self, _: &ReadArgs) -> mogh_error::Result<Log> {
     let GetContainerLog {
       server,
       container,
       tail,
       timestamps,
     } = self;
-    let server = get_check_permissions::<Server>(
-      &server,
-      user,
-      PermissionLevel::Read.logs(),
-    )
-    .await?;
+    let server = resource::get::<Server>(&server).await?;
     let res =
       reachable_periphery_client(&server, "get container log")
         .await?
@@ -250,10 +220,7 @@ impl Resolve<ReadArgs> for GetContainerLog {
 }
 
 impl Resolve<ReadArgs> for SearchContainerLog {
-  async fn resolve(
-    self,
-    ReadArgs { user }: &ReadArgs,
-  ) -> mogh_error::Result<Log> {
+  async fn resolve(self, _: &ReadArgs) -> mogh_error::Result<Log> {
     let SearchContainerLog {
       server,
       container,
@@ -266,12 +233,7 @@ impl Resolve<ReadArgs> for SearchContainerLog {
       .map_err(|e| bad_request(e.to_string()))?;
     let (terms, typed_terms) =
       periphery_log_search_terms(terms, combinator);
-    let server = get_check_permissions::<Server>(
-      &server,
-      user,
-      PermissionLevel::Read.logs(),
-    )
-    .await?;
+    let server = resource::get::<Server>(&server).await?;
     let res =
       reachable_periphery_client(&server, "search container log")
         .await?
@@ -292,14 +254,9 @@ impl Resolve<ReadArgs> for SearchContainerLog {
 impl Resolve<ReadArgs> for ListNetworks {
   async fn resolve(
     self,
-    ReadArgs { user }: &ReadArgs,
+    _: &ReadArgs,
   ) -> mogh_error::Result<ListNetworksResponse> {
-    let server = get_check_permissions::<Server>(
-      &self.server,
-      user,
-      PermissionLevel::Read.into(),
-    )
-    .await?;
+    let server = resource::get::<Server>(&self.server).await?;
     let cache = server_status_cache()
       .get_or_insert_default(&server.id)
       .await;
@@ -314,14 +271,9 @@ impl Resolve<ReadArgs> for ListNetworks {
 impl Resolve<ReadArgs> for InspectNetwork {
   async fn resolve(
     self,
-    ReadArgs { user }: &ReadArgs,
+    _: &ReadArgs,
   ) -> mogh_error::Result<Network> {
-    let server = get_check_permissions::<Server>(
-      &self.server,
-      user,
-      PermissionLevel::Write.inspect(),
-    )
-    .await?;
+    let server = resource::get::<Server>(&self.server).await?;
     check_server_reachable(&server, "inspect network").await?;
     let res = periphery_client(&server)
       .await?
@@ -336,14 +288,9 @@ impl Resolve<ReadArgs> for InspectNetwork {
 impl Resolve<ReadArgs> for ListImages {
   async fn resolve(
     self,
-    ReadArgs { user }: &ReadArgs,
+    _: &ReadArgs,
   ) -> mogh_error::Result<ListImagesResponse> {
-    let server = get_check_permissions::<Server>(
-      &self.server,
-      user,
-      PermissionLevel::Read.into(),
-    )
-    .await?;
+    let server = resource::get::<Server>(&self.server).await?;
     let cache = server_status_cache()
       .get_or_insert_default(&server.id)
       .await;
@@ -368,21 +315,14 @@ fn used_by(
     .collect()
 }
 
-/// What `items` makes of the Docker lists of each Server the user can
-/// read. A Server which can't be reached has none.
+/// What `items` makes of the Docker lists of each Server. A Server which can't be reached has none.
 async fn from_all_servers<T>(
-  user: &User,
   items: impl Fn(&Server, &DockerLists) -> Vec<T>,
 ) -> anyhow::Result<Vec<T>> {
-  let servers = resource::list_full_for_user::<Server>(
-    Default::default(),
-    None,
-    None,
-    user,
-    PermissionLevel::Read.into(),
-  )
-  .await
-  .context("failed to get servers from db")?;
+  let servers =
+    resource::list_all_resources::<Server>(None, None, None)
+      .await
+      .context("failed to get servers from db")?;
   let mut all = Vec::new();
   for server in servers {
     let cache = server_status_cache()
@@ -398,9 +338,9 @@ async fn from_all_servers<T>(
 impl Resolve<ReadArgs> for ListAllImages {
   async fn resolve(
     self,
-    ReadArgs { user }: &ReadArgs,
+    _: &ReadArgs,
   ) -> mogh_error::Result<ListAllImagesResponse> {
-    Ok(from_all_servers(user, server_images).await?)
+    Ok(from_all_servers(server_images).await?)
   }
 }
 
@@ -431,16 +371,8 @@ fn server_images(
 }
 
 impl Resolve<ReadArgs> for InspectImage {
-  async fn resolve(
-    self,
-    ReadArgs { user }: &ReadArgs,
-  ) -> mogh_error::Result<Image> {
-    let server = get_check_permissions::<Server>(
-      &self.server,
-      user,
-      PermissionLevel::Write.inspect(),
-    )
-    .await?;
+  async fn resolve(self, _: &ReadArgs) -> mogh_error::Result<Image> {
+    let server = resource::get::<Server>(&self.server).await?;
     check_server_reachable(&server, "inspect image").await?;
     let res = periphery_client(&server)
       .await?
@@ -453,14 +385,9 @@ impl Resolve<ReadArgs> for InspectImage {
 impl Resolve<ReadArgs> for ListImageHistory {
   async fn resolve(
     self,
-    ReadArgs { user }: &ReadArgs,
+    _: &ReadArgs,
   ) -> mogh_error::Result<Vec<ImageHistoryResponseItem>> {
-    let server = get_check_permissions::<Server>(
-      &self.server,
-      user,
-      PermissionLevel::Write.inspect(),
-    )
-    .await?;
+    let server = resource::get::<Server>(&self.server).await?;
     check_server_reachable(&server, "get image history").await?;
     let res = periphery_client(&server)
       .await?
@@ -473,14 +400,9 @@ impl Resolve<ReadArgs> for ListImageHistory {
 impl Resolve<ReadArgs> for ListVolumes {
   async fn resolve(
     self,
-    ReadArgs { user }: &ReadArgs,
+    _: &ReadArgs,
   ) -> mogh_error::Result<ListVolumesResponse> {
-    let server = get_check_permissions::<Server>(
-      &self.server,
-      user,
-      PermissionLevel::Read.into(),
-    )
-    .await?;
+    let server = resource::get::<Server>(&self.server).await?;
     let cache = server_status_cache()
       .get_or_insert_default(&server.id)
       .await;
@@ -495,9 +417,9 @@ impl Resolve<ReadArgs> for ListVolumes {
 impl Resolve<ReadArgs> for ListAllVolumes {
   async fn resolve(
     self,
-    ReadArgs { user }: &ReadArgs,
+    _: &ReadArgs,
   ) -> mogh_error::Result<ListAllVolumesResponse> {
-    Ok(from_all_servers(user, server_volumes).await?)
+    Ok(from_all_servers(server_volumes).await?)
   }
 }
 
@@ -527,16 +449,8 @@ fn server_volumes(
 }
 
 impl Resolve<ReadArgs> for InspectVolume {
-  async fn resolve(
-    self,
-    ReadArgs { user }: &ReadArgs,
-  ) -> mogh_error::Result<Volume> {
-    let server = get_check_permissions::<Server>(
-      &self.server,
-      user,
-      PermissionLevel::Write.inspect(),
-    )
-    .await?;
+  async fn resolve(self, _: &ReadArgs) -> mogh_error::Result<Volume> {
+    let server = resource::get::<Server>(&self.server).await?;
     check_server_reachable(&server, "inspect volume").await?;
     let res = periphery_client(&server)
       .await?
@@ -564,14 +478,11 @@ mod tests {
       invert: false,
       timestamps: false,
     };
-    let args = ReadArgs {
-      user: User::default(),
-    };
     for (terms, reason) in [
       (vec![String::from("a"); 11], "at most 10 terms at once"),
       (vec!["a".repeat(501)], "at most 500 characters"),
     ] {
-      let e = search(terms).resolve(&args).await.unwrap_err();
+      let e = search(terms).resolve(&ReadArgs).await.unwrap_err();
       let e = marked_status(e);
       assert_eq!(e.status, StatusCode::BAD_REQUEST);
       assert!(e.error.to_string().contains(reason), "{}", e.error);

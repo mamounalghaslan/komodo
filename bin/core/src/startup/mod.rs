@@ -27,15 +27,16 @@ use mogh_auth_server::{
 use mogh_resolver::Resolve;
 
 use crate::{
-  api::write::WriteArgs, auth::KomodoAuthImpl, config::core_config,
-  helpers::status::NotFound, network, resource, state::db_client,
+  api::write::WriteArgs,
+  auth::{KomodoAuthImpl, accounts},
+  config::core_config,
+  helpers::status::NotFound,
+  network, resource,
+  state::db_client,
 };
 
-mod external_logins;
-mod init_admin;
 mod upgrade;
 
-pub use external_logins::migrate_v2_user_logins;
 pub use upgrade::upgrade_to_v3;
 
 /// This function should be run on startup,
@@ -58,10 +59,10 @@ pub async fn on_startup() {
     async {
       ensure_init_admin(core_config()).await;
       warn_example_init_admin_password().await;
-      // With the signing key of the init admin.
-      crate::auth::signing_key::log_keys_without_post_quantum().await;
+      if let Err(e) = accounts::check_on_startup().await {
+        error!("Failed to check who can log in | {e:#}");
+      }
     },
-    crate::auth::startup_checks(),
   );
 }
 
@@ -263,7 +264,6 @@ async fn ensure_first_server() {
   })
   .resolve(&WriteArgs {
     user: system_user().to_owned(),
-    authenticated_at: None,
   })
   .await
   {
@@ -274,9 +274,9 @@ async fn ensure_first_server() {
   }
 }
 
-/// Creates the init admin user if set in the config, with its signing
-/// key, as long as no user exists. One which can't be created is
-/// logged, and the next start tries again.
+/// Creates the init admin user if set in the config, as long as no
+/// user exists. One which can't be created is logged, and the next
+/// start tries again.
 async fn ensure_init_admin(config: &CoreConfig) {
   match db_client().users.find_one(Document::new()).await {
     Ok(None) => {}
@@ -289,26 +289,6 @@ async fn ensure_init_admin(config: &CoreConfig) {
     }
   }
   if let Some(username) = &config.init_admin_username {
-    // Its signing key settings are checked before the user is
-    // created: a setting Core refuses creates neither, so a fixed
-    // config and a restart give both (nothing is created once a
-    // user exists). See [init_admin].
-    let signing_key =
-      match init_admin::InitAdminSigningKey::from_config(config)
-        .map(init_admin::InitAdminSigningKey::validated)
-        .transpose()
-      {
-        Ok(signing_key) => signing_key,
-        Err(e) => {
-          error!(
-            "Failed to create the init admin user '{username}' and its \
-          signing key: fix the 'init_admin_signing_key*' settings \
-          (KOMODO_INIT_ADMIN_SIGNING_KEY*) and restart, or sign up \
-          through the UI instead | {e:#}"
-          );
-          return;
-        }
-      };
     info!("Creating init admin user...");
     if let Err(e) = sign_up_local_user(
       &KomodoAuthImpl,
@@ -319,40 +299,9 @@ async fn ensure_init_admin(config: &CoreConfig) {
     .await
     {
       error!("Failed to create init admin user | {:#}", e.error);
-      return;
+    } else {
+      info!("Successfully created init admin user.");
     }
-    match db_client()
-      .users
-      .find_one(doc! { "username": username })
-      .await
-      .context(
-        "Failed to query database for init admin user after creation",
-      ) {
-      Ok(Some(user)) => {
-        info!("Successfully created init admin user.");
-        if let Some(signing_key) = signing_key {
-          init_admin::create_init_admin_signing_key(
-            username,
-            user.id,
-            signing_key,
-          )
-          .await;
-        }
-      }
-      Ok(None) => {
-        error!("Failed to find init admin user after creation");
-      }
-      Err(e) => {
-        error!("{e:#}");
-      }
-    }
-  } else if config.init_admin_signing_key.is_some() {
-    warn!(
-      "'init_admin_signing_key' is set, but 'init_admin_username' is \
-      not, so no init admin user, and no signing key, is created: set \
-      'init_admin_username' (KOMODO_INIT_ADMIN_USERNAME) to have both \
-      created"
-    );
   }
 }
 

@@ -65,9 +65,7 @@ pub struct Update {
 
   /// The target resource to which this update refers
   pub target: ResourceTarget,
-  /// Logs produced as the operation is performed. Their texts are
-  /// hidden from users without Write on the target (see
-  /// [GetUpdate][crate::api::read::GetUpdate]).
+  /// Logs produced as the operation is performed.
   pub logs: Vec<Log>,
   /// The time the operation completed.
   pub end_ts: Option<I64>,
@@ -94,13 +92,9 @@ pub struct Update {
   #[serde(default, skip_serializing_if = "String::is_empty")]
   pub other_data: String,
   /// If the update is for resource config update, give the previous toml contents.
-  /// Hidden from users without Write on the target (see
-  /// [GetUpdate][crate::api::read::GetUpdate]).
   #[serde(default, skip_serializing_if = "String::is_empty")]
   pub prev_toml: String,
   /// If the update is for resource config update, give the current (at time of Update) toml contents.
-  /// Hidden from users without Write on the target (see
-  /// [GetUpdate][crate::api::read::GetUpdate]).
   #[serde(default, skip_serializing_if = "String::is_empty")]
   pub current_toml: String,
 }

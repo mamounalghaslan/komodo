@@ -2,7 +2,7 @@ use mogh_resolver::Resolve;
 use serde::{Deserialize, Serialize};
 use typeshare::typeshare;
 
-use crate::entities::{I64, onboarding_key::OnboardingKey};
+use crate::entities::onboarding_key::OnboardingKey;
 
 use super::KomodoWriteRequest;
 
@@ -12,7 +12,7 @@ use super::KomodoWriteRequest;
 #[utoipa::path(
   post,
   path = "/CreateOnboardingKey",
-  description = "**Admin only.** Create a Server onboarding key.",
+  description = "Create a Server onboarding key: it works once, for a day.",
   request_body(content = CreateOnboardingKey),
   responses(
     (status = 200, description = "The create response", body = CreateOnboardingKeyResponse),
@@ -20,7 +20,8 @@ use super::KomodoWriteRequest;
 )]
 pub fn create_onboarding_key() {}
 
-/// **Admin only.** Create a Server onboarding key.
+/// Create a Server onboarding key. It adds one Server, and expires
+/// after a day.
 /// Response: [CreateOnboardingKeyResponse].
 ///
 /// Note. The 'periphery_public_key' on default Server config will
@@ -33,19 +34,8 @@ pub fn create_onboarding_key() {}
 #[response(CreateOnboardingKeyResponse)]
 #[error(mogh_error::Error)]
 pub struct CreateOnboardingKey {
-  /// The name for the creation key
+  /// The name for the key
   pub name: String,
-  /// A unix timestamp in millseconds specifying api key expire time.
-  /// Default is 0, which means no expiry.
-  #[serde(default)]
-  pub expires: I64,
-  /// Optionally specify an existing private key, otherwise
-  /// generate fresh key (also when empty). It must be PKCS#8 (PEM
-  /// or base64 DER, as `periphery key gen` writes it) or exactly 32 raw
-  /// bytes, else the request is refused (400): a shorter value would
-  /// be a key anyone can guess. This key is not stored directly,
-  /// only the public key.
-  pub private_key: Option<String>,
 }
 
 /// The response for [CreateOnboardingKey]
@@ -53,81 +43,9 @@ pub struct CreateOnboardingKey {
 #[derive(Serialize, Deserialize, Debug, Clone)]
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 pub struct CreateOnboardingKeyResponse {
-  /// pkcs8 encoded private key
+  /// The private key (PKCS#8), which the agent's config takes. It
+  /// isn't stored: this is the only time it is told.
   pub private_key: String,
-  /// The created ServerOnboardingKey
+  /// The created key
   pub created: OnboardingKey,
 }
-
-//
-
-#[cfg(feature = "utoipa")]
-#[utoipa::path(
-  post,
-  path = "/UpdateOnboardingKey",
-  description = "**Admin only.** Update an onboarding key.",
-  request_body(content = UpdateOnboardingKey),
-  responses(
-    (status = 200, description = "The updated onboarding key", body = UpdateOnboardingKeyResponse),
-  ),
-)]
-pub fn update_onboarding_key() {}
-
-/// **Admin only.** Update an onboarding key.
-/// Response: The updated [OnboardingKey].
-#[typeshare]
-#[derive(Serialize, Deserialize, Debug, Clone, Resolve)]
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
-#[empty_traits(KomodoWriteRequest)]
-#[response(UpdateOnboardingKeyResponse)]
-#[error(mogh_error::Error)]
-pub struct UpdateOnboardingKey {
-  /// The onboarding public key.
-  pub public_key: String,
-  /// Update the key enabled state.
-  pub enabled: Option<bool>,
-  /// Update the key name
-  pub name: Option<String>,
-  /// Update the onboarding key expire time.
-  pub expires: Option<I64>,
-}
-
-impl UpdateOnboardingKey {
-  pub fn is_none(&self) -> bool {
-    self.enabled.is_none()
-      && self.name.is_none()
-      && self.expires.is_none()
-  }
-}
-
-#[typeshare]
-pub type UpdateOnboardingKeyResponse = OnboardingKey;
-
-//
-
-#[cfg(feature = "utoipa")]
-#[utoipa::path(
-  post,
-  path = "/DeleteOnboardingKey",
-  description = "**Admin only.** Delete an onboarding key.",
-  request_body(content = DeleteOnboardingKey),
-  responses(
-    (status = 200, description = "The deleted onboarding key", body = DeleteOnboardingKeyResponse),
-  ),
-)]
-pub fn delete_onboarding_key() {}
-
-/// **Admin only.** Delete an onboarding key.
-/// Response: The deleted [OnboardingKey].
-#[typeshare]
-#[derive(Serialize, Deserialize, Debug, Clone, Resolve)]
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
-#[empty_traits(KomodoWriteRequest)]
-#[response(DeleteOnboardingKeyResponse)]
-#[error(mogh_error::Error)]
-pub struct DeleteOnboardingKey {
-  pub public_key: String,
-}
-
-#[typeshare]
-pub type DeleteOnboardingKeyResponse = OnboardingKey;

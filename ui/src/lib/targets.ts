@@ -37,7 +37,7 @@ export function isResourceType(
 
 /**
  * The resource type of a url's type segment (`servers`), undefined for a segment naming none (eg.
- * `/settings/login-providers` gave "Setting", which crashed the
+ * `/settings/tags` gave "Setting", which crashed the
  * resource page instead of showing Not Found).
  */
 export function resourceTypeOfPath(
@@ -83,12 +83,6 @@ export const OPERATION_TARGETS = {
   RotateCoreKeys: "System",
   UpdateMonitorSettings: "System",
   UpgradeDatabase: "System",
-  CreateLoginProvider: "System",
-  UpdateLoginProvider: "System",
-  DeleteLoginProvider: "System",
-  CreateTrustedIssuer: "System",
-  UpdateTrustedIssuer: "System",
-  DeleteTrustedIssuer: "System",
 } as const satisfies Record<`${Types.Operation}`, TargetType>;
 
 export type OperationName = keyof typeof OPERATION_TARGETS;

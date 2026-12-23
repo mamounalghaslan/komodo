@@ -13,7 +13,6 @@ services:
       KOMODO_HOST: http://localhost:9120
       KOMODO_FIRST_SERVER: http://localhost:8120
       KOMODO_DATABASE_ADDRESS: db
-      KOMODO_ENABLE_NEW_USERS: true
       KOMODO_LOCAL_AUTH: true
       KOMODO_JWT_SECRET: a_random_jwt_secret_for_development_only
       VITE_KOMODO_HOST: http://localhost:9120

@@ -13,7 +13,7 @@ import { Check, Minus, X } from "lucide-react";
 import { fmtVersion } from "@/lib/formatting";
 import { versionIsNone } from "@/lib/utils";
 import { ICONS } from "@/lib/icons";
-import UserAvatar from "@/components/user-avatar";
+import UserName from "@/components/user-name";
 import { useUpdateDetails } from "./details";
 import HistoryTarget from "@/components/history-target";
 import { fmtDate, fmtUpperCamelcase, hexColorByIntention } from "mogh_ui";
@@ -86,7 +86,7 @@ export default function UpdateCard({
               noColor
             />
           </Group>
-          <UserAvatar userId={update.operator} />
+          <UserName userId={update.operator} />
         </Flex>
       </Stack>
     );

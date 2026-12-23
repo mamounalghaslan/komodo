@@ -24,7 +24,6 @@ mod jobs;
 mod monitor;
 mod network;
 mod periphery;
-mod permission;
 mod recovery;
 mod resource;
 mod startup;
@@ -39,12 +38,6 @@ async fn app() -> anyhow::Result<()> {
 
   async {
     info!("Komodo Core version: v{}", env!("CARGO_PKG_VERSION"));
-
-    // Login provider urls carrying credentials are refused over the
-    // auth api, and here for the Core config: before the config is
-    // logged below.
-    auth::check_static_provider_urls(&config.oidc)
-      .context("[FATAL] Invalid OIDC config")?;
 
     match (
       config.pretty_startup_config,
@@ -91,14 +84,14 @@ async fn app() -> anyhow::Result<()> {
     // form to give a Periphery's 'core_public_keys'.
     info!("Public Key: {}", config::core_public_key());
 
-    // The session cookie ('Secure' for an https host), passkeys and
-    // oauth redirects all go by 'host'.
+    // The session cookie ('Secure' for an https host) and passkeys
+    // go by 'host'.
     if matches!(
       config.host.as_str(),
       "https://komodo.example.com" | "https://example.komodo.com"
     ) {
       warn!(
-        "'host' (KOMODO_HOST) is set to the example placeholder value. Set it to the url users open Komodo at, scheme included (eg. 'http://192.168.1.10:9120'), or logins with 2fa, passkeys or external providers fail."
+        "'host' (KOMODO_HOST) is set to the example placeholder value. Set it to the url users open Komodo at, scheme included (eg. 'http://192.168.1.10:9120'), or logins with 2fa or passkeys fail."
       );
     }
 
@@ -111,34 +104,8 @@ async fn app() -> anyhow::Result<()> {
     auth::check_jwt_provider()
       .context("[FATAL] Invalid 'jwt_secret'")?;
 
-    // The tolerance is the clock skew (plus latency) allowed, and
-    // how long the replay store keeps each signature: at most a
-    // minute.
-    mogh_auth_server::replay::check_timestamp_tolerance(
-      &auth::KomodoAuthImpl,
-    )
-    .context(
-      "[FATAL] Invalid 'signed_request_timestamp_tolerance_ms' config",
-    )?;
-    // Before Core serves: a request signed before this process
-    // started, which the previous one may have accepted (the store
-    // starts empty), is refused for its time, so no request is
-    // accepted again after a restart.
-    auth::SEEN_SIGNATURES.start();
-    // The hosts requests signed with a signing key are accepted for
-    // ('host' and 'extra_hosts'): one no host can be read from only
-    // shows once clients sign requests for it (refused, 401).
-    if let Err(e) = auth::check_signed_request_hosts() {
-      warn!(
-        "Requests signed with a signing key can't be verified for every configured address: each of 'host' (KOMODO_HOST) and 'extra_hosts' (KOMODO_EXTRA_HOSTS) needs an origin like 'https://komodo.example.com' | {e:#}"
-      );
-    }
     // Init db_client check to crash on db init failure
     state::init_db_client().await;
-    // Must run before anything reads users.
-    startup::migrate_v2_user_logins().await.context(
-      "[FATAL] Failed to migrate user logins to external logins",
-    )?;
     // Must run before anything reads or writes encrypted values.
     encryption::init()
       .await

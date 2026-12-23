@@ -268,7 +268,7 @@ const FOUND_BYTES: i64 = 5 + 3_000_000 + 2_500_000_000 + 1000;
 
 async fn latest() -> Vec<DiskScan> {
   read::ListLatestDiskScans {}
-    .resolve(&ReadArgs { user: admin() })
+    .resolve(&ReadArgs)
     .await
     .unwrap_or_else(|e| panic!("{:#}", e.error))
 }
@@ -279,14 +279,14 @@ async fn history(
   read::ListDiskScanHistory {
     server: server.map(|server| server.id.clone()),
   }
-  .resolve(&ReadArgs { user: admin() })
+  .resolve(&ReadArgs)
   .await
   .unwrap_or_else(|e| panic!("{:#}", e.error))
 }
 
 async fn summaries() -> Vec<DiskScanSummary> {
   read::ListDiskScanSummaries {}
-    .resolve(&ReadArgs { user: admin() })
+    .resolve(&ReadArgs)
     .await
     .unwrap_or_else(|e| panic!("{:#}", e.error))
 }
@@ -415,23 +415,6 @@ async fn a_server_whose_only_scan_failed_has_a_summary() {
   let [summary] = summaries().await.try_into().unwrap();
   assert_eq!(summary.bytes, None);
   assert_eq!(summary.failed.unwrap().error, "Docker isn't running");
-}
-
-/// Only of servers the user can read, like the scans.
-#[tokio::test]
-#[ignore = "needs a throwaway MongoDB at KOMODO_TEST_MONGO_URI"]
-async fn a_user_without_permissions_gets_no_summary() {
-  let _server = scanned_server("disk_summary_permission").await;
-  let user = User {
-    id: ObjectId::new().to_hex(),
-    enabled: true,
-    ..Default::default()
-  };
-  let found = read::ListDiskScanSummaries {}
-    .resolve(&ReadArgs { user })
-    .await
-    .unwrap_or_else(|e| panic!("{:#}", e.error));
-  assert_eq!(found, []);
 }
 
 #[tokio::test]
@@ -616,7 +599,7 @@ async fn a_second_scan_is_refused_while_one_runs() {
     read::GetServerActionState {
       server: server.id.clone(),
     }
-    .resolve(&ReadArgs { user: admin() })
+    .resolve(&ReadArgs)
     .await
     .unwrap_or_else(|e| panic!("{:#}", e.error))
   };
@@ -808,10 +791,7 @@ async fn settings_can_be_saved_during_a_scan() {
   let log = text(&rotation);
   assert!(rotation.success, "{log}");
   assert!(log.contains("A disk scan is running on it"), "{log}");
-  let args = WriteArgs {
-    user: admin(),
-    authenticated_at: None,
-  };
+  let args = WriteArgs { user: admin() };
   let rotation = write::RotateServerKeys {
     server: server.id.clone(),
   }

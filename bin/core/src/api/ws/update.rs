@@ -1,16 +1,11 @@
-use std::{collections::HashMap, time::Duration};
+use std::time::Duration;
 
-use anyhow::anyhow;
 use axum::{
   extract::{WebSocketUpgrade, ws::Message},
   response::IntoResponse,
 };
 use bytes::Bytes;
 use futures_util::{SinkExt, StreamExt};
-use komodo_client::entities::{
-  ResourceTarget, permission::PermissionLevel,
-  update::UpdateListItem, user::User,
-};
 use mogh_auth_server::request_ip::RequestIp;
 use mogh_error::serialize_error;
 use serde_json::json;
@@ -18,34 +13,29 @@ use tokio::{select, time::Instant};
 use tokio_util::sync::CancellationToken;
 
 use crate::{
-  helpers::{
-    channel::update_channel, query::get_user_permission_on_target,
-    status::NotFound,
-  },
-  permission::check_user_target_access,
+  auth::check_open_session, helpers::channel::update_channel,
 };
 
 /// The largest message a client can send on the update socket, read
 /// before the login: the login itself, after it only Close.
 const MAX_UPDATE_MESSAGE_BYTES: usize = 64 * 1024;
 
-/// How often a socket checks its credential and user again while
+/// How often a socket checks its login session again while
 /// updates flow (every keep-alive ping too, when none do). An update
 /// is broadcast on every stage of every execution, so checking before
-/// each one cost every socket several queries per update.
+/// each one cost every socket a query per update.
 const RECHECK_INTERVAL: Duration = Duration::from_secs(10);
 
 pub async fn handler(
   RequestIp(ip): RequestIp,
-  super::MaybeSignedLogin(signed): super::MaybeSignedLogin,
   ws: WebSocketUpgrade,
 ) -> impl IntoResponse {
   // handle http -> ws updgrade
   ws.max_message_size(MAX_UPDATE_MESSAGE_BYTES)
     .max_frame_size(MAX_UPDATE_MESSAGE_BYTES)
     .on_upgrade(move |socket| async move {
-    let Some((client_socket, user, credential)) =
-      super::user_ws_login(socket, ip, signed).await
+    let Some((client_socket, session)) =
+      super::user_ws_login(socket, ip).await
     else {
       return;
     };
@@ -62,9 +52,7 @@ pub async fn handler(
     tokio::spawn(async move {
       let mut keep_alive =
         tokio::time::interval(super::WS_KEEP_ALIVE_INTERVAL);
-      let mut user = user;
       let mut checked_at = Instant::now();
-      let mut visible = VisibleTargets::default();
       loop {
         // poll for updates off the receiver / await cancel / send keep-alive ping.
         let (update, recheck) = select! {
@@ -83,7 +71,7 @@ pub async fn handler(
             Err(tokio::sync::broadcast::error::RecvError::Lagged(skipped)) => {
               warn!(
                 "Update websocket for user {} lagged, skipped {skipped} updates",
-                user.id
+                session.user_id
               );
               continue;
             }
@@ -94,16 +82,11 @@ pub async fn handler(
           }
         };
 
-        // Every few seconds, verify the credential and the user are
+        // Every few seconds, verify the login session is
         // still valid, and kill the connection if not.
         if recheck {
-          match super::check_user_valid(&credential).await {
-            Ok(checked) => {
-              user = checked;
-              checked_at = Instant::now();
-              // What the user can see may have changed too.
-              visible.clear();
-            }
+          match check_open_session(&session).await {
+            Ok(()) => checked_at = Instant::now(),
             Err(e) => {
               let _ = ws_sender
                 .send(Message::text(json!({ "type": "INVALID_USER", "msg": serialize_error(&e) }).to_string()))
@@ -118,12 +101,9 @@ pub async fn handler(
           continue;
         };
 
-        // Only send if user has permission on the target resource.
-        if user_can_see_update(&user, &update, &mut visible).await {
-          let _ = ws_sender
-            .send(Message::text(serde_json::to_string(&update).unwrap()))
-            .await;
-        }
+        let _ = ws_sender
+          .send(Message::text(serde_json::to_string(&update).unwrap()))
+          .await;
       }
     });
 
@@ -144,93 +124,4 @@ pub async fn handler(
       }
     }
     })
-}
-
-/// Whether the user can read each target an update was about, known
-/// since the user was last checked ([RECHECK_INTERVAL]): the updates of
-/// an execution all have its target, and each permission lookup costs
-/// several queries.
-#[derive(Default)]
-struct VisibleTargets(HashMap<ResourceTarget, bool>);
-
-impl VisibleTargets {
-  fn get(&self, target: &ResourceTarget) -> Option<bool> {
-    self.0.get(target).copied()
-  }
-
-  fn insert(&mut self, target: ResourceTarget, visible: bool) {
-    self.0.insert(target, visible);
-  }
-
-  fn clear(&mut self) {
-    self.0.clear();
-  }
-}
-
-/// Whether the update goes to the user: an admin's, or one of a
-/// target the user can read ([target_readable], remembered in
-/// `visible`).
-async fn user_can_see_update(
-  user: &User,
-  update: &UpdateListItem,
-  visible: &mut VisibleTargets,
-) -> bool {
-  if user.admin {
-    return true;
-  }
-  if let Some(visible) = visible.get(&update.target) {
-    return visible;
-  }
-  let readable = target_readable(user, &update.target).await.is_ok();
-  visible.insert(update.target.clone(), readable);
-  readable
-}
-
-async fn target_readable(
-  user: &User,
-  update_target: &ResourceTarget,
-) -> anyhow::Result<()> {
-  let permission =
-    match get_user_permission_on_target(user, update_target).await {
-      Ok(permission) => permission,
-      // The target was deleted, eg. by this Update.
-      // Sent when GetUpdate would allow it.
-      Err(e) if e.downcast_ref::<NotFound>().is_some() => {
-        return check_user_target_access(
-          update_target,
-          user,
-          PermissionLevel::Read.into(),
-        )
-        .await;
-      }
-      Err(e) => return Err(e),
-    };
-  if permission.level > PermissionLevel::None {
-    Ok(())
-  } else {
-    Err(anyhow!(
-      "user does not have permissions on {update_target:?}"
-    ))
-  }
-}
-
-#[cfg(test)]
-mod tests {
-  use super::*;
-
-  /// The visibility of a target is remembered until the next check
-  /// of the user, which forgets it.
-  #[test]
-  fn visible_targets_are_kept_until_the_user_is_checked_again() {
-    let mut visible = VisibleTargets::default();
-    let server = ResourceTarget::Server(String::from("a1"));
-    let alerter = ResourceTarget::Alerter(String::from("b2"));
-    assert_eq!(visible.get(&server), None);
-    visible.insert(server.clone(), true);
-    visible.insert(alerter.clone(), false);
-    assert_eq!(visible.get(&server), Some(true));
-    assert_eq!(visible.get(&alerter), Some(false));
-    visible.clear();
-    assert_eq!(visible.get(&server), None);
-  }
 }

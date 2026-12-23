@@ -40,15 +40,8 @@ impl Resolve<WriteArgs> for UpdateDiskLimits {
   )]
   async fn resolve(
     self,
-    WriteArgs { user, .. }: &WriteArgs,
+    WriteArgs { user }: &WriteArgs,
   ) -> mogh_error::Result<MonitorSettings> {
-    if !user.admin {
-      return Err(
-        anyhow!("This call is admin only")
-          .status_code(StatusCode::FORBIDDEN),
-      );
-    }
-
     let UpdateDiskLimits { warning, critical } = self;
     let limits = DiskLimits { warning, critical };
     limits
@@ -102,15 +95,8 @@ impl Resolve<WriteArgs> for UpdateJob {
   )]
   async fn resolve(
     self,
-    WriteArgs { user, .. }: &WriteArgs,
+    WriteArgs { user }: &WriteArgs,
   ) -> mogh_error::Result<MonitorSettings> {
-    if !user.admin {
-      return Err(
-        anyhow!("This call is admin only")
-          .status_code(StatusCode::FORBIDDEN),
-      );
-    }
-
     let UpdateJob { job, enabled, time } = self;
     jobs::parse_time(&time)
       .map_err(|e| e.status_code(StatusCode::BAD_REQUEST))?;

@@ -18,10 +18,8 @@ impl FieldId {
   }
 
   /// The associated data a value of this field in the document
-  /// identified by `doc_key` is sealed with:
-  /// `komodo:<entity>.<path>:<doc key>`. The document key must be
-  /// stable over the document's life (an id, or a name which can't
-  /// change), or the value must be resealed when it does.
+  /// identified by `doc_key` (its id) is sealed with:
+  /// `komodo:<entity>.<path>:<doc key>`.
   pub fn aad(&self, doc_key: &str) -> String {
     format!("komodo:{}.{}:{}", self.entity, self.path, doc_key)
   }
@@ -40,9 +38,6 @@ pub const USER_TOTP_RECOVERY_CODES: FieldId =
   FieldId::new("User", "totp.recovery_codes");
 pub const USER_PASSKEY: FieldId =
   FieldId::new("User", "passkey.passkey");
-
-pub const LOGIN_PROVIDER_CLIENT_SECRET: FieldId =
-  FieldId::new("LoginProvider", "config.params.client_secret");
 
 /// The Mogh supporter key a super admin set in the UI: one
 /// document, holding the key's instance private key.

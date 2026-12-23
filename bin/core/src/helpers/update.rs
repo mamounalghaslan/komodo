@@ -19,16 +19,12 @@ use database::{
 use formatting::format_serror;
 use komodo_client::entities::{
   Operation, ResourceTarget, Version, komodo_timestamp,
-  permission::PermissionLevel,
   update::{Update, UpdateListItem, UpdateStatus},
   user::User,
 };
 use serde::Deserialize;
 
-use crate::{
-  encryption, helpers::status::Forbidden,
-  permission::check_user_target_access, state::db_client,
-};
+use crate::{encryption, state::db_client};
 
 use super::channel::update_channel;
 
@@ -243,10 +239,6 @@ impl SealedUpdate {
     Ok(SealedUpdate { update, sealed })
   }
 
-  pub fn target(&self) -> &ResourceTarget {
-    &self.update.target
-  }
-
   /// The Update with its texts opened into their places
   /// ([put_opened]), on the blocking pool when they are large
   /// ([open_stored_async]).
@@ -302,47 +294,6 @@ fn put_opened(
         }
       }
       warn!("Update {} | texts failed to decrypt | {e:#}", update.id);
-    }
-  }
-}
-
-/// Whether `user` may read the texts of an Update of `target`: admins,
-/// and users with Write on it. The target may be gone since: then only
-/// the permissions on every resource of its type count, see
-/// [check_user_target_access].
-pub async fn can_read_texts(
-  target: &ResourceTarget,
-  user: &User,
-) -> anyhow::Result<bool> {
-  if user.admin {
-    return Ok(true);
-  }
-  let write = PermissionLevel::Write.into();
-  match check_user_target_access(target, user, write).await {
-    Ok(()) => Ok(true),
-    Err(e) if e.downcast_ref::<Forbidden>().is_some() => Ok(false),
-    Err(e) => Err(e),
-  }
-}
-
-/// Shown in place of the texts [hide_texts] removes.
-const HIDDEN_TEXT: &str = "Hidden: needs Write.";
-
-/// Takes the texts out of an Update, for a user who may not read them
-/// ([can_read_texts]): its tomls, and the command and output of its
-/// logs. Those of 2.4 quote configs, environments and files, with
-/// secrets in plaintext. 2.4 masked the values of its Variables in
-/// them, and those can't be told from the rest any more.
-pub fn hide_texts(update: &mut Update) {
-  let logs = update.logs.iter_mut().flat_map(|log| {
-    [&mut log.command, &mut log.stdout, &mut log.stderr]
-  });
-  for text in [&mut update.prev_toml, &mut update.current_toml]
-    .into_iter()
-    .chain(logs)
-  {
-    if !text.is_empty() {
-      *text = String::from(HIDDEN_TEXT);
     }
   }
 }
@@ -415,8 +366,8 @@ fn fit_update_size(update: &mut Update) {
 }
 
 /// The list item an Update is broadcast as. Its operator is looked up
-/// for the username: one which is gone (eg. a workload user removed
-/// with its rule while its execution ran) is listed as "unknown", as
+/// for the username: one which is gone (eg. an account of an older
+/// version, removed from the database) is listed as "unknown", as
 /// ListUpdates does, rather than failing the write it follows.
 async fn update_list_item(
   update: UpdateListFields,
@@ -930,7 +881,7 @@ mod tests {
       let (document, _) = stored.unwrap();
       assert_eq!(yielded, large, "{}", update.logs.len());
       let sealed = SealedUpdate::from_document(document).unwrap();
-      assert_eq!(sealed.target(), &update.target);
+      assert_eq!(sealed.update.target, update.target);
       assert_eq!(sealed.update.operation, update.operation);
       assert_eq!(sealed.update.operator, update.operator);
       let (read, yielded) = yields(sealed.open()).await;
@@ -1051,26 +1002,5 @@ mod tests {
     assert!(!raw.contains_key(SEALED));
     assert!(raw.get_array("logs").unwrap().is_empty());
     db.drop().await.unwrap();
-  }
-
-  /// A user without Write gets the Update, with none of its texts.
-  #[test]
-  fn hidden_texts_are_gone() {
-    let mut update = update_with_every_text();
-    let stored = update.clone();
-    hide_texts(&mut update);
-    let json = serde_json::to_string(&update).unwrap();
-    for text in texts(&stored).filter(|text| !text.is_empty()) {
-      let text = serde_json::to_string(text).unwrap();
-      assert!(!json.contains(&text), "{text}");
-    }
-    assert!(!json.contains("hunter2"), "{json}");
-    // What is empty says so, and the rest of the Update stays.
-    assert_eq!(update.logs[0].stderr, "");
-    assert_eq!(update.logs[0].stdout, HIDDEN_TEXT);
-    assert_eq!(update.logs[1].command, HIDDEN_TEXT);
-    assert_eq!(update.current_toml, HIDDEN_TEXT);
-    assert_eq!(update.logs[1].stage, "Docker Run");
-    assert_eq!(update.target, stored.target);
   }
 }

@@ -51,14 +51,14 @@ pub fn app() -> Router {
 }
 
 fn user_router() -> Router {
-  auth::authenticated::<false>(Router::new().route(
+  auth::authenticated(Router::new().route(
     "/",
     get(|Extension(user): Extension<User>| async { Json(user) }),
   ))
 }
 
 /// How the routes of `/auth` reachable without authentication (the
-/// logins, sign ups and external login flows) answer a server error
+/// login and the first sign up) answer a server error
 /// (5xx): with its top-level message alone, the chain of causes only
 /// in Core's log (target `mogh_error`). The causes of a database
 /// error name internals (the database host, the query), while the
@@ -89,6 +89,7 @@ mod tests {
   use mogh_error::{AddStatusCodeError as _, Serror};
 
   use super::*;
+  use crate::auth::accounts::LogIn;
 
   fn app() -> Router {
     let failing = || async {
@@ -123,7 +124,9 @@ mod tests {
           Topology: { Servers: [ { Address: mongo:27017 } ] }",
         ),
       );
-      crate::auth::login_user(Err(unreachable)).await.map(|_| ())
+      crate::auth::login_user(Err(unreachable.into()))
+        .await
+        .map(|_| ())
     };
     // ... and finding a user whose 2fa credentials can't be read.
     let undecryptable = || async {
@@ -136,7 +139,9 @@ mod tests {
         },
         ..Default::default()
       };
-      crate::auth::login_user(Ok(Some(user))).await.map(|_| ())
+      crate::auth::login_user(Ok(Some((user, LogIn::Yes))))
+        .await
+        .map(|_| ())
     };
     Router::new().nest(
       "/auth",

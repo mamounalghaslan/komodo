@@ -2,7 +2,7 @@ import ContainersSection from "@/components/docker/containers-section";
 import DockerLabelsSection from "@/components/docker/labels-section";
 import DockerOptions from "@/components/docker/options";
 import InspectSection from "@/components/inspect-section";
-import { usePermissions, useRead, useSetTitle } from "@/lib/hooks";
+import { useRead, useSetTitle } from "@/lib/hooks";
 import { useServer } from "@/resources/server";
 import ResourceSubPage from "@/resources/sub-page";
 import { ICONS } from "@/lib/icons";
@@ -37,29 +37,11 @@ function VolumeInner({
   const server = useServer(serverId);
   useSetTitle(`${server?.name} | Volume | ${volumeName}`);
 
-  // Volume inspect needs the Inspect permission on the Server.
-  // Without it, the page shows what the volume list carries.
-  const { specificInspect } = usePermissions({
-    type: "Server",
-    id: serverId,
-  });
-
-  const inspect = useRead(
-    "InspectVolume",
-    { server: serverId, volume: volumeName },
-    { enabled: specificInspect },
-  );
-  const list = useRead(
-    "ListVolumes",
-    { server: serverId },
-    { enabled: !specificInspect },
-  );
-  const volume = specificInspect ? inspect.data : undefined;
-  const listItem = specificInspect
-    ? undefined
-    : list.data?.find((volume) => volume.name === volumeName);
-  const isPending = specificInspect ? inspect.isPending : list.isPending;
-  const isError = specificInspect ? inspect.isError : list.isError;
+  const {
+    data: volume,
+    isPending,
+    isError,
+  } = useRead("InspectVolume", { server: serverId, volume: volumeName });
 
   const containers = useRead(
     "ListContainers",
@@ -85,7 +67,7 @@ function VolumeInner({
     );
   }
 
-  if (!volume && !listItem) {
+  if (!volume) {
     return (
       <Center h="30vh">
         <Text>No volume found with given name: {volumeName}</Text>
@@ -97,12 +79,12 @@ function VolumeInner({
 
   const intention = unused ? "Critical" : "Good";
 
-  const scope = volume?.Scope ?? listItem?.scope;
+  const scope = volume.Scope;
   const details = {
-    Driver: volume?.Driver ?? listItem?.driver,
+    Driver: volume.Driver,
     Scope: scope,
-    CreatedAt: volume?.CreatedAt ?? listItem?.created,
-    Size: volume?.UsageData?.Size ?? listItem?.size,
+    CreatedAt: volume.CreatedAt,
+    Size: volume.UsageData?.Size,
   };
 
   return (
@@ -151,14 +133,14 @@ function VolumeInner({
             },
           ]}
         />
-        {volume?.Options && (
+        {volume.Options && (
           <DockerOptions options={Object.entries(volume.Options)} />
         )}
       </Section>
 
-      {volume && <InspectSection json={volume} showToggle />}
+      <InspectSection json={volume} showToggle />
 
-      <DockerLabelsSection labels={volume?.Labels} />
+      <DockerLabelsSection labels={volume.Labels} />
     </ResourceSubPage>
   );
 }

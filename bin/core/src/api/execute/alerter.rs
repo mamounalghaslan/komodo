@@ -5,7 +5,6 @@ use komodo_client::{
     alert::{Alert, AlertData, SeverityLevel},
     alerter::Alerter,
     komodo_timestamp,
-    permission::PermissionLevel,
   },
 };
 use mogh_resolver::Resolve;
@@ -13,7 +12,7 @@ use mogh_resolver::Resolve;
 use crate::{
   alert::{AlertSendResult, send_alert_to_alerter},
   helpers::update::update_update,
-  permission::get_check_permissions,
+  resource,
 };
 
 use super::ExecuteArgs;
@@ -37,12 +36,7 @@ impl Resolve<ExecuteArgs> for TestAlerter {
       task_id,
     }: &ExecuteArgs,
   ) -> Result<Self::Response, Self::Error> {
-    let alerter = get_check_permissions::<Alerter>(
-      &self.alerter,
-      user,
-      PermissionLevel::Execute.into(),
-    )
-    .await?;
+    let alerter = resource::get::<Alerter>(&self.alerter).await?;
 
     let mut update = update.clone();
 

@@ -30,17 +30,9 @@ import { resourceTypeOfPath } from "@/lib/targets";
 import { atom, PrimitiveAtom, useAtom } from "jotai";
 import { atomFamily } from "jotai-family";
 import { useParams, useSearchParams } from "react-router-dom";
-import { UsableResource, UsableResourceTarget } from "@/resources";
+import { UsableResource } from "@/resources";
 import { setSelectedStateHandler, userDraftKey } from "@/lib/utils";
 import { shownDraft } from "@/lib/drafts";
-import {
-  NO_GRANT,
-  askedAgain,
-  configEditable,
-  mustAskAgain,
-  resourceGetKey,
-  seeLevel,
-} from "@/lib/config-access";
 import { notifications } from "@mantine/notifications";
 import { useLocalStorage } from "@mantine/hooks";
 import {
@@ -78,9 +70,8 @@ export function useJwt() {
 /**
  * `useLocalStorage` for an unsaved draft (a config update, file edits),
  * stored under the current user ([userDraftKey]): another user of the
- * browser never sees it, also when the user changed without going
- * through the user menu (which clears the drafts of the users it signs
- * out, [clearLocalDrafts]). `readOnly` (a page which can't be saved)
+ * browser never sees it, also when the user changed without logging out
+ * in the user menu (which clears them, [clearLocalDrafts]). `readOnly` (a page which can't be saved)
  * shows `defaultValue` instead of the stored draft ([shownDraft]).
  */
 export function useLocalDraft<T>({
@@ -124,7 +115,7 @@ export function sendableJwt(jwt: string | undefined): jwt is string {
 /**
  * Whether a failed `GetUser` (a [RequestError]) is Core refusing the
  * token (401 / 403, with Core's own error body, `isTokenRefusal`):
- * expired, invalidated, or its user deleted. Only then does the user
+ * expired, ended, or its account can't log in any more. Only then does the user
  * have to log in again. Any other failure (Core restarting behind a
  * proxy: 502 / 503 / 504, a proxy's error page, also a 401 / 403 of an
  * auth gateway in front of Core, the network, the auth rate limit:
@@ -140,39 +131,15 @@ const NOT_SENT: RequestError = {
   result: { error: "No token to send", trace: [] },
 };
 
-/**
- * Core's refusal (`403`) of the other requests of a disabled user,
- * whose token stays valid: `GetUser` still answers, with the user
- * (bin/core/src/auth/middleware.rs `user_not_enabled`).
- */
-const USER_NOT_ENABLED = "User is not enabled";
-
-/**
- * Whether a read, write or execute failed for its token: Core refused
- * it (`401`, `isTokenRefusal`), or its user is disabled (Core's `403`
- * [USER_NOT_ENABLED]). Any other `403` is a missing permission, which
- * says nothing about the token.
- */
-function isRefusedSession(e: unknown) {
-  return (
-    MoghAuth.isTokenRefusal(e) ||
-    (MoghAuth.isTokenRefusal(e, [403]) &&
-      (e as RequestError).result?.error === USER_NOT_ENABLED)
-  );
-}
-
 // ============== DOUBTED TOKENS ==============
 
 /**
- * A token a read, write or execute came back refused for
- * ([sendWithToken], [isRefusedSession]): Core refuses it, or only its
- * user is disabled (Core refuses the other requests of a disabled
- * user, not `GetUser`). Until `GetUser` tells which ([useUser]
- * refetches it), the other queries hold off ([useIsAuthenticated]):
- * each would count against Core's per IP auth rate limit (a disabled
- * user's refusals don't, a refused token's do), and `GetUser` getting
- * its `429` would put off the logout. Cleared once `GetUser` loads the
- * user, enabled, with the token.
+ * A token a read, write or execute came back refused for (`401`,
+ * [sendWithToken]). Until `GetUser` tells whether Core refuses it
+ * ([useUser] refetches it), the other queries hold off
+ * ([useIsAuthenticated]): each would count against Core's per IP auth
+ * rate limit, and `GetUser` getting its `429` would put off the logout.
+ * Cleared once `GetUser` loads the user with the token.
  */
 const doubts = {
   jwt: undefined as string | undefined,
@@ -214,14 +181,14 @@ function useTokenDoubted() {
 
 /**
  * Sends a request with this tab's token, and doubts the token when
- * Core refuses it for the session ([isRefusedSession], see [doubts]).
+ * Core refuses it (see [doubts]).
  */
 function sendWithToken<T>(
   send: (client: ReturnType<typeof komodo_client>) => Promise<T>,
 ): Promise<T> {
   const jwt = MoghAuth.LOGIN_TOKENS.jwt();
   return send(komodo_client(jwt)).catch((e) => {
-    if (isRefusedSession(e) && sendableJwt(jwt)) {
+    if (MoghAuth.isTokenRefusal(e) && sendableJwt(jwt)) {
       setDoubtedJwt(jwt);
     }
     throw e;
@@ -267,8 +234,7 @@ const USER_QUERY = {
     return komodo_client(jwt)
       .getUser()
       .then((user) => {
-        // A disabled user stays doubted: Core refuses its other requests.
-        if (user.enabled && getDoubtedJwt() === jwt) setDoubtedJwt(undefined);
+        if (getDoubtedJwt() === jwt) setDoubtedJwt(undefined);
         return user;
       })
       .catch((e) => {
@@ -914,122 +880,11 @@ function useSelectionState(
 }
 
 /**
- * The user's permission level on `target`, undefined while it loads
- * (and without a target, which asks nothing). For a page which tells
- * what a missing permission keeps from the user: [usePermissions]'
- * `level` reads None meanwhile. An admin's is Write (not asked).
+ * Whether to offer changes: `ui_write_disabled` locks editing in the
+ * UI.
  */
-function usePermissionLevel(
-  target: Types.ResourceTarget | undefined,
-): Types.PermissionLevel | undefined {
-  const user = useUser().data;
-  const permission = useRead(
-    "GetPermission",
-    { target: target ?? { type: "System", id: "" } },
-    { enabled: !!target?.id && !!user && !user.admin },
-  ).data as
-    Types.PermissionLevelAndSpecifics | Types.PermissionLevel | undefined;
-  if (!target?.id || !user) return undefined;
-  if (user.admin) return Types.PermissionLevel.Write;
-  return typeof permission === "string" ? permission : permission?.level;
-}
-
-export function usePermissions({
-  type,
-  id,
-}: UsableResourceTarget | { type: "System"; id: string }) {
-  const user = useUser().data;
-  const perms = useRead(
-    "GetPermission",
-    { target: { type, id } },
-    // skip call for admins
-    { enabled: user ? !user?.admin : false },
-  ).data as
-    Types.PermissionLevelAndSpecifics | Types.PermissionLevel | undefined;
-  const ui_write_disabled =
-    useRead("GetCoreInfo", {}).data?.ui_write_disabled ?? false;
-
-  if (user?.admin) {
-    return {
-      level: Types.PermissionLevel.Write,
-      // `ui_write_disabled` locks editing in the UI for admins too:
-      // rename, description and delete (each gated by `canWrite`), not
-      // only the config forms.
-      canWrite: !ui_write_disabled,
-      specific: Object.values(Types.SpecificPermission),
-      specificLogs: true,
-      specificInspect: true,
-    };
-  }
-
-  const level =
-    (perms && typeof perms === "string"
-      ? perms
-      : (perms as Types.PermissionLevelAndSpecifics | undefined)?.level) ??
-    Types.PermissionLevel.None;
-  const specific =
-    (perms && typeof perms === "string"
-      ? []
-      : (perms as Types.PermissionLevelAndSpecifics | undefined)?.specific) ??
-    [];
-
-  return {
-    /** The permission level, unlike `canWrite` also with `ui_write_disabled`. */
-    level,
-    canWrite: !ui_write_disabled && level === Types.PermissionLevel.Write,
-    specific,
-    specificLogs: specific.includes(Types.SpecificPermission.Logs),
-    specificInspect: specific.includes(Types.SpecificPermission.Inspect),
-  };
-}
-
-/**
- * [usePermissions]' `canWrite` for the editors of a resource's config
- * (its config page, its Info tab files): only on a config Core sent
- * with Write ([configEditable]). Write granted while the page is open
- * asks the resource's Get again, read only until it answered.
- */
-export function useConfigCanWrite(target: UsableResourceTarget) {
-  const { canWrite } = usePermissions(target);
-  const level = usePermissionLevel(target);
-  const qc = useQueryClient();
-  const key = useMemo(
-    () => resourceGetKey(target.type, target.id),
-    [target.type, target.id],
-  );
-  const subscribe = useCallback(
-    (onChange: () => void) => qc.getQueryCache().subscribe(onChange),
-    [qc],
-  );
-  const updates = useSyncExternalStore(
-    subscribe,
-    () => qc.getQueryState(key)?.dataUpdateCount ?? 0,
-  );
-  const [grant, setGrant] = useState(NO_GRANT);
-  // Seen in this render already, not one render later.
-  const seen = seeLevel(grant, level);
-  if (seen !== grant) setGrant(seen);
-  const askAgain = mustAskAgain(seen);
-  useEffect(() => {
-    if (!askAgain) return;
-    // The count before asking: a request in flight is cancelled, so
-    // the next answer is one asked now.
-    const count = qc.getQueryState(key)?.dataUpdateCount ?? 0;
-    setGrant((grant) => askedAgain(grant, count));
-    qc.invalidateQueries({ queryKey: key, exact: true });
-  }, [askAgain, qc, key]);
-  return configEditable(canWrite, seen, updates);
-}
-
-/**
- * Whether to offer changes which aren't of one resource (the limits,
- * the jobs, the destinations, the servers): Core takes them from an
- * admin, and `ui_write_disabled` locks editing in the UI for everyone.
- */
-export function useCanManage() {
-  const admin = useUser().data?.admin ?? false;
-  const locked = useRead("GetCoreInfo", {}).data?.ui_write_disabled ?? false;
-  return admin && !locked;
+export function useCanWrite() {
+  return !useRead("GetCoreInfo", {}).data?.ui_write_disabled;
 }
 
 /**

@@ -1,5 +1,5 @@
 import { fmtDateWithMinutes, fmtDuration, fmtUpperCamelcase } from "mogh_ui";
-import { useInvalidate, useRead, useUser, useWrite } from "@/lib/hooks";
+import { useInvalidate, useRead, useWrite } from "@/lib/hooks";
 import { ActionIcon, Button, Drawer, Group, Stack, Text } from "@mantine/core";
 import ErrorBoundary from "@/components/error-boundary";
 import { ICONS } from "@/lib/icons";
@@ -91,7 +91,6 @@ export function AlertDetailsContent({
     { refetchInterval: 10_000 },
   );
 
-  const isAdmin = useUser().data?.admin ?? false;
   const inv = useInvalidate();
   const { mutate: closeAlert, isPending: closePending } = useWrite(
     "CloseAlert",
@@ -148,7 +147,7 @@ export function AlertDetailsContent({
           />
         </Group>
 
-        {isAdmin && !alert.resolved && (
+        {!alert.resolved && (
           <ConfirmButton
             icon={<ICONS.Delete size="1rem" />}
             onClick={() => {

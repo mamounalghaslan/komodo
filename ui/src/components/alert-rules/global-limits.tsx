@@ -1,7 +1,7 @@
 import { draftLimits, LimitsDraft, Percent } from "@/components/disk-rule";
 import {
   requestErrorMessage,
-  useCanManage,
+  useCanWrite,
   useRead,
   useWrite,
 } from "@/lib/hooks";
@@ -12,7 +12,7 @@ import { useState } from "react";
 
 /** The limits of every server without a rule of its own. */
 export default function GlobalLimits() {
-  const canManage = useCanManage();
+  const canWrite = useCanWrite();
   const saved = useRead("GetMonitorSettings", {}).data?.disk;
   // Only while it differs from what is saved: the saved limits, which
   // may change elsewhere, show otherwise.
@@ -51,19 +51,19 @@ export default function GlobalLimits() {
             value={shown.warning}
             onChange={(warning) => edit({ warning })}
             onEnter={save}
-            disabled={!canManage}
+            disabled={!canWrite}
           />
           <Percent
             label="Critical above"
             value={shown.critical}
             onChange={(critical) => edit({ critical })}
             onEnter={save}
-            disabled={!canManage}
+            disabled={!canWrite}
           />
           <Button
             onClick={save}
             loading={isPending}
-            disabled={!canManage || !draft}
+            disabled={!canWrite || !draft}
             leftSection={<ICONS.Save size="1rem" />}
           >
             Save

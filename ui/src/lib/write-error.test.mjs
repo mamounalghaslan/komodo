@@ -32,7 +32,7 @@ function failWrite(e) {
 }
 
 test("a write refused for an old login sends the user to log in again", () => {
-  // Core's answer to CreateServiceUser & co. for a stale session.
+  // Core's answer to CreateOnboardingKey for a stale session.
   const refused = {
     status: 403,
     result: {
@@ -48,7 +48,7 @@ test("a write refused for an old login sends the user to log in again", () => {
 
 test("other failed writes are shown", () => {
   for (const e of [
-    { status: 403, result: { error: "Permission denied", trace: [] } },
+    { status: 403, result: { error: "Forbidden", trace: [] } },
     // The text, but not Core's refusal.
     { status: 500, result: { error: "Reauthentication required" } },
     { status: 400, result: { error: "Invalid name" } },
