@@ -32,8 +32,9 @@ struct BackupKeys {
 /// Sets the backup settings which neither Core's config files
 /// (`core_paths`) nor the environment give from the `komodo.cli.*`
 /// files, and returns what to tell the admin about it. When such a
-/// file (or one of Core's, read again here) can't be read, pruning is
-/// switched off (`max_backups` 0): the count it may hold is unknown.
+/// file (or one of Core's, read again here) can't be read and neither
+/// of those sets `max_backups`, pruning is switched off
+/// (`max_backups` 0): the count the file may hold is unknown.
 pub(super) fn apply(
   config: &mut CoreConfig,
   core_paths: &[&Path],
@@ -62,10 +63,21 @@ pub(super) fn apply(
       })
     }
     Err(e) => {
-      config.max_backups = 0;
-      Some(format!(
-        "Old backups are not pruned: a komodo.cli file may set the backup settings, but it can't be read. Set 'max_backups' in Core's config, or fix the file | {e:#}"
-      ))
+      // Asked again here: the error may have come before [read] got
+      // to Core's own settings.
+      let set = core_set(core_paths, core_keywords, loader, env)
+        .is_ok_and(|set| set.contains_key("max_backups"));
+      Some(if set {
+        format!(
+          "A komodo.cli file may set the backup settings, but it can't be read. Old backups are pruned by the max_backups set ({}), fix or remove the file | {e:#}",
+          config.max_backups
+        )
+      } else {
+        config.max_backups = 0;
+        format!(
+          "Old backups are not pruned: a komodo.cli file may set the backup settings, but it can't be read. Set 'max_backups' in Core's config, or fix the file | {e:#}"
+        )
+      })
     }
   }
 }
@@ -93,15 +105,7 @@ fn read(
   }
 
   // What Core's own files and the environment set stays.
-  let set = ConfigLoader {
-    paths: core_paths,
-    match_wildcards: core_keywords,
-    include_file_name: INCLUDE_FILE_NAME,
-    merge_nested: loader.merge_nested_config,
-    extend_array: loader.extend_config_arrays,
-    debug_print: false,
-  }
-  .load_with_env::<Map<String, Value>>(env)?;
+  let set = core_set(core_paths, core_keywords, loader, env)?;
   if KEYS.iter().all(|key| set.contains_key(*key)) {
     return Ok(None);
   }
@@ -123,6 +127,26 @@ fn read(
   let keys = mogh_config::deserialize_final(&Value::Object(table))
     .with_context(|| format!("Failed to parse {files:?}"))?;
   Ok(Some((keys, files)))
+}
+
+/// What Core's config files and the environment set.
+fn core_set(
+  core_paths: &[&Path],
+  core_keywords: &[&str],
+  loader: &LoaderSettings,
+  env: &EnvSource,
+) -> anyhow::Result<Map<String, Value>> {
+  Ok(
+    ConfigLoader {
+      paths: core_paths,
+      match_wildcards: core_keywords,
+      include_file_name: INCLUDE_FILE_NAME,
+      merge_nested: loader.merge_nested_config,
+      extend_array: loader.extend_config_arrays,
+      debug_print: false,
+    }
+    .load_with_env(env)?,
+  )
 }
 
 /// The files, and the folders holding `komodo.cli.*` files, where `km`
@@ -360,20 +384,54 @@ mod tests {
     assert_eq!(dir.load(&paths).1, 70);
   }
 
+  /// Pruning stops only while nothing else sets the count: a count
+  /// set by Core's config or the environment is kept, so doing what
+  /// the warning says turns pruning back on.
   #[test]
   fn a_km_file_which_cannot_be_read_stops_pruning() {
     let dir = TestDir::new("broken");
-    for contents in [
-      "max_backups = [",
-      "max_backups = \"hunter2\"",
-      "default_profile = \"gone\"",
-    ] {
+    dir.write("file", "");
+    // Looking below a file fails, and not with "not found".
+    let below_a_file = dir.0.join("file/x").display().to_string();
+    let paths = ("KOMODO_CLI_CONFIG_PATHS", below_a_file.as_str());
+    // The file, a variable, and whether it is still in the way once
+    // the count is set: a value of the wrong type is then never read.
+    let cases = [
+      ("max_backups = [", None, true),
+      ("max_backups = \"hunter2\"", None, false),
+      ("default_profile = \"gone\"", None, true),
+      ("", Some(paths), true),
+    ];
+    for (contents, var, fails_when_set) in cases {
       dir.write("komodo.cli.toml", contents);
-      let (folder, max, note) = dir.load(&[]);
-      assert_eq!((folder, max), (PathBuf::from("/backups"), 0));
+      let load = |set: &[(&str, &str)]| {
+        let vars = var.iter().chain(set).copied().collect::<Vec<_>>();
+        let (folder, max, note) = dir.load(&vars);
+        assert_eq!(folder, PathBuf::from("/backups"));
+        assert!(!format!("{note:?}").contains("hunter2"), "{note:?}");
+        (max, note)
+      };
+      let kept = |(max, note): (u16, Option<String>), count: u16| {
+        assert_eq!(max, count, "{contents} {var:?}");
+        assert_eq!(note.is_some(), fails_when_set, "{note:?}");
+        if let Some(note) = note {
+          assert!(note.contains("can't be read"), "{note}");
+          assert!(!note.contains("not pruned"), "{note}");
+        }
+      };
+
+      // Nothing sets it: unknown, so nothing is pruned.
+      let (max, note) = load(&[]);
+      assert_eq!(max, 0, "{contents} {var:?}");
       let note = note.unwrap();
       assert!(note.contains("not pruned"), "{note}");
-      assert!(!note.contains("hunter2"), "{note}");
+
+      for name in ["KOMODO_MAX_BACKUPS", "KOMODO_CLI_MAX_BACKUPS"] {
+        kept(load(&[(name, "5")]), 5);
+      }
+      dir.write("config.toml", "max_backups = 30\n");
+      kept(load(&[]), 30);
+      std::fs::remove_file(dir.0.join("config.toml")).unwrap();
     }
   }
 }
