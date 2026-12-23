@@ -1,4 +1,5 @@
-import { useRead } from "@/lib/hooks";
+import { requestErrorMessage, useRead } from "@/lib/hooks";
+import { type LogStream, shownLog } from "@/lib/shown-log";
 import { ICONS } from "@/lib/icons";
 import LogViewer from "@/components/log-viewer";
 import { Section, SectionProps } from "mogh_ui";
@@ -21,8 +22,6 @@ export interface LogTarget {
   serverId: string;
   container: string;
 }
-
-export type LogStream = "stdout" | "stderr";
 
 export interface LogSectionProps extends Omit<SectionProps, "children"> {
   target: LogTarget;
@@ -59,6 +58,7 @@ function LogSectionInner({ target, ...props }: LogSectionProps) {
     data: standardLog,
     refetch: standardRefetch,
     isFetching: standardLoading,
+    error: standardError,
   } = useRead(
     "GetContainerLog",
     {
@@ -74,6 +74,7 @@ function LogSectionInner({ target, ...props }: LogSectionProps) {
     data: searchLog,
     refetch: searchRefetch,
     isFetching: searchLoading,
+    error: searchError,
   } = useRead(
     "SearchContainerLog",
     {
@@ -87,9 +88,9 @@ function LogSectionInner({ target, ...props }: LogSectionProps) {
     { enabled: !!terms.length, refetchInterval: poll ? 10_000 : undefined },
   );
 
-  const [log, refetch, loading] = terms.length
-    ? [searchLog, searchRefetch, searchLoading]
-    : [standardLog, standardRefetch, standardLoading];
+  const [log, refetch, loading, error] = terms.length
+    ? [searchLog, searchRefetch, searchLoading, searchError]
+    : [standardLog, standardRefetch, standardLoading, standardError];
 
   const addTerm = () => {
     if (!search.length) return;
@@ -107,16 +108,12 @@ function LogSectionInner({ target, ...props }: LogSectionProps) {
     setTerms([]);
   };
 
-  // Convenience select stderr first / disabled selector if its only one with logs
-  const hasStdout = !!log?.stdout;
-  const hasStderr = !!log?.stderr;
-  const streamSelectDisabled = !hasStdout || !hasStderr;
-  const stream =
-    _stream === "stdout" && !hasStdout && hasStderr
-      ? "stderr"
-      : _stream === "stderr" && !hasStderr && hasStdout
-        ? "stdout"
-        : _stream;
+  const { stream, canSwitch, text, note } = shownLog(
+    log,
+    _stream,
+    !!terms.length,
+    error ? requestErrorMessage(error) : undefined,
+  );
 
   return (
     <Section
@@ -165,7 +162,7 @@ function LogSectionInner({ target, ...props }: LogSectionProps) {
             value={stream}
             onChange={(stream) => setStream(stream as LogStream)}
             data={["stdout", "stderr"]}
-            disabled={streamSelectDisabled}
+            disabled={!canSwitch}
           />
 
           <ActionIcon size="lg" onClick={() => refetch()} loading={loading}>
@@ -198,7 +195,15 @@ function LogSectionInner({ target, ...props }: LogSectionProps) {
       }
       {...props}
     >
-      <LogViewer log={log?.[stream]} />
+      {note && (
+        <Text
+          c={note.failed ? "red" : "dimmed"}
+          style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}
+        >
+          {note.text}
+        </Text>
+      )}
+      <LogViewer log={text} />
     </Section>
   );
 }

@@ -3,6 +3,7 @@ use std::{
   sync::{Arc, OnceLock},
 };
 
+use anyhow::Context as _;
 use arc_swap::ArcSwap;
 use komodo_client::entities::docker::container::ContainerStats;
 use mogh_cache::CloneCache;
@@ -35,6 +36,12 @@ pub fn docker_client() -> &'static SwappableDockerClient {
   static DOCKER_CLIENT: OnceLock<SwappableDockerClient> =
     OnceLock::new();
   DOCKER_CLIENT.get_or_init(SwappableDockerClient::init)
+}
+
+/// The Docker client, for a request which can't be answered without.
+pub fn connected_docker_client() -> anyhow::Result<DockerClient> {
+  Option::clone(&docker_client().load())
+    .context("Could not connect to docker client")
 }
 
 #[derive(Default)]

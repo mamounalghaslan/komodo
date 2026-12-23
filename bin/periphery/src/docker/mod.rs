@@ -12,6 +12,7 @@ mod log;
 mod network;
 mod volume;
 
+#[derive(Clone)]
 pub struct DockerClient {
   docker: Docker,
 }

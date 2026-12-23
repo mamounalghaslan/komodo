@@ -1,4 +1,3 @@
-use anyhow::Context;
 use komodo_client::entities::docker::{
   image::{Image, ImageHistoryResponseItem},
   network::Network,
@@ -7,7 +6,7 @@ use komodo_client::entities::docker::{
 use mogh_resolver::Resolve;
 use periphery_client::api::docker::*;
 
-use crate::state::docker_client;
+use crate::state::connected_docker_client;
 
 // =====
 // IMAGE
@@ -18,11 +17,7 @@ impl Resolve<crate::api::Args> for InspectImage {
     self,
     _: &crate::api::Args,
   ) -> anyhow::Result<Image> {
-    let client = docker_client().load();
-    let client = client
-      .iter()
-      .next()
-      .context("Could not connect to docker client")?;
+    let client = connected_docker_client()?;
     client.inspect_image(&self.name).await
   }
 }
@@ -34,11 +29,7 @@ impl Resolve<crate::api::Args> for ImageHistory {
     self,
     _: &crate::api::Args,
   ) -> anyhow::Result<Vec<ImageHistoryResponseItem>> {
-    let client = docker_client().load();
-    let client = client
-      .iter()
-      .next()
-      .context("Could not connect to docker client")?;
+    let client = connected_docker_client()?;
     client.image_history(&self.name).await
   }
 }
@@ -52,11 +43,7 @@ impl Resolve<crate::api::Args> for InspectNetwork {
     self,
     _: &crate::api::Args,
   ) -> anyhow::Result<Network> {
-    let client = docker_client().load();
-    let client = client
-      .iter()
-      .next()
-      .context("Could not connect to docker client")?;
+    let client = connected_docker_client()?;
     client.inspect_network(&self.name).await
   }
 }
@@ -70,11 +57,7 @@ impl Resolve<crate::api::Args> for InspectVolume {
     self,
     _: &crate::api::Args,
   ) -> anyhow::Result<Volume> {
-    let client = docker_client().load();
-    let client = client
-      .iter()
-      .next()
-      .context("Could not connect to docker client")?;
+    let client = connected_docker_client()?;
     client.inspect_volume(&self.name).await
   }
 }

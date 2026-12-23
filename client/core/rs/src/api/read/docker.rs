@@ -261,7 +261,10 @@ pub type GetContainerLogResponse = Log;
 )]
 pub fn search_container_log() {}
 
-/// Search the container log's tail using `grep`. All lines go to stdout.
+/// Search the last 5000 lines of the container's log. The lines found
+/// go to stdout, those the container wrote to its stderr, too. What
+/// there is to say about the search goes to stderr, eg. that a term was
+/// searched for as plain text.
 /// Response: [Log].
 ///
 /// Note. This call will hit the underlying server directly for most up to date log.
@@ -277,7 +280,9 @@ pub struct SearchContainerLog {
   pub server: String,
   /// The container name
   pub container: String,
-  /// The terms to search for.
+  /// The terms to search for: at most 10, of at most 500 characters.
+  /// Each is a regular expression. One which isn't valid is searched
+  /// for as plain text.
   pub terms: Vec<String>,
   /// When searching for multiple terms, can use `AND` or `OR` combinator.
   ///

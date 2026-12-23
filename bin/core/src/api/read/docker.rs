@@ -28,6 +28,7 @@ use crate::{
   helpers::{
     log_search::periphery_log_search_terms, periphery_client,
     query::check_server_reachable, reachable_periphery_client,
+    status::bad_request,
   },
   permission::get_check_permissions,
   resource,
@@ -261,7 +262,10 @@ impl Resolve<ReadArgs> for SearchContainerLog {
       invert,
       timestamps,
     } = self;
-    let terms = periphery_log_search_terms(terms, combinator);
+    periphery::container::check_search_terms(&terms)
+      .map_err(|e| bad_request(e.to_string()))?;
+    let (terms, typed_terms) =
+      periphery_log_search_terms(terms, combinator);
     let server = get_check_permissions::<Server>(
       &server,
       user,
@@ -274,6 +278,7 @@ impl Resolve<ReadArgs> for SearchContainerLog {
         .request(periphery::container::GetContainerLogSearch {
           name: container,
           terms,
+          typed_terms,
           combinator,
           invert,
           timestamps,
@@ -543,7 +548,35 @@ impl Resolve<ReadArgs> for InspectVolume {
 
 #[cfg(test)]
 mod tests {
+  use mogh_error::StatusCode;
+
   use super::*;
+  use crate::helpers::status::marked_status;
+
+  /// Before anything else, so also without a database.
+  #[tokio::test]
+  async fn a_search_for_too_much_is_refused() {
+    let search = |terms: Vec<String>| SearchContainerLog {
+      server: String::from("web-1"),
+      container: String::from("app"),
+      terms,
+      combinator: Default::default(),
+      invert: false,
+      timestamps: false,
+    };
+    let args = ReadArgs {
+      user: User::default(),
+    };
+    for (terms, reason) in [
+      (vec![String::from("a"); 11], "at most 10 terms at once"),
+      (vec!["a".repeat(501)], "at most 500 characters"),
+    ] {
+      let e = search(terms).resolve(&args).await.unwrap_err();
+      let e = marked_status(e);
+      assert_eq!(e.status, StatusCode::BAD_REQUEST);
+      assert!(e.error.to_string().contains(reason), "{}", e.error);
+    }
+  }
 
   /// By the image's id, not its name: a container keeps using the
   /// image it was made from when the tag moves on.

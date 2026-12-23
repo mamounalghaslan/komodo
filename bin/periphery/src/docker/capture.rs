@@ -10,8 +10,8 @@ const CAPTURE_TAIL_BYTES: usize = 2 * 1024 * 1024;
 ///
 /// Uncapped, the log of a container which writes long lines would be
 /// larger than the 16 MiB a transport message can be, and none of it
-/// would arrive. Fed as the log is read, so no more than this is held
-/// in memory.
+/// would arrive. The log is pushed as it is read, part by part, so this
+/// and the part it is at are all of it that is held in memory.
 #[derive(Default)]
 pub struct Capture {
   head: Vec<u8>,
