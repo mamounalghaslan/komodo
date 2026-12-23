@@ -10,10 +10,7 @@ use database::mungos::{
 use futures_util::future::join_all;
 use komodo_client::{
   api::{
-    execute::{
-      BackupCoreDatabase, Execution, GlobalAutoUpdate,
-      RotateAllServerKeys, RunAction,
-    },
+    execute::{Execution, GlobalAutoUpdate, RunAction},
     write::{
       CreateBuilder, CreateProcedure, CreateServer, CreateTag,
       UpdateResourceMeta,
@@ -560,7 +557,8 @@ async fn ensure_init_admin(config: &CoreConfig) {
   }
 }
 
-/// Creates the default tag and Procedures.
+/// Creates the default tag and Procedure. Key rotation and the
+/// backup are fixed jobs ([crate::jobs]), not Procedures.
 async fn create_init_resources() {
   info!("Creating initial system resources...");
 
@@ -583,49 +581,6 @@ async fn create_init_resources() {
       Vec::new()
     }
   };
-
-  // Backup Core Database
-  async {
-    let Ok(config) = ProcedureConfig::builder()
-      .stages(vec![ProcedureStage {
-        name: String::from("Stage 1"),
-        enabled: true,
-        executions: vec![
-          EnabledExecution {
-            execution: Execution::BackupCoreDatabase(BackupCoreDatabase {}),
-            enabled: true
-          }
-        ]
-      }])
-      .schedule(String::from("Every day at 01:00"))
-      .build()
-      .inspect_err(|e| error!("Failed to initialize backup core database procedure | Failed to build Procedure | {e:?}")) else {
-      return;
-    };
-    let procedure = match (CreateProcedure {
-      name: String::from("Backup Core Database"),
-      config: config.into()
-    }).resolve(&write_args).await {
-      Ok(procedure) => procedure,
-      Err(e) => {
-        error!(
-          "Failed to initialize default database backup Procedure | Failed to create Procedure | {:#}",
-          e.error
-        );
-        return;
-      }
-    };
-    if let Err(e) = (UpdateResourceMeta {
-      target: ResourceTarget::Procedure(procedure.id),
-      tags: Some(default_tags.clone()),
-      description: Some(String::from(
-        "Triggers the Core database backup at the scheduled time.",
-      )),
-      template: None,
-    }).resolve(&write_args).await {
-      warn!("Failed to update default database backup Procedure tags / description | {:#}", e.error);
-    }
-  }.await;
 
   // GlobalAutoUpdate
   async {
@@ -674,58 +629,6 @@ async fn create_init_resources() {
     {
       warn!(
         "Failed to update global auto update Procedure tags / description | {:#}",
-        e.error
-      );
-    }
-  }.await;
-
-  // RotateAllServerKeys
-  async {
-    let Ok(config) = ProcedureConfig::builder()
-      .stages(vec![ProcedureStage {
-        name: String::from("Stage 1"),
-        enabled: true,
-        executions: vec![
-          EnabledExecution {
-            execution: Execution::RotateAllServerKeys(RotateAllServerKeys {}),
-            enabled: true
-          }
-        ]
-      }])
-      .schedule(String::from("Every day at 06:00"))
-      .build()
-      .inspect_err(|e| error!("Failed to initialize Server key rotation Procedure | Failed to build Procedure | {e:?}")) else {
-      return;
-    };
-    let procedure = match (CreateProcedure {
-      name: String::from("Rotate Server Keys"),
-      config: config.into(),
-    })
-    .resolve(&write_args)
-    .await
-    {
-      Ok(procedure) => procedure,
-      Err(e) => {
-        error!(
-          "Failed to initialize Server key rotation Procedure | Failed to create Procedure | {:#}",
-          e.error
-        );
-        return;
-      }
-    };
-    if let Err(e) = (UpdateResourceMeta {
-      target: ResourceTarget::Procedure(procedure.id),
-      tags: Some(default_tags.clone()),
-      description: Some(String::from(
-        "Rotates all currently connected Server keys.",
-      )),
-      template: None,
-    })
-    .resolve(&write_args)
-    .await
-    {
-      warn!(
-        "Failed to update Server key rotation Procedure tags / description | {:#}",
         e.error
       );
     }
@@ -1029,15 +932,7 @@ mod tests {
             .map(|procedure| procedure.name)
             .collect::<Vec<_>>();
         procedures.sort();
-        assert_eq!(
-          procedures,
-          [
-            "Backup Core Database",
-            "Global Auto Update",
-            "Rotate Server Keys",
-          ],
-          "{start}"
-        );
+        assert_eq!(procedures, ["Global Auto Update"], "{start}");
       }
     }
   }

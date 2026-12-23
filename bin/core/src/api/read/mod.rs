@@ -348,6 +348,7 @@ enum ReadRequest {
 
   // ==== SETTINGS ====
   GetMonitorSettings(GetMonitorSettings),
+  ListJobs(ListJobs),
 
   // ==== VARIABLE ====
   GetVariable(GetVariable),

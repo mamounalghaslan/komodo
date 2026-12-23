@@ -2,7 +2,9 @@ use mogh_resolver::Resolve;
 use serde::{Deserialize, Serialize};
 use typeshare::typeshare;
 
-use crate::entities::monitor_settings::MonitorSettings;
+use crate::entities::monitor_settings::{
+  JobListItem, MonitorSettings,
+};
 
 use super::KomodoReadRequest;
 
@@ -33,3 +35,30 @@ pub struct GetMonitorSettings {}
 
 #[typeshare]
 pub type GetMonitorSettingsResponse = MonitorSettings;
+
+//
+
+#[cfg(feature = "utoipa")]
+#[utoipa::path(
+  post,
+  path = "/ListJobs",
+  description = "List the fixed daily jobs, with their last and next run.",
+  request_body(content = ListJobs),
+  responses(
+    (status = 200, description = "The jobs", body = ListJobsResponse),
+  ),
+)]
+pub fn list_jobs() {}
+
+/// List the fixed daily jobs, with their last and next run.
+/// Response: [ListJobsResponse].
+#[typeshare]
+#[derive(Serialize, Deserialize, Debug, Clone, Resolve)]
+#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
+#[empty_traits(KomodoReadRequest)]
+#[response(ListJobsResponse)]
+#[error(mogh_error::Error)]
+pub struct ListJobs {}
+
+#[typeshare]
+pub type ListJobsResponse = Vec<JobListItem>;

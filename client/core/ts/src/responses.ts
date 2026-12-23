@@ -185,6 +185,7 @@ export type ReadResponses = {
 
   // ==== SETTINGS ====
   GetMonitorSettings: Types.GetMonitorSettingsResponse;
+  ListJobs: Types.ListJobsResponse;
 
   // ==== VARIABLE ====
   GetVariable: Types.GetVariableResponse;
@@ -366,6 +367,7 @@ export type WriteResponses = {
 
   // ==== SETTINGS ====
   UpdateDiskLimits: Types.MonitorSettings;
+  UpdateJob: Types.MonitorSettings;
 };
 
 export type ExecuteResponses = {

@@ -20,6 +20,7 @@ mod config;
 mod connection;
 mod encryption;
 mod helpers;
+mod jobs;
 mod monitor;
 mod network;
 mod periphery;
@@ -186,6 +187,7 @@ async fn app() -> anyhow::Result<()> {
     resource::spawn_procedure_state_refresh_loop();
     resource::spawn_action_state_refresh_loop();
     schedule::spawn_schedule_executor();
+    jobs::spawn_jobs();
     helpers::prune::spawn_prune_loop();
 
     anyhow::Ok(())

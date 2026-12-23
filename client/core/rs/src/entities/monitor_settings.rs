@@ -1,6 +1,8 @@
 use serde::{Deserialize, Serialize};
 use typeshare::typeshare;
 
+use super::I64;
+
 /// The settings of the monitor itself: the disk limits every server
 /// follows unless it has a rule of its own, and the fixed daily jobs.
 ///
@@ -133,6 +135,42 @@ pub struct JobSettings {
   /// The time of day it runs at, as `HH:MM` (24 h), in the time zone
   /// of Komodo Core.
   pub time: String,
+}
+
+/// The fixed daily jobs.
+#[typeshare]
+#[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq)]
+#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
+pub enum JobKind {
+  RotateServerKeys,
+  BackupDatabase,
+}
+
+/// A job, with how it went and when it runs next.
+#[typeshare]
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
+#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
+pub struct JobListItem {
+  pub job: JobKind,
+  pub enabled: bool,
+  /// The time of day it runs at, as `HH:MM`.
+  pub time: String,
+  /// The latest finished run, started by the schedule or by hand.
+  pub last_run: Option<JobRun>,
+  /// When the schedule runs it next. `None` while it is off.
+  pub next_run: Option<I64>,
+}
+
+/// A finished run of a job.
+#[typeshare]
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
+#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
+pub struct JobRun {
+  /// The Update with the logs of the run.
+  pub update_id: String,
+  /// When it started.
+  pub ts: I64,
+  pub success: bool,
 }
 
 #[cfg(test)]

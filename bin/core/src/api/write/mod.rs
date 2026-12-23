@@ -256,6 +256,7 @@ pub enum WriteRequest {
 
   // ==== SETTINGS ====
   UpdateDiskLimits(UpdateDiskLimits),
+  UpdateJob(UpdateJob),
 }
 
 pub fn router() -> Router {

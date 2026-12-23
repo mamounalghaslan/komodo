@@ -260,8 +260,8 @@ ui_index_force_no_cache = false
 ## Optional, no default.
 internet_interface = ""
 
-## The time zone (TZ identifier) of schedules and maintenance windows
-## which don't set their own, eg. "America/New_York".
+## The time zone (TZ identifier) of the daily jobs, and of schedules and
+## maintenance windows which don't set their own, eg. "America/New_York".
 ## https://en.wikipedia.org/wiki/List_of_tz_database_time_zones
 ## Env: KOMODO_TIMEZONE, else TZ. Either one overrides this field
 ## (the bundled core.env sets TZ).

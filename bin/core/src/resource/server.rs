@@ -1672,7 +1672,7 @@ mod tests {
   /// key given inline: nothing is stored, the Server keeps its key.
   /// A next key left from an earlier rotation (eg. one whose commit
   /// failed, before this) is dropped. Before, the begin failed, and
-  /// the daily "Rotate Server Keys" with it.
+  /// the whole daily rotation with it.
   #[tokio::test]
   async fn a_key_file_which_cannot_be_rotated_is_skipped() {
     let fake = Fake::new("periphery");

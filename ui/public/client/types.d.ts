@@ -5727,6 +5727,31 @@ export interface ImageListItem {
     in_use: boolean;
 }
 export type ListImagesResponse = ImageListItem[];
+/** The fixed daily jobs. */
+export declare enum JobKind {
+    RotateServerKeys = "RotateServerKeys",
+    BackupDatabase = "BackupDatabase"
+}
+/** A finished run of a job. */
+export interface JobRun {
+    /** The Update with the logs of the run. */
+    update_id: string;
+    /** When it started. */
+    ts: I64;
+    success: boolean;
+}
+/** A job, with how it went and when it runs next. */
+export interface JobListItem {
+    job: JobKind;
+    enabled: boolean;
+    /** The time of day it runs at, as `HH:MM`. */
+    time: string;
+    /** The latest finished run, started by the schedule or by hand. */
+    last_run?: JobRun;
+    /** When the schedule runs it next. `None` while it is off. */
+    next_run?: I64;
+}
+export type ListJobsResponse = JobListItem[];
 export interface NetworkListItem {
     name?: string;
     id?: string;
@@ -8270,6 +8295,72 @@ export interface DiscordAlerterEndpoint {
     /** The Discord webhook url */
     url: string;
 }
+/** The kinds of unused Docker data. */
+export declare enum DiskItemKind {
+    /** A stopped container. */
+    Container = "Container",
+    /** An image which no running container uses. */
+    Image = "Image",
+    /** A volume which no container refers to. */
+    Volume = "Volume",
+    /** Docker's own build cache, all of it as one item. */
+    BuildCache = "BuildCache",
+    /** A cache volume of GitLab Runner which no container refers to. */
+    CiCache = "CiCache"
+}
+/** Where an image came from, as far as Docker tells. */
+export declare enum ImageOrigin {
+    /**
+     * Docker doesn't say (older versions, Podman). It may be the only
+     * copy.
+     */
+    Unknown = "Unknown",
+    /** Built on the server. It may be the only copy. */
+    Built = "Built",
+    /** Pulled from [DiskItem::registry]. */
+    Pulled = "Pulled"
+}
+/** One unused Docker object, or the whole build cache. */
+export interface DiskItem {
+    kind: DiskItemKind;
+    /** The container or image id, the volume name, or `build-cache`. */
+    id: string;
+    name?: string;
+    /** All tags of an image. */
+    tags?: string[];
+    /** How many objects this is: 1, except for the build cache. */
+    count: number;
+    /** What deleting it frees, in bytes. */
+    bytes?: I64;
+    /** The compose project it belongs to. */
+    project?: string;
+    /** Unix timestamp in milliseconds. */
+    created_at?: I64;
+    /**
+     * Unix timestamp in milliseconds. None when Docker doesn't record
+     * it.
+     */
+    last_used_at?: I64;
+    /**
+     * The ids of the stopped containers which use the image. Docker
+     * keeps it until they are gone.
+     */
+    blocked_by?: string[];
+    /** Where an image came from. */
+    origin?: ImageOrigin;
+    /** The registry a pulled image came from, eg. `docker.io`. */
+    registry?: string;
+    /** When a cleanup deleted it, Unix timestamp in milliseconds. */
+    deleted_at?: I64;
+    /** The Update of the cleanup which deleted it. */
+    update_id?: string;
+}
+/** The disk which holds Docker's data. */
+export interface DockerDisk {
+    mount: string;
+    used_bytes: I64;
+    total_bytes: I64;
+}
 /** Standard docker lists available from a Server. */
 export interface DockerLists {
     containers: ContainerListItem[];
@@ -10386,6 +10477,12 @@ export interface ListImages {
     server: string;
 }
 /**
+ * List the fixed daily jobs, with their last and next run.
+ * Response: [ListJobsResponse].
+ */
+export interface ListJobs {
+}
+/**
  * List login records, most recent first, 100 per page.
  * Non admins can only list their own logins.
  * Response: [ListLoginRecordsResponse]
@@ -12207,6 +12304,17 @@ export interface UpdateImageRegistryAccount {
     account: _PartialImageRegistryAccount;
 }
 /**
+ * **Admin only.** Turn a daily job on or off, and set its time of
+ * day. No restart is needed, and a run in progress is not stopped.
+ * Response: [MonitorSettings]
+ */
+export interface UpdateJob {
+    job: JobKind;
+    enabled: boolean;
+    /** `HH:MM` (24 h), in the time zone of Komodo Core. */
+    time: string;
+}
+/**
  * **Admin only.** Update an onboarding key.
  * Response: The updated [OnboardingKey].
  */
@@ -13383,6 +13491,9 @@ export type ReadRequest = {
     type: "GetMonitorSettings";
     params: GetMonitorSettings;
 } | {
+    type: "ListJobs";
+    params: ListJobs;
+} | {
     type: "GetVariable";
     params: GetVariable;
 } | {
@@ -13820,6 +13931,9 @@ export type WriteRequest = {
 } | {
     type: "UpdateDiskLimits";
     params: UpdateDiskLimits;
+} | {
+    type: "UpdateJob";
+    params: UpdateJob;
 };
 export type WsLoginMessage = {
     type: "Jwt";

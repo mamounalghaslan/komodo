@@ -108,6 +108,7 @@ use crate::api::write;
     write::close_alert,
     // settings
     write::update_disk_limits,
+    write::update_job,
     // tags
     write::create_tag,
     write::delete_tag,

@@ -1,0 +1,476 @@
+//! The two fixed daily jobs: the rotation of the server keys and the
+//! backup of the database. When they run is in the MonitorSettings;
+//! how a run went is in the Updates of the execution each one runs,
+//! the same one "Run now" runs.
+
+use anyhow::Context;
+use database::mungos::mongodb::bson::doc;
+use jiff::{Timestamp, tz::TimeZone};
+use komodo_client::{
+  api::execute::{BackupCoreDatabase, RotateAllServerKeys},
+  entities::{
+    monitor_settings::{
+      JobKind, JobListItem, JobRun, JobSettings, MonitorSettings,
+    },
+    user::system_user,
+  },
+};
+
+use crate::{
+  api::execute::{ExecuteRequest, run_inline},
+  config::core_config,
+  helpers::{query::get_monitor_settings, timezone::named_timezone},
+  state::db_client,
+};
+
+const JOBS: [JobKind; 2] =
+  [JobKind::RotateServerKeys, JobKind::BackupDatabase];
+
+fn job_settings(
+  settings: &MonitorSettings,
+  job: JobKind,
+) -> &JobSettings {
+  match job {
+    JobKind::RotateServerKeys => &settings.rotate_server_keys,
+    JobKind::BackupDatabase => &settings.backup_database,
+  }
+}
+
+/// The hour and minute of a job's time, which is `HH:MM` (24 h).
+pub fn parse_time(time: &str) -> anyhow::Result<(i8, i8)> {
+  let parse = || {
+    let (hour, minute) = time.split_once(':')?;
+    let two_digits = |part: &str, below: i8| {
+      (part.len() == 2 && part.bytes().all(|b| b.is_ascii_digit()))
+        .then(|| part.parse::<i8>().ok())?
+        .filter(|value| *value < below)
+    };
+    Some((two_digits(hour, 24)?, two_digits(minute, 60)?))
+  };
+  parse().with_context(|| {
+    format!("The time of a job must be HH:MM (24 h), got '{time}'")
+  })
+}
+
+/// The first time after `after` that the clock in `tz` shows `time`,
+/// once per day. A time the clock skips (spring) is that much later,
+/// and one it shows twice (autumn) counts the first time only.
+pub fn next_run(
+  time: &str,
+  tz: &TimeZone,
+  after: Timestamp,
+) -> anyhow::Result<Timestamp> {
+  let (hour, minute) = parse_time(time)?;
+  let mut date = tz.to_datetime(after).date();
+  loop {
+    // The earlier of two, and the later one of a gap.
+    let at = tz
+      .to_timestamp(date.at(hour, minute, 0, 0))
+      .context("Failed to find the next run of the job")?;
+    if at > after {
+      return Ok(at);
+    }
+    date = date.tomorrow().context("No day after this one")?;
+  }
+}
+
+/// The zone the job times are in: the one of Core's config, else the
+/// system's.
+fn job_timezone() -> TimeZone {
+  match core_config().timezone.as_str() {
+    "" => TimeZone::system(),
+    name => named_timezone(name).unwrap_or_else(|e| {
+      warn!("Running the jobs in the system time zone | {e:#}");
+      TimeZone::system()
+    }),
+  }
+}
+
+/// The next run of one job, kept between the checks of the clock.
+#[derive(Default)]
+struct Schedule {
+  /// The time `next` was found for.
+  time: Option<String>,
+  next: Option<Timestamp>,
+}
+
+impl Schedule {
+  /// Whether the job is due at `now`. A new time counts from `now`,
+  /// so a time which has passed (also while Core was stopped) is not
+  /// made up for.
+  fn tick(
+    &mut self,
+    job: &JobSettings,
+    tz: &TimeZone,
+    now: Timestamp,
+  ) -> bool {
+    if !job.enabled {
+      *self = Default::default();
+      return false;
+    }
+    let find_next = || {
+      next_run(&job.time, tz, now)
+        .inspect_err(|e| error!("A job can't be scheduled | {e:#}"))
+        .ok()
+    };
+    if self.time.as_ref() != Some(&job.time) {
+      self.time = Some(job.time.clone());
+      self.next = find_next();
+      return false;
+    }
+    let due = self.next.is_some_and(|next| now >= next);
+    if due {
+      self.next = find_next();
+    }
+    due
+  }
+}
+
+/// Runs the jobs at their times. The settings are read every second,
+/// so a change needs no restart.
+pub fn spawn_jobs() {
+  tokio::spawn(async move {
+    let tz = job_timezone();
+    let mut schedules = JOBS.map(|job| (job, Schedule::default()));
+    let mut readable = true;
+    loop {
+      tokio::time::sleep(std::time::Duration::from_secs(1)).await;
+      let settings = match get_monitor_settings().await {
+        Ok(settings) => settings,
+        Err(e) => {
+          if std::mem::take(&mut readable) {
+            warn!("The jobs wait for their settings | {e:#}");
+          }
+          continue;
+        }
+      };
+      readable = true;
+      let now = Timestamp::now();
+      for (job, schedule) in &mut schedules {
+        if schedule.tick(job_settings(&settings, *job), &tz, now) {
+          // On its own task: a run which takes long, or hangs, holds
+          // up neither job.
+          tokio::spawn(run(*job));
+        }
+      }
+    }
+  });
+}
+
+/// One scheduled run. A run which fails is recorded in its Update.
+async fn run(job: JobKind) {
+  let user = system_user();
+  let res = match job {
+    JobKind::RotateServerKeys => {
+      run_inline(
+        RotateAllServerKeys {},
+        ExecuteRequest::RotateAllServerKeys,
+        user,
+      )
+      .await
+    }
+    JobKind::BackupDatabase => {
+      run_inline(
+        BackupCoreDatabase {},
+        ExecuteRequest::BackupCoreDatabase,
+        user,
+      )
+      .await
+    }
+  };
+  if let Err(e) = res {
+    error!("The scheduled run of {job:?} failed | {e:#}");
+  }
+}
+
+/// The latest finished run of the job, however it was started.
+async fn last_run(job: JobKind) -> anyhow::Result<Option<JobRun>> {
+  let operation = match job {
+    JobKind::RotateServerKeys => "RotateAllServerKeys",
+    JobKind::BackupDatabase => "BackupCoreDatabase",
+  };
+  let update = db_client()
+    .updates
+    .find_one(doc! { "operation": operation, "status": "Complete" })
+    .sort(doc! { "start_ts": -1 })
+    .await
+    .context("Failed to query db for the last run of a job")?;
+  Ok(update.map(|update| JobRun {
+    update_id: update.id,
+    ts: update.start_ts,
+    success: update.success,
+  }))
+}
+
+/// Both jobs as they are at `now`.
+pub async fn list_jobs(
+  now: Timestamp,
+) -> anyhow::Result<Vec<JobListItem>> {
+  let settings = get_monitor_settings().await?;
+  let tz = job_timezone();
+  let mut jobs = Vec::new();
+  for job in JOBS {
+    let JobSettings { enabled, time } =
+      job_settings(&settings, job).clone();
+    let next_run = enabled
+      .then(|| next_run(&time, &tz, now).ok())
+      .flatten()
+      .map(|at| at.as_millisecond());
+    jobs.push(JobListItem {
+      job,
+      enabled,
+      time,
+      last_run: last_run(job).await?,
+      next_run,
+    });
+  }
+  Ok(jobs)
+}
+
+#[cfg(test)]
+mod tests {
+  use database::mungos::mongodb::bson::oid::ObjectId;
+  use komodo_client::{
+    api::write::{UpdateDiskLimits, UpdateJob},
+    entities::{
+      Operation,
+      update::{Update, UpdateStatus},
+      user::User,
+    },
+  };
+  use mogh_resolver::Resolve;
+  use reqwest::StatusCode;
+
+  use crate::api::write::WriteArgs;
+
+  use super::*;
+
+  fn at(time: &str) -> Timestamp {
+    time.parse().unwrap()
+  }
+
+  fn new_york() -> TimeZone {
+    named_timezone("America/New_York").unwrap()
+  }
+
+  fn daily(time: &str) -> JobSettings {
+    JobSettings {
+      enabled: true,
+      time: time.to_string(),
+    }
+  }
+
+  #[test]
+  fn next_run_is_today_or_tomorrow() {
+    let next = |time, after| {
+      next_run(time, &TimeZone::UTC, at(after)).unwrap()
+    };
+    assert_eq!(
+      next("06:00", "2027-01-05T05:59:59Z"),
+      at("2027-01-05T06:00:00Z")
+    );
+    // Not again at the moment it is due.
+    assert_eq!(
+      next("06:00", "2027-01-05T06:00:00Z"),
+      at("2027-01-06T06:00:00Z")
+    );
+    assert_eq!(
+      next("01:00", "2027-12-31T23:00:00Z"),
+      at("2028-01-01T01:00:00Z")
+    );
+    // The time is the one of the zone, not of UTC.
+    assert_eq!(
+      next_run("06:00", &new_york(), at("2027-01-05T12:00:00Z"))
+        .unwrap(),
+      at("2027-01-06T11:00:00Z")
+    );
+  }
+
+  #[test]
+  fn next_run_skips_into_daylight_saving() {
+    let tz = new_york();
+    // 02:30 does not exist on the 14th: 03:30 (EDT) instead.
+    let first =
+      next_run("02:30", &tz, at("2027-03-14T05:00:00Z")).unwrap();
+    assert_eq!(first, at("2027-03-14T07:30:00Z"));
+    assert_eq!(
+      next_run("02:30", &tz, first).unwrap(),
+      at("2027-03-15T06:30:00Z")
+    );
+  }
+
+  /// 01:30 is shown twice on 2027-11-07 in New York.
+  #[test]
+  fn an_hour_shown_twice_runs_once() {
+    let tz = new_york();
+    let job = daily("01:30");
+    let mut schedule = Schedule::default();
+    let mut due = |now| schedule.tick(&job, &tz, at(now));
+    assert!(!due("2027-11-07T04:00:00Z"));
+    assert!(due("2027-11-07T05:30:00Z"));
+    assert!(!due("2027-11-07T06:30:00Z"));
+    assert!(due("2027-11-08T06:30:00Z"));
+    // Also for a Core started between the two.
+    assert_eq!(
+      next_run("01:30", &tz, at("2027-11-07T06:00:00Z")).unwrap(),
+      at("2027-11-08T06:30:00Z")
+    );
+  }
+
+  #[test]
+  fn bad_times_are_refused() {
+    for time in [
+      "25:00", "24:00", "06:60", "6:00", "06:0", "0600", "",
+      "06:00 ", "+6:00", "06:00:00",
+    ] {
+      assert!(parse_time(time).is_err(), "{time:?}");
+      assert!(
+        next_run(time, &TimeZone::UTC, Timestamp::UNIX_EPOCH)
+          .is_err(),
+        "{time:?}"
+      );
+    }
+    assert_eq!(parse_time("00:00").unwrap(), (0, 0));
+    assert_eq!(parse_time("23:59").unwrap(), (23, 59));
+  }
+
+  #[test]
+  fn a_changed_time_takes_effect_without_a_restart() {
+    let tz = TimeZone::UTC;
+    let mut schedule = Schedule::default();
+    let mut tick = |job: &JobSettings, now| {
+      let due = schedule.tick(job, &tz, at(now));
+      (due, schedule.next)
+    };
+    // A time already past when Core starts is not made up for.
+    assert_eq!(
+      tick(&daily("06:00"), "2027-01-05T07:00:00Z"),
+      (false, Some(at("2027-01-06T06:00:00Z")))
+    );
+    assert_eq!(
+      tick(&daily("08:00"), "2027-01-05T07:00:01Z"),
+      (false, Some(at("2027-01-05T08:00:00Z")))
+    );
+    assert_eq!(
+      tick(&daily("08:00"), "2027-01-05T08:00:00Z"),
+      (true, Some(at("2027-01-06T08:00:00Z")))
+    );
+    let off = JobSettings {
+      enabled: false,
+      ..daily("08:00")
+    };
+    assert_eq!(tick(&off, "2027-01-06T08:00:00Z"), (false, None));
+    // Turned on again after its time: tomorrow.
+    assert_eq!(
+      tick(&daily("08:00"), "2027-01-06T09:00:00Z"),
+      (false, Some(at("2027-01-07T08:00:00Z")))
+    );
+  }
+
+  #[tokio::test]
+  #[ignore = "needs a throwaway MongoDB at KOMODO_TEST_MONGO_URI"]
+  async fn last_run_comes_from_the_updates() {
+    crate::encryption::init_test_keys();
+    let db = crate::state::init_test_db_client("fixed_jobs").await;
+    let now = at("2027-01-05T12:00:00Z");
+
+    let jobs = list_jobs(now).await.unwrap();
+    assert_eq!(
+      jobs.iter().map(|job| job.job).collect::<Vec<_>>(),
+      JOBS
+    );
+    assert!(
+      jobs.iter().all(|job| job.enabled && job.last_run.is_none())
+    );
+    assert_eq!(jobs[0].time, "06:00");
+    assert_eq!(jobs[1].time, "01:00");
+
+    let update = |operation, start_ts, success, status| Update {
+      id: ObjectId::new().to_hex(),
+      operation,
+      start_ts,
+      success,
+      status,
+      ..Default::default()
+    };
+    let backup = Operation::BackupCoreDatabase;
+    let older =
+      update(backup.clone(), 1_000, true, UpdateStatus::Complete);
+    let latest =
+      update(backup.clone(), 2_000, false, UpdateStatus::Complete);
+    let running =
+      update(backup.clone(), 3_000, false, UpdateStatus::InProgress);
+    db.updates
+      .insert_many([&latest, &older, &running])
+      .await
+      .unwrap();
+    let jobs = list_jobs(now).await.unwrap();
+    assert_eq!(jobs[0].last_run, None);
+    assert_eq!(
+      jobs[1].last_run,
+      Some(JobRun {
+        update_id: latest.id,
+        ts: 2_000,
+        success: false,
+      })
+    );
+
+    // A scheduled run, and one which fails.
+    run(JobKind::RotateServerKeys).await;
+    let ran =
+      last_run(JobKind::RotateServerKeys).await.unwrap().unwrap();
+    assert!(ran.success);
+    let lock = crate::resource::lock_key_rotation().unwrap();
+    run(JobKind::RotateServerKeys).await;
+    drop(lock);
+    let failed =
+      last_run(JobKind::RotateServerKeys).await.unwrap().unwrap();
+    assert!(!failed.success);
+    assert_ne!(failed.update_id, ran.update_id);
+
+    // Changing a job keeps the disk limits and the other job.
+    let admin = WriteArgs {
+      user: system_user().to_owned(),
+      authenticated_at: None,
+    };
+    UpdateDiskLimits {
+      warning: 60.0,
+      critical: 80.0,
+    }
+    .resolve(&admin)
+    .await
+    .unwrap();
+    let change = |time: &str| UpdateJob {
+      job: JobKind::BackupDatabase,
+      enabled: false,
+      time: time.to_string(),
+    };
+    let error = change("25:00").resolve(&admin).await.unwrap_err();
+    assert_eq!(error.status, StatusCode::BAD_REQUEST);
+    let other = WriteArgs {
+      user: User::default(),
+      authenticated_at: None,
+    };
+    let error = change("02:00").resolve(&other).await.unwrap_err();
+    assert_eq!(error.status, StatusCode::FORBIDDEN);
+    let settings = change("02:00").resolve(&admin).await.unwrap();
+    change("02:00").resolve(&admin).await.unwrap();
+    assert_eq!(settings.disk.warning, 60.0);
+    assert_eq!(
+      settings.rotate_server_keys,
+      MonitorSettings::default().rotate_server_keys
+    );
+    let jobs = list_jobs(now).await.unwrap();
+    assert!(!jobs[1].enabled);
+    assert_eq!(jobs[1].time, "02:00");
+    assert_eq!(jobs[1].next_run, None);
+    assert!(jobs[0].next_run.unwrap() > now.as_millisecond());
+    // One Update for the limits and one for the job.
+    let changes = db
+      .updates
+      .count_documents(doc! { "operation": "UpdateMonitorSettings" })
+      .await
+      .unwrap();
+    assert_eq!(changes, 2);
+  }
+}

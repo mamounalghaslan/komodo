@@ -1,6 +1,6 @@
 //! The backup of Core's database, which the BackupCoreDatabase
-//! execution takes (nightly, as the 'Backup Core Database'
-//! procedure). `core restore` reads it back.
+//! execution takes (nightly, as a fixed job: [crate::jobs]). `core
+//! restore` reads it back.
 
 use std::{fmt::Write as _, path::Path};
 

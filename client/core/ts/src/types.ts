@@ -5818,6 +5818,35 @@ export interface ImageListItem {
 
 export type ListImagesResponse = ImageListItem[];
 
+/** The fixed daily jobs. */
+export enum JobKind {
+	RotateServerKeys = "RotateServerKeys",
+	BackupDatabase = "BackupDatabase",
+}
+
+/** A finished run of a job. */
+export interface JobRun {
+	/** The Update with the logs of the run. */
+	update_id: string;
+	/** When it started. */
+	ts: I64;
+	success: boolean;
+}
+
+/** A job, with how it went and when it runs next. */
+export interface JobListItem {
+	job: JobKind;
+	enabled: boolean;
+	/** The time of day it runs at, as `HH:MM`. */
+	time: string;
+	/** The latest finished run, started by the schedule or by hand. */
+	last_run?: JobRun;
+	/** When the schedule runs it next. `None` while it is off. */
+	next_run?: I64;
+}
+
+export type ListJobsResponse = JobListItem[];
+
 export interface NetworkListItem {
 	name?: string;
 	id?: string;
@@ -10912,6 +10941,13 @@ export interface ListImages {
 }
 
 /**
+ * List the fixed daily jobs, with their last and next run.
+ * Response: [ListJobsResponse].
+ */
+export interface ListJobs {
+}
+
+/**
  * List login records, most recent first, 100 per page.
  * Non admins can only list their own logins.
  * Response: [ListLoginRecordsResponse]
@@ -12870,6 +12906,18 @@ export interface UpdateImageRegistryAccount {
 }
 
 /**
+ * **Admin only.** Turn a daily job on or off, and set its time of
+ * day. No restart is needed, and a run in progress is not stopped.
+ * Response: [MonitorSettings]
+ */
+export interface UpdateJob {
+	job: JobKind;
+	enabled: boolean;
+	/** `HH:MM` (24 h), in the time zone of Komodo Core. */
+	time: string;
+}
+
+/**
  * **Admin only.** Update an onboarding key.
  * Response: The updated [OnboardingKey].
  */
@@ -13629,6 +13677,7 @@ export type ReadRequest =
 	| { type: "ListAlerts", params: ListAlerts }
 	| { type: "GetAlert", params: GetAlert }
 	| { type: "GetMonitorSettings", params: GetMonitorSettings }
+	| { type: "ListJobs", params: ListJobs }
 	| { type: "GetVariable", params: GetVariable }
 	| { type: "ListVariables", params: ListVariables }
 	| { type: "GetGitProviderAccount", params: GetGitProviderAccount }
@@ -13817,7 +13866,8 @@ export type WriteRequest =
 	| { type: "UpdateImageRegistryAccount", params: UpdateImageRegistryAccount }
 	| { type: "DeleteImageRegistryAccount", params: DeleteImageRegistryAccount }
 	| { type: "CloseAlert", params: CloseAlert }
-	| { type: "UpdateDiskLimits", params: UpdateDiskLimits };
+	| { type: "UpdateDiskLimits", params: UpdateDiskLimits }
+	| { type: "UpdateJob", params: UpdateJob };
 
 export type WsLoginMessage = 
 	| { type: "Jwt", params: {

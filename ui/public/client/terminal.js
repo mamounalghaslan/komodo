@@ -766,6 +766,7 @@ __export(types_exports2, {
   DefaultRepoFolder: () => DefaultRepoFolder,
   DeploymentSortBy: () => DeploymentSortBy,
   DeploymentState: () => DeploymentState,
+  DiskItemKind: () => DiskItemKind,
   EndpointPortConfigProtocolEnum: () => EndpointPortConfigProtocolEnum,
   EndpointPortConfigPublishModeEnum: () => EndpointPortConfigPublishModeEnum,
   EndpointSpecModeEnum: () => EndpointSpecModeEnum,
@@ -775,6 +776,8 @@ __export(types_exports2, {
   HostConfigIsolationEnum: () => HostConfigIsolationEnum,
   IanaTimezone: () => IanaTimezone,
   ImageManifestSummaryKindEnum: () => ImageManifestSummaryKindEnum,
+  ImageOrigin: () => ImageOrigin,
+  JobKind: () => JobKind,
   LoginSecondFactor: () => LoginSecondFactor,
   MaintenanceScheduleType: () => MaintenanceScheduleType,
   MountBindOptionsPropagationEnum: () => MountBindOptionsPropagationEnum,
@@ -1435,6 +1438,11 @@ var StackServiceState;
   StackServiceState2["Dead"] = "Dead";
   StackServiceState2["Unknown"] = "Unknown";
 })(StackServiceState || (StackServiceState = {}));
+var JobKind;
+(function(JobKind2) {
+  JobKind2["RotateServerKeys"] = "RotateServerKeys";
+  JobKind2["BackupDatabase"] = "BackupDatabase";
+})(JobKind || (JobKind = {}));
 var ProcedureState;
 (function(ProcedureState2) {
   ProcedureState2["Running"] = "Running";
@@ -1490,6 +1498,20 @@ var ContainerTerminalMode;
   ContainerTerminalMode2["Exec"] = "exec";
   ContainerTerminalMode2["Attach"] = "attach";
 })(ContainerTerminalMode || (ContainerTerminalMode = {}));
+var DiskItemKind;
+(function(DiskItemKind2) {
+  DiskItemKind2["Container"] = "Container";
+  DiskItemKind2["Image"] = "Image";
+  DiskItemKind2["Volume"] = "Volume";
+  DiskItemKind2["BuildCache"] = "BuildCache";
+  DiskItemKind2["CiCache"] = "CiCache";
+})(DiskItemKind || (DiskItemKind = {}));
+var ImageOrigin;
+(function(ImageOrigin2) {
+  ImageOrigin2["Unknown"] = "Unknown";
+  ImageOrigin2["Built"] = "Built";
+  ImageOrigin2["Pulled"] = "Pulled";
+})(ImageOrigin || (ImageOrigin = {}));
 var ActionSortBy;
 (function(ActionSortBy2) {
   ActionSortBy2["Name"] = "Name";

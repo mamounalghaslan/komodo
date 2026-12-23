@@ -160,6 +160,7 @@ use crate::api::read;
     read::get_alert,
     // settings
     read::get_monitor_settings,
+    read::list_jobs,
     // user
     read::list_api_keys,
     read::list_api_keys_for_service_user,

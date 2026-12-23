@@ -140,6 +140,7 @@ export type ReadResponses = {
     ListAlerts: Types.ListAlertsResponse;
     GetAlert: Types.GetAlertResponse;
     GetMonitorSettings: Types.GetMonitorSettingsResponse;
+    ListJobs: Types.ListJobsResponse;
     GetVariable: Types.GetVariableResponse;
     ListVariables: Types.ListVariablesResponse;
     GetGitProviderAccount: Types.GetGitProviderAccountResponse;
@@ -269,6 +270,7 @@ export type WriteResponses = {
     DeleteImageRegistryAccount: Types.DeleteImageRegistryAccountResponse;
     CloseAlert: Types.NoData;
     UpdateDiskLimits: Types.MonitorSettings;
+    UpdateJob: Types.MonitorSettings;
 };
 export type ExecuteResponses = {
     DeployStack: Types.Update;
