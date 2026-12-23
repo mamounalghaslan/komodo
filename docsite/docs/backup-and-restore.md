@@ -1,0 +1,110 @@
+---
+title: Backup and restore
+description: Where the backups are, what isn't in them, and how to get one back.
+---
+
+## The backups
+
+Core backs up its database every night at 01:00, to `/etc/komodo/backups` on its machine
+(`COMPOSE_KOMODO_BACKUPS_PATH` in `core.env`). Each backup is a folder named by its time, such as `2026-12-23_01-00-00`.
+The statistics are in one file beside them, `Stats.gz`, which each backup replaces.
+
+The newest 14 are kept (`KOMODO_MAX_BACKUPS`). A failed backup shows as failed in **Settings > Jobs**, and never pushes out a
+good one.
+
+Only root can read the files. **Copy them to another machine too**: they don't help when this disk breaks.
+
+## Keep the keys
+
+The backups don't hold the two keys Core has as files:
+
+| File | Without it |
+|---|---|
+| `encryption.key` | alert addresses and the second factor in the database can't be read |
+| `core.key` | every agent refuses the new Core |
+
+Copy them once, and again after you change one. Keep them away from the backups, as together they give everything away:
+
+```sh
+docker cp komodo-core-1:/config/keys ./komodo-keys
+```
+
+## Restore a backup
+
+A restore only writes into an empty database, so nothing is overwritten. You restore into a new name, then point Core at it. In
+these commands, `komodo_restored` is that name: choose any.
+
+1. Stop Core:
+
+   ```sh
+   docker compose -p komodo -f komodo/mongo.compose.yaml \
+     --env-file komodo/core.env --env-file komodo/periphery.env stop core
+   ```
+
+2. Restore the newest complete backup:
+
+   ```sh
+   docker compose -p komodo -f komodo/mongo.compose.yaml \
+     --env-file komodo/core.env --env-file komodo/periphery.env \
+     run --rm core core restore --into komodo_restored
+   ```
+
+   For another one, add `--folder` and its name, such as `--folder 2026-12-20_01-00-00`.
+
+3. Put the new name into `komodo/core.env`:
+
+   ```sh
+   KOMODO_DATABASE_DB_NAME=komodo_restored
+   ```
+
+4. Start Core:
+
+   ```sh
+   docker compose -p komodo -f komodo/mongo.compose.yaml \
+     --env-file komodo/core.env --env-file komodo/periphery.env up -d core
+   ```
+
+The server keys change daily, so the ones in the backup are out of date. The restore takes the current ones from the old database.
+If it can't, it lists the servers: each then shows **Invalid Pubkey**, and you
+[confirm its key](connect-servers.md#when-core-refuses-the-key).
+
+The old database stays as it was. Delete it yourself once you are sure.
+
+## Move to another machine
+
+1. Install Core there as in [Install](install.md), up to step 3, with the same `core.env`. Don't start it.
+2. Copy the backup folder, with `Stats.gz`, to the same path there.
+3. Put the two keys in place before Core makes its own:
+
+   ```sh
+   docker compose -p komodo -f komodo/mongo.compose.yaml \
+     --env-file komodo/core.env --env-file komodo/periphery.env create core
+   docker cp komodo-keys/core.key komodo-core-1:/config/keys/
+   docker cp komodo-keys/encryption.key komodo-core-1:/config/keys/
+   ```
+
+4. Restore as above, but into the name `komodo`, which is the default and still empty. Then `core.env` needs no change.
+5. Start everything, and confirm the servers' keys. If Core's address changed, change it in each agent's settings too.
+
+## Change the encryption key
+
+Core encrypts secrets in the database with the key in `encryption.key`. To replace it:
+
+1. Rename the file:
+
+   ```sh
+   docker exec komodo-core-1 mv /config/keys/encryption.key /config/keys/encryption.old.key
+   ```
+
+2. Add this to `core.env`:
+
+   ```sh
+   KOMODO_LAST_ENCRYPTION_KEY_FILE=/config/keys/encryption.old.key
+   ```
+
+3. Run the `up -d core` command from above. Core makes a new key and encrypts everything with it. When its log says
+   `Re-encrypting the Updates done`, remove the line again.
+
+4. [Copy the new key](#keep-the-keys) somewhere safe.
+
+Keep the old key as long as you keep backups from before.
