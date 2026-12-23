@@ -41,12 +41,14 @@ options:
 `setup-periphery.py` sets up Komodo Periphery on a host, managed by systemd. It downloads nothing: it installs the
 `periphery` program that `scripts/build-release.sh` built, given with `--binary`.
 
-Build once, then copy the program with the two files the installer needs beside it to each server:
+Build once, then copy the program with the two files the installer needs beside it to each server,
+and the checksums to check them there:
 
 ```sh
 scripts/build-release.sh   # --arch arm64 for arm64 servers
 cd release/<version>       # release/<version>-arm64
-scp periphery setup-periphery.py periphery.config.toml my-server:
+scp periphery setup-periphery.py periphery.config.toml SHA256SUMS my-server:
+ssh my-server sha256sum -c --ignore-missing SHA256SUMS
 ```
 
 The server needs Python 3, and glibc 2.34 or later (`ldd --version` shows it): Debian 12, Ubuntu 22.04, RHEL 9 or later.
@@ -55,7 +57,12 @@ The server needs Python 3, and glibc 2.34 or later (`ldd --version` shows it): D
 To update Periphery, copy the new files over and run it again.
 The new program is copied next to the installed one, and only replaces it once it is complete and runs (`periphery --version`):
 one which doesn't run on the host, eg. built for another architecture, leaves the installed Periphery running.
-Periphery is restarted at the end.
+Periphery is restarted at the end, and watched for a few seconds. If it doesn't stay running (a config it rejects, a port already
+taken), the installer prints the end of its log and exits with an error.
+
+*Note*. The program an update replaces is kept beside the new one, as `periphery.previous`. To go back to it:
+`mv /usr/local/bin/periphery.previous /usr/local/bin/periphery && systemctl restart periphery`
+(with `--user`: in `~/.local/bin`, and `systemctl --user`).
 
 *Note*. The config file is written readable by its owner only, as it can hold the onboarding key and other secrets.
 Re-running the script also restricts a config file written by an earlier version of the script (unless Periphery runs as another

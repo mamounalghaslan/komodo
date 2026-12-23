@@ -16,7 +16,12 @@
 
 services:
   mongo:
-    image: mongo
+    ## Pinned to a major version: a new one can refuse the data of an older one, or change it for
+    ## good. Data from an older version (this file had 'mongo' without one, so whichever was
+    ## the latest when it was pulled)? 'docker compose exec mongo mongod --version' on the running
+    ## database tells which. Keep that version here, eg. 'mongo:8', and go up one major version at
+    ## a time: https://www.mongodb.com/docs/manual/release-notes/
+    image: mongo:9
     command: --quiet --wiredTigerCacheSizeGB 0.25
     restart: unless-stopped
     ## Publishes the database on this host only. To reach it from other hosts (eg. remote backups),

@@ -1,4 +1,5 @@
-// The license id the ui's package and image name is the workspace's
+// The license id the ui's package names, and the Core image which
+// serves the ui, is the workspace's
 // (Cargo.toml): `GPL-3.0-or-later`, not the deprecated `GPL-3.0`,
 // which license scanners read as "GPL 3.0 only".
 import { test } from "node:test";
@@ -22,7 +23,7 @@ test("the ui names the workspace's license", () => {
   );
 
   const labels = [
-    ...read("Dockerfile").matchAll(
+    ...read("../bin/core/aio.Dockerfile").matchAll(
       /^LABEL org\.opencontainers\.image\.licenses="(.+)"$/gm,
     ),
   ].map((m) => m[1]);

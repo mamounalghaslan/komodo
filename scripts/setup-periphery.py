@@ -3,10 +3,13 @@ import base64
 import sys
 import os
 import pwd
+import filecmp
+import shlex
 import shutil
 import stat
 import json
 import subprocess
+import time
 
 def parse_args():
 	p = argparse.ArgumentParser(
@@ -228,6 +231,81 @@ def new_file_owner(args):
 			uid = int(user) if user.isdigit() else uid
 	return uid, -1, 0o600
 
+def service_state(args):
+	"""What systemd says of the periphery service, as a dict."""
+	user = ["--user"] if args.user else []
+	show = subprocess.run(
+		["systemctl", *user, "show", "--property=ActiveState,SubState,NRestarts", "periphery"],
+		stdout=subprocess.PIPE,
+		universal_newlines=True,
+	)
+	return dict(line.split("=", 1) for line in show.stdout.splitlines() if "=" in line)
+
+def is_running(state):
+	return state.get("ActiveState") == "active" and state.get("SubState") == "running"
+
+# How long a Periphery which can't start (a config it rejects, a key it can't
+# read, a port already taken) may take to exit.
+START_SECONDS = 5
+
+def start_periphery(args):
+	"""
+	Restarts the service, and says whether Periphery stays up. systemctl only
+	reports that the program was launched: one which exits right after is
+	launched again and again, and looks active in between, so the count of
+	these restarts has to stay the same too.
+	"""
+	try:
+		systemctl(args, "restart", "periphery")
+	except subprocess.CalledProcessError:
+		return False
+	state = service_state(args)
+	restarts = state.get("NRestarts")
+	deadline = time.monotonic() + START_SECONDS
+	while is_running(state) and state.get("NRestarts") == restarts:
+		if time.monotonic() >= deadline:
+			return True
+		time.sleep(0.5)
+		state = service_state(args)
+	return False
+
+def report_failed_start(args, bin_dir):
+	"""Says that Periphery doesn't stay up, with the end of its log, and how
+	to go back to the program this one replaced."""
+	user = " --user" if args.user else ""
+	command = f"journalctl{user} -u periphery"
+	log = subprocess.run(
+		[*command.split(), "--lines=20", "--no-pager"],
+		stdout=subprocess.PIPE,
+		stderr=subprocess.STDOUT,
+		universal_newlines=True,
+	)
+	print(f"\nERROR: Periphery is installed, but doesn't stay running. The end of its log ({command}):\n")
+	print(log.stdout.rstrip())
+	previous = previous_binary(bin_dir)
+	if os.path.isfile(previous):
+		print(
+			"\nOnce the cause is fixed, run this installer again. Or put the program back which ran before:"
+			f"\nmv {shlex.quote(previous)} {shlex.quote(f'{bin_dir}/periphery')} && systemctl{user} restart periphery"
+		)
+
+def previous_binary(bin_dir):
+	"""Where the program an update replaced is kept."""
+	return f"{bin_dir}/periphery.previous"
+
+def keep_previous_binary(args, bin_dir, new_path):
+	"""Keeps the installed program before `new_path` replaces it, to go back
+	to. Not when it is the same one (a re-run), nor when it isn't running
+	while an earlier one is kept: that one is the last which did."""
+	bin_path = f"{bin_dir}/periphery"
+	previous = previous_binary(bin_dir)
+	if not os.path.isfile(bin_path) or filecmp.cmp(bin_path, new_path, shallow=False):
+		return
+	if os.path.isfile(previous) and not is_running(service_state(args)):
+		return
+	shutil.copy2(bin_path, previous)
+	print(f"kept the program installed before as {previous}")
+
 def install_binary(args, bin_dir):
 	# ensure bin_dir exists
 	if not os.path.isdir(bin_dir):
@@ -260,7 +338,13 @@ def install_binary(args, bin_dir):
 			raise RuntimeError(f"{args.binary} doesn't run on this host (is it built for its architecture?): {e}")
 		if res.returncode != 0:
 			raise RuntimeError(f"{args.binary} doesn't run on this host: {res.stderr.strip()}")
+		if not res.stdout.startswith("periphery "):
+			raise RuntimeError(f"{args.binary} isn't Periphery: '--version' says '{res.stdout.strip()[:100]}'")
 
+		try:
+			keep_previous_binary(args, bin_dir, new_path)
+		except OSError as e:
+			raise RuntimeError(f"Failed to keep the installed program as {previous_binary(bin_dir)}: {e}")
 		# Atomic. A running Periphery keeps running the binary it started with,
 		# until it is restarted.
 		os.replace(new_path, bin_path)
@@ -773,6 +857,10 @@ def update_core_public_keys(config_file, spec):
 	else:
 		print(f"replaced '{replaced}' in {config_file} with: core_public_keys = {toml_string(spec)}")
 
+def systemd_escape(text):
+	"""`text` inside double quotes in a systemd unit file."""
+	return text.replace("\\", "\\\\").replace('"', '\\"').replace("%", "%%")
+
 def write_service_file(args, home_dir, bin_dir, config_dir, service_dir):
 	service_file = f'{service_dir}/periphery.service'
 
@@ -790,6 +878,11 @@ def write_service_file(args, home_dir, bin_dir, config_dir, service_dir):
 
 	print(f'creating service file at {service_file}')
 
+	# Quoted for the shell which runs it, then escaped for systemd, which also
+	# reads '$' in a command (as '$$'). Paths without special characters stay as they are.
+	command = f"{shlex.quote(f'{bin_dir}/periphery')} --config-path {shlex.quote(f'{config_dir}/periphery.config.toml')}"
+	command = systemd_escape(command).replace("$", "$$")
+
 	# ensure service_dir exists
 	if not os.path.isdir(service_dir):
 		os.makedirs(service_dir)
@@ -800,8 +893,8 @@ def write_service_file(args, home_dir, bin_dir, config_dir, service_dir):
 			"Description=Agent to connect with Komodo Core\n"
 			"\n"
 			"[Service]\n"
-			f'Environment="HOME={home_dir}"\n'
-			f'ExecStart=/bin/sh -lc "{bin_dir}/periphery --config-path {config_dir}/periphery.config.toml"\n'
+			f'Environment="HOME={systemd_escape(home_dir)}"\n'
+			f'ExecStart=/bin/sh -lc "{command}"\n'
 			"Restart=on-failure\n"
 			"TimeoutStartSec=0\n"
 			"\n"
@@ -938,10 +1031,8 @@ def main():
 
 	# Last, once everything else is done: until then a running Periphery stays as it is.
 	print("\nStarting Periphery...")
-	try:
-		systemctl(args, "restart", "periphery")
-	except subprocess.CalledProcessError:
-		print(f'Failed to start Periphery. Check "systemctl{user} status periphery" and "journalctl{user} -u periphery".')
+	if not start_periphery(args):
+		report_failed_start(args, bin_dir)
 		sys.exit(1)
 
 	print("Finished Periphery setup.\n")
