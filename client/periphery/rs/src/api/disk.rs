@@ -1,4 +1,7 @@
-use komodo_client::entities::disk_scan::{DiskItem, DockerDisk};
+use komodo_client::entities::{
+  I64,
+  disk_scan::{DiskItem, DiskItemKind, DockerDisk},
+};
 use mogh_resolver::Resolve;
 use serde::{Deserialize, Serialize};
 
@@ -20,4 +23,65 @@ pub struct ScanDiskResponse {
   /// Required, so that an answer without it isn't read as "nothing
   /// found".
   pub items: Vec<DiskItem>,
+}
+
+//
+
+/// Deletes unused Docker data, each item by its exact id and only if
+/// it is still unused. Items which aren't are skipped, the others are
+/// still deleted.
+#[derive(Serialize, Deserialize, Debug, Clone, Resolve)]
+#[response(CleanDiskResponse)]
+#[error(anyhow::Error)]
+pub struct CleanDisk {
+  pub items: Vec<CleanItem>,
+}
+
+/// What to delete, as a scan found it.
+#[derive(Serialize, Deserialize, Debug, Clone)]
+pub struct CleanItem {
+  pub kind: DiskItemKind,
+  /// [DiskItem::id]
+  pub id: String,
+  /// [DiskItem::created_at]. A volume is only deleted when it is
+  /// still the one created then.
+  #[serde(default)]
+  pub created_at: Option<I64>,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone)]
+pub struct CleanDiskResponse {
+  /// One for each item, in the order they were deleted in.
+  pub results: Vec<CleanResult>,
+  /// The free bytes of the disk which holds Docker's data, before and
+  /// after. None when the agent can't tell which one it is.
+  #[serde(default)]
+  pub free_before: Option<I64>,
+  #[serde(default)]
+  pub free_after: Option<I64>,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone)]
+pub struct CleanResult {
+  pub kind: DiskItemKind,
+  pub id: String,
+  pub outcome: CleanOutcome,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
+pub enum CleanOutcome {
+  Deleted,
+  /// It was gone before.
+  AlreadyGone,
+  /// Not deleted: the container named `by` uses it. For a container,
+  /// that is itself: it was started again.
+  InUse {
+    by: String,
+  },
+  /// Not deleted: it is another volume with the same name.
+  Changed,
+  /// Not deleted, or Docker didn't confirm it.
+  Failed {
+    error: String,
+  },
 }

@@ -138,6 +138,9 @@ pub enum PeripheryRequest {
   // Disk (Read)
   ScanDisk(ScanDisk),
 
+  // Disk (Write)
+  CleanDisk(CleanDisk),
+
   // Deploys (ComposeUp, DeploySwarmStack, RunContainer, CreateSwarmService)
   CancelDeploy(CancelDeploy),
 
@@ -237,6 +240,24 @@ impl Resolve<Args> for ScanDisk {
     args: &Args,
   ) -> anyhow::Result<ScanDiskResponse> {
     crate::disk::scan().await
+  }
+}
+
+impl Resolve<Args> for CleanDisk {
+  #[instrument(
+    "CleanDisk",
+    skip_all,
+    fields(
+      id = args.id.to_string(),
+      core = args.core,
+      items = self.items.len(),
+    )
+  )]
+  async fn resolve(
+    self,
+    args: &Args,
+  ) -> anyhow::Result<CleanDiskResponse> {
+    crate::disk::clean::clean(self.items).await
   }
 }
 

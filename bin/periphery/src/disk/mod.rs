@@ -24,6 +24,7 @@ use serde::{Deserialize, de::DeserializeOwned};
 use crate::{state::stats_client, stats::BYTES_PER_GB};
 
 pub mod classify;
+pub mod clean;
 pub mod usage;
 
 use classify::{
@@ -43,10 +44,15 @@ const INSPECTIONS: usize = 8;
 /// whose containers can all be inspected.
 const LISTINGS: usize = 5;
 
+/// The address of the Docker which the agent monitors.
+fn docker_host() -> anyhow::Result<String> {
+  bollard::context::resolve_host(DEFAULT_DOCKER_HOST)
+    .context("Failed to find the address of Docker")
+}
+
 /// Scans the Docker which the agent monitors.
 pub async fn scan() -> anyhow::Result<ScanDiskResponse> {
-  let host = bollard::context::resolve_host(DEFAULT_DOCKER_HOST)
-    .context("Failed to find the address of Docker")?;
+  let host = docker_host()?;
   tokio::time::timeout(SCAN_LIMIT, scan_host(&host))
     .await
     .context("Docker didn't finish measuring its disk usage within 30 minutes")?
@@ -119,6 +125,8 @@ pub struct DockerApi {
   base: String,
   /// As configured, for error messages.
   host: String,
+  /// How long one answer may take.
+  limit: Option<Duration>,
 }
 
 impl DockerApi {
@@ -150,7 +158,14 @@ impl DockerApi {
         .context("Failed to create the client for Docker")?,
       base,
       host: host.to_string(),
+      limit: None,
     })
+  }
+
+  /// An answer which takes longer is an error.
+  pub fn with_limit(mut self, limit: Duration) -> DockerApi {
+    self.limit = Some(limit);
+    self
   }
 
   /// Docker's answer, whatever its status. An error is a
@@ -162,12 +177,12 @@ impl DockerApi {
   ) -> anyhow::Result<(StatusCode, Vec<u8>)> {
     let failed =
       || format!("Request to Docker at {} failed: {path}", self.host);
-    let response = self
-      .client
-      .request(method, format!("{}{path}", self.base))
-      .send()
-      .await
-      .with_context(failed)?;
+    let mut request =
+      self.client.request(method, format!("{}{path}", self.base));
+    if let Some(limit) = self.limit {
+      request = request.timeout(limit);
+    }
+    let response = request.send().await.with_context(failed)?;
     let status = response.status();
     let body = response.bytes().await.with_context(failed)?;
     Ok((status, body.into()))
@@ -534,10 +549,14 @@ fn docker_disk(
   })
 }
 
-/// A stand-in for Docker which answers what a test tells it to.
+/// A stand-in for Docker which answers what a test tells it to, and
+/// the locks of the tests which use the throwaway one.
 #[cfg(test)]
 mod fake_docker {
-  use std::sync::{Arc, Mutex};
+  use std::{
+    fs::File,
+    sync::{Arc, Mutex},
+  };
 
   use axum::{
     Router,
@@ -545,8 +564,30 @@ mod fake_docker {
   };
   use serde_json::Value;
 
+  /// Held by the tests which don't mind others at the same time, in
+  /// this process or another.
+  pub fn share_docker() -> File {
+    let file = lock_file();
+    file.lock_shared().unwrap();
+    file
+  }
+
+  /// Held by a test which needs the throwaway Docker for itself.
+  pub fn lock_docker() -> File {
+    let file = lock_file();
+    file.lock().unwrap();
+    file
+  }
+
+  fn lock_file() -> File {
+    let path = std::env::temp_dir().join("periphery-test-docker");
+    File::create(path).unwrap()
+  }
+
   pub struct FakeDocker {
     pub host: String,
+    /// The requests it got, eg. `GET /info`.
+    pub requests: Arc<Mutex<Vec<String>>>,
   }
 
   impl FakeDocker {
@@ -578,10 +619,11 @@ mod fake_docker {
       + 'static,
     ) -> FakeDocker {
       let requests = Arc::new(Mutex::new(Vec::<String>::new()));
+      let log = requests.clone();
       let app = Router::new().fallback(
         move |method: Method, uri: Uri| async move {
           let request = format!("{method} {uri}");
-          let mut log = requests.lock().unwrap();
+          let mut log = log.lock().unwrap();
           let before =
             log.iter().filter(|known| **known == request).count();
           let (status, body) = answer(&request, before);
@@ -593,7 +635,7 @@ mod fake_docker {
         tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
       let host = format!("tcp://{}", listener.local_addr().unwrap());
       tokio::spawn(async move { axum::serve(listener, app).await });
-      FakeDocker { host }
+      FakeDocker { host, requests }
     }
   }
 }
@@ -602,7 +644,10 @@ mod fake_docker {
 mod tests {
   use serde_json::{Value, json};
 
-  use super::{fake_docker::FakeDocker, *};
+  use super::{
+    fake_docker::{FakeDocker, lock_docker},
+    *,
+  };
 
   /// The answer to a scan of a Docker with an image, a volume and
   /// `containers` as its list has them.
@@ -1018,6 +1063,7 @@ mod tests {
   #[tokio::test]
   #[ignore = "needs a throwaway Docker daemon at KOMODO_TEST_DOCKER_HOST"]
   async fn a_scan_agrees_with_docker() {
+    let _alone = lock_docker();
     let host = std::env::var("KOMODO_TEST_DOCKER_HOST").unwrap();
     let scan = scan_host(&host).await.unwrap();
     println!("{host}\ndisk: {:?}", scan.disk);

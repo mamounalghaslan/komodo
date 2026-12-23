@@ -16,7 +16,7 @@ use super::usage::{
 const GITLAB_RUNNER_LABEL: &str = "com.gitlab.gitlab-runner";
 
 /// The id of the one item which is all the build cache.
-const BUILD_CACHE_ID: &str = "build-cache";
+pub const BUILD_CACHE_ID: &str = "build-cache";
 
 /// What decides if a container is unused, and what it uses.
 #[derive(Debug, Clone, Default)]
