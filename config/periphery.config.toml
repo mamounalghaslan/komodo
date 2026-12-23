@@ -168,7 +168,8 @@ exclude_disk_mounts = []
 
 ## Make Onboarding Keys in Server settings.
 ## Not needed if connecting as Server that already exists. Once the Server
-## is onboarded, remove the key from here: it can onboard more Servers.
+## is onboarded, the key can be removed from here: a key adds one Server,
+## within a day of making it.
 ## Env: PERIPHERY_ONBOARDING_KEY or PERIPHERY_ONBOARDING_KEY_FILE
 # onboarding_key = "MC4CAQAwBQYDK2VuBCIEIHPHNA/0M9ejFviE2y4dpyczAvnAwPWDQtGGGhEJ2G6K"
 

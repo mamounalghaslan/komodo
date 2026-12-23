@@ -258,8 +258,6 @@ pub struct CoreConfig {
 
   /// List of usernames for which the update username / password
   /// APIs are disabled. Used by demo to lock the 'demo' : 'demo' login.
-  /// Such a user can't end the account's sessions either, which would
-  /// log everyone sharing it out.
   ///
   /// To lock the api for all users, use `lock_login_credentials_for = ["__ALL__"]`
   #[serde(default)]

@@ -1071,7 +1071,7 @@ def main():
 	if new_config and args.onboarding_key:
 		print(
 			f"\nNote. Once the Server shows up in Komodo, remove 'onboarding_key' from {config_file}."
-			"\nIt isn't needed anymore, and it can onboard more Servers."
+			"\nIt isn't needed anymore: a key adds one Server."
 		)
 
 	# Last, once everything else is done: until then a running Periphery stays as it is.

@@ -506,14 +506,13 @@ function showRequestError(
 /**
  * A `/write` request, sent with this tab's token. Built on mogh_ui's
  * `useSecretMutation`, as every write and execution of the app is: many
- * carry a credential one way or the other (a minted api key secret or
- * private key, a pasted private key, a password, the address of an alert
- * destination), and react-query would otherwise keep the params and the answer in the
- * hook and in the mutation cache after the dialog showing them closed.
- * So the hook forgets each request once it settled: what a caller does
- * with the answer goes in `onSuccess` (or after `mutateAsync`), never
- * in `data` / `variables`, and a callback passed to `mutate` itself
- * doesn't run.
+ * carry a credential one way or the other (a new onboarding key, a
+ * password, the address of an alert destination), and react-query would
+ * otherwise keep the params and the answer in the hook and in the mutation
+ * cache after the dialog showing them closed. So the hook forgets each
+ * request once it settled: what a caller does with the answer goes in
+ * `onSuccess` (or after `mutateAsync`), never in `data` / `variables`, and
+ * a callback passed to `mutate` itself doesn't run.
  */
 export function useWrite<
   T extends Types.WriteRequest["type"],

@@ -264,8 +264,7 @@ init_admin_password = "changeme"
 
 ## Normally the admin can change the username, password and 2FA of the account
 ## in the UI. This stops it for the usernames listed here, or for every account
-## with "__ALL__". Such an account can't end its sessions either: on a shared
-## account (eg. a demo), it would log everyone using it out.
+## with "__ALL__".
 ## Example: lock_login_credentials_for = ["demo"]
 ## Env: KOMODO_LOCK_LOGIN_CREDENTIALS_FOR
 ## Default: empty list

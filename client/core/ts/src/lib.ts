@@ -316,32 +316,26 @@ export function KomodoClient(url: string, options: InitOptions) {
 
   const core_version = () => read("GetVersion", {}).then((res) => res.version);
 
-  type UpdateWebsocketHandlers = {
-    on_update: (update: UpdateListItem) => void;
-    on_login?: () => void;
-    on_open?: () => void;
-    on_close?: () => void;
-    /** The login is refused, or no longer valid. */
-    on_invalid_user?: (msg: any) => void;
-  };
-
-  const get_update_websocket = (handlers: UpdateWebsocketHandlers) =>
-    connect_update_websocket(handlers);
-
-  /**
-   * [get_update_websocket], also telling when Core refused the
-   * credentials (a `[401 Unauthorized]: ...` / `[403 Forbidden]: ...`
-   * login reply) or the user (`INVALID_USER`), rather than failing
-   * the login otherwise (eg. `[429 Too Many Requests]: ...`).
-   */
-  const connect_update_websocket = ({
+  const get_update_websocket = ({
     on_update,
     on_login,
     on_open,
     on_close,
     on_invalid_user,
     on_refused,
-  }: UpdateWebsocketHandlers & {
+  }: {
+    on_update: (update: UpdateListItem) => void;
+    on_login?: () => void;
+    on_open?: () => void;
+    on_close?: () => void;
+    /** The login is refused, or no longer valid. */
+    on_invalid_user?: (msg: any) => void;
+    /**
+     * Core refused the credentials (a `[401 Unauthorized]: ...` /
+     * `[403 Forbidden]: ...` login reply) or the user (`INVALID_USER`),
+     * rather than failing the login otherwise (eg.
+     * `[429 Too Many Requests]: ...`).
+     */
     on_refused?: (status: number | undefined, message: string) => void;
   }) => {
     const ws = new WebSocket(url.replace("http", "ws") + UPDATE_WS_PATH);
@@ -427,7 +421,7 @@ export function KomodoClient(url: string, options: InitOptions) {
       // Rejects for a url the runtime won't make a socket for: no try
       // could succeed. Core being down shows as the socket closing,
       // which is retried below.
-      const ws = connect_update_websocket({
+      const ws = get_update_websocket({
         on_open,
         on_login,
         on_update,
