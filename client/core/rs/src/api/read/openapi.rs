@@ -8,7 +8,6 @@ use crate::api::read;
     // misc
     read::get_version,
     read::get_core_info,
-    read::list_secrets,
     read::list_onboarding_keys,
     // server
     read::list_servers,
@@ -27,9 +26,6 @@ use crate::api::read;
     read::list_full_alerters,
     read::get_alerter,
     read::get_alerters_summary,
-    // variable
-    read::list_variables,
-    read::get_variable,
     // container
     read::get_containers_summary,
     read::list_all_containers,
@@ -46,9 +42,6 @@ use crate::api::read;
     read::list_volumes,
     read::list_all_volumes,
     read::inspect_volume,
-    // tag
-    read::list_tags,
-    read::get_tag,
     // update
     read::list_updates,
     read::get_update,

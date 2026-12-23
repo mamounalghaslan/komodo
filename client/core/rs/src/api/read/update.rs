@@ -15,7 +15,7 @@ use super::KomodoReadRequest;
 #[utoipa::path(
   post,
   path = "/GetUpdate",
-  description = "Get all data for the target update. The tomls and log texts are as stored with Write on the target, masked otherwise; the output of the logs quoting file contents needs the Inspect permission (hidden otherwise).",
+  description = "Get all data for the target update. The tomls and log texts need Write on the target (hidden otherwise).",
   request_body(content = GetUpdate),
   responses(
     (status = 200, description = "The update", body = GetUpdateResponse),
@@ -27,12 +27,9 @@ pub fn get_update() {}
 /// Response: [Update].
 ///
 /// The texts (`prev_toml`, `current_toml`, and each log's `command`,
-/// `stdout` and `stderr`) are a permission outcome: as stored for
-/// admins and users with Write on the Update's target, otherwise
-/// masked with the secrets Komodo knows (each shown as its `<NAME>`).
-/// Without the Inspect permission either, the output of the logs
-/// quoting file contents (a resolved compose config, a file or
-/// dockerfile written) reads "Hidden: needs Inspect on the <type>.".
+/// `stdout` and `stderr`) can quote secrets, so they are only for
+/// admins and users with Write on the Update's target. For others
+/// they read "Hidden: needs Write.".
 #[typeshare]
 #[derive(Serialize, Deserialize, Debug, Clone, Resolve)]
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
@@ -79,7 +76,7 @@ pub struct ListUpdates {
   /// For non admins it may only match on values (eg. `$and`, `$or`, `$in`,
   /// `$regex`, `$elemMatch`): operators evaluating expressions
   /// (`$expr`, `$where`, `$function`...) are refused with `400`. Nor
-  /// may it name the texts, which [GetUpdate] masks for users without
+  /// may it name the texts, which [GetUpdate] hides from users without
   /// Write (`prev_toml`, `current_toml`, `sealed` where they are
   /// stored encrypted, the `logs` as a whole, a log's `command`,
   /// `stdout` or `stderr`): the logs can be matched on `logs.stage`,

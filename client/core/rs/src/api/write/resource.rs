@@ -22,8 +22,7 @@ pub fn update_resource_meta() {}
 
 /// Update a resources common meta fields.
 /// - description
-/// - template
-/// - tags
+///
 /// Response: [NoData].
 #[typeshare]
 #[derive(Serialize, Deserialize, Debug, Clone, Resolve)]
@@ -37,12 +36,6 @@ pub struct UpdateResourceMeta {
   /// New description to set,
   /// or null for no update
   pub description: Option<String>,
-  /// New template value (true or false),
-  /// or null for no update
-  pub template: Option<bool>,
-  /// The exact tags to set,
-  /// or null for no update
-  pub tags: Option<Vec<String>>,
 }
 
 #[typeshare]

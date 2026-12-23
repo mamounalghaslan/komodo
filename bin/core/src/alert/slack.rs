@@ -20,7 +20,7 @@ pub async fn send_alert(
     thread_ts: None,
     blocks: Some(&blocks),
   };
-  let request = http_client().post(&url.interpolated).json(&body);
+  let request = http_client().post(&url.0).json(&body);
   send_request(url, request, "Slack").await
 }
 

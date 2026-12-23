@@ -20,8 +20,6 @@ impl Resolve<WriteArgs> for UpdateResourceMeta {
       resource_type = self.target.extract_variant().to_string(),
       resource_id = self.target.extract_variant_id().1,
       description = self.description,
-      template = self.template,
-      tags = format!("{:?}", self.tags),
     )
   )]
   async fn resolve(
@@ -30,8 +28,6 @@ impl Resolve<WriteArgs> for UpdateResourceMeta {
   ) -> mogh_error::Result<UpdateResourceMetaResponse> {
     let meta = ResourceMetaUpdate {
       description: self.description,
-      template: self.template,
-      tags: self.tags,
     };
     match self.target {
       ResourceTarget::System(_) => {

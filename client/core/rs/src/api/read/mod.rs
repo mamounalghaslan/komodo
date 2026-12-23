@@ -13,11 +13,9 @@ mod onboarding_key;
 mod permission;
 mod server;
 mod settings;
-mod tag;
 mod update;
 mod user;
 mod user_group;
-mod variable;
 
 pub use alert::*;
 pub use alerter::*;
@@ -27,13 +25,11 @@ pub use onboarding_key::*;
 pub use permission::*;
 pub use server::*;
 pub use settings::*;
-pub use tag::*;
 pub use update::*;
 pub use user::*;
 pub use user_group::*;
-pub use variable::*;
 
-use crate::entities::{ResourceTarget, Timelength, U64};
+use crate::entities::{Timelength, U64};
 
 pub trait KomodoReadRequest: HasResponse {}
 
@@ -125,40 +121,3 @@ pub struct GetCoreInfoResponse {
   /// Default pagination limit for the UI to use.
   pub default_pagination_limit: U64,
 }
-
-//
-
-#[cfg(feature = "utoipa")]
-#[utoipa::path(
-  post,
-  path = "/ListSecrets",
-  description = "List the secret keys (not values) in the core configuration file.",
-  request_body(content = ListSecrets),
-  responses(
-    (status = 200, description = "The available secret keys", body = [String]),
-    (status = 400, description = "Target must be a `Server`", body = mogh_error::Serror),
-    (status = 500, description = "Failed", body = mogh_error::Serror),
-  ),
-)]
-pub fn list_secrets() {}
-
-/// List the secret keys (not values) in the core configuration file.
-/// Response: [ListSecretsResponse].
-///
-/// With a Server target, also the secret keys of its Periphery.
-/// A Server which can't be reached now adds none: the rest is still
-/// listed.
-#[typeshare]
-#[derive(Serialize, Deserialize, Debug, Clone, Resolve)]
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
-#[empty_traits(KomodoReadRequest)]
-#[response(ListSecretsResponse)]
-#[error(mogh_error::Error)]
-pub struct ListSecrets {
-  /// Accepts an optional Server target to expand the core list with
-  /// the secrets available on that specific resource.
-  pub target: Option<ResourceTarget>,
-}
-
-#[typeshare]
-pub type ListSecretsResponse = Vec<String>;

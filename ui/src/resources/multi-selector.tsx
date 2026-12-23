@@ -2,7 +2,6 @@ import { useDebouncedTermSearch, useRead } from "@/lib/hooks";
 import { multiSelectStyles } from "@/lib/utils";
 import { keepPreviousData } from "@tanstack/react-query";
 import { MultiSelect } from "@mantine/core";
-import { Types } from "komodo_client";
 import { useMemo } from "react";
 import { UsableResource } from ".";
 import { fmtResourceType } from "@/lib/formatting";
@@ -26,7 +25,7 @@ export default function ResourceMultiSelector({
   const resources = useRead(
     `List${type}s`,
     {
-      query: { templates: Types.TemplatesQueryBehavior.Exclude, terms },
+      query: { terms },
       limit: 10,
     },
     // Keep the previous options visible while the

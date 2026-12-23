@@ -93,10 +93,6 @@ pub struct ListAllContainers {
   #[serde(default)]
   pub servers: Vec<String>,
 
-  /// Filter servers by tag.
-  #[serde(default)]
-  pub tags: Vec<String>,
-
   /// Filter by container name.
   /// Returned containers have names which contain all terms.
   #[serde(default)]
@@ -183,13 +179,8 @@ pub fn inspect_container() {}
 
 /// Inspect a container on the server. Response: [Container].
 ///
-/// Needs the Inspect permission on the Server. The answer holds the
-/// container's environment, with the secrets interpolated: for users
-/// without Write on the Server (admins aside), every secret Komodo
-/// knows is masked as its `<NAME>` in every text of the answer
-/// (environment, command, args, entrypoint, labels, healthcheck,
-/// mounts). A keyword of the answer (eg. a container state) stays as
-/// it is, also when a secret has the same value: it is no secret.
+/// Needs Write and the Inspect permission on the Server: the answer
+/// holds the container's environment, with the secrets in it.
 ///
 /// Pre v2.3.0, called `InspectDockerContainer`
 #[typeshare]
@@ -353,10 +344,7 @@ pub fn inspect_network() {}
 
 /// Inspect a container network on the server. Response: [InspectNetworkResponse].
 ///
-/// Needs the Inspect permission on the Server. For users without
-/// Write on the Server (admins aside), every secret Komodo knows is
-/// masked as its `<NAME>` in every text of the answer, as
-/// `InspectContainer` masks it.
+/// Needs Write and the Inspect permission on the Server.
 ///
 /// Pre v2.3.0, called `InspectDockerNetwork`
 #[typeshare]
@@ -452,10 +440,7 @@ pub fn inspect_image() {}
 
 /// Inspect a container image on the server. Response: [Image].
 ///
-/// Needs the Inspect permission on the Server. For users without
-/// Write on the Server (admins aside), every secret Komodo knows is
-/// masked as its `<NAME>` in every text of the answer, as
-/// `InspectContainer` masks it.
+/// Needs Write and the Inspect permission on the Server.
 ///
 /// Pre v2.3.0, called `InspectDockerImage`
 #[typeshare]
@@ -491,10 +476,7 @@ pub fn list_image_history() {}
 
 /// Get image history from the server. Response: [ListImageHistoryResponse].
 ///
-/// Needs the Inspect permission on the Server. For users without
-/// Write on the Server (admins aside), every secret Komodo knows is
-/// masked as its `<NAME>` in every text of the answer, as
-/// `InspectContainer` masks it.
+/// Needs Write and the Inspect permission on the Server.
 ///
 /// Pre v2.3.0, called `ListDockerImageHistory`
 #[typeshare]
@@ -590,10 +572,7 @@ pub fn inspect_volume() {}
 
 /// Inspect a container volume on the server. Response: [Volume].
 ///
-/// Needs the Inspect permission on the Server. For users without
-/// Write on the Server (admins aside), every secret Komodo knows is
-/// masked as its `<NAME>` in every text of the answer, as
-/// `InspectContainer` masks it.
+/// Needs Write and the Inspect permission on the Server.
 ///
 /// Pre v2.3.0, called `InspectDockerVolume`
 #[typeshare]

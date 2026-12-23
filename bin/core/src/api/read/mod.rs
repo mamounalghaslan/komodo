@@ -22,11 +22,9 @@ mod onboarding_key;
 mod permission;
 mod server;
 mod settings;
-mod tag;
 mod update;
 mod user;
 mod user_group;
-mod variable;
 
 pub struct ReadArgs {
   pub user: User,
@@ -53,7 +51,6 @@ fn list_limit(limit: Option<u64>) -> u64 {
 enum ReadRequest {
   GetVersion(GetVersion),
   GetCoreInfo(GetCoreInfo),
-  ListSecrets(ListSecrets),
 
   // ==== SERVER ====
   GetServersSummary(GetServersSummary),
@@ -115,10 +112,6 @@ enum ReadRequest {
   ListAlerters(ListAlerters),
   ListFullAlerters(ListFullAlerters),
 
-  // ==== TAG ====
-  GetTag(GetTag),
-  ListTags(ListTags),
-
   // ==== USER ====
   GetUsername(GetUsername),
   GetPermission(GetPermission),
@@ -152,10 +145,6 @@ enum ReadRequest {
   // ==== SETTINGS ====
   GetMonitorSettings(GetMonitorSettings),
   ListJobs(ListJobs),
-
-  // ==== VARIABLE ====
-  GetVariable(GetVariable),
-  ListVariables(ListVariables),
 
   // ==== ONBOARDING KEY ====
   ListOnboardingKeys(ListOnboardingKeys),
@@ -250,20 +239,6 @@ impl Resolve<ReadArgs> for GetCoreInfo {
   }
 }
 
-//
-
-impl Resolve<ReadArgs> for ListSecrets {
-  async fn resolve(
-    self,
-    _: &ReadArgs,
-  ) -> mogh_error::Result<ListSecretsResponse> {
-    let mut secrets =
-      core_config().secrets.keys().cloned().collect::<Vec<_>>();
-    secrets.sort();
-    Ok(secrets)
-  }
-}
-
 #[cfg(test)]
 mod tests {
   use reqwest::StatusCode;
@@ -300,35 +275,25 @@ mod tests {
     assert_eq!(e.status, StatusCode::UNPROCESSABLE_ENTITY);
   }
 
-  /// Every request gated on the Inspect permission which answers what
-  /// Docker holds (a container, image, network or volume) masks its
-  /// answer for users without Write on the resource
-  /// the permission is on ([crate::helpers::inspect::inspect_for_user]):
-  /// the environments hold the secrets interpolated. One answering
-  /// without the mask shows them to every user with Inspect, whatever
-  /// the other requests do, so a new request has to be added here.
+  /// What Docker holds (the environment of a container, a build
+  /// argument in the history of an image, the options of a volume) can
+  /// be a secret, so every request which answers it needs Write
+  /// besides Inspect. A new one has to be added here.
   #[test]
-  fn every_inspect_request_masks_its_answer() {
-    let mut masked = Vec::new();
+  fn every_inspect_request_needs_write() {
     let source = include_str!("docker.rs");
+    assert!(!source.contains("PermissionLevel::Read.inspect()"));
+    let mut names = Vec::new();
     for handler in source.split("\nimpl Resolve<").skip(1) {
       // Up to the end of the impl block.
       let handler = handler.split("\n}\n").next().unwrap();
-      if !handler.contains(".inspect()") {
-        continue;
+      if handler.contains("PermissionLevel::Write.inspect()") {
+        let (_, rest) = handler.split_once(" for ").unwrap();
+        names.push(rest.split_whitespace().next().unwrap());
       }
-      let name = handler
-        .split_once(" for ")
-        .and_then(|(_, rest)| rest.split_whitespace().next())
-        .unwrap();
-      assert!(
-        handler.contains("inspect_for_user("),
-        "{name} needs the Inspect permission, but doesn't mask its answer"
-      );
-      masked.push(name);
     }
     assert_eq!(
-      masked,
+      names,
       [
         "InspectContainer",
         "InspectNetwork",

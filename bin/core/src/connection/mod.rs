@@ -997,26 +997,6 @@ pub fn check_listed_post_quantum(
   ))
 }
 
-/// [check_listed_post_quantum] for the key a Periphery names as its
-/// own, which is to be its Server's: without a fingerprint it has no
-/// post-quantum key, so it can't prove one given in the Core config
-/// either. (A key a user gives without one says nothing about it.)
-pub fn check_listed_of_periphery(
-  listed: Option<&[HybridPublicKey]>,
-  key: PeripheryKey<'_>,
-) -> anyhow::Result<()> {
-  check_listed_post_quantum(listed, key)?;
-  let listed = listed_post_quantum_pins(listed, key.public_key);
-  if listed.is_empty() || !key.post_quantum.is_empty() {
-    return Ok(());
-  }
-  Err(anyhow!(
-    "The Core config's 'periphery_public_keys' gives the public key {} with a post-quantum key ({}), which a login with this key has to prove, and this Periphery has none (a Periphery before v2.4, or one whose private key lost it). If it is the right one, remove the fingerprint in 'periphery_public_keys' (KOMODO_PERIPHERY_PUBLIC_KEYS) and restart Core",
-    key.public_key,
-    shown_fingerprints(&listed),
-  ))
-}
-
 /// Fingerprints as an error names them: `a`, or `a or b`.
 fn shown_fingerprints(fingerprints: &[PqFingerprint]) -> String {
   fingerprints
@@ -1417,7 +1397,6 @@ impl PeripheryConnection {
     &self,
     socket: &mut SessionWebsocket<W>,
     identifiers: ConnectionIdentifiers<'_>,
-    should_close: bool,
   ) -> anyhow::Result<()> {
     self
       .login_with::<W, L>(
@@ -1425,7 +1404,6 @@ impl PeripheryConnection {
         core_keys().load().private.as_str(),
         socket,
         identifiers,
-        should_close,
       )
       .await
   }
@@ -1443,7 +1421,6 @@ impl PeripheryConnection {
     private_key: &str,
     socket: &mut SessionWebsocket<W>,
     identifiers: ConnectionIdentifiers<'_>,
-    should_close: bool,
   ) -> anyhow::Result<()> {
     let LoggedInKey {
       public_key,
@@ -1456,7 +1433,7 @@ impl PeripheryConnection {
         connection: self,
         store,
       },
-      should_close,
+      should_close: true,
     })
     .await?;
     // A Server without a key of its own pinned the key it logged in

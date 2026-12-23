@@ -1,4 +1,5 @@
 use std::{
+  collections::HashMap,
   ffi::OsString,
   path::{Path, PathBuf},
   sync::{Mutex, OnceLock},
@@ -15,6 +16,7 @@ use mogh_pki::{
   EncodedKeyPair, PkiKind, RotatableKeyPair, SpkiPublicKey,
   pq::HybridPublicKey,
 };
+use serde_json::{Map, Value};
 
 mod env;
 mod km_file;
@@ -334,6 +336,52 @@ static BACKUP_SETTINGS_NOTE: OnceLock<Option<String>> =
 /// gave them, or why old backups aren't pruned.
 pub fn backup_settings_note() -> Option<&'static str> {
   BACKUP_SETTINGS_NOTE.get()?.as_deref()
+}
+
+/// The `secrets` of the config files, which 2.4 filled in where an
+/// address of an alert destination referred to them. Only for the
+/// upgrade: no config field takes them, so Core warns about the
+/// setting without its values like about every other it doesn't know
+/// ([log_unknown_config_keys]).
+///
+/// Blocks, and reads the files again.
+pub fn old_secrets() -> anyhow::Result<HashMap<String, String>> {
+  read_old_secrets(std::env::vars_os().collect())
+}
+
+fn read_old_secrets(
+  vars: Vec<(OsString, OsString)>,
+) -> anyhow::Result<HashMap<String, String>> {
+  let loader = loader_env().read_vars(vars)?;
+  let paths = loader
+    .config_paths
+    .iter()
+    .map(PathBuf::as_path)
+    .collect::<Vec<_>>();
+  let keywords = loader
+    .config_keywords
+    .iter()
+    .map(String::as_str)
+    .collect::<Vec<_>>();
+  let config = ConfigLoader {
+    paths: &paths,
+    match_wildcards: &keywords,
+    include_file_name: INCLUDE_FILE_NAME,
+    merge_nested: loader.merge_nested_config,
+    extend_array: loader.extend_config_arrays,
+    debug_print: false,
+  }
+  .load::<Map<String, Value>>()?;
+  let secrets = config.get("secrets").and_then(Value::as_object);
+  Ok(
+    secrets
+      .into_iter()
+      .flatten()
+      .filter_map(|(name, value)| {
+        Some((name.clone(), value.as_str()?.to_string()))
+      })
+      .collect(),
+  )
 }
 
 /// Core's config: the config files at KOMODO_CONFIG_PATHS, with the
@@ -764,13 +812,23 @@ mod tests {
     contents.push_str(
       "[aws]\naccess_key_id = \"hunter2\"\n\
       [[git_provider]]\ndomain = \"github.com\"\n\
-      [[image_registry]]\ndomain = \"docker.io\"\n",
+      [[image_registry]]\ndomain = \"docker.io\"\n\
+      [secrets]\nTOKEN = \"hunter2\"\n",
     );
     vars.push(("KOMODO_AWS_ACCESS_KEY_ID".into(), "hunter2".into()));
     dir.write("config.toml", &contents);
-    let (config, unknown_keys, _) =
-      load_core_config(vars).unwrap_or_else(|e| panic!("{e:#}"));
+    let (config, unknown_keys, _) = load_core_config(vars.clone())
+      .unwrap_or_else(|e| panic!("{e:#}"));
     assert_eq!(config.title, "Old install");
+    for key in &unknown_keys {
+      let line = key.to_string();
+      assert!(!line.contains("hunter2"), "{line}");
+    }
+    // The upgrade still finds the secrets.
+    assert_eq!(
+      read_old_secrets(vars).unwrap(),
+      HashMap::from([("TOKEN".into(), "hunter2".into())])
+    );
     let mut unknown = unknown_keys
       .iter()
       .map(|key| key.path.as_str())
@@ -779,7 +837,7 @@ mod tests {
     let mut removed = REMOVED
       .iter()
       .map(|(key, _)| *key)
-      .chain(["aws", "git_provider", "image_registry"])
+      .chain(["aws", "git_provider", "image_registry", "secrets"])
       .collect::<Vec<_>>();
     removed.sort();
     assert_eq!(unknown, removed);

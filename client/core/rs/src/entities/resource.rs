@@ -4,7 +4,6 @@ use bson::{Document, doc, oid::ObjectId};
 use derive_builder::Builder;
 use derive_default_builder::DefaultBuilder;
 use serde::{Deserialize, Serialize};
-use strum::Display;
 use typeshare::typeshare;
 
 use crate::{
@@ -95,16 +94,6 @@ where
   #[builder(default)]
   pub description: String,
 
-  /// Mark resource as a template
-  #[serde(default)]
-  #[builder(default)]
-  pub template: bool,
-
-  /// Tag Ids
-  #[serde(default, deserialize_with = "string_list_deserializer")]
-  #[builder(default)]
-  pub tags: Vec<String>,
-
   /// Resource-specific information (not user configurable).
   #[serde(default)]
   #[builder(setter(skip))]
@@ -133,8 +122,6 @@ impl<C: Default, I: Default> Default for Resource<C, I> {
       id: String::new(),
       name: String::from("temp-resource"),
       description: String::new(),
-      template: Default::default(),
-      tags: Vec::new(),
       info: I::default(),
       config: C::default(),
       base_permission: Default::default(),
@@ -154,10 +141,6 @@ pub struct ResourceListItem<Info> {
   pub resource_type: ResourceTargetVariant,
   /// The resource name
   pub name: String,
-  /// Whether resource is a template
-  pub template: bool,
-  /// Tag Ids
-  pub tags: Vec<String>,
   /// Resource specific info
   pub info: Info,
 }
@@ -177,43 +160,8 @@ pub struct ResourceQuery<T: Default> {
   /// id: a resource matches when its name or its id is in the list.
   #[serde(default, deserialize_with = "string_list_deserializer")]
   pub names: Vec<String>,
-  /// Pass Vec of tag ids or tag names
-  #[serde(default, deserialize_with = "string_list_deserializer")]
-  pub tags: Vec<String>,
-  /// 'All' or 'Any'
-  #[serde(default)]
-  pub tag_behavior: TagQueryBehavior,
-  #[serde(default)]
-  pub templates: TemplatesQueryBehavior,
   #[serde(default)]
   pub specific: T,
-}
-
-#[typeshare]
-#[derive(
-  Debug, Clone, Copy, Default, Serialize, Deserialize, Display,
-)]
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
-#[strum(serialize_all = "lowercase")]
-pub enum TemplatesQueryBehavior {
-  /// Include templates in results. Default.
-  #[default]
-  Include,
-  /// Exclude templates from results.
-  Exclude,
-  /// Results *only* includes templates.
-  Only,
-}
-
-#[typeshare]
-#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize)]
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
-pub enum TagQueryBehavior {
-  /// Returns resources which have strictly all the tags
-  #[default]
-  All,
-  /// Returns resources which have one or more of the tags
-  Any,
 }
 
 pub trait AddFilters {
@@ -229,8 +177,7 @@ impl<T: AddFilters + Default> AddFilters for ResourceQuery<T> {
 
     // Each entry selects a resource by its id or its name (an entry
     // which looks like an id may still be a name), so a list mixing
-    // ids and names matches the resources of both. Inside the `$and`:
-    // the top level `$or` is the one of the tags.
+    // ids and names matches the resources of both.
     if !self.names.is_empty() {
       let ids = object_ids(&self.names);
       if ids.is_empty() {
@@ -259,36 +206,6 @@ impl<T: AddFilters + Default> AddFilters for ResourceQuery<T> {
 
     if !name_queries.is_empty() {
       filters.insert("$and", name_queries);
-    }
-
-    // Template query
-    match self.templates {
-      TemplatesQueryBehavior::Exclude => {
-        filters.insert("template", doc! { "$ne": true });
-      }
-      TemplatesQueryBehavior::Only => {
-        filters.insert("template", true);
-      }
-      TemplatesQueryBehavior::Include => {
-        // No query on template field necessary
-      }
-    };
-
-    // Tag queries maybe using $or doc array
-    if !self.tags.is_empty() {
-      match self.tag_behavior {
-        TagQueryBehavior::All => {
-          filters.insert("tags", doc! { "$all": &self.tags });
-        }
-        TagQueryBehavior::Any => {
-          let ors = self
-            .tags
-            .iter()
-            .map(|tag| doc! { "tags": tag })
-            .collect::<Vec<_>>();
-          filters.insert("$or", ors);
-        }
-      }
     }
 
     self.specific.add_filters(filters);
@@ -347,18 +264,5 @@ mod tests {
         ]
       }
     );
-    // The tags `Any` filter keeps its top level `$or`.
-    let filters = filters(ResourceQuery {
-      names: vec![id.to_hex()],
-      tags: vec![String::from("t1"), String::from("t2")],
-      tag_behavior: TagQueryBehavior::Any,
-      ..Default::default()
-    });
-    assert_eq!(
-      filters.get_array("$or").unwrap().len(),
-      2,
-      "{filters:?}"
-    );
-    assert!(filters.get("_id").is_none(), "{filters:?}");
   }
 }

@@ -32,10 +32,8 @@ use tokio::sync::Mutex;
 
 use crate::{
   helpers::{
-    all_resources::AllResourcesById,
-    query::{get_all_tags, get_cached_server_state},
-    reachable_periphery_client,
-    status::bad_request,
+    all_resources::AllResourcesById, query::get_cached_server_state,
+    reachable_periphery_client, status::bad_request,
   },
   permission::{cached_resources_for_user, get_check_permissions},
   resource,
@@ -98,9 +96,7 @@ async fn servers_summary(
         res.unhealthy += 1;
       }
       ServerState::Disabled => {
-        if !server.template {
-          res.disabled += 1;
-        }
+        res.disabled += 1;
       }
     }
   }
@@ -132,11 +128,6 @@ impl Resolve<ReadArgs> for ListServers {
     self,
     ReadArgs { user }: &ReadArgs,
   ) -> mogh_error::Result<Vec<ServerListItem>> {
-    let all_tags = if self.query.tags.is_empty() {
-      vec![]
-    } else {
-      get_all_tags(None).await?
-    };
     let states = self.query.specific.states.clone();
     let limit = list_limit(self.limit);
     let sort_by: resource::ListItemSort<ServerListItem> = match self
@@ -185,7 +176,6 @@ impl Resolve<ReadArgs> for ListServers {
       },
       user,
       PermissionLevel::Read.into(),
-      &all_tags,
       |server| {
         states.is_empty() || states.contains(&server.info.state)
       },
@@ -238,11 +228,6 @@ impl Resolve<ReadArgs> for ListFullServers {
     self,
     ReadArgs { user }: &ReadArgs,
   ) -> mogh_error::Result<ListFullServersResponse> {
-    let all_tags = if self.query.tags.is_empty() {
-      vec![]
-    } else {
-      get_all_tags(None).await?
-    };
     let states = self.query.specific.states.clone();
     let limit = list_limit(self.limit);
     let mut resources =
@@ -252,7 +237,6 @@ impl Resolve<ReadArgs> for ListFullServers {
         self.page,
         user,
         PermissionLevel::Read.into(),
-        &all_tags,
         |server| {
           let states = states.clone();
           async move {
@@ -606,10 +590,9 @@ mod tests {
   /// show their state and version.
   #[tokio::test]
   async fn servers_are_counted_from_the_caches() {
-    let server = |id: &str, template: bool| {
+    let server = |id: &str| {
       let server = Server {
         id: format!("servers-summary-{id}"),
-        template,
         config: ServerConfig::default(),
         ..Default::default()
       };
@@ -617,12 +600,11 @@ mod tests {
     };
     let all = AllResourcesById {
       servers: HashMap::from([
-        server("ok", false),
-        server("old", false),
-        server("down", false),
-        server("disabled", false),
-        server("template", true),
-        server("unpolled", false),
+        server("ok"),
+        server("old"),
+        server("down"),
+        server("disabled"),
+        server("unpolled"),
       ]),
       ..Default::default()
     };
@@ -632,7 +614,6 @@ mod tests {
       ("old", ServerState::Ok, "0.0.1"),
       ("down", ServerState::NotOk, current),
       ("disabled", ServerState::Disabled, current),
-      ("template", ServerState::Disabled, current),
     ] {
       let id = format!("servers-summary-{id}");
       server_status_cache()
@@ -656,7 +637,7 @@ mod tests {
       ..Default::default()
     };
     let res = servers_summary(&all, &admin).await.unwrap();
-    assert_eq!(res.total, 6);
+    assert_eq!(res.total, 5);
     assert_eq!(res.healthy, 1);
     assert_eq!(res.warning, 1);
     // Not polled yet: as the list shows it.
@@ -664,7 +645,6 @@ mod tests {
       res.unhealthy,
       1 + i64::from(ServerState::default() == ServerState::NotOk)
     );
-    // Templates are no disabled Servers.
     assert_eq!(
       res.disabled,
       1 + i64::from(ServerState::default() == ServerState::Disabled)

@@ -43,7 +43,7 @@ export default function ResourceSelector({
   const { data: __resources } = useRead(
     `List${type}s`,
     {
-      query: { templates: Types.TemplatesQueryBehavior.Exclude, terms },
+      query: { terms },
       limit: SELECTOR_LIMIT,
     },
     // Keep the previous options visible while the

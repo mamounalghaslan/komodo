@@ -26,7 +26,7 @@ use crate::{
     },
     status::{NotFound, forbidden},
   },
-  resource::{KomodoResource, get, list_all_resources},
+  resource::{self, KomodoResource, get, list_all_resources},
   state::{all_resources_cache, db_client},
 };
 
@@ -357,7 +357,7 @@ where
   F: Future<Output = Option<Resource<T::Config, T::Info>>> + Send,
 {
   let mut cursor = T::coll()
-    .find(filters.unwrap_or_default())
+    .find(resource::known::<T>(filters))
     .sort(doc! { "name": 1 })
     .await
     .with_context(|| {
@@ -435,7 +435,7 @@ pub async fn list_resource_ids_for_user<T: KomodoResource>(
 /// Usable for Update and Alert queries. A target which was deleted
 /// matches only by a permission on every resource of its type, as
 /// with [check_user_target_access]. System targets (maintenance,
-/// variables, providers, users...) only match for admins, also in
+/// providers, users...) only match for admins, also in
 /// transparent mode, which covers the resources. A non admin's
 /// `incoming_query` may only match on values ([check_user_query]).
 pub async fn user_resource_target_query(

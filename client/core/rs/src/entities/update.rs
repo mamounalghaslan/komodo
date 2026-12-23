@@ -66,8 +66,7 @@ pub struct Update {
   /// The target resource to which this update refers
   pub target: ResourceTarget,
   /// Logs produced as the operation is performed. Their texts are
-  /// masked for users without Write on the target, and some hidden
-  /// without the Inspect permission (see
+  /// hidden from users without Write on the target (see
   /// [GetUpdate][crate::api::read::GetUpdate]).
   pub logs: Vec<Log>,
   /// The time the operation completed.
@@ -95,12 +94,12 @@ pub struct Update {
   #[serde(default, skip_serializing_if = "String::is_empty")]
   pub other_data: String,
   /// If the update is for resource config update, give the previous toml contents.
-  /// Masked for users without Write on the target (see
+  /// Hidden from users without Write on the target (see
   /// [GetUpdate][crate::api::read::GetUpdate]).
   #[serde(default, skip_serializing_if = "String::is_empty")]
   pub prev_toml: String,
   /// If the update is for resource config update, give the current (at time of Update) toml contents.
-  /// Masked for users without Write on the target (see
+  /// Hidden from users without Write on the target (see
   /// [GetUpdate][crate::api::read::GetUpdate]).
   #[serde(default, skip_serializing_if = "String::is_empty")]
   pub current_toml: String,
@@ -176,38 +175,6 @@ pub struct UpdateListItem {
   /// Some unstructured, operation specific data. Not for general usage.
   #[serde(default, skip_serializing_if = "String::is_empty")]
   pub other_data: String,
-}
-
-/// The stages of the logs which quote file contents: a Stack's
-/// resolved compose config, a file written to a Stack's repo / host,
-/// a Build's dockerfile written to its repo / host. All are from
-/// before v3, which has neither: history keeps them. Core
-/// returns their output only to users with Write or the Inspect
-/// permission on the Update's target, as it does the files cached on
-/// the resource (the writers name their logs with these, so the list
-/// stays complete).
-pub mod file_contents_stage {
-  /// The `docker compose config` output of a Stack deploy.
-  pub const COMPOSE_CONFIG: &str = "Compose Config";
-  /// The `docker stack config` output of a Swarm Stack deploy which
-  /// failed on it: the same resolved compose file. (Periphery before
-  /// 2.4 names it so too, so its logs are hidden the same way.)
-  pub const STACK_CONFIG: &str = "Stack Config";
-  /// WriteStackFileContents.
-  pub const STACK_FILE_TO_WRITE: &str = "File contents to write";
-  /// WriteSyncFileContents.
-  pub const SYNC_FILE: &str = "File contents";
-  /// WriteBuildFileContents.
-  pub const DOCKERFILE_TO_WRITE: &str = "Dockerfile to write";
-
-  /// Every stage above.
-  pub const ALL: [&str; 5] = [
-    COMPOSE_CONFIG,
-    STACK_CONFIG,
-    STACK_FILE_TO_WRITE,
-    SYNC_FILE,
-    DOCKERFILE_TO_WRITE,
-  ];
 }
 
 /// Represents the output of some command being run

@@ -3,7 +3,6 @@ import * as Types from "./types.js";
 export type ReadResponses = {
   GetVersion: Types.GetVersionResponse;
   GetCoreInfo: Types.GetCoreInfoResponse;
-  ListSecrets: Types.ListSecretsResponse;
 
   // ==== SERVER ====
   GetServersSummary: Types.GetServersSummaryResponse;
@@ -44,8 +43,6 @@ export type ReadResponses = {
   ListFullAlerters: Types.ListFullAlertersResponse;
 
   // ==== TAG ====
-  GetTag: Types.GetTagResponse;
-  ListTags: Types.ListTagsResponse;
 
   // ==== USER ====
   GetUsername: Types.GetUsernameResponse;
@@ -82,8 +79,6 @@ export type ReadResponses = {
   ListJobs: Types.ListJobsResponse;
 
   // ==== VARIABLE ====
-  GetVariable: Types.GetVariableResponse;
-  ListVariables: Types.ListVariablesResponse;
 
   // ==== ONBOARDING KEY ====
   ListOnboardingKeys: Types.ListOnboardingKeysResponse;
@@ -147,17 +142,8 @@ export type WriteResponses = {
   UpdatePermissionOnTarget: Types.UpdatePermissionOnTargetResponse;
 
   // ==== TAG ====
-  CreateTag: Types.Tag;
-  DeleteTag: Types.Tag;
-  RenameTag: Types.Tag;
-  UpdateTagColor: Types.Tag;
 
   // ==== VARIABLE ====
-  CreateVariable: Types.CreateVariableResponse;
-  UpdateVariableValue: Types.UpdateVariableValueResponse;
-  UpdateVariableDescription: Types.UpdateVariableDescriptionResponse;
-  UpdateVariableIsSecret: Types.UpdateVariableIsSecretResponse;
-  DeleteVariable: Types.DeleteVariableResponse;
 
   // ==== ALERT ====
   CloseAlert: Types.NoData;

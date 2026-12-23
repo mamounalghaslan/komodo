@@ -26,11 +26,8 @@ use periphery_client::api as periphery;
 use crate::{
   api::read::{ReadArgs, list_limit},
   helpers::{
-    inspect::inspect_for_user,
-    log_search::periphery_log_search_terms,
-    periphery_client,
-    query::{check_server_reachable, get_all_tags},
-    reachable_periphery_client,
+    log_search::periphery_log_search_terms, periphery_client,
+    query::check_server_reachable, reachable_periphery_client,
   },
   permission::get_check_permissions,
   resource,
@@ -48,7 +45,6 @@ impl Resolve<ReadArgs> for GetContainersSummary {
       None,
       user,
       PermissionLevel::Read.into(),
-      &[],
     )
     .await
     .context("failed to get servers from db")?;
@@ -89,21 +85,12 @@ impl Resolve<ReadArgs> for ListAllContainers {
     self,
     ReadArgs { user }: &ReadArgs,
   ) -> mogh_error::Result<ListAllContainersResponse> {
-    let all_tags = if self.tags.is_empty() {
-      vec![]
-    } else {
-      get_all_tags(None).await?
-    };
     let servers = resource::list_for_user::<Server>(
-      ServerQuery::builder()
-        .names(self.servers.clone())
-        .tags(self.tags)
-        .build(),
+      ServerQuery::builder().names(self.servers.clone()).build(),
       None,
       None,
       user,
       PermissionLevel::Read.into(),
-      &all_tags,
     )
     .await?;
 
@@ -214,7 +201,7 @@ impl Resolve<ReadArgs> for InspectContainer {
     let server = get_check_permissions::<Server>(
       &self.server,
       user,
-      PermissionLevel::Read.inspect(),
+      PermissionLevel::Write.inspect(),
     )
     .await?;
     check_server_reachable(&server, "inspect container").await?;
@@ -224,8 +211,7 @@ impl Resolve<ReadArgs> for InspectContainer {
         name: self.container,
       })
       .await?;
-    // Masked without Write on the Server.
-    Ok(inspect_for_user(res, user, &server.id).await?)
+    Ok(res)
   }
 }
 
@@ -328,7 +314,7 @@ impl Resolve<ReadArgs> for InspectNetwork {
     let server = get_check_permissions::<Server>(
       &self.server,
       user,
-      PermissionLevel::Read.inspect(),
+      PermissionLevel::Write.inspect(),
     )
     .await?;
     check_server_reachable(&server, "inspect network").await?;
@@ -338,8 +324,7 @@ impl Resolve<ReadArgs> for InspectNetwork {
         name: self.network,
       })
       .await?;
-    // Masked without Write on the Server.
-    Ok(inspect_for_user(res, user, &server.id).await?)
+    Ok(res)
   }
 }
 
@@ -390,7 +375,6 @@ async fn from_all_servers<T>(
     None,
     user,
     PermissionLevel::Read.into(),
-    &[],
   )
   .await
   .context("failed to get servers from db")?;
@@ -449,7 +433,7 @@ impl Resolve<ReadArgs> for InspectImage {
     let server = get_check_permissions::<Server>(
       &self.server,
       user,
-      PermissionLevel::Read.inspect(),
+      PermissionLevel::Write.inspect(),
     )
     .await?;
     check_server_reachable(&server, "inspect image").await?;
@@ -457,8 +441,7 @@ impl Resolve<ReadArgs> for InspectImage {
       .await?
       .request(periphery::docker::InspectImage { name: self.image })
       .await?;
-    // Masked without Write on the Server.
-    Ok(inspect_for_user(res, user, &server.id).await?)
+    Ok(res)
   }
 }
 
@@ -470,7 +453,7 @@ impl Resolve<ReadArgs> for ListImageHistory {
     let server = get_check_permissions::<Server>(
       &self.server,
       user,
-      PermissionLevel::Read.inspect(),
+      PermissionLevel::Write.inspect(),
     )
     .await?;
     check_server_reachable(&server, "get image history").await?;
@@ -478,8 +461,7 @@ impl Resolve<ReadArgs> for ListImageHistory {
       .await?
       .request(periphery::docker::ImageHistory { name: self.image })
       .await?;
-    // Masked without Write on the Server.
-    Ok(inspect_for_user(res, user, &server.id).await?)
+    Ok(res)
   }
 }
 
@@ -547,7 +529,7 @@ impl Resolve<ReadArgs> for InspectVolume {
     let server = get_check_permissions::<Server>(
       &self.server,
       user,
-      PermissionLevel::Read.inspect(),
+      PermissionLevel::Write.inspect(),
     )
     .await?;
     check_server_reachable(&server, "inspect volume").await?;
@@ -555,8 +537,7 @@ impl Resolve<ReadArgs> for InspectVolume {
       .await?
       .request(periphery::docker::InspectVolume { name: self.volume })
       .await?;
-    // Masked without Write on the Server.
-    Ok(inspect_for_user(res, user, &server.id).await?)
+    Ok(res)
   }
 }
 

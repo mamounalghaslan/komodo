@@ -18,23 +18,19 @@ use komodo_client::entities::{
   monitor_settings::MonitorSettings,
   permission::{PermissionLevel, PermissionLevelAndSpecifics},
   server::{Server, ServerState},
-  tag::{Tag, TagColor},
   user::{User, admin_service_user},
   user_group::UserGroup,
 };
 
 use crate::{
   config::core_config,
-  helpers::status::{
-    NotFoundContext as _, bad_request, conflict,
-    conflict_on_duplicate, forbidden,
-  },
+  helpers::status::{NotFoundContext as _, bad_request, conflict},
   permission::get_user_permission_on_resource,
   state::{db_client, server_status_cache},
 };
 
 /// The query operators a non admin's raw query (the `query` of
-/// ListUpdates, ListAlerts and ListTags) may use: matching on values.
+/// ListUpdates and ListAlerts) may use: matching on values.
 /// The others evaluate expressions (`$expr`, `$where`, `$function`,
 /// ...), which MongoDB may run on documents the permission filter
 /// excludes before it excludes them: one which fails to evaluate
@@ -141,9 +137,8 @@ const LOG_QUERY_FIELDS: &[&str] =
 /// are stored encrypted, or anything below it), the `logs` as a whole,
 /// or a log's `command`, `stdout` or `stderr`, at any depth of `$and`
 /// / `$or` / `$nor`, under `$not`, and inside an `$elemMatch` (or an
-/// `$all` of them) on the logs. GetUpdate masks those texts for users
-/// without Write (and hides the ones quoting files without Inspect),
-/// while a query matching on them (eg. a `$regex` on `logs.stdout`)
+/// `$all` of them) on the logs. GetUpdate hides those texts from users
+/// without Write, while a query matching on them (eg. a `$regex` on `logs.stdout`)
 /// tells, by which Updates it lists, what they hold character by
 /// character: of the texts stored in plaintext (Updates from before
 /// v2.4 until the pass of a start encrypts them). A query may still
@@ -276,7 +271,7 @@ fn update_text_refused(field: &str) -> anyhow::Error {
   bad_request(format!(
     "The query can't name '{field}': the texts of an Update (its tomls, and \
     the command and output of its logs) are read through GetUpdate, which \
-    masks them for users without Write. The logs can be matched on \
+    hides them from users without Write. The logs can be matched on \
     'logs.stage', 'logs.success', 'logs.start_ts' and 'logs.end_ts'."
   ))
 }
@@ -320,77 +315,6 @@ pub async fn get_cached_server_state(id: &String) -> ServerState {
     .await
     .map(|status| status.state)
     .unwrap_or_default()
-}
-
-/// Creates a tag owned by `user`. Refused for a non admin while
-/// `disable_non_admin_create` is set (`403`), and for a name which
-/// is an ObjectId (`400`): tags are looked up by id or name.
-pub async fn create_tag(
-  name: String,
-  color: Option<TagColor>,
-  user: &User,
-) -> anyhow::Result<Tag> {
-  if core_config().disable_non_admin_create && !user.admin {
-    return Err(forbidden("Non admins cannot create tags"));
-  }
-
-  if ObjectId::from_str(&name).is_ok() {
-    return Err(bad_request("Tag name cannot be ObjectId"));
-  }
-
-  let mut tag = Tag {
-    id: Default::default(),
-    name,
-    color: color.unwrap_or_default(),
-    owner: user.id.clone(),
-  };
-
-  tag.id = db_client()
-    .tags
-    .insert_one(&tag)
-    .await
-    .map_err(|e| {
-      conflict_on_duplicate(e, || {
-        format!("Tag '{}' already exists", tag.name)
-      })
-    })
-    .context("failed to create tag on db")?
-    .inserted_id
-    .as_object_id()
-    .context("inserted_id is not ObjectId")?
-    .to_string();
-
-  Ok(tag)
-}
-
-pub async fn get_tag(id_or_name: &str) -> anyhow::Result<Tag> {
-  db_client()
-    .tags
-    .find_one(id_or_name_filter(id_or_name))
-    .await
-    .context("failed to query mongo for tag")?
-    .with_not_found_context(|| {
-      format!("no tag found matching {id_or_name}")
-    })
-}
-
-pub async fn get_tag_check_owner(
-  id_or_name: &str,
-  user: &User,
-) -> anyhow::Result<Tag> {
-  let tag = get_tag(id_or_name).await?;
-  if user.admin || tag.owner == user.id {
-    return Ok(tag);
-  }
-  Err(forbidden("User must be tag owner or admin"))
-}
-
-pub async fn get_all_tags(
-  filter: impl Into<Option<Document>>,
-) -> anyhow::Result<Vec<Tag>> {
-  find_collect(&db_client().tags, filter, None)
-    .await
-    .context("failed to query db for tags")
 }
 
 /// The UserGroups the user may list (ListUserGroups): every one for

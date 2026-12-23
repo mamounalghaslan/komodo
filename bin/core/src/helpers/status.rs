@@ -75,7 +75,7 @@ pub fn is_duplicate_key(
 
 /// A write refused for a taken unique key ([is_duplicate_key]),
 /// anywhere in the error's chain: a [Conflict] (`409`) saying what is
-/// `taken` (eg. "Tag 'prod' already exists"). The unique indexes are
+/// `taken` (eg. "Server 'prod' already exists"). The unique indexes are
 /// what keeps names unique, also against a create racing another, and
 /// their error is no server failure: it quotes the backend's index
 /// and key (`E11000 duplicate key error collection: ...`), which a
@@ -129,7 +129,7 @@ pub fn request_object_id(id: &str) -> anyhow::Result<ObjectId> {
 }
 
 /// Nothing matches what the request names (by id or name), eg. a
-/// resource, user or variable. Only for what the request names,
+/// resource or user. Only for what the request names,
 /// directly or in a config it submits: not for a lookup which
 /// finds the database inconsistent, which stays `500`.
 #[derive(Debug)]
@@ -295,7 +295,7 @@ mod tests {
       CommandError, Error, ErrorKind, InsertManyError, WriteError,
       WriteFailure,
     };
-    let errmsg = "E11000 duplicate key error collection: komodo.Tag index: name_1 dup key: { name: \"prod\" }";
+    let errmsg = "E11000 duplicate key error collection: komodo.Server index: name_1 dup key: { name: \"prod\" }";
     let json = |code: i32| serde_json::json!({ "code": code, "codeName": "", "errmsg": errmsg });
     let write = |code| {
       Error::from(ErrorKind::Write(WriteFailure::WriteError(
@@ -317,14 +317,14 @@ mod tests {
         .unwrap(),
       ))
     };
-    let taken = || String::from("Tag 'prod' already exists");
+    let taken = || String::from("Server 'prod' already exists");
     for e in [write(11000), command(11000), insert_many(11000)] {
       assert!(is_duplicate_key(&e));
       let e = conflict_on_duplicate(e, taken)
-        .context("Failed to create tag");
+        .context("Failed to create Server");
       assert_eq!(
         format!("{e:#}"),
-        "Failed to create tag: Tag 'prod' already exists"
+        "Failed to create Server: Server 'prod' already exists"
       );
       assert_eq!(
         marked_status(e.into()).status,
@@ -358,17 +358,15 @@ mod tests {
     use database::mungos::{
       by_id::update_one_by_id, mongodb::bson::doc,
     };
-    use komodo_client::entities::tag::Tag;
+    use komodo_client::entities::server::Server;
     let db =
       crate::helpers::index_use::live_database("duplicate_keys")
         .await;
     let client =
       database::Client::from_database(db.clone()).await.unwrap();
-    let tag = |name: &str| Tag {
-      id: String::new(),
+    let server = |name: &str| Server {
       name: name.to_string(),
-      owner: String::new(),
-      color: Default::default(),
+      ..Default::default()
     };
     let status = |e: anyhow::Error| {
       marked_status(
@@ -376,19 +374,20 @@ mod tests {
       )
       .status
     };
-    client.tags.insert_one(tag("prod")).await.unwrap();
-    let e = client.tags.insert_one(tag("prod")).await.unwrap_err();
+    client.servers.insert_one(server("prod")).await.unwrap();
+    let e =
+      client.servers.insert_one(server("prod")).await.unwrap_err();
     assert!(is_duplicate_key(&e), "{e:?}");
     assert_eq!(status(e.into()), StatusCode::CONFLICT);
     let e = client
-      .tags
-      .insert_many([tag("new"), tag("prod")])
+      .servers
+      .insert_many([server("new"), server("prod")])
       .await
       .unwrap_err();
     assert!(is_duplicate_key(&e), "{e:?}");
     let dev = client
-      .tags
-      .insert_one(tag("dev"))
+      .servers
+      .insert_one(server("dev"))
       .await
       .unwrap()
       .inserted_id
@@ -396,7 +395,7 @@ mod tests {
       .unwrap()
       .to_hex();
     let e = update_one_by_id(
-      &client.tags,
+      &client.servers,
       &dev,
       doc! { "$set": { "name": "prod" } },
       None,

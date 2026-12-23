@@ -1,8 +1,4 @@
-use std::{
-  collections::{HashMap, HashSet},
-  future::Future,
-  str::FromStr,
-};
+use std::{collections::HashMap, future::Future, str::FromStr};
 
 use anyhow::{Context, anyhow};
 use database::{
@@ -29,7 +25,6 @@ use komodo_client::entities::{
     PermissionLevel, PermissionLevelAndSpecifics, SpecificPermission,
   },
   resource::{AddFilters, Resource, ResourceQuery},
-  tag::Tag,
   to_general_name,
   update::Update,
   user::User,
@@ -44,9 +39,9 @@ use crate::{
   helpers::{
     all_resources::refresh_all_resources_cache,
     create_permission, flatten_document,
-    query::{create_tag, get_tag, id_or_name_filter},
+    query::id_or_name_filter,
     status::{
-      NotFound, NotFoundContext as _, bad_request, conflict,
+      NotFoundContext as _, bad_request, conflict,
       conflict_on_duplicate,
     },
     update::{add_update, make_update},
@@ -63,10 +58,9 @@ mod server;
 
 pub use server::{
   PeripheryKey, ServerKeyRotation, check_key_free, key_pin_lock,
-  key_taken, lock_key_rotation, may_name_server,
-  periphery_before_v2_4, pins_post_quantum,
+  lock_key_rotation, may_name_server, periphery_before_v2_4,
   promote_pending_public_key, rotate_server_keys, server_with_key,
-  update_server_key, update_server_public_key,
+  update_server_key,
 };
 
 /// Implement on each Komodo resource for common methods
@@ -111,6 +105,13 @@ pub trait KomodoResource {
   fn resource_target(id: impl Into<String>) -> ResourceTarget;
 
   fn coll() -> &'static Collection<Resource<Self::Config, Self::Info>>;
+
+  /// What a document of [KomodoResource::coll] has to match, for Core
+  /// to know the resource at all. Every query for resources which
+  /// aren't given by their id adds it, see [known].
+  fn known_filter() -> Document {
+    Document::new()
+  }
 
   /// The resources of this type in the all resources cache
   /// ([crate::state::all_resources_cache]), reloaded after every
@@ -251,6 +252,16 @@ pub trait KomodoResource {
 
 // Methods
 
+/// The `filter` for only those resources Core knows
+/// ([KomodoResource::known_filter]).
+pub fn known<T: KomodoResource>(
+  filter: impl Into<Option<Document>>,
+) -> Document {
+  let mut filter = filter.into().unwrap_or_default();
+  filter.extend(T::known_filter());
+  filter
+}
+
 // ======
 // GET
 // ======
@@ -264,7 +275,7 @@ pub async fn get<T: KomodoResource>(
     return Err(bad_request(empty_name_or_id::<T>()));
   }
   T::coll()
-    .find_one(id_or_name_filter(id_or_name))
+    .find_one(known::<T>(id_or_name_filter(id_or_name)))
     .await
     .context("Failed to query db for resource")?
     .with_not_found_context(|| {
@@ -293,7 +304,7 @@ pub async fn list_all_resources<T: KomodoResource>(
     .sort(doc! { "name": 1 })
     .limit(limit)
     .skip(skip);
-  find_collect(T::coll(), filters, options.build())
+  find_collect(T::coll(), known::<T>(filters), options.build())
     .await
     .with_context(|| {
       format!("Failed to pull {}s from mongo", T::resource_type())
@@ -317,7 +328,7 @@ pub struct ListItemsQueryOptions<T: KomodoResource> {
 /// stored on the database, so they cannot be part of the db query.
 /// Stops pulling from the cursor as soon as the page is full.
 pub async fn list_items_for_user<T: KomodoResource>(
-  mut query: ResourceQuery<T::QuerySpecifics>,
+  query: ResourceQuery<T::QuerySpecifics>,
   ListItemsQueryOptions {
     limit,
     page,
@@ -326,10 +337,8 @@ pub async fn list_items_for_user<T: KomodoResource>(
   }: ListItemsQueryOptions<T>,
   user: &User,
   permission: PermissionLevelAndSpecifics,
-  all_tags: &[Tag],
   filter: impl Fn(&T::ListItem) -> bool,
 ) -> anyhow::Result<Vec<T::ListItem>> {
-  validate_resource_query_tags(&mut query, all_tags)?;
   let mut filters = Document::new();
   query.add_filters(&mut filters);
 
@@ -349,8 +358,11 @@ pub async fn list_items_for_user<T: KomodoResource>(
     ListItemSort::InMemory(_) => doc! { "name": 1 },
   };
 
-  let mut cursor =
-    T::coll().find(filters).sort(sort).await.with_context(|| {
+  let mut cursor = T::coll()
+    .find(known::<T>(filters))
+    .sort(sort)
+    .await
+    .with_context(|| {
       format!("Failed to query db for {}s", T::resource_type())
     })?;
 
@@ -433,29 +445,14 @@ pub type InMemoryListItemSortFn<I> =
   Box<dyn Fn(&I, &I) -> std::cmp::Ordering + Send>;
 
 pub async fn list_for_user<T: KomodoResource>(
-  mut query: ResourceQuery<T::QuerySpecifics>,
+  query: ResourceQuery<T::QuerySpecifics>,
   limit: impl Into<Option<i64>>,
   skip: impl Into<Option<u64>>,
   user: &User,
   permission: PermissionLevelAndSpecifics,
-  all_tags: &[Tag],
 ) -> anyhow::Result<Vec<T::ListItem>> {
-  validate_resource_query_tags(&mut query, all_tags)?;
   let mut filters = Document::new();
   query.add_filters(&mut filters);
-  list_for_user_using_document::<T>(
-    filters, limit, skip, user, permission,
-  )
-  .await
-}
-
-pub async fn list_for_user_using_document<T: KomodoResource>(
-  filters: Document,
-  limit: impl Into<Option<i64>>,
-  skip: impl Into<Option<u64>>,
-  user: &User,
-  permission: PermissionLevelAndSpecifics,
-) -> anyhow::Result<Vec<T::ListItem>> {
   let list = list_resources_for_user::<T>(
     filters, limit, skip, user, permission,
   )
@@ -473,18 +470,16 @@ pub async fn list_for_user_using_document<T: KomodoResource>(
 /// `filter` receives each resource by value, and returns
 /// `Some(resource)` to keep it in the results, or `None` to drop it.
 pub async fn list_full_for_user_filtered<T: KomodoResource, F>(
-  mut query: ResourceQuery<T::QuerySpecifics>,
+  query: ResourceQuery<T::QuerySpecifics>,
   limit: u64,
   page: u64,
   user: &User,
   permission: PermissionLevelAndSpecifics,
-  all_tags: &[Tag],
   filter: impl Fn(Resource<T::Config, T::Info>) -> F,
 ) -> anyhow::Result<Vec<Resource<T::Config, T::Info>>>
 where
   F: Future<Output = Option<Resource<T::Config, T::Info>>> + Send,
 {
-  validate_resource_query_tags(&mut query, all_tags)?;
   let mut filters = Document::new();
   query.add_filters(&mut filters);
   let permits =
@@ -501,14 +496,12 @@ where
 }
 
 pub async fn list_full_for_user<T: KomodoResource>(
-  mut query: ResourceQuery<T::QuerySpecifics>,
+  query: ResourceQuery<T::QuerySpecifics>,
   limit: impl Into<Option<i64>>,
   skip: impl Into<Option<u64>>,
   user: &User,
   permissions: PermissionLevelAndSpecifics,
-  all_tags: &[Tag],
 ) -> anyhow::Result<Vec<Resource<T::Config, T::Info>>> {
-  validate_resource_query_tags(&mut query, all_tags)?;
   let mut filters = Document::new();
   query.add_filters(&mut filters);
   list_resources_for_user::<T>(
@@ -552,7 +545,7 @@ pub async fn list_all_resources_skipping_invalid<
 ) -> anyhow::Result<Vec<Resource<T::Config, T::Info>>> {
   let mut cursor = T::coll()
     .clone_with_type::<RawDocumentBuf>()
-    .find(filter.into().unwrap_or_default())
+    .find(known::<T>(filter))
     .await
     .with_context(|| {
       format!("Failed to query {}s on db", T::resource_type())
@@ -627,16 +620,16 @@ pub async fn create<T: KomodoResource>(
 
   // Ensure an existing resource with same name doesn't already exist
   // The database indexing also ensures this but doesn't give a good error message.
-  if T::coll()
+  if let Some(holder) = T::coll()
+    .clone_with_type::<Document>()
     .find_one(doc! { "name": &name })
     .await
     .context(
       "Failed to check existing resources for duplicate name check",
     )?
-    .is_some()
   {
     return Err(
-      anyhow!("Resource with name '{}' already exists", name)
+      name_taken(T::resource_type(), &name, &holder)
         .status_code(StatusCode::CONFLICT),
     );
   }
@@ -655,8 +648,6 @@ pub async fn create<T: KomodoResource>(
     id: ObjectId::new().to_hex(),
     name,
     description: Default::default(),
-    template: Default::default(),
-    tags: Default::default(),
     config: config.into(),
     info: if let Some(info) = info {
       info
@@ -854,15 +845,11 @@ fn update_response<T: KomodoResource>(
 
 pub struct ResourceMetaUpdate {
   pub description: Option<String>,
-  pub template: Option<bool>,
-  pub tags: Option<Vec<String>>,
 }
 
 impl ResourceMetaUpdate {
   pub fn is_none(&self) -> bool {
     self.description.is_none()
-      && self.template.is_none()
-      && self.tags.is_none()
   }
 }
 
@@ -881,11 +868,7 @@ pub async fn update_meta<T: KomodoResource>(
   if meta.is_none() {
     return Ok(());
   }
-  let tags = match &meta.tags {
-    Some(tags) => Some(resolve_tag_ids(tags, user).await?),
-    None => None,
-  };
-  let set = meta_set(meta.description, meta.template, tags);
+  let set = meta_set(meta.description);
   // By the id of the resource the permission was checked on, so a
   // rename meanwhile can't move the write to another resource.
   T::coll()
@@ -895,75 +878,17 @@ pub async fn update_meta<T: KomodoResource>(
     )
     .await?;
   // No all resources cache reload: its readers go by the names,
-  // ids and configs, never the description, template or tags.
+  // ids and configs, never the description.
   Ok(())
 }
 
-/// The `$set` of a meta update with the tags resolved to ids.
-fn meta_set(
-  description: Option<String>,
-  template: Option<bool>,
-  tag_ids: Option<Vec<String>>,
-) -> Document {
+/// The `$set` of a meta update.
+fn meta_set(description: Option<String>) -> Document {
   let mut set = Document::new();
   if let Some(description) = description {
     set.insert("description", description);
   }
-  if let Some(template) = template {
-    set.insert("template", template);
-  }
-  if let Some(tag_ids) = tag_ids {
-    set.insert("tags", tag_ids);
-  }
   set
-}
-
-/// The ids of the tags given by id or name, creating the ones which
-/// don't exist yet. Fails, with the first error (eg. a non admin may
-/// not create tags while `disable_non_admin_create` is set, `403`),
-/// rather than tagging the resource with the others and answering
-/// success.
-async fn resolve_tag_ids(
-  tags: &[String],
-  user: &User,
-) -> anyhow::Result<Vec<String>> {
-  let mut unique = HashSet::new();
-  let tags = tags
-    .iter()
-    .filter(|tag| unique.insert(tag.as_str()))
-    .collect::<Vec<_>>();
-  join_all(tags.into_iter().map(|tag| async move {
-    match get_tag(tag).await {
-      Ok(tag) => Ok(tag.id),
-      Err(e) if e.downcast_ref::<NotFound>().is_some() => {
-        match create_tag(tag.clone(), None, user).await {
-          Ok(tag) => Ok(tag.id),
-          // Created by another request meanwhile.
-          Err(e) => {
-            get_tag(tag).await.map(|tag| tag.id).map_err(|_| e)
-          }
-        }
-      }
-      Err(e) => Err(e),
-    }
-    .with_context(|| format!("Failed to add tag '{tag}'"))
-  }))
-  .await
-  .into_iter()
-  .collect()
-}
-
-pub async fn remove_tag_from_all<T: KomodoResource>(
-  tag_id: &str,
-) -> anyhow::Result<()> {
-  T::coll()
-    .update_many(
-      doc! { "tags": tag_id },
-      doc! { "$pull": { "tags": tag_id } },
-    )
-    .await
-    .context("Failed to remove tag from resources")?;
-  Ok(())
 }
 
 // =======
@@ -1053,15 +978,14 @@ async fn write_name_in(
     || format!("{resource_type} with name '{name}' already exists");
   // Like create: the unique index refuses a taken name too,
   // but with the index error.
-  if collection
+  if let Some(holder) = collection
     .find_one(doc! { "name": name, "_id": { "$ne": id } })
     .await
     .context(
       "Failed to check existing resources for duplicate name check",
     )?
-    .is_some()
   {
-    return Err(conflict(taken()));
+    return Err(name_taken(resource_type, name, &holder));
   }
   collection
     .update_one(
@@ -1078,6 +1002,26 @@ async fn write_name_in(
     // Taken meanwhile.
     .map_err(|e| conflict_on_duplicate(e, taken))?;
   Ok(())
+}
+
+/// The refusal (`409`) of a name which another resource, the one with
+/// the document `holder`, has. A server template of 2.4 is listed
+/// nowhere ([KomodoResource::known_filter]), so it is told apart.
+fn name_taken(
+  resource_type: ResourceTargetVariant,
+  name: &str,
+  holder: &Document,
+) -> anyhow::Error {
+  if resource_type == ResourceTargetVariant::Server
+    && holder.get_bool("template").unwrap_or_default()
+  {
+    return conflict(format!(
+      "A server template of Komodo 2.4 is named '{name}'. Komodo no longer shows templates, but keeps them in the database. Take another name, or rename or delete the template there (collection 'Server')"
+    ));
+  }
+  conflict(format!(
+    "{resource_type} with name '{name}' already exists"
+  ))
 }
 
 /// The error of a write refused as the resource is busy: an action
@@ -1333,26 +1277,6 @@ impl AlerterSweep {
 }
 
 // =======
-
-pub fn validate_resource_query_tags<T: Default + std::fmt::Debug>(
-  query: &mut ResourceQuery<T>,
-  all_tags: &[Tag],
-) -> anyhow::Result<()> {
-  query.tags = query
-    .tags
-    .iter()
-    .map(|tag| {
-      all_tags
-        .iter()
-        .find(|t| t.name == *tag || t.id == *tag)
-        .map(|tag| tag.id.clone())
-        .with_not_found_context(|| {
-          format!("No tag found matching name or id: {tag}")
-        })
-    })
-    .collect::<anyhow::Result<Vec<_>>>()?;
-  Ok(())
-}
 
 #[instrument("DeleteAllPermissionsOnResource")]
 pub async fn delete_all_permissions_on_resource<T>(target: T)
@@ -1634,19 +1558,10 @@ mod tests {
 
   #[test]
   fn meta_updates_set_only_the_given_fields() {
-    assert_eq!(meta_set(None, None, None), Document::new());
+    assert_eq!(meta_set(None), Document::new());
     assert_eq!(
-      meta_set(
-        Some(String::from("web")),
-        None,
-        Some(vec![String::from("tag-id")])
-      ),
-      doc! { "description": "web", "tags": ["tag-id"] }
-    );
-    // Clearing every tag is an update too.
-    assert_eq!(
-      meta_set(None, Some(false), Some(Vec::new())),
-      doc! { "template": false, "tags": [] }
+      meta_set(Some(String::from("web"))),
+      doc! { "description": "web" }
     );
   }
 

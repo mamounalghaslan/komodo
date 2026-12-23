@@ -16,8 +16,7 @@ use reqwest::StatusCode;
 use crate::{
   api::write::WriteArgs,
   helpers::{
-    query::get_all_tags, status::conflict_on_duplicate,
-    user::check_can_make_credentials,
+    status::conflict_on_duplicate, user::check_can_make_credentials,
   },
   state::db_client,
 };
@@ -53,8 +52,7 @@ struct OnboardingKeyPair {
 /// derivation, so `prod` or the Server's name would be an onboarding
 /// key anyone can find by trying values (offline against the public
 /// key, or against Core's Periphery login), and onboard a Periphery
-/// of their own with (or, with `privileged`, take over an existing
-/// Server's identity). A value reading as the path of a key file is
+/// of their own with. A value reading as the path of a key file is
 /// refused too, rather than taken as the key its text makes. Every
 /// refusal is a `400` with [INVALID_CHOSEN_KEY] and mogh_pki's
 /// reason, never the value. An empty one is no choice: a key is
@@ -108,8 +106,6 @@ impl Resolve<WriteArgs> for CreateOnboardingKey {
       operator = admin.id,
       name = self.name,
       expires = self.expires,
-      tags = format!("{:?}", self.tags),
-      copy_server = self.copy_server,
     )
   )]
   async fn resolve(
@@ -128,21 +124,6 @@ impl Resolve<WriteArgs> for CreateOnboardingKey {
       public_key,
       post_quantum,
     } = onboarding_key_pair(self.private_key)?;
-    let tags = if self.tags.is_empty() {
-      self.tags
-    } else {
-      // fix_tags by ensuring existence, and force replace with tag name.
-      let all_tags = get_all_tags(None).await?;
-      self
-        .tags
-        .into_iter()
-        .filter_map(|tag| {
-          let tag =
-            all_tags.iter().find(|t| t.id == tag || t.name == tag)?;
-          Some(tag.name.clone())
-        })
-        .collect()
-    };
     let onboarding_key = OnboardingKey {
       public_key,
       post_quantum,
@@ -151,9 +132,6 @@ impl Resolve<WriteArgs> for CreateOnboardingKey {
       onboarded: Default::default(),
       created_at: komodo_timestamp(),
       expires: self.expires,
-      tags,
-      privileged: self.privileged,
-      copy_server: self.copy_server,
     };
     let db = db_client();
     // Create the key
@@ -234,33 +212,6 @@ impl Resolve<WriteArgs> for UpdateOnboardingKey {
 
     if let Some(expires) = self.expires {
       update.insert("expires", expires);
-    }
-
-    if let Some(tags) = self.tags {
-      let tags = if tags.is_empty() {
-        tags
-      } else {
-        // fix_tags by ensuring existence, and force replace with tag name.
-        let all_tags = get_all_tags(None).await?;
-        tags
-          .into_iter()
-          .filter_map(|tag| {
-            let tag = all_tags
-              .iter()
-              .find(|t| t.id == tag || t.name == tag)?;
-            Some(tag.name.clone())
-          })
-          .collect()
-      };
-      update.insert("tags", tags);
-    }
-
-    if let Some(privileged) = self.privileged {
-      update.insert("privileged", privileged);
-    }
-
-    if let Some(copy_server) = self.copy_server {
-      update.insert("copy_server", copy_server);
     }
 
     db_client()

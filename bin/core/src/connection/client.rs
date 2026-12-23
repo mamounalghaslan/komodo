@@ -156,7 +156,7 @@ impl PeripheryConnection {
     }
 
     self
-      .handle_login::<_, ClientLoginFlow>(socket, identifiers, true)
+      .handle_login::<_, ClientLoginFlow>(socket, identifiers)
       .await
   }
 }

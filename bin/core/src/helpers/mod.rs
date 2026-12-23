@@ -21,10 +21,8 @@ pub mod channel;
 pub mod core_key_rotation;
 #[cfg(test)]
 pub mod index_use;
-pub mod inspect;
 pub mod log_search;
 pub mod maintenance;
-pub mod mask;
 pub mod prune;
 pub mod query;
 pub mod refusal;

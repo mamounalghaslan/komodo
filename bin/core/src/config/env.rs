@@ -83,14 +83,12 @@ const FLAT_PREFIXES: [(&str, &str); 5] = [
 /// Core's environment variables, see the module docs. The table is
 /// derived from the config type: every leaf of `CoreConfig::default()`
 /// (as it serializes, so a field added to the config gets its
-/// variable with it), named `KOMODO_` and its path uppercased, but
-/// for the map read from config files only (`secrets`). The older
-/// names, the keys a field is also read under and the tables spelled
+/// variable with it), named `KOMODO_` and its path uppercased. The
+/// older names, the keys a field is also read under and the tables spelled
 /// flat are listed here, as the type doesn't carry them.
 pub(super) fn core_env_source() -> EnvSource {
   let env = EnvSource::new("KOMODO_")
     .fields_of(&CoreConfig::default())
-    .without(["secrets"])
     // Empty in the default, which `DatabaseConfig` leaves out as
     // it serializes (it serializes elsewhere too, the skips stay).
     .fields([

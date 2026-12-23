@@ -11,6 +11,7 @@
 //! features 3.0 doesn't have, nor types for.
 
 use std::{
+  collections::HashMap,
   io::ErrorKind,
   path::{Path, PathBuf},
   time::Duration,
@@ -36,14 +37,17 @@ use komodo_client::entities::{
 
 use crate::{
   auth::accounts::{Account, LogIn, who_can_log_in},
-  config::core_config,
+  config::{self, core_config},
+  encryption::{self, ALERTER_ENDPOINT_URL},
   helpers::{timezone::named_timezone, update::insert_update},
   jobs::{job_timezone, parse_time},
   state::db_client,
 };
 
+mod addresses;
 mod claim;
 
+use addresses::{References, has_references};
 use claim::Claim;
 
 /// The name of the backup in the backups folder. Not a date, so
@@ -67,6 +71,7 @@ pub async fn upgrade_to_v3() -> anyhow::Result<()> {
     backups_folder: &core_config().backups_folder,
     timezone: job_timezone(),
     now: Timestamp::now(),
+    config_secrets: config::old_secrets,
     claim: Claim::new(db_client().upgrades.clone(), CLAIM_LOST_AFTER),
   }
   .run(&STEPS)
@@ -79,17 +84,19 @@ enum Step {
   ServerRules,
   Jobs,
   Alerters,
+  AlertAddresses,
   OpenAlerts,
   OnboardingKeys,
   Summary,
 }
 
 /// In the order they run.
-const STEPS: [Step; 7] = [
+const STEPS: [Step; 8] = [
   Step::Backup,
   Step::ServerRules,
   Step::Jobs,
   Step::Alerters,
+  Step::AlertAddresses,
   Step::OpenAlerts,
   Step::OnboardingKeys,
   Step::Summary,
@@ -103,6 +110,7 @@ impl Step {
       Step::ServerRules => "3.0.0/server-rules",
       Step::Jobs => "3.0.0/jobs",
       Step::Alerters => "3.0.0/alerters",
+      Step::AlertAddresses => "3.0.0/alert-addresses",
       Step::OpenAlerts => "3.0.0/open-alerts",
       Step::OnboardingKeys => "3.0.0/onboarding-keys",
       Step::Summary => "3.0.0/summary",
@@ -122,6 +130,8 @@ struct Upgrade<'a> {
   /// The time zone the jobs run in.
   timezone: TimeZone,
   now: Timestamp,
+  /// Reads the `secrets` of 2.4's config files.
+  config_secrets: fn() -> anyhow::Result<HashMap<String, String>>,
   claim: Claim,
 }
 
@@ -170,6 +180,7 @@ impl Upgrade<'_> {
         Step::ServerRules => self.server_rules().await,
         Step::Jobs => self.jobs().await,
         Step::Alerters => self.alerters().await,
+        Step::AlertAddresses => self.alert_addresses().await,
         Step::OpenAlerts => self.open_alerts().await,
         Step::OnboardingKeys => self.onboarding_keys().await,
         Step::Summary => self.summary().await,
@@ -366,7 +377,10 @@ impl Upgrade<'_> {
       let name = server.get_str("name").unwrap_or_default();
       let config = server.get_document("config")?;
       let (rule, old) = disk_rule(config);
-      notes.push(disk_rule_note(name, &rule, old));
+      // The summary says something else about a template.
+      if !is_template(server) {
+        notes.push(disk_rule_note(name, &rule, old));
+      }
       rules.push((server.get("_id"), to_bson(&rule)?));
     }
     self.keep_notes(Step::ServerRules, notes).await?;
@@ -485,6 +499,81 @@ impl Upgrade<'_> {
         .context("Failed to convert an alert destination")?;
     }
     self.record(Step::Alerters, Vec::new()).await
+  }
+
+  /// Fills in the Variables and secrets the addresses of the alert
+  /// destinations refer to, as 2.4 did at each alert: Komodo no longer
+  /// has either. An address with one which isn't there stays as it is,
+  /// for the admin to see what it was meant to be.
+  async fn alert_addresses(&self) -> anyhow::Result<()> {
+    const URL: &str = "config.endpoint.params.url";
+    let mut found = Vec::new();
+    for alerter in
+      self.find("Alerter", Document::new(), "name").await?
+    {
+      let name = alerter.get_str("name").unwrap_or_default();
+      let (Ok(id), Some(stored)) =
+        (alerter.get_object_id("_id"), endpoint_url(&alerter))
+      else {
+        continue;
+      };
+      match encryption::open(
+        stored,
+        ALERTER_ENDPOINT_URL,
+        &id.to_hex(),
+      ) {
+        Ok(url) if has_references(&url) => {
+          found.push((id, name.to_string(), stored.to_string(), url));
+        }
+        Ok(_) => {}
+        // Was no use before either.
+        Err(e) => warn!(
+          "The address of the alert destination '{name}' can't be decrypted, set it again | {e:#}"
+        ),
+      }
+    }
+    let mut notes = Vec::new();
+    let mut changes = Vec::new();
+    if !found.is_empty() {
+      let references = self.references().await?;
+      for (id, name, stored, url) in found {
+        let Some(url) = references.fill_in(&url) else {
+          notes.push(note(UNKNOWN_REFERENCE, name));
+          continue;
+        };
+        let url =
+          encryption::seal(&url, ALERTER_ENDPOINT_URL, &id.to_hex())
+            .with_context(|| {
+              format!("Failed to encrypt the address of '{name}'")
+            })?;
+        notes.push(note(FILLED_IN, name));
+        changes.push((id, stored, url));
+      }
+    }
+    self.keep_notes(Step::AlertAddresses, notes).await?;
+    for (id, stored, url) in changes {
+      self
+        .collection("Alerter")
+        .update_one(
+          doc! { "_id": id, URL: stored },
+          doc! { "$set": { URL: url } },
+        )
+        .await
+        .context("Failed to set the address of a destination")?;
+    }
+    self.record(Step::AlertAddresses, Vec::new()).await
+  }
+
+  /// What an address can refer to.
+  async fn references(&self) -> anyhow::Result<References> {
+    // It can fetch a config file over the network, and blocks.
+    let secrets = tokio::task::spawn_blocking(self.config_secrets)
+      .await
+      .context("Reading the secrets of the config files panicked")?
+      .context("Failed to read the secrets of the config files")?;
+    let variables =
+      self.find("Variable", Document::new(), "name").await?;
+    Ok(References::new(&variables, secrets))
   }
 
   /// Resolves the open alerts nothing would resolve any more.
@@ -611,6 +700,16 @@ impl Upgrade<'_> {
           .extend(kept.iter().filter_map(Bson::as_document).cloned());
       }
     }
+    for (collection, title) in
+      [("Server", SERVER_TEMPLATES), ("Alerter", ALERTER_TEMPLATES)]
+    {
+      let templates = self
+        .find(collection, doc! { "template": true }, "name")
+        .await?;
+      notes.extend(templates.iter().map(|template| {
+        note(title, template.get_str("name").unwrap_or_default())
+      }));
+    }
     for collection in ["Procedure", "Action"] {
       let mut filter = doc! {
         "$or": [
@@ -666,6 +765,26 @@ impl Upgrade<'_> {
     }
     Ok(notes)
   }
+}
+
+const FILLED_IN: &str = "Alert destinations whose address now holds the values of the Variables and secrets it referred to";
+const UNKNOWN_REFERENCE: &str = "Alert destinations which can't be reached, as their address refers to a Variable or secret Komodo couldn't read: set their address again";
+const SERVER_TEMPLATES: &str = "Server templates, which Komodo no longer shows or connects to (they are kept in the database, set 'template' to false there to get one back)";
+const ALERTER_TEMPLATES: &str = "Alert destinations which were templates, and are now like every other";
+
+/// Whether 2.4 had the resource marked as a template.
+fn is_template(resource: &Document) -> bool {
+  resource.get_bool("template").unwrap_or_default()
+}
+
+/// The address of an alert destination, as stored.
+fn endpoint_url(alerter: &Document) -> Option<&str> {
+  alerter
+    .get_document("config")
+    .and_then(|config| config.get_document("endpoint"))
+    .and_then(|endpoint| endpoint.get_document("params"))
+    .and_then(|params| params.get_str("url"))
+    .ok()
 }
 
 const CAN_LOG_IN: &str = "Accounts which can log in";

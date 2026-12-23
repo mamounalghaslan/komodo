@@ -15,12 +15,10 @@ use komodo_client::entities::{
   server::Server,
   signing_key::SigningKey,
   stats::SystemStatsRecord,
-  tag::Tag,
   trusted_issuer::TrustedIssuerRecord,
   update::Update,
   user::{User, UserConfig, UserConfigVariant},
   user_group::UserGroup,
-  variable::Variable,
 };
 use mongo_indexed::{Document, Indexed};
 use mungos::{
@@ -53,8 +51,6 @@ pub struct Client {
   pub api_keys: Collection<ApiKey>,
   pub signing_keys: Collection<SigningKey>,
   pub onboarding_keys: Collection<OnboardingKey>,
-  pub tags: Collection<Tag>,
-  pub variables: Collection<Variable>,
   pub updates: Collection<Update>,
   pub alerts: Collection<Alert>,
   pub stats: Collection<SystemStatsRecord>,
@@ -94,8 +90,6 @@ impl Client {
       api_keys,
       signing_keys,
       onboarding_keys,
-      tags,
-      variables,
       updates,
       alerts,
       stats,
@@ -119,8 +113,6 @@ impl Client {
       indexed_collection(&db),
       indexed_collection(&db),
       indexed_collection(&db),
-      indexed_collection(&db),
-      indexed_collection(&db),
       resource_collection(&db, "Server"),
       resource_collection(&db, "Alerter"),
     )?;
@@ -131,8 +123,6 @@ impl Client {
       api_keys,
       signing_keys,
       onboarding_keys,
-      tags,
-      variables,
       updates,
       alerts,
       stats,
@@ -503,8 +493,7 @@ fn declared_indexes<T: Indexed>() -> Vec<IndexModel> {
 /// - Stats `sid`, Permission `{user_target.type, user_target.id}`:
 ///   prefixes of a compound index.
 /// - Alert `level`, LoginRecord `kind.type`, User `enabled`,
-///   OnboardingKey `enabled` / `expires` and Tag `owner`: queried by
-///   nothing.
+///   OnboardingKey `enabled` / `expires`: queried by nothing.
 fn dropped_indexes(collection: &str) -> &'static [&'static str] {
   match collection {
     "Update" => {
@@ -516,7 +505,6 @@ fn dropped_indexes(collection: &str) -> &'static [&'static str] {
     "LoginRecord" => &["kind.type_1"],
     "User" => &["enabled_1"],
     "OnboardingKey" => &["enabled_1", "expires_1"],
-    "Tag" => &["owner_1"],
     _ => &[],
   }
 }
@@ -579,10 +567,7 @@ async fn resource_collection<T: Send + Sync>(
 
 /// The indexes of every resource collection.
 fn resource_indexes() -> Vec<IndexModel> {
-  vec![
-    index_model(doc! { "name": 1 }, true, false),
-    index_model(doc! { "tags": 1 }, false, false),
-  ]
+  vec![index_model(doc! { "name": 1 }, true, false)]
 }
 
 /// Creates all the indexes in a single `createIndexes` command,
@@ -672,7 +657,7 @@ mod tests {
   /// the Core tests on index use).
   #[test]
   fn declared_indexes_are_stable() {
-    let expected: [(&str, Vec<String>, &[&str]); 16] = [
+    let expected: [(&str, Vec<String>, &[&str]); 14] = [
       (
         "User",
         specs(declared_indexes::<User>()),
@@ -710,12 +695,6 @@ mod tests {
         "OnboardingKey",
         specs(declared_indexes::<OnboardingKey>()),
         &["public_key_1 unique"],
-      ),
-      ("Tag", specs(declared_indexes::<Tag>()), &["name_1 unique"]),
-      (
-        "Variable",
-        specs(declared_indexes::<Variable>()),
-        &["name_1 unique"],
       ),
       (
         "Update",
@@ -775,7 +754,7 @@ mod tests {
       (
         "Server, Alerter (every resource)",
         specs(resource_indexes()),
-        &["name_1 unique", "tags_1"],
+        &["name_1 unique"],
       ),
     ];
     for (collection, declared, expected) in expected {
@@ -791,7 +770,6 @@ mod tests {
       ("User", specs(declared_indexes::<User>())),
       ("Permission", specs(declared_indexes::<Permission>())),
       ("OnboardingKey", specs(declared_indexes::<OnboardingKey>())),
-      ("Tag", specs(declared_indexes::<Tag>())),
       ("Update", specs(declared_indexes::<Update>())),
       ("Alert", specs(declared_indexes::<Alert>())),
       ("Stats", specs(declared_indexes::<SystemStatsRecord>())),
@@ -810,7 +788,7 @@ mod tests {
       }
     }
     // Each collection named in dropped_indexes is checked above.
-    assert_eq!(dropping, 12);
+    assert_eq!(dropping, 11);
     assert!(dropped_indexes("Server").is_empty());
   }
 
@@ -846,7 +824,6 @@ mod tests {
       ("User", doc! { "enabled": 1 }, false),
       ("OnboardingKey", doc! { "enabled": 1 }, false),
       ("OnboardingKey", doc! { "expires": 1 }, false),
-      ("Tag", doc! { "owner": 1 }, false),
     ] {
       db.collection::<Document>(collection)
         .create_index(index_model(keys, false, sparse))
@@ -863,7 +840,6 @@ mod tests {
         ("LoginRecord", specs(declared_indexes::<LoginRecord>())),
         ("User", specs(declared_indexes::<User>())),
         ("OnboardingKey", specs(declared_indexes::<OnboardingKey>())),
-        ("Tag", specs(declared_indexes::<Tag>())),
       ] {
         let mut names = db
           .collection::<Document>(collection)

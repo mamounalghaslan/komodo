@@ -41,10 +41,6 @@ export interface Resource<Config, Info> {
 	name: string;
 	/** A description for the resource */
 	description?: string;
-	/** Mark resource as a template */
-	template?: boolean;
-	/** Tag Ids */
-	tags?: string[];
 	/** Resource-specific information (not user configurable). */
 	info?: Info;
 	/** Resource-specific configuration. */
@@ -156,10 +152,6 @@ export interface ResourceListItem<Info> {
 	type: ResourceTarget["type"];
 	/** The resource name */
 	name: string;
-	/** Whether resource is a template */
-	template: boolean;
-	/** Tag Ids */
-	tags: string[];
 	/** Resource specific info */
 	info: Info;
 }
@@ -173,22 +165,6 @@ export interface AlerterListItemInfo {
 
 export type AlerterListItem = ResourceListItem<AlerterListItemInfo>;
 
-export enum TagQueryBehavior {
-	/** Returns resources which have strictly all the tags */
-	All = "All",
-	/** Returns resources which have one or more of the tags */
-	Any = "Any",
-}
-
-export enum TemplatesQueryBehavior {
-	/** Include templates in results. Default. */
-	Include = "Include",
-	/** Exclude templates from results. */
-	Exclude = "Exclude",
-	/** Results *only* includes templates. */
-	Only = "Only",
-}
-
 /** Passing empty Vec is the same as not filtering by that field */
 export interface ResourceQuery<T> {
 	/**
@@ -201,11 +177,6 @@ export interface ResourceQuery<T> {
 	 * id: a resource matches when its name or its id is in the list.
 	 */
 	names?: string[];
-	/** Pass Vec of tag ids or tag names */
-	tags?: string[];
-	/** 'All' or 'Any' */
-	tag_behavior?: TagQueryBehavior;
-	templates?: TemplatesQueryBehavior;
 	specific?: T;
 }
 
@@ -422,34 +393,6 @@ export interface CreateSigningKeyResponse {
 
 export type CreateSigningKeyForServiceUserResponse = CreateSigningKeyResponse;
 
-/**
- * A non-secret global variable which can be interpolated into the
- * urls of Alerters.
- */
-export interface Variable {
-	/**
-	 * Unique name associated with the variable.
-	 * Instances of '[[variable.name]]' in value will be replaced with 'variable.value'.
-	 */
-	name: string;
-	/** A description for the variable. */
-	description?: string;
-	/** The value associated with the variable. */
-	value?: string;
-	/**
-	 * If marked as secret, the variable value will be hidden in updates / logs.
-	 * Additionally the value will not be served in read requests by non admin users.
-	 * 
-	 * The value of a secret variable is encrypted on the database with
-	 * Core's encryption key (see `encryption_key` in the Core config),
-	 * so database backups hold it as ciphertext. The value of a plain
-	 * variable is stored as it is.
-	 */
-	is_secret?: boolean;
-}
-
-export type CreateVariableResponse = Variable;
-
 /** Represents an empty json object: `{}` */
 export interface NoData {
 }
@@ -463,6 +406,10 @@ export type DeleteApiKeyForServiceUserResponse = NoData;
  * Server onboarding keys correspond to private / public key pairs.
  * While the public key is stored, the private key will only be returned to the user,
  * The private key will not be stored or available afterwards, just like the api key "secret".
+ * 
+ * A key made by v2.4 may have more fields on the database: `tags`,
+ * `copy_server` and `privileged`. They are ignored: every key
+ * allows creating Servers, and nothing on an existing one.
  */
 export interface OnboardingKey {
 	/** Unique public key associated the creation private key. */
@@ -486,24 +433,6 @@ export interface OnboardingKey {
 	onboarded?: string[];
 	/** Timestamp of key creation */
 	created_at?: I64;
-	/**
-	 * Default tags to give to Servers created with this key, by name
-	 * (renaming a tag renames it here, deleting one removes it).
-	 */
-	tags?: string[];
-	/**
-	 * Allows the Onboarding Key to be used to:
-	 * 
-	 * 1. Enable a disabled Server
-	 * 2. Remove Server 'address' configuration, allowing Periphery -> Core connection.
-	 * 3. Update existing Server's public keys.
-	 */
-	privileged?: boolean;
-	/**
-	 * Optional. If specified, copy this Server config when initializing
-	 * the Server.
-	 */
-	copy_server?: string;
 }
 
 export type DeleteOnboardingKeyResponse = OnboardingKey;
@@ -511,8 +440,6 @@ export type DeleteOnboardingKeyResponse = OnboardingKey;
 export type DeleteSigningKeyForServiceUserResponse = NoData;
 
 export type DeleteUserResponse = User;
-
-export type DeleteVariableResponse = Variable;
 
 export type EndUserSessionsResponse = NoData;
 
@@ -1044,78 +971,6 @@ export interface SystemStats {
 
 export type GetSystemStatsResponse = SystemStats;
 
-export enum TagColor {
-	LightSlate = "LightSlate",
-	Slate = "Slate",
-	DarkSlate = "DarkSlate",
-	LightRed = "LightRed",
-	Red = "Red",
-	DarkRed = "DarkRed",
-	LightOrange = "LightOrange",
-	Orange = "Orange",
-	DarkOrange = "DarkOrange",
-	LightAmber = "LightAmber",
-	Amber = "Amber",
-	DarkAmber = "DarkAmber",
-	LightYellow = "LightYellow",
-	Yellow = "Yellow",
-	DarkYellow = "DarkYellow",
-	LightLime = "LightLime",
-	Lime = "Lime",
-	DarkLime = "DarkLime",
-	LightGreen = "LightGreen",
-	Green = "Green",
-	DarkGreen = "DarkGreen",
-	LightEmerald = "LightEmerald",
-	Emerald = "Emerald",
-	DarkEmerald = "DarkEmerald",
-	LightTeal = "LightTeal",
-	Teal = "Teal",
-	DarkTeal = "DarkTeal",
-	LightCyan = "LightCyan",
-	Cyan = "Cyan",
-	DarkCyan = "DarkCyan",
-	LightSky = "LightSky",
-	Sky = "Sky",
-	DarkSky = "DarkSky",
-	LightBlue = "LightBlue",
-	Blue = "Blue",
-	DarkBlue = "DarkBlue",
-	LightIndigo = "LightIndigo",
-	Indigo = "Indigo",
-	DarkIndigo = "DarkIndigo",
-	LightViolet = "LightViolet",
-	Violet = "Violet",
-	DarkViolet = "DarkViolet",
-	LightPurple = "LightPurple",
-	Purple = "Purple",
-	DarkPurple = "DarkPurple",
-	LightFuchsia = "LightFuchsia",
-	Fuchsia = "Fuchsia",
-	DarkFuchsia = "DarkFuchsia",
-	LightPink = "LightPink",
-	Pink = "Pink",
-	DarkPink = "DarkPink",
-	LightRose = "LightRose",
-	Rose = "Rose",
-	DarkRose = "DarkRose",
-}
-
-export interface Tag {
-	/**
-	 * The Mongo ID of the tag.
-	 * This field is de/serialized from/to JSON as
-	 * `{ "_id": { "$oid": "..." }, ...(rest of serialized Tag) }`
-	 */
-	_id?: MongoId;
-	name: string;
-	owner?: string;
-	/** Hex color code with alpha for UI display */
-	color?: TagColor;
-}
-
-export type GetTagResponse = Tag;
-
 export enum Operation {
 	None = "None",
 	CreateServer = "CreateServer",
@@ -1137,14 +992,6 @@ export enum Operation {
 	UpdateMonitorSettings = "UpdateMonitorSettings",
 	/** Core upgraded the database of an older version. */
 	UpgradeDatabase = "UpgradeDatabase",
-	CreateVariable = "CreateVariable",
-	UpdateVariableValue = "UpdateVariableValue",
-	/**
-	 * A Variable made secret, or no longer secret (which discloses
-	 * its value to every user from then on).
-	 */
-	UpdateVariableIsSecret = "UpdateVariableIsSecret",
-	DeleteVariable = "DeleteVariable",
 	CreateLoginProvider = "CreateLoginProvider",
 	UpdateLoginProvider = "UpdateLoginProvider",
 	DeleteLoginProvider = "DeleteLoginProvider",
@@ -1196,8 +1043,7 @@ export interface Update {
 	target: ResourceTarget;
 	/**
 	 * Logs produced as the operation is performed. Their texts are
-	 * masked for users without Write on the target, and some hidden
-	 * without the Inspect permission (see
+	 * hidden from users without Write on the target (see
 	 * [GetUpdate][crate::api::read::GetUpdate]).
 	 */
 	logs: Log[];
@@ -1226,13 +1072,13 @@ export interface Update {
 	other_data?: string;
 	/**
 	 * If the update is for resource config update, give the previous toml contents.
-	 * Masked for users without Write on the target (see
+	 * Hidden from users without Write on the target (see
 	 * [GetUpdate][crate::api::read::GetUpdate]).
 	 */
 	prev_toml?: string;
 	/**
 	 * If the update is for resource config update, give the current (at time of Update) toml contents.
-	 * Masked for users without Write on the target (see
+	 * Hidden from users without Write on the target (see
 	 * [GetUpdate][crate::api::read::GetUpdate]).
 	 */
 	current_toml?: string;
@@ -1268,8 +1114,6 @@ export interface UserGroup {
 }
 
 export type GetUserGroupResponse = UserGroup;
-
-export type GetVariableResponse = Variable;
 
 export enum ContainerStateStatusEnum {
 	Running = "running",
@@ -2627,8 +2471,6 @@ export interface Permission {
 
 export type ListPermissionsResponse = Permission[];
 
-export type ListSecretsResponse = string[];
-
 export enum ServerState {
 	/** Server health check passing. */
 	Ok = "Ok",
@@ -2850,15 +2692,11 @@ export interface SystemProcess {
 
 export type ListSystemProcessesResponse = SystemProcess[];
 
-export type ListTagsResponse = Tag[];
-
 export type ListUserGroupsResponse = UserGroup[];
 
 export type ListUserTargetPermissionsResponse = Permission[];
 
 export type ListUsersResponse = User[];
-
-export type ListVariablesResponse = Variable[];
 
 export interface VolumeListItem {
 	/** The name of the volume */
@@ -2914,17 +2752,9 @@ export type UpdateUserAdminResponse = NoData;
 
 export type UpdateUserBasePermissionsResponse = NoData;
 
-export type UpdateVariableDescriptionResponse = Variable;
-
-export type UpdateVariableIsSecretResponse = Variable;
-
-export type UpdateVariableValueResponse = Variable;
-
 export type _PartialAlerterConfig = Partial<AlerterConfig>;
 
 export type _PartialServerConfig = Partial<ServerConfig>;
-
-export type _PartialTag = Partial<Tag>;
 
 /** **Admin only.** Add a user to a user group. Response: [UserGroup] */
 export interface AddUserToUserGroup {
@@ -3287,18 +3117,6 @@ export interface CreateOnboardingKey {
 	 * only the public key.
 	 */
 	private_key?: string;
-	/** Default tags to apply to Servers created using this key. */
-	tags?: string[];
-	/**
-	 * Allows the Onboarding Key to be used to:
-	 * 
-	 * 1. Enable a disabled Server
-	 * 2. Remove Server 'address' configuration, allowing Periphery -> Core connection.
-	 * 3. Update existing Server's public keys.
-	 */
-	privileged?: boolean;
-	/** Optional. New Servers copy this Server's config. */
-	copy_server?: string;
 }
 
 /** The response for [CreateOnboardingKey] */
@@ -3380,30 +3198,10 @@ export interface CreateSigningKeyForServiceUser {
 	public_key?: string;
 }
 
-/** Create a tag. Response: [Tag]. */
-export interface CreateTag {
-	/** The name of the tag. */
-	name: string;
-	/** Tag color. Default: Slate. */
-	color?: TagColor;
-}
-
 /** **Admin only.** Create a user group. Response: [UserGroup] */
 export interface CreateUserGroup {
 	/** The name to assign to the new UserGroup */
 	name: string;
-}
-
-/** **Admin only.** Create variable. Response: [Variable]. */
-export interface CreateVariable {
-	/** The name of the variable to create. */
-	name: string;
-	/** The initial value of the variable. defualt: "". */
-	value?: string;
-	/** The initial value of the description. default: "". */
-	description?: string;
-	/** Whether to make this a secret variable. */
-	is_secret?: boolean;
 }
 
 /** Configuration for a Custom alerter endpoint. */
@@ -3459,16 +3257,6 @@ export interface DeleteSigningKeyForServiceUser {
 }
 
 /**
- * Delete a tag, and return the deleted tag. Response: [Tag].
- * 
- * Note. Will also remove this tag from all attached resources.
- */
-export interface DeleteTag {
-	/** The id of the tag to delete. */
-	id: string;
-}
-
-/**
  * **Admin only**. Delete a user.
  * Admins can delete any non-admin user.
  * Only Super Admin can delete an admin.
@@ -3485,11 +3273,6 @@ export interface DeleteUser {
 export interface DeleteUserGroup {
 	/** The id of the UserGroup */
 	id: string;
-}
-
-/** **Admin only.** Delete a variable. Response: [Variable]. */
-export interface DeleteVariable {
-	name: string;
 }
 
 /** Configuration for a Discord alerter. */
@@ -3852,23 +3635,14 @@ export interface GetSystemStats {
 	server: string;
 }
 
-/** Get data for a specific tag. Response [Tag]. */
-export interface GetTag {
-	/** Id or name */
-	tag: string;
-}
-
 /**
  * Get all data for the target update.
  * Response: [Update].
  * 
  * The texts (`prev_toml`, `current_toml`, and each log's `command`,
- * `stdout` and `stderr`) are a permission outcome: as stored for
- * admins and users with Write on the Update's target, otherwise
- * masked with the secrets Komodo knows (each shown as its `<NAME>`).
- * Without the Inspect permission either, the output of the logs
- * quoting file contents (a resolved compose config, a file or
- * dockerfile written) reads "Hidden: needs Inspect on the <type>.".
+ * `stdout` and `stderr`) can quote secrets, so they are only for
+ * admins and users with Write on the Update's target. For others
+ * they read "Hidden: needs Write.".
  */
 export interface GetUpdate {
 	/** The update id. */
@@ -3902,18 +3676,6 @@ export interface GetUsernameResponse {
 }
 
 /**
- * List all available global variables.
- * Response: [Variable]
- * 
- * Note. For non admin users making this call,
- * secret variables will have their values obscured.
- */
-export interface GetVariable {
-	/** The name of the variable to get. */
-	name: string;
-}
-
-/**
  * Get the version of the Komodo Core API.
  * Response: [GetVersionResponse].
  */
@@ -3929,13 +3691,8 @@ export interface GetVersionResponse {
 /**
  * Inspect a container on the server. Response: [Container].
  * 
- * Needs the Inspect permission on the Server. The answer holds the
- * container's environment, with the secrets interpolated: for users
- * without Write on the Server (admins aside), every secret Komodo
- * knows is masked as its `<NAME>` in every text of the answer
- * (environment, command, args, entrypoint, labels, healthcheck,
- * mounts). A keyword of the answer (eg. a container state) stays as
- * it is, also when a secret has the same value: it is no secret.
+ * Needs Write and the Inspect permission on the Server: the answer
+ * holds the container's environment, with the secrets in it.
  * 
  * Pre v2.3.0, called `InspectDockerContainer`
  */
@@ -3949,10 +3706,7 @@ export interface InspectContainer {
 /**
  * Inspect a container image on the server. Response: [Image].
  * 
- * Needs the Inspect permission on the Server. For users without
- * Write on the Server (admins aside), every secret Komodo knows is
- * masked as its `<NAME>` in every text of the answer, as
- * `InspectContainer` masks it.
+ * Needs Write and the Inspect permission on the Server.
  * 
  * Pre v2.3.0, called `InspectDockerImage`
  */
@@ -3966,10 +3720,7 @@ export interface InspectImage {
 /**
  * Inspect a container network on the server. Response: [InspectNetworkResponse].
  * 
- * Needs the Inspect permission on the Server. For users without
- * Write on the Server (admins aside), every secret Komodo knows is
- * masked as its `<NAME>` in every text of the answer, as
- * `InspectContainer` masks it.
+ * Needs Write and the Inspect permission on the Server.
  * 
  * Pre v2.3.0, called `InspectDockerNetwork`
  */
@@ -3983,10 +3734,7 @@ export interface InspectNetwork {
 /**
  * Inspect a container volume on the server. Response: [Volume].
  * 
- * Needs the Inspect permission on the Server. For users without
- * Write on the Server (admins aside), every secret Komodo knows is
- * masked as its `<NAME>` in every text of the answer, as
- * `InspectContainer` masks it.
+ * Needs Write and the Inspect permission on the Server.
  * 
  * Pre v2.3.0, called `InspectDockerVolume`
  */
@@ -4115,8 +3863,6 @@ export enum ContainerSortBy {
 export interface ListAllContainers {
 	/** Filter by server id or name. */
 	servers?: string[];
-	/** Filter servers by tag. */
-	tags?: string[];
 	/**
 	 * Filter by container name.
 	 * Returned containers have names which contain all terms.
@@ -4262,10 +4008,7 @@ export interface ListFullServers {
 /**
  * Get image history from the server. Response: [ListImageHistoryResponse].
  * 
- * Needs the Inspect permission on the Server. For users without
- * Write on the Server (admins aside), every secret Komodo knows is
- * masked as its `<NAME>` in every text of the answer, as
- * `InspectContainer` masks it.
+ * Needs Write and the Inspect permission on the Server.
  * 
  * Pre v2.3.0, called `ListDockerImageHistory`
  */
@@ -4409,22 +4152,6 @@ export interface ListOnboardingKeys {
 export interface ListPermissions {
 }
 
-/**
- * List the secret keys (not values) in the core configuration file.
- * Response: [ListSecretsResponse].
- * 
- * With a Server target, also the secret keys of its Periphery.
- * A Server which can't be reached now adds none: the rest is still
- * listed.
- */
-export interface ListSecrets {
-	/**
-	 * Accepts an optional Server target to expand the core list with
-	 * the secrets available on that specific resource.
-	 */
-	target?: ResourceTarget;
-}
-
 export enum ServerSortBy {
 	/** Sort by name. Default. */
 	Name = "Name",
@@ -4517,20 +4244,6 @@ export interface ListSystemProcesses {
 }
 
 /**
- * List data for tags matching optional mongo query.
- * Response: [ListTagsResponse].
- */
-export interface ListTags {
-	/**
-	 * An optional mongo query to filter the tags.
-	 * For non admins it may only match on values (eg. `$and`, `$or`, `$in`,
-	 * `$regex`, `$elemMatch`): operators evaluating expressions
-	 * (`$expr`, `$where`, `$function`...) are refused with `400`.
-	 */
-	query?: MongoDocument;
-}
-
-/**
  * Paginated endpoint for updates matching optional query.
  * More recent updates will be returned first.
  */
@@ -4545,7 +4258,7 @@ export interface ListUpdates {
 	 * For non admins it may only match on values (eg. `$and`, `$or`, `$in`,
 	 * `$regex`, `$elemMatch`): operators evaluating expressions
 	 * (`$expr`, `$where`, `$function`...) are refused with `400`. Nor
-	 * may it name the texts, which [GetUpdate] masks for users without
+	 * may it name the texts, which [GetUpdate] hides from users without
 	 * Write (`prev_toml`, `current_toml`, `sealed` where they are
 	 * stored encrypted, the `logs` as a whole, a log's `command`,
 	 * `stdout` or `stderr`): the logs can be matched on `logs.stage`,
@@ -4654,16 +4367,6 @@ export interface ListUsers {
 }
 
 /**
- * List all available global variables.
- * Response: [ListVariablesResponse]
- * 
- * Note. For non admin users making this call,
- * secret variables will have their values obscured.
- */
-export interface ListVariables {
-}
-
-/**
  * List all container volumes on the target server.
  * Response: [ListVolumesResponse].
  * 
@@ -4732,14 +4435,6 @@ export interface RenameServer {
 	/** The id or name of the Server to rename. */
 	id: string;
 	/** The new name. */
-	name: string;
-}
-
-/** Rename a tag at id. Response: [Tag]. */
-export interface RenameTag {
-	/** The id of the tag to rename. */
-	id: string;
-	/** The new name of the tag. */
 	name: string;
 }
 
@@ -5004,18 +4699,6 @@ export interface UpdateOnboardingKey {
 	name?: string;
 	/** Update the onboarding key expire time. */
 	expires?: I64;
-	/** Update the tags */
-	tags?: string[];
-	/**
-	 * Allows the Onboarding Key to be used to:
-	 * 
-	 * 1. Enable a disabled Server
-	 * 2. Remove Server 'address' configuration, allowing Periphery -> Core connection.
-	 * 3. Update existing Server's public keys.
-	 */
-	privileged?: boolean;
-	/** Update the copy server */
-	copy_server?: string;
 }
 
 /**
@@ -5047,8 +4730,7 @@ export interface UpdatePermissionOnTarget {
 /**
  * Update a resources common meta fields.
  * - description
- * - template
- * - tags
+ * 
  * Response: [NoData].
  */
 export interface UpdateResourceMeta {
@@ -5059,16 +4741,6 @@ export interface UpdateResourceMeta {
 	 * or null for no update
 	 */
 	description?: string;
-	/**
-	 * New template value (true or false),
-	 * or null for no update
-	 */
-	template?: boolean;
-	/**
-	 * The exact tags to set,
-	 * or null for no update
-	 */
-	tags?: string[];
 }
 
 /**
@@ -5184,14 +4856,6 @@ export interface UpdateSigningKey {
 	cidr_whitelist?: string[];
 }
 
-/** Update color for tag. Response: [Tag]. */
-export interface UpdateTagColor {
-	/** The name or id of the tag to update. */
-	tag: string;
-	/** The new color for the tag. */
-	color: TagColor;
-}
-
 /**
  * **Super Admin only.** Update's whether a user is admin.
  * Making a user an admin with a login token needs a recent login
@@ -5224,30 +4888,6 @@ export interface UpdateUserBasePermissions {
 	enabled?: boolean;
 	/** If specified, will update user's ability to create servers. */
 	create_servers?: boolean;
-}
-
-/** **Admin only.** Update variable description. Response: [Variable]. */
-export interface UpdateVariableDescription {
-	/** The name of the variable to update. */
-	name: string;
-	/** The description to set. */
-	description: string;
-}
-
-/** **Admin only.** Update whether variable is secret. Response: [Variable]. */
-export interface UpdateVariableIsSecret {
-	/** The name of the variable to update. */
-	name: string;
-	/** Whether variable is secret. */
-	is_secret: boolean;
-}
-
-/** **Admin only.** Update variable value. Response: [Variable]. */
-export interface UpdateVariableValue {
-	/** The name of the variable to update. */
-	name: string;
-	/** The value to set. */
-	value: string;
 }
 
 /**
@@ -5366,7 +5006,6 @@ export enum IanaTimezone {
 export type ReadRequest = 
 	| { type: "GetVersion", params: GetVersion }
 	| { type: "GetCoreInfo", params: GetCoreInfo }
-	| { type: "ListSecrets", params: ListSecrets }
 	| { type: "GetServersSummary", params: GetServersSummary }
 	| { type: "GetServer", params: GetServer }
 	| { type: "GetServerState", params: GetServerState }
@@ -5397,8 +5036,6 @@ export type ReadRequest =
 	| { type: "GetAlerter", params: GetAlerter }
 	| { type: "ListAlerters", params: ListAlerters }
 	| { type: "ListFullAlerters", params: ListFullAlerters }
-	| { type: "GetTag", params: GetTag }
-	| { type: "ListTags", params: ListTags }
 	| { type: "GetUsername", params: GetUsername }
 	| { type: "GetPermission", params: GetPermission }
 	| { type: "FindUser", params: FindUser }
@@ -5421,8 +5058,6 @@ export type ReadRequest =
 	| { type: "ListDiskScanHistory", params: ListDiskScanHistory }
 	| { type: "GetMonitorSettings", params: GetMonitorSettings }
 	| { type: "ListJobs", params: ListJobs }
-	| { type: "GetVariable", params: GetVariable }
-	| { type: "ListVariables", params: ListVariables }
 	| { type: "ListOnboardingKeys", params: ListOnboardingKeys };
 
 /** The specific types of permission that a User or UserGroup can have on a resource. */
@@ -5496,15 +5131,6 @@ export type WriteRequest =
 	| { type: "UpdateUserBasePermissions", params: UpdateUserBasePermissions }
 	| { type: "UpdatePermissionOnResourceType", params: UpdatePermissionOnResourceType }
 	| { type: "UpdatePermissionOnTarget", params: UpdatePermissionOnTarget }
-	| { type: "CreateTag", params: CreateTag }
-	| { type: "DeleteTag", params: DeleteTag }
-	| { type: "RenameTag", params: RenameTag }
-	| { type: "UpdateTagColor", params: UpdateTagColor }
-	| { type: "CreateVariable", params: CreateVariable }
-	| { type: "UpdateVariableValue", params: UpdateVariableValue }
-	| { type: "UpdateVariableDescription", params: UpdateVariableDescription }
-	| { type: "UpdateVariableIsSecret", params: UpdateVariableIsSecret }
-	| { type: "DeleteVariable", params: DeleteVariable }
 	| { type: "CloseAlert", params: CloseAlert }
 	| { type: "UpdateDiskLimits", params: UpdateDiskLimits }
 	| { type: "UpdateJob", params: UpdateJob };

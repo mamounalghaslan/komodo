@@ -16,8 +16,7 @@ path = "src/main.rs"
 # local
 komodo_client = { workspace = true, features = ["core"] }
 periphery_client.workspace = true
-mogh_validations.workspace = true
-interpolate.workspace = true
+svi.workspace = true
 mogh_secret_file = { workspace = true, features = ["write"] }
 formatting.workspace = true
 mogh_rate_limit.workspace = true

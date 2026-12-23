@@ -20,21 +20,14 @@ use formatting::format_serror;
 use komodo_client::entities::{
   Operation, ResourceTarget, Version, komodo_timestamp,
   permission::PermissionLevel,
-  update::{
-    Log, Update, UpdateListItem, UpdateStatus, file_contents_stage,
-  },
+  update::{Update, UpdateListItem, UpdateStatus},
   user::User,
 };
 use serde::Deserialize;
 
 use crate::{
-  encryption,
-  helpers::{
-    mask::{SecretMasker, mask_logs},
-    status::Forbidden,
-  },
-  permission::check_user_target_access,
-  state::db_client,
+  encryption, helpers::status::Forbidden,
+  permission::check_user_target_access, state::db_client,
 };
 
 use super::channel::update_channel;
@@ -313,84 +306,43 @@ fn put_opened(
   }
 }
 
-/// How much of the file contents quoted in the logs of an Update a
-/// user is returned.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum FileContentsAccess {
-  /// Admins and users with Write: the contents as they are.
-  Write,
-  /// Users with the Inspect permission: the contents,
-  /// with the secrets Core knows masked.
-  Inspect,
-  /// Everyone else: the contents are removed.
-  None,
-}
-
-/// The user's [FileContentsAccess] on the target of an Update, which
-/// may be gone since (then only the permissions on every resource of
-/// its type count, see [check_user_target_access]). Admins have
-/// Write; a System target gives non admins nothing.
-pub async fn target_file_contents_access(
+/// Whether `user` may read the texts of an Update of `target`: admins,
+/// and users with Write on it. The target may be gone since: then only
+/// the permissions on every resource of its type count, see
+/// [check_user_target_access].
+pub async fn can_read_texts(
   target: &ResourceTarget,
   user: &User,
-) -> anyhow::Result<FileContentsAccess> {
+) -> anyhow::Result<bool> {
   if user.admin {
-    return Ok(FileContentsAccess::Write);
+    return Ok(true);
   }
-  for (required, access) in [
-    (PermissionLevel::Write.into(), FileContentsAccess::Write),
-    (PermissionLevel::Read.inspect(), FileContentsAccess::Inspect),
-  ] {
-    match check_user_target_access(target, user, required).await {
-      Ok(()) => return Ok(access),
-      Err(e) if e.downcast_ref::<Forbidden>().is_some() => {}
-      Err(e) => return Err(e),
-    }
+  let write = PermissionLevel::Write.into();
+  match check_user_target_access(target, user, write).await {
+    Ok(()) => Ok(true),
+    Err(e) if e.downcast_ref::<Forbidden>().is_some() => Ok(false),
+    Err(e) => Err(e),
   }
-  Ok(FileContentsAccess::None)
 }
 
-/// The (opened) Update as a user with `access` on its target is
-/// returned it (GetUpdate). With Write (or as an admin) as it is.
-/// Otherwise its tomls and every log's command and output are masked
-/// with the secrets Core knows: they quote the config
-/// (a create's "Config", a delete's toml, the `docker run` command
-/// line with the environment, ...). And without the Inspect
-/// permission either, the output of the logs which quote file
-/// contents ([file_contents_stage]) is replaced by a short note.
-pub fn mask_update_for_access(
-  update: &mut Update,
-  access: FileContentsAccess,
-  masker: &SecretMasker,
-) {
-  if access == FileContentsAccess::Write {
-    return;
-  }
-  let hidden = match &update.target {
-    // No permission is left to give on it.
-    ResourceTarget::Removed { .. } => {
-      String::from("Hidden: only admins can see it.")
-    }
-    target => format!(
-      "Hidden: needs Inspect on the {}.",
-      target.extract_variant()
-    ),
-  };
-  for toml in [&mut update.prev_toml, &mut update.current_toml] {
-    *toml = masker.mask(toml);
-  }
-  for log in &mut update.logs {
-    log.command = masker.mask(&log.command);
-    let hide = access == FileContentsAccess::None
-      && file_contents_stage::ALL.contains(&log.stage.as_str());
-    for output in [&mut log.stdout, &mut log.stderr] {
-      if hide {
-        if !output.is_empty() {
-          output.clone_from(&hidden);
-        }
-      } else {
-        *output = masker.mask(output);
-      }
+/// Shown in place of the texts [hide_texts] removes.
+const HIDDEN_TEXT: &str = "Hidden: needs Write.";
+
+/// Takes the texts out of an Update, for a user who may not read them
+/// ([can_read_texts]): its tomls, and the command and output of its
+/// logs. Those of 2.4 quote configs, environments and files, with
+/// secrets in plaintext. 2.4 masked the values of its Variables in
+/// them, and those can't be told from the rest any more.
+pub fn hide_texts(update: &mut Update) {
+  let logs = update.logs.iter_mut().flat_map(|log| {
+    [&mut log.command, &mut log.stdout, &mut log.stderr]
+  });
+  for text in [&mut update.prev_toml, &mut update.current_toml]
+    .into_iter()
+    .chain(logs)
+  {
+    if !text.is_empty() {
+      *text = String::from(HIDDEN_TEXT);
     }
   }
 }
@@ -586,59 +538,20 @@ pub(crate) async fn finalize_update_with_error(
     .await
     .context("Failed to query to db")?
     .context("no update exists with given id")?;
-  push_masked_error_log(
-    &mut update,
-    &SecretMasker::load().await,
-    "Execution error",
-    format_serror(&e.into()),
-  );
+  update.push_error_log("Execution error", format_serror(&e.into()));
   update.finalize();
   update_update(update.clone()).await?;
   Ok(update)
 }
 
-/// Pushes the error log of a failed execution to its Update.
-///
-/// The error can quote what the execution worked on, which may hold
-/// secret values in plaintext (eg. an error from Periphery about a
-/// config Core interpolated), and the Update is readable by every
-/// user with Read on its target. So the secrets Core knows are
-/// masked, as in its logs (see [mask_logs]), which also
-/// adds a warning when they failed to load (`masker`).
-pub fn push_masked_error_log(
-  update: &mut Update,
-  masker: &anyhow::Result<SecretMasker>,
-  stage: &str,
-  error: String,
-) {
-  let mut logs = vec![Log::error(stage, error)];
-  mask_logs(masker, &mut logs);
-  update.logs.extend(logs);
-}
-
-/// The text with the secrets Core knows masked (see
-/// [push_masked_error_log]), as it is when they failed to load.
-pub fn mask_secrets(
-  masker: &anyhow::Result<SecretMasker>,
-  text: &str,
-) -> String {
-  match masker {
-    Ok(masker) => masker.mask(text),
-    Err(_) => text.to_string(),
-  }
-}
-
 #[cfg(test)]
 mod tests {
-  use std::{
-    collections::HashMap,
-    sync::{
-      Arc,
-      atomic::{AtomicBool, Ordering},
-    },
+  use std::sync::{
+    Arc,
+    atomic::{AtomicBool, Ordering},
   };
 
-  use anyhow::anyhow;
+  use komodo_client::entities::update::Log;
 
   use super::*;
 
@@ -658,57 +571,6 @@ mod tests {
     assert_eq!(item("65f0c0ffee65f0c0ffee65f0", None), "unknown");
     // A service user is listed by its own name.
     assert_eq!(item("Procedure", None), "Procedure");
-  }
-
-  /// An error quoting a config Core interpolated
-  /// is stored with the secret values masked.
-  #[test]
-  fn execution_error_logs_are_masked() {
-    let secrets = HashMap::from([
-      (String::from("DB_PASS"), String::from("Tq8[[vR2!")),
-      (String::from("API_KEY"), String::from("sk_live_123")),
-    ]);
-    let error = format_serror(
-      &(&anyhow!("DB_PASS=Tq8[[vR2!\nAPI_KEY=sk_live_123")
-        .context("Failed to deploy"))
-        .into(),
-    );
-    let mut update = Update::default();
-    let masker = Ok(SecretMasker::new(&secrets));
-    push_masked_error_log(&mut update, &masker, "Task Error", error);
-    assert_eq!(update.logs.len(), 1);
-    let log = &update.logs[0];
-    assert!(!log.success);
-    assert!(
-      log.stderr.contains("DB_PASS=<DB_PASS>"),
-      "{}",
-      log.stderr
-    );
-    assert!(
-      log.stderr.contains("API_KEY=<API_KEY>"),
-      "{}",
-      log.stderr
-    );
-    assert!(!log.stderr.contains("sk_live_123"), "{}", log.stderr);
-    assert_eq!(
-      mask_secrets(&masker, "key sk_live_123"),
-      "key <API_KEY>"
-    );
-
-    // Without the secrets, the error is kept with a warning after it.
-    let mut update = Update::default();
-    let failed =
-      Err(anyhow!("Failed to query database for variables"));
-    push_masked_error_log(
-      &mut update,
-      &failed,
-      "Task Error",
-      String::from("error"),
-    );
-    assert_eq!(update.logs.len(), 2);
-    assert_eq!(update.logs[0].stderr, "error");
-    assert!(update.logs[1].stderr.contains("may show secret values"));
-    assert_eq!(mask_secrets(&failed, "text"), "text");
   }
 
   /// The Update as it is stored.
@@ -786,14 +648,6 @@ mod tests {
   }
 
   const ENVIRONMENT: &str = "DB_PASSWORD=hunter2";
-
-  /// The target of an Update an earlier version wrote for a Stack.
-  fn removed_stack() -> ResourceTarget {
-    serde_json::from_value(
-      serde_json::json!({ "type": "Stack", "id": "stack" }),
-    )
-    .unwrap()
-  }
 
   /// An Update with each kind of text set, as an earlier version
   /// logged a Repo's config change, a Deployment's deploy and a
@@ -1199,167 +1053,24 @@ mod tests {
     db.drop().await.unwrap();
   }
 
-  /// K10-3 / D-K2: what each user is returned of an Update by their
-  /// access on its target. Write: as stored. Inspect: the tomls and
-  /// every log masked with the secrets Core knows (the file logs too).
-  /// Read only: the same, and the output of the logs quoting file
-  /// contents replaced by a note.
+  /// A user without Write gets the Update, with none of its texts.
   #[test]
-  fn updates_by_access() {
-    let masker = SecretMasker::new(
-      &[(String::from("DB_PASSWORD"), String::from("hunter2"))]
-        .into(),
-    );
+  fn hidden_texts_are_gone() {
     let mut update = update_with_every_text();
-    update.target = removed_stack();
-    update.logs.push(Log {
-      stage: String::from(file_contents_stage::COMPOSE_CONFIG),
-      command: String::from("docker compose config"),
-      stdout: String::from("DB_PASSWORD: hunter2\nOTHER: literal\n"),
-      stderr: String::from("warn: hunter2"),
-      success: true,
-      ..Default::default()
-    });
-    update.push_simple_log(
-      file_contents_stage::STACK_FILE_TO_WRITE,
-      String::from("services: {}"),
-    );
-    // A file log with nothing on stderr keeps it empty.
-    let stored = update;
-
-    let mut write = stored.clone();
-    mask_update_for_access(
-      &mut write,
-      FileContentsAccess::Write,
-      &masker,
-    );
-    assert_eq!(
-      serde_json::to_value(&write).unwrap(),
-      serde_json::to_value(&stored).unwrap()
-    );
-
-    let mut inspect = stored.clone();
-    mask_update_for_access(
-      &mut inspect,
-      FileContentsAccess::Inspect,
-      &masker,
-    );
-    assert_eq!(
-      inspect.current_toml,
-      stored.current_toml.replace("hunter2", "<DB_PASSWORD>")
-    );
-    assert_eq!(
-      inspect.logs[1].command,
-      "docker run -d --name api --env DB_PASSWORD=\"<DB_PASSWORD>\" api:1"
-    );
-    assert_eq!(
-      inspect.logs[3].stdout,
-      "DB_PASSWORD: <DB_PASSWORD>\nOTHER: literal\n"
-    );
-    assert_eq!(inspect.logs[4].stdout, "services: {}");
-    // Only the secrets Core knows: the literal dockerfile token shows.
-    assert!(
-      inspect.logs[2].stdout.contains("ghp_dockerfile_secret"),
-      "{}",
-      inspect.logs[2].stdout
-    );
-    assert!(
-      !serde_json::to_string(&inspect).unwrap().contains("hunter2")
-    );
-
-    let mut read = stored.clone();
-    mask_update_for_access(
-      &mut read,
-      FileContentsAccess::None,
-      &masker,
-    );
-    let hidden = "Hidden: only admins can see it.";
-    // The file logs: "Dockerfile to write", "Compose Config",
-    // "File contents to write".
-    for i in [2, 3, 4] {
-      assert!(
-        file_contents_stage::ALL
-          .contains(&read.logs[i].stage.as_str())
-      );
-      assert_eq!(
-        read.logs[i].stdout, hidden,
-        "{}",
-        read.logs[i].stage
-      );
+    let stored = update.clone();
+    hide_texts(&mut update);
+    let json = serde_json::to_string(&update).unwrap();
+    for text in texts(&stored).filter(|text| !text.is_empty()) {
+      let text = serde_json::to_string(text).unwrap();
+      assert!(!json.contains(&text), "{text}");
     }
-    assert_eq!(read.logs[3].stderr, hidden);
-    assert_eq!(read.logs[4].stderr, "");
-    assert_eq!(read.logs[3].command, "docker compose config");
-    // The others masked as for Inspect.
-    assert_eq!(read.logs[1].command, inspect.logs[1].command);
-    assert_eq!(read.logs[0].stdout, inspect.logs[0].stdout);
-    assert_eq!(read.current_toml, inspect.current_toml);
-    let json = serde_json::to_string(&read).unwrap();
     assert!(!json.contains("hunter2"), "{json}");
-    assert!(!json.contains("ghp_dockerfile_secret"), "{json}");
-  }
-
-  /// One list of the file content stages, with distinct names.
-  #[test]
-  fn file_contents_stages_are_listed_once() {
-    let all = file_contents_stage::ALL;
-    for (i, stage) in all.iter().enumerate() {
-      assert!(!stage.is_empty());
-      assert!(!all[i + 1..].contains(stage), "{stage}");
-    }
-    assert!(all.contains(&"Compose Config"));
-    assert!(all.contains(&"Stack Config"));
-    assert!(all.contains(&"Dockerfile to write"));
-  }
-
-  /// A Swarm Stack deploy which failed on `docker stack config` logs
-  /// the resolved compose file under "Stack Config", as Periphery
-  /// names it before 2.4 too: hidden without Inspect like the compose
-  /// deploy's "Compose Config", masked with it (K-B-3).
-  #[test]
-  fn swarm_stack_config_logs_need_inspect() {
-    let masker = SecretMasker::new(
-      &[(String::from("DB_PASSWORD"), String::from("hunter2"))]
-        .into(),
-    );
-    let mut stored = Update {
-      target: removed_stack(),
-      ..Default::default()
-    };
-    stored.logs.push(Log {
-      stage: String::from("Stack Config"),
-      command: String::from("docker stack config -c compose.yaml"),
-      stdout: String::from(
-        "services:\n  db:\n    environment:\n      PASSWORD: hunter2\n      TOKEN: literal\n",
-      ),
-      stderr: String::from("services.db: invalid"),
-      success: false,
-      ..Default::default()
-    });
-
-    let mut read = stored.clone();
-    mask_update_for_access(
-      &mut read,
-      FileContentsAccess::None,
-      &masker,
-    );
-    let hidden = "Hidden: only admins can see it.";
-    assert_eq!(read.logs[0].stdout, hidden);
-    assert_eq!(read.logs[0].stderr, hidden);
-    assert_eq!(
-      read.logs[0].command,
-      "docker stack config -c compose.yaml"
-    );
-
-    let mut inspect = stored.clone();
-    mask_update_for_access(
-      &mut inspect,
-      FileContentsAccess::Inspect,
-      &masker,
-    );
-    assert_eq!(
-      inspect.logs[0].stdout,
-      "services:\n  db:\n    environment:\n      PASSWORD: <DB_PASSWORD>\n      TOKEN: literal\n"
-    );
+    // What is empty says so, and the rest of the Update stays.
+    assert_eq!(update.logs[0].stderr, "");
+    assert_eq!(update.logs[0].stdout, HIDDEN_TEXT);
+    assert_eq!(update.logs[1].command, HIDDEN_TEXT);
+    assert_eq!(update.current_toml, HIDDEN_TEXT);
+    assert_eq!(update.logs[1].stage, "Docker Run");
+    assert_eq!(update.target, stored.target);
   }
 }

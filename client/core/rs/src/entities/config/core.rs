@@ -13,7 +13,7 @@
 //! into the image at `/config/config.toml`.
 //!
 
-use std::{collections::HashMap, path::PathBuf};
+use std::path::PathBuf;
 
 use mogh_auth_client::config::{
   NamedOauthConfig, OidcConfig, PostQuantumSignatures,
@@ -51,7 +51,7 @@ use super::empty_or_redacted;
 /// ⚠️ `Serialize` is for Core's environment table alone, derived
 /// from `CoreConfig::default()` (mogh_config's `fields_of`). Never
 /// serialize a loaded config: it holds secrets (the jwt secret,
-/// passwords, client secrets, the `secrets` map). Log the
+/// passwords, client secrets). Log the
 /// [sanitized](Self::sanitized) copy through `Debug` instead.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct CoreConfig {
@@ -159,8 +159,8 @@ pub struct CoreConfig {
   pub private_key: String,
 
   /// The key used to encrypt secrets stored on the database:
-  /// secret Variables, 2fa credentials, login provider client
-  /// secrets, alerter endpoints, and the texts of Updates.
+  /// 2fa credentials, login provider client secrets, alerter
+  /// endpoints, and the texts of Updates.
   ///
   /// A 32 byte key, base64 encoded. Generate one with
   /// `openssl rand -base64 32`.
@@ -314,7 +314,7 @@ pub struct CoreConfig {
   pub init_admin_signing_key_cidr_whitelist: Vec<String>,
 
   /// Enable transparent mode, which gives all (enabled) users read access to all resources.
-  /// The Updates and Alerts of `System` (eg. maintenance, variable and user admin changes) stay admin only.
+  /// The Updates and Alerts of `System` (eg. maintenance and user admin changes) stay admin only.
   #[serde(default)]
   pub transparent_mode: bool,
 
@@ -679,13 +679,6 @@ pub struct CoreConfig {
   #[serde(default = "default_monitoring_interval")]
   pub monitoring_interval: Timelength,
 
-  // ===========
-  // = Secrets =
-  // ===========
-  /// Configure core-based secrets, to interpolate into the urls of Alerters.
-  #[serde(default)]
-  pub secrets: HashMap<String, String>,
-
   // =======
   // = SSL =
   // =======
@@ -984,7 +977,6 @@ impl Default for CoreConfig {
       backups_folder: default_backups_folder(),
       max_backups: default_max_backups(),
       monitoring_interval: default_monitoring_interval(),
-      secrets: Default::default(),
       ssl_enabled: Default::default(),
       ssl_key_file: default_ssl_key_file(),
       ssl_cert_file: default_ssl_cert_file(),
@@ -1145,11 +1137,6 @@ impl CoreConfig {
       referrer_policy: config.referrer_policy,
       content_security_policy: config.content_security_policy,
       database: config.database.sanitized(),
-      secrets: config
-        .secrets
-        .into_iter()
-        .map(|(id, secret)| (id, empty_or_redacted(&secret)))
-        .collect(),
       ssl_enabled: config.ssl_enabled,
       ssl_key_file: config.ssl_key_file,
       ssl_cert_file: config.ssl_cert_file,

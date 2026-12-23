@@ -61,7 +61,6 @@ async fn get_all_servers_map()
     None,
     system_user(),
     PermissionLevel::Read.into(),
-    &[],
   )
   .await
   .context("failed to get servers from db (in alert_servers)")?;

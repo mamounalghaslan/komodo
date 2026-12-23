@@ -30,7 +30,6 @@ mod resource;
 mod startup;
 mod state;
 mod supporter;
-mod variables;
 
 async fn app() -> anyhow::Result<()> {
   let config = core_config();

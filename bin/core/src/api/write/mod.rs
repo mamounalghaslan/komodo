@@ -27,10 +27,8 @@ mod resource;
 mod server;
 mod service_user;
 mod settings;
-mod tag;
 mod user;
 mod user_group;
-mod variable;
 
 pub struct WriteArgs {
   pub user: User,
@@ -118,19 +116,6 @@ pub enum WriteRequest {
   UpdateUserBasePermissions(UpdateUserBasePermissions),
   UpdatePermissionOnResourceType(UpdatePermissionOnResourceType),
   UpdatePermissionOnTarget(UpdatePermissionOnTarget),
-
-  // ==== TAG ====
-  CreateTag(CreateTag),
-  DeleteTag(DeleteTag),
-  RenameTag(RenameTag),
-  UpdateTagColor(UpdateTagColor),
-
-  // ==== VARIABLE ====
-  CreateVariable(CreateVariable),
-  UpdateVariableValue(UpdateVariableValue),
-  UpdateVariableDescription(UpdateVariableDescription),
-  UpdateVariableIsSecret(UpdateVariableIsSecret),
-  DeleteVariable(DeleteVariable),
 
   // ==== ALERT ====
   CloseAlert(CloseAlert),
@@ -286,20 +271,20 @@ mod tests {
     let e = variant_error("CreateNothing", json!({})).await;
     assert_eq!(e.status, StatusCode::UNPROCESSABLE_ENTITY);
     assert!(format!("{:#}", e.error).contains("CreateNothing"));
-    let e = variant_error("CreateTag", json!({})).await;
+    let e = variant_error("CreateServer", json!({})).await;
     assert_eq!(e.status, StatusCode::UNPROCESSABLE_ENTITY);
     // Aliases are methods too.
     let e =
       variant_error("DeleteDockerRegistryAccount", json!({})).await;
     assert_eq!(e.status, StatusCode::UNPROCESSABLE_ENTITY);
     let e = variant_error(
-      "CreateVariable",
-      json!({ "name": "DB_PASSWORD", "value": ["hunter2"] }),
+      "CreateLocalUser",
+      json!({ "username": "local", "password": ["hunter2"] }),
     )
     .await;
     assert_eq!(e.status, StatusCode::UNPROCESSABLE_ENTITY);
     let e = format!("{:#}", e.error);
-    assert!(e.contains("value"), "{e}");
+    assert!(e.contains("password"), "{e}");
     assert!(!e.contains("hunter2"), "{e}");
   }
 
@@ -394,7 +379,7 @@ mod tests {
       check_recent_login(&auth, &minting, Some(now)).unwrap();
       check_recent_login(&auth, &minting, None).unwrap();
     }
-    let other = request("CreateTag", json!({ "name": "tag" }));
+    let other = request("CreateServer", json!({ "name": "web-1" }));
     assert!(!mints_credentials(&other));
     check_recent_login(&auth, &other, stale).unwrap();
   }

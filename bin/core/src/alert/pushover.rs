@@ -14,7 +14,7 @@ pub async fn send_alert(
   // and any of the optional parameters (https://pushover.net/api).
   // The message goes in the form body.
   let request = http_client()
-    .post(&url.interpolated)
+    .post(&url.0)
     .form(&[("message", message(&content))]);
   send_request(url, request, "Pushover").await
 }

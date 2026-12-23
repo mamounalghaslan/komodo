@@ -27,7 +27,7 @@ function operationValues() {
 
 test("every Operation of the generated types has its target type", () => {
   const generated = operationValues();
-  assert.ok(generated.length > 25);
+  assert.ok(generated.length > 15);
   assert.deepEqual(Object.keys(OPERATION_TARGETS).sort(), generated.sort());
 });
 
@@ -40,7 +40,7 @@ test("the filters offer what a target type has", () => {
     "TestAlerter",
   ]);
   assert.ok(operationsOf("Server").includes("CleanDisk"));
-  assert.ok(operationsOf(undefined).includes("CreateVariable"));
+  assert.ok(operationsOf(undefined).includes("BackupCoreDatabase"));
   assert.ok(!operationsOf(undefined).includes("None"));
 });
 

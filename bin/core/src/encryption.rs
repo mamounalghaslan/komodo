@@ -93,7 +93,7 @@ pub fn init_test_keys() {
 ///
 /// A value which already looks encrypted (it starts with `enc:v1:`)
 /// is refused as a bad request (`400`), naming the field: the values
-/// sealed here come from requests (an alerter's address, a Variable,
+/// sealed here come from requests (an alerter's address,
 /// a client secret, ...), and one in that form was copied from an
 /// encrypted field (eg. one which failed to decrypt), it is no
 /// plaintext to store.

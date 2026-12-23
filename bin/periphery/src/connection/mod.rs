@@ -141,14 +141,13 @@ fn post_quantum_pins_unreadable(
 async fn handle_login<W: Websocket, L: LoginFlow>(
   socket: &mut SessionWebsocket<W>,
   identifiers: ConnectionIdentifiers<'_>,
-  should_close: bool,
 ) -> anyhow::Result<()> {
   L::login(LoginFlowArgs {
     socket,
     identifiers,
     private_key: periphery_keys().load().private.as_str(),
     public_key_validator: core_public_keys(),
-    should_close,
+    should_close: true,
   })
   .await
 }

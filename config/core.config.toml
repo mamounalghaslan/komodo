@@ -121,8 +121,8 @@ trusted_proxies = []
 private_key = "file:/config/keys/core.key"
 
 ## The key used to encrypt the secrets Komodo stores on the database:
-## secret Variables, 2FA credentials, login provider client secrets,
-## alerter endpoints, and the texts of Updates.
+## 2FA credentials, login provider client secrets, alerter endpoints,
+## and the texts of Updates.
 ## A 32 byte key, base64 encoded. Generate one with
 ## `openssl rand -base64 32`.
 ## If using `file:/path/to/file` and the file doesn't exist yet,
@@ -327,8 +327,8 @@ disable_user_registration = false
 enable_new_users = false
 
 ## Allows all users to have Read level access to all resources.
-## The Updates and Alerts of 'System' (eg. maintenance, variable
-## and user admin changes) stay admin only.
+## The Updates and Alerts of 'System' (eg. maintenance and user
+## admin changes) stay admin only.
 ## Env: KOMODO_TRANSPARENT_MODE
 ## Default: false
 transparent_mode = false
@@ -931,17 +931,3 @@ keep_updates_for_days = 0
 ## Env: KOMODO_MAX_BACKUPS (or the older KOMODO_CLI_MAX_BACKUPS)
 ## Default: 14
 # max_backups = 14
-
-###########
-# SECRETS #
-###########
-
-## Provide Core based secrets.
-## These will be available to interpolate into the urls of your Alerters.
-## The API doesn't return their values, and logs mask them.
-## Docs: https://komo.do/docs/configuration/variables
-## These cannot be configured in the Komodo Core environment, they must be passed in the file.
-
-# [secrets]
-# SECRET_1 = "value_1"
-# SECRET_2 = "value_2"

@@ -2404,14 +2404,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "interpolate"
-version = "0.0.0"
-dependencies = [
- "anyhow",
- "svi",
-]
-
-[[package]]
 name = "ipconfig"
 version = "0.3.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2723,7 +2715,6 @@ dependencies = [
  "formatting",
  "futures-util",
  "indexmap 2.14.2",
- "interpolate",
  "jiff 1.1.1",
  "komodo_client",
  "mogh_auth_client",
@@ -2739,7 +2730,6 @@ dependencies = [
  "mogh_secret_file",
  "mogh_server",
  "mogh_supporter",
- "mogh_validations",
  "partial_derive2",
  "periphery_client",
  "reqwest",
@@ -2750,6 +2740,7 @@ dependencies = [
  "sha2 0.11.3",
  "slack_client_rs",
  "strum",
+ "svi",
  "tokio",
  "tokio-tungstenite 0.30.0",
  "tokio-util",

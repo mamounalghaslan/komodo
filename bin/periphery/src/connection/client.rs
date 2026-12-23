@@ -131,23 +131,12 @@ pub async fn handler(
           super::handle_login::<_, ClientLoginFlow>(
             &mut socket,
             identifiers,
-            false,
           )
           .await
         }
         .instrument(span)
         .await;
-        if let Err(refused) = login {
-          // Try using onboarding key to fix public key issue.
-          let onboarding =
-            handle_onboarding(socket, identifiers).await;
-          let Err(e) =
-            after_refused_login(refused, onboarding, onboarded)
-          else {
-            // Should work on next reconnect
-            onboarded = true;
-            continue;
-          };
+        if let Err(e) = login {
           if !already_logged_login_error {
             warn!("Failed to login | {e:#}");
             already_logged_login_error = true;
@@ -199,32 +188,6 @@ fn after_offer(
     true => Ok(()),
     false => Err(anyhow!(
       "Server '{connect_as}' can't connect to Core: no Server has this name (deleted or renamed), it is disabled, or it has an address, which Core connects to. Check the Server in Komodo and 'connect_as' (PERIPHERY_CONNECT_AS). For Periphery to create the Server, set 'onboarding_key' (PERIPHERY_ONBOARDING_KEY)."
-    )),
-  }
-}
-
-/// What follows when Core refused the login of this Periphery
-/// (`refused`), by what came of the onboarding key, which can fix it
-/// ([handle_onboarding]). `Ok` and errors as for [after_offer].
-///
-/// The error is the one of the login, also when the onboarding key
-/// was refused too: only the login's says what is wrong with the key
-/// of this Periphery, and what to do about it. Most onboarding keys
-/// can't fix an existing Server, so theirs says no more than that.
-///
-/// A login refused again after Core took the key of this Periphery
-/// (`onboarded`) is refused for something an onboarding key doesn't
-/// fix.
-fn after_refused_login(
-  refused: anyhow::Error,
-  onboarding: anyhow::Result<bool>,
-  onboarded: bool,
-) -> anyhow::Result<()> {
-  match onboarding {
-    Ok(true) if !onboarded => Ok(()),
-    Ok(_) => Err(refused),
-    Err(e) => Err(anyhow!(
-      "{refused:#} | The onboarding key doesn't fix this: {e:#}"
     )),
   }
 }
@@ -392,49 +355,11 @@ mod tests {
     assert_eq!(e.to_string(), "Onboarding failed");
   }
 
-  /// K-A-4: a refused login is logged with its own error, which says
-  /// what to do. It was replaced by the one of the onboarding key,
-  /// which is there as a note.
-  #[test]
-  fn a_refused_login_is_logged_with_its_own_error() {
-    let refused =
-      || anyhow!("another post-quantum key").context("Login failed");
-    after_refused_login(refused(), Ok(true), false).unwrap();
-
-    let e =
-      after_refused_login(refused(), Ok(false), false).unwrap_err();
-    assert_eq!(
-      format!("{e:#}"),
-      "Login failed: another post-quantum key"
-    );
-
-    let e = after_refused_login(
-      refused(),
-      Err(
-        anyhow!("Onboarding key not able to fix existing servers")
-          .context("Onboarding failed"),
-      ),
-      false,
-    )
-    .unwrap_err();
-    assert_eq!(
-      format!("{e:#}"),
-      "Login failed: another post-quantum key | The onboarding key doesn't fix this: Onboarding failed: Onboarding key not able to fix existing servers"
-    );
-  }
-
   /// K-A-2: being onboarded leads to a login at once, the first time.
-  /// When that login is refused and Core takes the onboarding key
-  /// again, the same would follow without an end: the refusal is
-  /// logged, and Periphery waits.
+  /// When Core then offers the same again, this would follow without
+  /// an end: it is logged, and Periphery waits.
   #[test]
   fn being_onboarded_again_is_no_way_in() {
-    let refused = || anyhow!("The config gives another key");
-    after_refused_login(refused(), Ok(true), false).unwrap();
-    let e =
-      after_refused_login(refused(), Ok(true), true).unwrap_err();
-    assert_eq!(e.to_string(), "The config gives another key");
-
     after_offer(Ok(true), false, "web-1").unwrap();
     let e = after_offer(Ok(true), true, "web-1").unwrap_err();
     assert_eq!(

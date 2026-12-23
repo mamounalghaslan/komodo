@@ -18,13 +18,9 @@ use uuid::Uuid;
 
 use crate::{
   auth::authenticated,
-  helpers::mask::SecretMasker,
   helpers::{
     status::marked_status,
-    update::{
-      find_update, handle_resolve_result, mask_secrets,
-      push_masked_error_log, update_update,
-    },
+    update::{find_update, handle_resolve_result, update_update},
   },
 };
 
@@ -163,14 +159,10 @@ fn spawn_execution_task<T: Send + 'static>(
       ),
       _ => return,
     };
-    // The error can quote secret values,
-    // see [push_masked_error_log].
-    let masker = SecretMasker::load().await;
     warn!(
       api = "Execute",
       task_id = task_id.to_string(),
-      "{}",
-      mask_secrets(&masker, &warning),
+      "{warning}",
     );
     let res = async {
       // Nothing to do if update was never actually created,
@@ -182,7 +174,7 @@ fn spawn_execution_task<T: Send + 'static>(
         .await
         .context("Failed to query to db")?
         .context("No Update exists with given id")?;
-      push_masked_error_log(&mut update, &masker, stage, error);
+      update.push_error_log(stage, error);
       update.finalize();
       update_update(update).await
     }
@@ -244,17 +236,13 @@ async fn task(
   };
 
   if let Err(e) = &res {
-    // The error can quote secret values,
-    // see [push_masked_error_log].
-    let error =
-      mask_secrets(&SecretMasker::load().await, &format!("{e:#}"));
     warn!(
       api = "Execute",
       task_id = id.to_string(),
       method = method.to_string(),
       user_id,
       username,
-      "EXECUTE REQUEST | ERROR: {error}"
+      "EXECUTE REQUEST | ERROR: {e:#}"
     );
   }
 

@@ -46,19 +46,6 @@ pub struct CreateOnboardingKey {
   /// be a key anyone can guess. This key is not stored directly,
   /// only the public key.
   pub private_key: Option<String>,
-  /// Default tags to apply to Servers created using this key.
-  #[serde(default)]
-  pub tags: Vec<String>,
-  /// Allows the Onboarding Key to be used to:
-  ///
-  /// 1. Enable a disabled Server
-  /// 2. Remove Server 'address' configuration, allowing Periphery -> Core connection.
-  /// 3. Update existing Server's public keys.
-  #[serde(default)]
-  pub privileged: bool,
-  /// Optional. New Servers copy this Server's config.
-  #[serde(default)]
-  pub copy_server: String,
 }
 
 /// The response for [CreateOnboardingKey]
@@ -103,16 +90,6 @@ pub struct UpdateOnboardingKey {
   pub name: Option<String>,
   /// Update the onboarding key expire time.
   pub expires: Option<I64>,
-  /// Update the tags
-  pub tags: Option<Vec<String>>,
-  /// Allows the Onboarding Key to be used to:
-  ///
-  /// 1. Enable a disabled Server
-  /// 2. Remove Server 'address' configuration, allowing Periphery -> Core connection.
-  /// 3. Update existing Server's public keys.
-  pub privileged: Option<bool>,
-  /// Update the copy server
-  pub copy_server: Option<String>,
 }
 
 impl UpdateOnboardingKey {
@@ -120,9 +97,6 @@ impl UpdateOnboardingKey {
     self.enabled.is_none()
       && self.name.is_none()
       && self.expires.is_none()
-      && self.tags.is_none()
-      && self.privileged.is_none()
-      && self.copy_server.is_none()
   }
 }
 

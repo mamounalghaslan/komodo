@@ -1,7 +1,7 @@
 use std::{fmt::Write as _, sync::OnceLock};
 
 use anyhow::{Context, anyhow};
-use database::{bson::Document, mungos::find::find_collect};
+use database::mungos::find::find_collect;
 use formatting::{bold, format_serror};
 use futures_util::{StreamExt, stream::FuturesOrdered};
 use komodo_client::{
@@ -104,7 +104,7 @@ impl Resolve<ExecuteArgs> for RotateAllServerKeys {
 
     let mut servers = db_client()
       .servers
-      .find(Document::new())
+      .find(resource::known::<Server>(None))
       .await
       .context("Failed to query servers from database")?;
 
@@ -291,22 +291,25 @@ impl Resolve<ExecuteArgs> for RotateCoreKeys {
     check_key_file_outside_docker_secrets(core_keys)?;
 
     let server_status_cache = server_status_cache();
-    let servers =
-      find_collect(&db_client().servers, Document::new(), None)
+    let servers = find_collect(
+      &db_client().servers,
+      resource::known::<Server>(None),
+      None,
+    )
+    .await
+    .context("Failed to query servers from database")?
+    .into_iter()
+    .map(|server| async move {
+      let state = server_status_cache
+        .get(&server.id)
         .await
-        .context("Failed to query servers from database")?
-        .into_iter()
-        .map(|server| async move {
-          let state = server_status_cache
-            .get(&server.id)
-            .await
-            .map(|s| s.state)
-            .unwrap_or(ServerState::NotOk);
-          (server, state)
-        })
-        .collect::<FuturesOrdered<_>>()
-        .collect::<Vec<_>>()
-        .await;
+        .map(|s| s.state)
+        .unwrap_or(ServerState::NotOk);
+      (server, state)
+    })
+    .collect::<FuturesOrdered<_>>()
+    .collect::<Vec<_>>()
+    .await;
 
     let plan = CoreKeyRotationPlan::new(&servers, self.force)
       .map_err(|server| {
@@ -327,12 +330,6 @@ impl Resolve<ExecuteArgs> for RotateCoreKeys {
         bold(&server.name)
       );
     }
-    let disabled = plan
-      .disabled
-      .iter()
-      .filter(|server| !server.template)
-      .copied()
-      .collect::<Vec<_>>();
 
     match rotation {
       CoreKeyRotation::Committed {
@@ -368,12 +365,12 @@ impl Resolve<ExecuteArgs> for RotateCoreKeys {
             ),
           );
         }
-        if !disabled.is_empty() {
+        if !plan.disabled.is_empty() {
           update.push_simple_log(
             "Disabled Servers",
             not_reached_log(
               "These Servers are disabled",
-              &disabled,
+              &plan.disabled,
               &next,
             ),
           );

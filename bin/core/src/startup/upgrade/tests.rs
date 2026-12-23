@@ -60,6 +60,9 @@ fn upgrade<'a>(
     backups_folder,
     timezone: TimeZone::UTC,
     now: at("2027-01-05T12:00:00Z"),
+    config_secrets: || {
+      Ok(HashMap::from([("CONFIG".into(), "c0nf1g".into())]))
+    },
     claim: Claim::new(db.upgrades.clone(), CLAIM_LASTS),
   }
 }
@@ -162,6 +165,30 @@ fn procedure(
   }
 }
 
+/// The value of a secret Variable as 2.4 stored it.
+fn sealed_variable(name: &str, value: &str) -> String {
+  let field = database::encryption::FieldId {
+    entity: "Variable",
+    path: "value",
+  };
+  encryption::seal(value, field, name).unwrap()
+}
+
+/// The address of the alert destination, and whether it is encrypted.
+async fn address(
+  db: &database::Client,
+  name: &str,
+) -> (String, bool) {
+  let alerter = named(db, "Alerter", name).await;
+  let stored = endpoint_url(&alerter).unwrap();
+  let id = alerter.get_object_id("_id").unwrap().to_hex();
+  let url = encryption::open(stored, ALERTER_ENDPOINT_URL, &id);
+  (
+    url.unwrap().to_string(),
+    database::encryption::is_sealed(stored),
+  )
+}
+
 /// A 2.4 database with something for every step.
 async fn fill(db: &database::Client) {
   let server = |name: &str, send: bool, warning: f64, critical| {
@@ -184,6 +211,16 @@ async fn fill(db: &database::Client) {
     server("swapped", true, 95.0, 75.0),
   ] {
     insert(db, "Server", server).await;
+  }
+  let mut template = server("blueprint", true, 80.0, 90.0);
+  template.insert("template", true);
+  template.insert("tags", vec!["tag-id"]);
+  insert(db, "Server", template).await;
+  for variable in [
+    doc! { "name": "HOST", "value": "hooks.example.com", "is_secret": false },
+    doc! { "name": "TOKEN", "value": sealed_variable("TOKEN", "t0k3n"), "is_secret": true },
+  ] {
+    insert(db, "Variable", variable).await;
   }
   for user in [
     doc! {
@@ -291,6 +328,29 @@ async fn fill(db: &database::Client) {
           { "type": "Server", "id": "3" },
         ],
       } },
+    )
+    .await;
+  }
+  for (name, url) in [
+    ("refers", "https://[[HOST]]/[[TOKEN]]"),
+    ("refers to config", "https://hooks/[[CONFIG]]"),
+    ("refers to nothing", "https://[[HOST]]/p4th/[[GONE]]"),
+  ] {
+    insert(
+      db,
+      "Alerter",
+      doc! {
+        "name": name,
+        "template": name == "refers",
+        "tags": ["tag-id"],
+        "config": {
+          "enabled": false,
+          "endpoint": { "type": "Slack", "params": { "url": url } },
+          "alert_types": [],
+          "resources": [],
+          "except_resources": [],
+        },
+      },
     )
     .await;
   }
@@ -484,6 +544,92 @@ async fn alerters_are_limited_to_servers() {
 
 #[tokio::test]
 #[ignore = "needs a throwaway MongoDB at KOMODO_TEST_MONGO_URI"]
+async fn addresses_get_the_values_they_refer_to() {
+  let (db, dir) = database("addresses").await;
+  fill(&db).await;
+  // As Core stores it at every start, before the upgrade.
+  let stored = named(&db, "Alerter", "refers").await;
+  let id = stored.get_object_id("_id").unwrap();
+  let url = encryption::seal(
+    endpoint_url(&stored).unwrap(),
+    ALERTER_ENDPOINT_URL,
+    &id.to_hex(),
+  )
+  .unwrap();
+  let alerters = db.db.collection::<Document>("Alerter");
+  alerters
+    .update_one(
+      doc! { "_id": id },
+      doc! { "$set": { "config.endpoint.params.url": url } },
+    )
+    .await
+    .unwrap();
+  // Encrypted with a key which is gone.
+  let lost = "enc:v1:0000000000000000:AAAA";
+  insert(
+    &db,
+    "Alerter",
+    doc! { "name": "lost", "config": {
+      "enabled": false,
+      "endpoint": { "type": "Slack", "params": { "url": lost } },
+    } },
+  )
+  .await;
+  upgrade(&db, &dir.0).run(&STEPS).await.unwrap();
+
+  let url = |url: &str, sealed| (url.to_string(), sealed);
+  assert_eq!(
+    address(&db, "refers").await,
+    url("https://hooks.example.com/t0k3n", true)
+  );
+  assert_eq!(
+    address(&db, "refers to config").await,
+    url("https://hooks/c0nf1g", true)
+  );
+  // Nothing of it is filled in.
+  assert_eq!(
+    address(&db, "refers to nothing").await,
+    url("https://[[HOST]]/p4th/[[GONE]]", false)
+  );
+  let alerter = named(&db, "Alerter", "lost").await;
+  assert_eq!(endpoint_url(&alerter), Some(lost));
+
+  // Neither the summary nor what is kept for it holds a value or an
+  // address.
+  let mut texts = summary(&db).await;
+  texts.push_str(&format!("{:?}", contents(&db).await["Upgrade"]));
+  for value in ["t0k3n", "c0nf1g", "hooks", "p4th", "[["] {
+    assert!(!texts.contains(value), "{value}: {texts}");
+  }
+  db.db.drop().await.unwrap();
+}
+
+/// Without a reference the config files aren't read again.
+#[tokio::test]
+#[ignore = "needs a throwaway MongoDB at KOMODO_TEST_MONGO_URI"]
+async fn config_secrets_are_read_only_when_needed() {
+  let (db, dir) = database("config_secrets").await;
+  fill(&db).await;
+  let mut failing = upgrade(&db, &dir.0);
+  failing.config_secrets = || Err(anyhow!("no such file"));
+  let e = failing.run(&STEPS).await.unwrap_err();
+  assert!(format!("{e:#}").contains("no such file"), "{e:#}");
+  // Nothing was converted yet, so the next start does it.
+  assert_eq!(
+    address(&db, "refers to config").await.0,
+    "https://hooks/[[CONFIG]]"
+  );
+  db.db
+    .collection::<Document>("Alerter")
+    .delete_many(doc! { "name": { "$regex": "^refers" } })
+    .await
+    .unwrap();
+  failing.run(&STEPS).await.unwrap();
+  db.db.drop().await.unwrap();
+}
+
+#[tokio::test]
+#[ignore = "needs a throwaway MongoDB at KOMODO_TEST_MONGO_URI"]
 async fn open_alerts_and_onboarding_keys_are_closed() {
   let (db, dir) = database("closed").await;
   fill(&db).await;
@@ -534,8 +680,12 @@ Backing up the database daily at 02:30.
 Alert destinations switched off, as they were only for alerts or resources Komodo no longer has: builds, stacks
 Alert destinations now limited to their servers: mixed
 Alert destinations which are off and have no server left to be limited to: once switched on, they are for every server: off, stacks
+Alert destinations whose address now holds the values of the Variables and secrets it referred to: refers, refers to config
+Alert destinations which can't be reached, as their address refers to a Variable or secret Komodo couldn't read: set their address again: refers to nothing
 Open alerts marked resolved, as Komodo no longer checks for them: ServerCpu, StackStateChange
 Keys for adding servers switched off (connected servers stay connected): (without a name), first
+Server templates, which Komodo no longer shows or connects to (they are kept in the database, set 'template' to false there to get one back): blueprint
+Alert destinations which were templates, and are now like every other: refers
 Procedures which no longer run by themselves: Global Auto Update
 Actions which no longer run by themselves: Backup Core Database, Report, Warm up
 Accounts which can log in: boss
@@ -587,7 +737,15 @@ async fn nothing_else_changes() {
     for field in converted {
       document.get_document_mut("config").unwrap().remove(field);
     }
+    let converted_address = ["refers", "refers to config"]
+      .contains(&document.get_str("name").unwrap_or_default());
     match collection {
+      "Alerter" if converted_address => {
+        let config = document.get_document_mut("config").unwrap();
+        let endpoint = config.get_document_mut("endpoint").unwrap();
+        let params = endpoint.get_document_mut("params").unwrap();
+        assert!(params.remove("url").is_some());
+      }
       "Alert" => {
         document.remove("resolved");
         document.remove("resolved_ts");
@@ -719,7 +877,13 @@ async fn an_interrupted_upgrade_continues() {
     COMPARED.map(|collection| {
       let mut documents = contents.remove(collection).unwrap();
       for document in &mut documents {
+        // The address is encrypted for the `_id`, each time anew.
         document.remove("_id");
+        if let Some(Bson::Document(config)) =
+          document.get_mut("config")
+        {
+          config.remove("endpoint");
+        }
       }
       documents
     })
@@ -728,6 +892,9 @@ async fn an_interrupted_upgrade_continues() {
     without_ids(contents(&db).await),
     without_ids(contents(&whole).await)
   );
+  for name in ["refers", "refers to config", "refers to nothing"] {
+    assert_eq!(address(&db, name).await, address(&whole, name).await);
+  }
   whole.db.drop().await.unwrap();
   db.db.drop().await.unwrap();
 }
@@ -841,7 +1008,7 @@ async fn two_cores_upgrade_once() {
   let marker = dir.0.join(BACKUP_NAME).join("COMPLETE");
   let marker = std::fs::read_to_string(marker).unwrap();
   assert!(marker.contains("Stats 60003\n"), "{marker}");
-  assert!(marker.contains("Server 4\n"), "{marker}");
+  assert!(marker.contains("Server 5\n"), "{marker}");
   // One summary, and no claim left.
   summary(&db).await;
   let records = contents(&db).await.remove("Upgrade").unwrap();
@@ -897,6 +1064,7 @@ async fn a_core_which_lost_the_claim_changes_nothing() {
   lost(hung.server_rules().await);
   lost(hung.jobs().await);
   lost(hung.alerters().await);
+  lost(hung.alert_addresses().await);
   lost(hung.open_alerts().await);
   lost(hung.onboarding_keys().await);
   lost(hung.summary().await);
@@ -952,6 +1120,34 @@ async fn a_new_database_is_only_recorded() {
   let key = db.onboarding_keys.find_one(doc! {}).await.unwrap();
   assert!(key.unwrap().enabled);
   db.db.drop().await.unwrap();
+}
+
+/// Core opens the database without touching the collections it no
+/// longer has a type for, and creates none of them.
+#[tokio::test]
+#[ignore = "needs a throwaway MongoDB at KOMODO_TEST_MONGO_URI"]
+async fn old_collections_are_not_touched() {
+  let old = ["Tag", "Variable"];
+  let db = live_database("upgrade_old_collections").await;
+  database::Client::from_database(db.clone()).await.unwrap();
+  let created = db.list_collection_names().await.unwrap();
+  assert!(!old.iter().any(|old| created.iter().any(|c| c == old)));
+
+  let mut before = Vec::new();
+  for name in old {
+    let collection = db.collection::<Document>(name);
+    let index = database::mungos::mongodb::IndexModel::builder()
+      .keys(doc! { "value": 1 })
+      .build();
+    collection.create_index(index).await.unwrap();
+    before.push(collection.list_index_names().await.unwrap());
+  }
+  database::Client::from_database(db.clone()).await.unwrap();
+  for (name, before) in old.iter().zip(before) {
+    let collection = db.collection::<Document>(name);
+    assert_eq!(collection.list_index_names().await.unwrap(), before);
+  }
+  db.drop().await.unwrap();
 }
 
 #[test]

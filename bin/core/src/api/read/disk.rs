@@ -29,7 +29,6 @@ async fn readable_servers(
     None,
     user,
     PermissionLevel::Read.into(),
-    &[],
   )
   .await
   .context("Failed to query the servers")?;

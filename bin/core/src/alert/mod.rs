@@ -1,12 +1,11 @@
 use std::{
-  collections::{HashMap, HashSet},
+  collections::HashMap,
   sync::{Arc, Mutex, OnceLock},
   time::Duration,
 };
 
 use anyhow::{Context, anyhow};
 use database::mungos::mongodb::bson::doc;
-use interpolate::Interpolator;
 use komodo_client::entities::{
   alert::{Alert, AlertDataVariant},
   alerter::*,
@@ -19,7 +18,6 @@ use crate::{
   encryption::{self, ALERTER_ENDPOINT_URL},
   helpers::maintenance::is_in_maintenance,
   resource,
-  variables::{VariablesAndSecrets, get_variables_and_secrets},
 };
 
 use self::content::{AlertContent, Markup};
@@ -106,35 +104,16 @@ pub async fn send_alerts(alerts: &[Alert]) {
 
   let ts = komodo_timestamp();
   // Each Alerter's share of the alerts, after its filters.
-  let batches = alerters
-    .iter()
-    .filter_map(|alerter| {
-      let alerts = alerts
-        .iter()
-        .filter(|alert| skip_reason(alerter, alert, ts).is_none())
-        .cloned()
-        .collect::<Vec<_>>();
-      (!alerts.is_empty()).then_some((alerter, alerts))
-    })
-    .collect::<Vec<_>>();
-  if batches.is_empty() {
-    return;
-  }
-
-  // The urls may interpolate variables and secrets. Read once for
-  // all the Alerters: each read decrypts every secret variable.
-  let variables = match get_variables_and_secrets().await {
-    Ok(variables) => variables,
-    Err(e) => {
-      error!(
-        "ERROR sending alerts | failed to get variables and secrets | {e:#}"
-      );
-      return;
-    }
-  };
-
+  let batches = alerters.iter().filter_map(|alerter| {
+    let alerts = alerts
+      .iter()
+      .filter(|alert| skip_reason(alerter, alert, ts).is_none())
+      .cloned()
+      .collect::<Vec<_>>();
+    (!alerts.is_empty()).then_some((alerter, alerts))
+  });
   for (alerter, alerts) in batches {
-    match Destination::resolve(alerter, &variables) {
+    match Destination::resolve(alerter) {
       Ok(destination) => {
         let destination = Arc::new(destination);
         for alert in alerts {
@@ -282,10 +261,7 @@ pub async fn send_alert_to_alerter(
   {
     return Ok(AlertSendResult::Skipped(reason));
   }
-  let variables = get_variables_and_secrets()
-    .await
-    .context("Failed to get the variables and secrets")?;
-  let destination = Destination::resolve(alerter, &variables)?;
+  let destination = Destination::resolve(alerter)?;
   let (result, sent) = oneshot::channel();
   queue_send(Arc::new(destination), alert.clone(), Some(result));
   sent.await.with_context(|| {
@@ -441,8 +417,7 @@ fn skip_reason(
   None
 }
 
-/// Where an Alerter sends: its endpoint type, and its url decrypted
-/// with the variables and secrets interpolated.
+/// Where an Alerter sends: its endpoint type, and its url decrypted.
 struct Destination {
   alerter_id: String,
   alerter_name: String,
@@ -459,10 +434,7 @@ enum DestinationKind {
 }
 
 impl Destination {
-  fn resolve(
-    alerter: &Alerter,
-    variables: &VariablesAndSecrets,
-  ) -> anyhow::Result<Destination> {
+  fn resolve(alerter: &Alerter) -> anyhow::Result<Destination> {
     let resolve = || {
       let (kind, url) = match &alerter.config.endpoint {
         AlerterEndpoint::Custom(CustomAlerterEndpoint { url }) => {
@@ -489,16 +461,11 @@ impl Destination {
       // The url is stored encrypted.
       let url =
         encryption::open(url, ALERTER_ENDPOINT_URL, &alerter.id)?;
-      let url = EndpointUrl::interpolate_with(
-        &url,
-        &variables.variables,
-        &variables.secrets,
-      )?;
       anyhow::Ok(Destination {
         alerter_id: alerter.id.clone(),
         alerter_name: alerter.name.clone(),
         kind,
-        url,
+        url: EndpointUrl(url.to_string()),
       })
     };
     resolve().with_context(|| {
@@ -604,76 +571,41 @@ async fn send_custom_alert(
   url: &EndpointUrl,
   alert: &Alert,
 ) -> anyhow::Result<()> {
-  let request = http_client().post(&url.interpolated).json(alert);
+  let request = http_client().post(&url.0).json(alert);
   send_request(url, request, "the custom endpoint").await
 }
 
 /// Shown in place of an alerter endpoint url.
 const REDACTED_URL: &str = "<redacted url>";
 
-/// An alerter endpoint url, decrypted and with the variables and
-/// secrets interpolated.
+/// An alerter endpoint url, decrypted.
 ///
 /// The url is itself a secret (Slack / Discord webhook urls, ntfy
 /// topics, Pushover tokens, custom urls with tokens), and http
 /// client errors include the request url. Errors sending to it are
 /// logged and shown in Update logs, so they must pass through
 /// [EndpointUrl::sanitize_error] / [EndpointUrl::redact] first.
-struct EndpointUrl {
-  /// As configured (decrypted).
-  raw: String,
-  /// With the variables and secrets interpolated.
-  interpolated: String,
-  /// The interpolated secret values, and their names.
-  secret_replacers: HashSet<(String, String)>,
-}
+struct EndpointUrl(String);
 
 impl EndpointUrl {
-  fn interpolate_with(
-    raw: &str,
-    variables: &HashMap<String, String>,
-    secrets: &HashMap<String, String>,
-  ) -> anyhow::Result<Self> {
-    let mut interpolated = raw.to_string();
-    let mut interpolator =
-      Interpolator::new(Some(variables), secrets);
-    // The interpolation error includes the url.
-    if let Err(e) = interpolator.interpolate_string(&mut interpolated)
-    {
-      return Err(anyhow!(
-        "Failed to interpolate the endpoint url | {}",
-        redact_urls(&format!("{e:#}"), &[raw])
-      ));
-    }
-    Ok(EndpointUrl {
-      raw: raw.to_string(),
-      interpolated,
-      secret_replacers: interpolator.secret_replacers,
-    })
-  }
-
-  /// The text with the url and the interpolated secrets replaced.
+  /// The text with the url replaced.
   fn redact(&self, text: &str) -> String {
-    let text = redact_urls(text, &[&self.raw, &self.interpolated]);
-    interpolate::replace_secrets(&text, &self.secret_replacers)
+    redact_urls(text, &[&self.0])
   }
 
   /// A failed answer's body, read up to [ERROR_BODY_LIMIT]
   /// ([read_capped]), redacted. A body `cut` there may end in the
-  /// start of the url or of a secret, too short for [Self::redact] to
-  /// find: so it also loses as many chars as the longest of them
-  /// holds, which leaves no part of one.
+  /// start of the url, too short for [Self::redact] to find: so it
+  /// also loses as many chars as the url holds, which leaves no part
+  /// of it.
   fn redact_body(&self, body: &[u8], cut: bool) -> String {
     let text = self.redact(&String::from_utf8_lossy(body));
     if !cut {
       return text;
     }
-    let longest = url_targets(&[&self.raw, &self.interpolated])
+    let longest = url_targets(&[&self.0])
       .iter()
       .map(String::len)
-      .chain(
-        self.secret_replacers.iter().map(|(value, _)| value.len()),
-      )
       .max()
       .unwrap_or_default();
     let keep = text.chars().count().saturating_sub(longest);
@@ -1299,18 +1231,13 @@ mod tests {
   const RAW: &str = "https://hooks.example.com/services/T000/B000/XXSECRETXX?token=hunter2";
 
   fn no_secret(text: &str) {
-    for secret in ["XXSECRETXX", "hunter2", "tok3n"] {
+    for secret in ["XXSECRETXX", "hunter2"] {
       assert!(!text.contains(secret), "{secret} in: {text}");
     }
   }
 
   fn endpoint(raw: &str) -> EndpointUrl {
-    EndpointUrl::interpolate_with(
-      raw,
-      &HashMap::new(),
-      &HashMap::new(),
-    )
-    .unwrap()
+    EndpointUrl(raw.to_string())
   }
 
   /// A reqwest error which carries the url, without any network.
@@ -1324,17 +1251,16 @@ mod tests {
     let url = endpoint(RAW);
 
     // reqwest puts the url in its errors.
-    let e = reqwest_error(&url.interpolated).await;
+    let e = reqwest_error(&url.0).await;
     assert!(format!("{e} {e:?}").contains("XXSECRETXX"));
 
     // Stripped where the reqwest error is at hand.
-    let e = reqwest_error(&url.interpolated).await.without_url();
+    let e = reqwest_error(&url.0).await.without_url();
     no_secret(&format!("{e} {e:?}"));
 
     // Redacted as text otherwise (eg. the Slack client).
-    let e =
-      anyhow::Error::from(reqwest_error(&url.interpolated).await)
-        .context("Failed to send message");
+    let e = anyhow::Error::from(reqwest_error(&url.0).await)
+      .context("Failed to send message");
     let e = url.sanitize_error("Error with request to Slack", e);
     let message = format!("{e:#}");
     no_secret(&message);
@@ -1364,37 +1290,5 @@ mod tests {
     // Other text is left alone.
     assert_eq!(url.redact("status 404"), "status 404");
     assert_eq!(redact_urls("text", &["", "  "]), "text");
-  }
-
-  #[test]
-  fn interpolated_secrets_are_redacted() {
-    let secrets = HashMap::from([(
-      String::from("SLACK_TOKEN"),
-      String::from("tok3n"),
-    )]);
-    let raw = "https://hooks.example.com/[[SLACK_TOKEN]]";
-    let url =
-      EndpointUrl::interpolate_with(raw, &HashMap::new(), &secrets)
-        .unwrap();
-    assert_eq!(url.interpolated, "https://hooks.example.com/tok3n");
-    let text = url.redact(&format!(
-      "for url ({}) | echoed: tok3n",
-      url.interpolated
-    ));
-    no_secret(&text);
-    assert!(text.contains("<SLACK_TOKEN>"), "{text}");
-  }
-
-  #[test]
-  fn interpolation_errors_do_not_include_the_url() {
-    let raw = "https://hooks.example.com/XXSECRETXX[[[[oops";
-    let Err(e) = EndpointUrl::interpolate_with(
-      raw,
-      &HashMap::new(),
-      &HashMap::new(),
-    ) else {
-      panic!("interpolation should fail");
-    };
-    no_secret(&format!("{e:#}"));
   }
 }

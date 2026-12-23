@@ -69,6 +69,13 @@ impl super::KomodoResource for Server {
     &db_client().servers
   }
 
+  /// Not the templates of 2.4: they were made to copy servers from,
+  /// and Core has no copying of them any more. They stay in the
+  /// database, and the summary of the upgrade names them.
+  fn known_filter() -> Document {
+    doc! { "template": { "$ne": true } }
+  }
+
   fn cached(
     all: &crate::helpers::all_resources::AllResourcesById,
   ) -> &std::collections::HashMap<
@@ -108,8 +115,6 @@ impl super::KomodoResource for Server {
     ServerListItem {
       name: server.name,
       id: server.id,
-      template: server.template,
-      tags: server.tags,
       resource_type: ResourceTargetVariant::Server,
       info: ServerListItemInfo {
         state: status.as_ref().map(|s| s.state).unwrap_or_default(),
@@ -262,14 +267,6 @@ impl super::KomodoResource for Server {
       .update_many(
         doc! { "onboarded": &id },
         doc! { "$pull": { "onboarded": &id } },
-      )
-      .await;
-
-    let _ = db_client()
-      .onboarding_keys
-      .update_many(
-        doc! { "copy_server": &id },
-        doc! { "$set": { "copy_server": "" } },
       )
       .await;
 
@@ -434,7 +431,9 @@ pub async fn server_with_key_in(
     .transpose()
     .context("Invalid Server id")?;
   servers
-    .find_one(servers_with_key_filter(public_key, except))
+    .find_one(super::known::<Server>(servers_with_key_filter(
+      public_key, except,
+    )))
     .await
     .context("Failed to query the database for a Server with the key")
 }
@@ -514,31 +513,11 @@ pub async fn check_key_free(
   .await
 }
 
-/// Sets the Periphery public key of the Server from its onboarding:
-/// only this key is accepted from now on, also over the next key of a
-/// key rotation in progress. `public_key` in its string form
-/// ([PeripheryKey]): the post-quantum key pinned with the Server's
-/// key is replaced too, by the one named with the key, or by none
-/// (the next one Periphery proves is pinned then).
-pub async fn update_server_public_key(
-  server_id: &str,
-  public_key: &str,
-) -> anyhow::Result<()> {
-  db_client()
-    .servers
-    .update_one(
-      doc! { "_id": ObjectId::from_str(server_id)? },
-      set_public_key_update(public_key),
-    )
-    .await
-    .context("Failed to update Server public key on database")?;
-  Ok(())
-}
-
-/// [update_server_public_key] by hand, for a `key` (with its
-/// post-quantum key apart, as the Server stores them) which was
-/// decided on the keys the Server had (`read`). Whether it still had
-/// them: keys which changed meanwhile (a login which pinned its
+/// Sets the Periphery public key of the Server by hand: only this key
+/// is accepted from now on, also over the next key of a key rotation
+/// in progress. `key` (with its post-quantum key apart, as the Server
+/// stores them) was decided on the keys the Server had (`read`).
+/// Whether it still had them: keys which changed meanwhile (a login which pinned its
 /// post-quantum key, a step of a key rotation) are kept, and nothing
 /// is stored.
 pub async fn update_server_key(
@@ -1135,8 +1114,9 @@ mod tests {
 
   use super::*;
 
-  /// The alert settings of 2.4 and `auto_prune` are gone from the
-  /// type, not from the stored documents.
+  /// The alert settings of 2.4, `auto_prune`, the tags and the
+  /// template flag are gone from the type, not from the stored
+  /// documents.
   #[test]
   fn a_2_4_server_document_still_loads() {
     use database::bson::from_document;
@@ -1144,8 +1124,8 @@ mod tests {
       "_id": ObjectId::new(),
       "name": "web-1",
       "description": "",
-      "template": false,
-      "tags": [],
+      "template": true,
+      "tags": ["67d2c9b1f5a4e83b6c0d1e2f"],
       "info": { "attempted_public_key": "", "public_key": "key" },
       "config": {
         "address": "https://10.0.0.5:8120",
@@ -1172,6 +1152,114 @@ mod tests {
     assert_eq!(server.config.address, "https://10.0.0.5:8120");
     assert_eq!(server.config.ignore_mounts, ["/boot"]);
     assert_eq!(server.config.disk_alerts, DiskAlertRule::Global);
+  }
+
+  /// A server template of 2.4 is no server: Core lists it nowhere,
+  /// connects to it nowhere, and leaves its document alone. Its name
+  /// stays taken, with an error which says by what.
+  #[tokio::test]
+  #[ignore = "needs a throwaway MongoDB at KOMODO_TEST_MONGO_URI"]
+  async fn templates_are_no_servers_on_mongodb() {
+    use crate::{
+      api::write::WriteArgs,
+      helpers::status::marked_status,
+      resource::{self, list_full_for_user},
+    };
+    use komodo_client::{
+      api::write::{CreateServer, UpdateResourceMeta},
+      entities::{permission::PermissionLevel, user::system_user},
+    };
+    use mogh_resolver::Resolve as _;
+
+    crate::encryption::init_test_keys();
+    let db =
+      crate::state::init_test_db_client("server_templates").await;
+    let stored = db.servers.clone_with_type::<Document>();
+    let server = |name: &str, template: bool| {
+      doc! {
+        "name": name,
+        "template": template,
+        "tags": ["tag"],
+        "config": { "enabled": false, "address": "" },
+        "info": { "public_key": format!("key-{name}") },
+      }
+    };
+    for server in [server("blueprint", true), server("web-1", false)]
+    {
+      stored.insert_one(server).await.unwrap();
+    }
+    let document = async |name: &str| {
+      stored
+        .find_one(doc! { "name": name })
+        .await
+        .unwrap()
+        .unwrap()
+    };
+    let template = document("blueprint").await;
+    let id = template.get_object_id("_id").unwrap().to_hex();
+
+    for name in ["blueprint", &id] {
+      let e = resource::get::<Server>(name).await.unwrap_err();
+      let e = marked_status(e.into());
+      assert_eq!(e.status, mogh_error::StatusCode::NOT_FOUND);
+    }
+    let names = |servers: Vec<Server>| {
+      servers
+        .into_iter()
+        .map(|server| server.name)
+        .collect::<Vec<_>>()
+    };
+    let listed = list_full_for_user::<Server>(
+      Default::default(),
+      None,
+      None,
+      system_user(),
+      PermissionLevel::Read.into(),
+    );
+    assert_eq!(names(listed.await.unwrap()), ["web-1"]);
+    let all =
+      resource::list_all_resources::<Server>(None, None, None).await;
+    assert_eq!(names(all.unwrap()), ["web-1"]);
+    let holder = server_with_key("key-blueprint", None).await;
+    assert!(holder.unwrap().is_none());
+
+    let args = WriteArgs {
+      user: system_user().to_owned(),
+      authenticated_at: None,
+    };
+    let create = CreateServer {
+      name: String::from("blueprint"),
+      config: Default::default(),
+      public_key: None,
+    };
+    let e = marked_status(create.resolve(&args).await.unwrap_err());
+    assert_eq!(e.status, mogh_error::StatusCode::CONFLICT);
+    let e = format!("{:#}", e.error);
+    assert!(e.contains("server template"), "{e}");
+    assert_eq!(document("blueprint").await, template);
+
+    // A write to a server keeps what 2.4 stored with it.
+    UpdateResourceMeta {
+      target: ResourceTarget::Server(
+        document("web-1")
+          .await
+          .get_object_id("_id")
+          .unwrap()
+          .to_hex(),
+      ),
+      description: Some(String::from("new")),
+    }
+    .resolve(&args)
+    .await
+    .map_err(|e| e.error)
+    .unwrap();
+    let written = document("web-1").await;
+    assert_eq!(written.get_str("description"), Ok("new"));
+    assert_eq!(
+      written.get_array("tags").unwrap().as_slice(),
+      ["tag".into()]
+    );
+    assert_eq!(written.get_bool("template"), Ok(false));
   }
 
   /// Also those of a server's own rule, with a `400`.

@@ -9,6 +9,10 @@ use super::I64;
 /// Server onboarding keys correspond to private / public key pairs.
 /// While the public key is stored, the private key will only be returned to the user,
 /// The private key will not be stored or available afterwards, just like the api key "secret".
+///
+/// A key made by v2.4 may have more fields on the database: `tags`,
+/// `copy_server` and `privileged`. They are ignored: every key
+/// allows creating Servers, and nothing on an existing one.
 #[typeshare]
 #[derive(Serialize, Deserialize, Debug, Clone, Default)]
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
@@ -51,22 +55,4 @@ pub struct OnboardingKey {
   /// Timestamp of key creation
   #[serde(default)]
   pub created_at: I64,
-
-  /// Default tags to give to Servers created with this key, by name
-  /// (renaming a tag renames it here, deleting one removes it).
-  #[serde(default)]
-  pub tags: Vec<String>,
-
-  /// Allows the Onboarding Key to be used to:
-  ///
-  /// 1. Enable a disabled Server
-  /// 2. Remove Server 'address' configuration, allowing Periphery -> Core connection.
-  /// 3. Update existing Server's public keys.
-  #[serde(default)]
-  pub privileged: bool,
-
-  /// Optional. If specified, copy this Server config when initializing
-  /// the Server.
-  #[serde(default)]
-  pub copy_server: String,
 }

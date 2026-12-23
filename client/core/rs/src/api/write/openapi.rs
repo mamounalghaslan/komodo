@@ -25,22 +25,11 @@ use crate::api::write;
     write::delete_alerter,
     write::update_alerter,
     write::rename_alerter,
-    // variable
-    write::create_variable,
-    write::update_variable_value,
-    write::update_variable_description,
-    write::update_variable_is_secret,
-    write::delete_variable,
     // alert
     write::close_alert,
     // settings
     write::update_disk_limits,
     write::update_job,
-    // tags
-    write::create_tag,
-    write::delete_tag,
-    write::rename_tag,
-    write::update_tag_color,
     // permissions
     write::update_permission_on_target,
     write::update_permission_on_resource_type,

@@ -34,8 +34,6 @@ impl fmt::Display for FieldId {
   }
 }
 
-pub const VARIABLE_VALUE: FieldId = FieldId::new("Variable", "value");
-
 pub const USER_TOTP_SECRET: FieldId =
   FieldId::new("User", "totp.secret");
 pub const USER_TOTP_RECOVERY_CODES: FieldId =
@@ -83,10 +81,6 @@ mod tests {
     assert_eq!(
       USER_TOTP_SECRET.aad("65f0c0ffee"),
       "komodo:User.totp.secret:65f0c0ffee"
-    );
-    assert_eq!(
-      VARIABLE_VALUE.aad("MY_VAR"),
-      "komodo:Variable.value:MY_VAR"
     );
     assert_eq!(
       ALERTER_ENDPOINT_URL.to_string(),

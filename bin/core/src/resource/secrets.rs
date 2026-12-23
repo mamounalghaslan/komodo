@@ -124,7 +124,7 @@ pub async fn open_or_redact_for_user<T: KomodoResource>(
 
 /// Whether the user sees the secrets of the resource in plaintext:
 /// admins and users with write permissions on it.
-pub async fn user_can_open_secrets<T: KomodoResource>(
+async fn user_can_open_secrets<T: KomodoResource>(
   user: &User,
   id: &str,
 ) -> anyhow::Result<bool> {

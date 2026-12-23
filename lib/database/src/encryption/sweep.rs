@@ -1,9 +1,6 @@
-//! Brings the stored values of the encrypted fields to their
-//! desired state under the configured keys: plaintext secrets
-//! sealed, values under a previous key rewrapped, values under the
-//! current key verified. A sealed value which should be plaintext
-//! (a non secret Variable) is reported and kept sealed, never opened
-//! back to plaintext ([ValueAction::ReportSealed]). Works on raw
+//! Brings the stored values of the encrypted fields under the
+//! current key: plaintext secrets sealed, values under a previous key
+//! rewrapped, values under the current key verified. Works on raw
 //! documents, so it runs before (and regardless of) the typed
 //! entities.
 
@@ -47,13 +44,6 @@ pub enum DocKey {
   Field(&'static str),
 }
 
-/// Whether a value should be stored sealed or as plaintext.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum Desired {
-  Sealed,
-  Plain,
-}
-
 /// An encrypted field, and how to find and read its values.
 #[derive(Clone, Copy, Debug)]
 pub struct SealedField {
@@ -62,36 +52,15 @@ pub struct SealedField {
   pub filter: fn() -> Document,
   pub shape: Shape,
   pub doc_key: DocKey,
-  /// Whether a document's value should be sealed, from the
-  /// document projected with `extra_projection`.
-  pub desired: fn(&Document) -> Desired,
-  /// Fields besides `_id`, the value and the doc key which
-  /// `desired` reads.
-  pub extra_projection: &'static [&'static str],
 }
 
-/// The fields Core encrypts: of users, variables, login providers,
+/// The fields Core encrypts: of users, login providers,
 /// the supporter key, and the alerters' endpoint urls. The old
 /// collections of removed features hold sealed values too: those are
 /// never read or written, and stay under the key they were sealed
 /// with.
 pub fn registry() -> Vec<SealedField> {
   vec![
-    SealedField {
-      field: fields::VARIABLE_VALUE,
-      collection: |client| client.variables.clone_with_type(),
-      filter: Document::new,
-      shape: Shape::Str,
-      doc_key: DocKey::Field("name"),
-      desired: |doc| {
-        if doc.get_bool("is_secret").unwrap_or_default() {
-          Desired::Sealed
-        } else {
-          Desired::Plain
-        }
-      },
-      extra_projection: &["name", "is_secret"],
-    },
     sealed(fields::USER_TOTP_SECRET, users),
     SealedField {
       shape: Shape::StrArray,
@@ -116,8 +85,7 @@ pub fn registry() -> Vec<SealedField> {
   ]
 }
 
-/// An always sealed string field, keyed by `_id`,
-/// over the whole collection.
+/// A string field, keyed by `_id`, over the whole collection.
 fn sealed(
   field: FieldId,
   collection: fn(&Client) -> Collection<Document>,
@@ -128,8 +96,6 @@ fn sealed(
     filter: Document::new,
     shape: Shape::Str,
     doc_key: DocKey::ObjectId,
-    desired: |_| Desired::Sealed,
-    extra_projection: &[],
   }
 }
 
@@ -148,9 +114,6 @@ impl SealedField {
     let mut projection = doc! { "_id": 1, self.field.path: 1 };
     if let DocKey::Field(key) = self.doc_key {
       projection.insert(key, 1);
-    }
-    for extra in self.extra_projection {
-      projection.insert(*extra, 1);
     }
     (self.collection)(client)
       .find((self.filter)())
@@ -187,8 +150,8 @@ impl SealedField {
   }
 
   /// Compare-and-swap filter: the document as read. Besides the
-  /// value, the doc key and the fields `desired` reads, so a
-  /// concurrent rename or secret toggle is a conflict too.
+  /// value, the doc key, so a concurrent change of it is a conflict
+  /// too.
   ///
   /// A long text is pinned by its head ([pin]): the whole value in the
   /// filter next to its sealed form in the `$set` can make a command
@@ -203,14 +166,7 @@ impl SealedField {
     old: &Bson,
   ) -> Document {
     let mut filter = doc! { "_id": id.clone() };
-    let keys = match self.doc_key {
-      DocKey::Field(key) => Some(key),
-      DocKey::ObjectId => None,
-    };
-    for key in keys
-      .into_iter()
-      .chain(self.extra_projection.iter().copied())
-    {
+    if let DocKey::Field(key) = self.doc_key {
       // `null` matches missing too.
       let value = get_path(doc, key).cloned().unwrap_or(Bson::Null);
       filter.insert(key, value);
@@ -252,8 +208,7 @@ pub fn bson_to_json_string(value: &Bson) -> anyhow::Result<String> {
 #[derive(Debug, Clone)]
 pub struct FieldCensus {
   pub field: FieldId,
-  /// Values without the sealed prefix (including non secret
-  /// values of fields which are only sealed when secret).
+  /// Values without the sealed prefix.
   pub plaintext: u64,
   pub by_kid: BTreeMap<KeyId, u64>,
   /// Doc keys of documents with a malformed sealed value.
@@ -288,7 +243,7 @@ impl Census {
   }
 
   /// The values sealed under `kid` by field, eg.
-  /// `Variable.value: 3, User.totp.secret: 7`.
+  /// `User.passkey.passkey: 3, User.totp.secret: 7`.
   pub fn describe(&self, kid: KeyId) -> String {
     self
       .by_field
@@ -371,21 +326,12 @@ fn classify_bson(value: &Bson, shape: Shape) -> Vec<Classified> {
 /// What [sweep] does with a stored value.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ValueAction {
-  /// Empty, or plaintext which should stay plaintext.
+  /// Empty.
   Skip,
-  /// Plaintext which should be sealed.
+  /// Plaintext: seal it.
   Seal,
   /// Sealed under a previous key: rewrap under the current key.
   Rewrap,
-  /// Sealed under a configured key, but should be plaintext (a
-  /// Variable which isn't secret): reported, and kept sealed, rewrapped
-  /// under the current key (`rewrap`) or verified like any sealed
-  /// value. Never opened to plaintext on the database: the flag lives
-  /// outside the value's associated data, so a database writer without
-  /// the key could flip it and have Core decrypt the value for them.
-  /// Only Core's own conversion (UpdateVariableIsSecret) makes a
-  /// sealed value plaintext, and Core reads such a value as secret.
-  ReportSealed { rewrap: bool },
   /// Sealed under the current key: check it opens.
   Verify,
   /// Sealed under a key which is not configured.
@@ -394,30 +340,21 @@ pub enum ValueAction {
   Malformed,
 }
 
-/// Decide what to do with a stored value, given its desired
-/// state and the configured keys.
+/// Decide what to do with a stored value, given the configured keys.
 pub fn plan_value(
   stored: &str,
-  desired: Desired,
   keys: &EncryptionKeys,
 ) -> ValueAction {
   match classify(stored) {
     Classified::Empty => ValueAction::Skip,
-    Classified::Plain => match desired {
-      Desired::Sealed => ValueAction::Seal,
-      Desired::Plain => ValueAction::Skip,
-    },
-    Classified::Sealed(kid) => {
-      if !keys.knows(kid) {
-        return ValueAction::Unknown(kid);
-      }
-      let rewrap = kid != keys.current_id();
-      match desired {
-        Desired::Plain => ValueAction::ReportSealed { rewrap },
-        Desired::Sealed if rewrap => ValueAction::Rewrap,
-        Desired::Sealed => ValueAction::Verify,
-      }
+    Classified::Plain => ValueAction::Seal,
+    Classified::Sealed(kid) if !keys.knows(kid) => {
+      ValueAction::Unknown(kid)
     }
+    Classified::Sealed(kid) if kid != keys.current_id() => {
+      ValueAction::Rewrap
+    }
+    Classified::Sealed(_) => ValueAction::Verify,
     Classified::Malformed => ValueAction::Malformed,
   }
 }
@@ -441,10 +378,6 @@ pub struct FieldSweep {
   pub auth_failures: Vec<String>,
   /// Documents with a malformed value. Left as is.
   pub malformed: Vec<String>,
-  /// Documents with a sealed value which should be plaintext (eg. a
-  /// Variable made non secret on the database), by doc key. Left
-  /// sealed ([ValueAction::ReportSealed]).
-  pub sealed_not_desired: Vec<String>,
 }
 
 impl FieldSweep {
@@ -457,7 +390,6 @@ impl FieldSweep {
       conflicts: 0,
       auth_failures: Vec::new(),
       malformed: Vec::new(),
-      sealed_not_desired: Vec::new(),
     }
   }
 }
@@ -507,18 +439,12 @@ impl SweepReport {
           field.field
         );
       }
-      for key in &field.sealed_not_desired {
-        warn!(
-          "Encryption sweep | {} | {key} | value is encrypted although it should be plaintext (a Variable which isn't secret, eg. changed on the database): left encrypted, and read as secret. Make it non secret through Komodo to store it in plaintext.",
-          field.field
-        );
-      }
     }
   }
 }
 
-/// Bring the stored values of `fields` to their desired state
-/// under `keys` (see [plan_value]). Each changed document is
+/// Bring the stored values of `fields` under the current key of
+/// `keys` (see [plan_value]). Each changed document is
 /// written with a compare-and-swap on the values read (pinned small,
 /// see `SealedField::cas_filter`), so a concurrent write wins and is
 /// counted as a conflict. Values
@@ -564,7 +490,6 @@ async fn sweep_field(
     };
     let mut value = Value {
       aad: field.field.aad(&doc_key),
-      desired: (field.desired)(&doc),
       keys,
       field: field.field,
       label: &label,
@@ -604,7 +529,6 @@ struct Tally {
 /// One document's value being swept.
 struct Value<'a> {
   aad: String,
-  desired: Desired,
   keys: &'a EncryptionKeys,
   field: FieldId,
   label: &'a str,
@@ -625,9 +549,6 @@ impl Value<'_> {
       }
       // Written before encryption: a JSON value as BSON.
       (Shape::JsonOrStr, _) => {
-        if self.desired == Desired::Plain {
-          return Ok(None);
-        }
         let Ok(json) = bson_to_json_string(old) else {
           self.malformed();
           return Ok(None);
@@ -668,7 +589,7 @@ impl Value<'_> {
     stored: &str,
   ) -> anyhow::Result<Option<String>> {
     let keys = self.keys;
-    match plan_value(stored, self.desired, keys) {
+    match plan_value(stored, keys) {
       ValueAction::Skip => Ok(None),
       ValueAction::Seal => {
         let sealed = keys.seal(stored, &self.aad)?;
@@ -676,15 +597,6 @@ impl Value<'_> {
         Ok(Some(sealed))
       }
       ValueAction::Rewrap => self.rewrap(stored),
-      ValueAction::ReportSealed { rewrap } => {
-        push_once(&mut self.report.sealed_not_desired, self.label);
-        if rewrap {
-          self.rewrap(stored)
-        } else {
-          self.verify(stored);
-          Ok(None)
-        }
-      }
       ValueAction::Verify => {
         self.verify(stored);
         Ok(None)
@@ -763,32 +675,21 @@ mod tests {
     let keys = keys(2, &[1]);
     let current = keys.seal("secret", "aad").unwrap();
     let malformed = "enc:v1:nope";
-    use Desired::{Plain, Sealed};
     use ValueAction::*;
     let unknown_kid = match classify(&unknown) {
       Classified::Sealed(kid) => kid,
       other => panic!("{other:?}"),
     };
     let table = [
-      ("", Sealed, Skip),
-      ("", Plain, Skip),
-      ("plaintext", Sealed, Seal),
-      ("plaintext", Plain, Skip),
-      (current.as_str(), Sealed, Verify),
-      (current.as_str(), Plain, ReportSealed { rewrap: false }),
-      (old.as_str(), Sealed, Rewrap),
-      (old.as_str(), Plain, ReportSealed { rewrap: true }),
-      (unknown.as_str(), Sealed, Unknown(unknown_kid)),
-      (unknown.as_str(), Plain, Unknown(unknown_kid)),
-      (malformed, Sealed, Malformed),
-      (malformed, Plain, Malformed),
+      ("", Skip),
+      ("plaintext", Seal),
+      (current.as_str(), Verify),
+      (old.as_str(), Rewrap),
+      (unknown.as_str(), Unknown(unknown_kid)),
+      (malformed, Malformed),
     ];
-    for (stored, desired, expected) in table {
-      assert_eq!(
-        plan_value(stored, desired, &keys),
-        expected,
-        "{stored:?} {desired:?}"
-      );
+    for (stored, expected) in table {
+      assert_eq!(plan_value(stored, &keys), expected, "{stored:?}");
     }
   }
 
@@ -796,32 +697,16 @@ mod tests {
   fn plan_value_with_several_previous_keys() {
     let under = |byte| keys(byte, &[]).seal("secret", "aad").unwrap();
     let keys = keys(4, &[1, 2, 3]);
-    use Desired::{Plain, Sealed};
     use ValueAction::*;
     for byte in [1, 2, 3] {
-      assert_eq!(plan_value(&under(byte), Sealed, &keys), Rewrap);
-      assert_eq!(
-        plan_value(&under(byte), Plain, &keys),
-        ReportSealed { rewrap: true }
-      );
+      assert_eq!(plan_value(&under(byte), &keys), Rewrap);
     }
-    assert_eq!(plan_value(&under(4), Sealed, &keys), Verify);
-    assert_eq!(
-      plan_value(&under(4), Plain, &keys),
-      ReportSealed { rewrap: false }
-    );
+    assert_eq!(plan_value(&under(4), &keys), Verify);
     let unknown = under(5);
     let Classified::Sealed(unknown_kid) = classify(&unknown) else {
       panic!("not sealed")
     };
-    assert_eq!(
-      plan_value(&unknown, Sealed, &keys),
-      Unknown(unknown_kid)
-    );
-    assert_eq!(
-      plan_value(&unknown, Plain, &keys),
-      Unknown(unknown_kid)
-    );
+    assert_eq!(plan_value(&unknown, &keys), Unknown(unknown_kid));
   }
 
   #[test]
@@ -913,13 +798,11 @@ mod tests {
   fn process(
     old: &Bson,
     shape: Shape,
-    desired: Desired,
     keys: &EncryptionKeys,
   ) -> (Option<Bson>, Tally, FieldSweep) {
     let mut report = FieldSweep::new(fields::USER_TOTP_SECRET);
     let mut value = Value {
       aad: fields::USER_TOTP_SECRET.aad("id"),
-      desired,
       keys,
       field: fields::USER_TOTP_SECRET,
       label: "id",
@@ -947,7 +830,7 @@ mod tests {
       Bson::from(""),
     ]);
     let (new, tally, report) =
-      process(&array, Shape::StrArray, Desired::Sealed, &keys);
+      process(&array, Shape::StrArray, &keys);
     let Some(Bson::Array(new)) = new else {
       panic!("{new:?}")
     };
@@ -963,12 +846,8 @@ mod tests {
     assert_eq!(report.verified, 1);
 
     // Nothing to change: no new value.
-    let (new, _, report) = process(
-      &Bson::from(current.as_str()),
-      Shape::Str,
-      Desired::Sealed,
-      &keys,
-    );
+    let (new, _, report) =
+      process(&Bson::from(current.as_str()), Shape::Str, &keys);
     assert_eq!((new, report.verified), (None, 1));
 
     // Wrong aad: auth failure, recorded once, untouched.
@@ -977,15 +856,13 @@ mod tests {
       Bson::from(other.as_str()),
       Bson::from(other.as_str()),
     ]);
-    let (new, _, report) =
-      process(&both, Shape::StrArray, Desired::Sealed, &keys);
+    let (new, _, report) = process(&both, Shape::StrArray, &keys);
     assert_eq!(new, None);
     assert_eq!(report.auth_failures, ["id"]);
 
     // Legacy JSON document: sealed as its JSON text.
     let legacy = Bson::Document(doc! { "cred": { "id": "abc" } });
-    let (new, tally, _) =
-      process(&legacy, Shape::JsonOrStr, Desired::Sealed, &keys);
+    let (new, tally, _) = process(&legacy, Shape::JsonOrStr, &keys);
     let Some(Bson::String(sealed)) = new else {
       panic!("{new:?}")
     };
@@ -995,52 +872,9 @@ mod tests {
     );
     assert_eq!(tally.encrypted, 1);
 
-    // K10-10 / D-K4: sealed but desired plaintext (a Variable made non
-    // secret on the database): reported and kept sealed, rewrapped
-    // from a previous key, verified under the current one, never
-    // opened to plaintext.
-    let (new, tally, report) = process(
-      &Bson::from(old.as_str()),
-      Shape::Str,
-      Desired::Plain,
-      &keys,
-    );
-    let Some(Bson::String(rewrapped)) = new else {
-      panic!("{new:?}")
-    };
-    assert_ne!(rewrapped, old);
-    assert_eq!(
-      classify(&rewrapped),
-      Classified::Sealed(keys.current_id())
-    );
-    assert_eq!(
-      keys.open(&rewrapped, &aad).unwrap().as_str(),
-      "code-1"
-    );
-    assert_eq!((tally.encrypted, tally.rotated), (0, 1));
-    assert_eq!(report.sealed_not_desired, ["id"]);
-    let (new, _, report) = process(
-      &Bson::from(current.as_str()),
-      Shape::Str,
-      Desired::Plain,
-      &keys,
-    );
-    assert_eq!(new, None);
-    assert_eq!(report.verified, 1);
-    assert_eq!(report.sealed_not_desired, ["id"]);
-    // Plaintext which should stay plaintext: nothing to report.
-    let (new, _, report) = process(
-      &Bson::from("plain"),
-      Shape::Str,
-      Desired::Plain,
-      &keys,
-    );
-    assert_eq!(new, None);
-    assert!(report.sealed_not_desired.is_empty());
-
     // Wrong type: malformed.
     let (new, _, report) =
-      process(&Bson::Int32(1), Shape::Str, Desired::Sealed, &keys);
+      process(&Bson::Int32(1), Shape::Str, &keys);
     assert_eq!(new, None);
     assert_eq!(report.malformed, ["id"]);
 
@@ -1049,7 +883,6 @@ mod tests {
     let unknown = keys_of(3).seal("x", &aad).unwrap();
     let mut value = Value {
       aad: aad.clone(),
-      desired: Desired::Sealed,
       keys: &keys,
       field: fields::USER_TOTP_SECRET,
       label: "id",
@@ -1073,7 +906,6 @@ mod tests {
     assert_eq!(
       fields.iter().map(|f| f.field).collect::<Vec<_>>(),
       [
-        fields::VARIABLE_VALUE,
         fields::USER_TOTP_SECRET,
         fields::USER_TOTP_RECOVERY_CODES,
         fields::USER_PASSKEY,
@@ -1087,38 +919,27 @@ mod tests {
         assert_ne!(a.field, b.field);
       }
     }
-    for field in &fields {
-      if field.field != fields::VARIABLE_VALUE {
-        assert_eq!((field.desired)(&doc! {}), Desired::Sealed);
-      }
-    }
-    let variable = fields
-      .into_iter()
-      .find(|f| f.field == fields::VARIABLE_VALUE)
-      .unwrap();
-    assert_eq!(
-      (variable.desired)(&doc! { "is_secret": true }),
-      Desired::Sealed
-    );
-    assert_eq!((variable.desired)(&doc! {}), Desired::Plain);
   }
 
   #[test]
   fn cas_filter_pins_what_was_read() {
-    let variable = registry()
+    let provider = registry()
       .into_iter()
-      .find(|f| f.field == fields::VARIABLE_VALUE)
+      .find(|f| f.field == fields::LOGIN_PROVIDER_CLIENT_SECRET)
       .unwrap();
-    let doc = doc! { "_id": "abc", "name": "VAR", "value": "v" };
+    let doc = doc! {
+      "_id": "abc",
+      "provider_id": "github",
+      "config": { "params": { "client_secret": "v" } },
+    };
     let filter =
-      variable.cas_filter(&Bson::from("abc"), &doc, &Bson::from("v"));
+      provider.cas_filter(&Bson::from("abc"), &doc, &Bson::from("v"));
     assert_eq!(
       filter,
       doc! {
         "_id": "abc",
-        "name": "VAR",
-        "is_secret": Bson::Null,
-        "value": "v",
+        "provider_id": "github",
+        "config.params.client_secret": "v",
       }
     );
   }

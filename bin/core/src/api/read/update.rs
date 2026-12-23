@@ -26,14 +26,13 @@ use serde::Deserialize;
 
 use crate::{
   helpers::{
-    mask::SecretMasker,
     query::{
       check_update_query, user_query_error, user_query_max_time,
     },
     status::{NotFoundContext as _, request_object_id},
     update::{
-      FileContentsAccess, UpdateListFields, find_sealed_update,
-      mask_update_for_access, target_file_contents_access,
+      UpdateListFields, can_read_texts, find_sealed_update,
+      hide_texts,
     },
   },
   permission::{
@@ -69,7 +68,7 @@ impl Resolve<ReadArgs> for ListUpdates {
     self,
     ReadArgs { user }: &ReadArgs,
   ) -> mogh_error::Result<ListUpdatesResponse> {
-    // The texts GetUpdate masks for a non admin can't be matched on
+    // The texts GetUpdate hides from a non admin can't be matched on
     // either: which Updates a query lists would tell what they hold.
     if !user.admin
       && let Some(query) = &self.query
@@ -247,16 +246,10 @@ impl Resolve<ReadArgs> for GetUpdate {
       PermissionLevel::Read.into(),
     )
     .await?;
-    // The texts quote the config, and some the files: masked without
-    // Write, the files hidden without Inspect too.
-    let access =
-      target_file_contents_access(stored.target(), user).await?;
+    let readable = can_read_texts(stored.target(), user).await?;
     let mut update = stored.open().await;
-    if access != FileContentsAccess::Write {
-      let masker = SecretMasker::load()
-        .await
-        .context("Failed to load the secrets to mask the Update")?;
-      mask_update_for_access(&mut update, access, &masker);
+    if !readable {
+      hide_texts(&mut update);
     }
     Ok(update)
   }

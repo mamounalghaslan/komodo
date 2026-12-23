@@ -8,7 +8,6 @@ use komodo_client::{
 use mogh_resolver::Resolve;
 
 use crate::{
-  helpers::query::get_all_tags,
   permission::{cached_resources_for_user, get_check_permissions},
   resource,
   state::all_resources_cache,
@@ -41,11 +40,6 @@ impl Resolve<ReadArgs> for ListAlerters {
     self,
     ReadArgs { user }: &ReadArgs,
   ) -> mogh_error::Result<Vec<AlerterListItem>> {
-    let all_tags = if self.query.tags.is_empty() {
-      vec![]
-    } else {
-      get_all_tags(None).await?
-    };
     let limit = list_limit(self.limit);
     let sort_by: resource::ListItemSort<AlerterListItem> =
       match self.sort_by {
@@ -68,7 +62,6 @@ impl Resolve<ReadArgs> for ListAlerters {
         },
         user,
         PermissionLevel::Read.into(),
-        &all_tags,
         |_| true,
       )
       .await?,
@@ -81,11 +74,6 @@ impl Resolve<ReadArgs> for ListFullAlerters {
     self,
     ReadArgs { user }: &ReadArgs,
   ) -> mogh_error::Result<ListFullAlertersResponse> {
-    let all_tags = if self.query.tags.is_empty() {
-      vec![]
-    } else {
-      get_all_tags(None).await?
-    };
     let limit = list_limit(self.limit);
     let mut resources = resource::list_full_for_user::<Alerter>(
       self.query,
@@ -93,7 +81,6 @@ impl Resolve<ReadArgs> for ListFullAlerters {
       self.page.saturating_mul(limit),
       user,
       PermissionLevel::Read.into(),
-      &all_tags,
     )
     .await?;
     // Secrets opened for admins, redacted for everyone else.

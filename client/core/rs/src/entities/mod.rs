@@ -45,8 +45,6 @@ pub mod server;
 pub mod signing_key;
 /// Subtypes for server stats reporting.
 pub mod stats;
-/// Subtypes of [Tag][tag::Tag].
-pub mod tag;
 /// Subtypes of [TrustedIssuerRecord][trusted_issuer::TrustedIssuerRecord].
 pub mod trusted_issuer;
 /// Subtypes of [Update][update::Update].
@@ -55,8 +53,6 @@ pub mod update;
 pub mod user;
 /// Subtypes of [UserGroup][user_group::UserGroup].
 pub mod user_group;
-/// Subtypes of [Variable][variable::Variable]
-pub mod variable;
 
 #[typeshare(serialized_as = "number")]
 pub type I64 = i64;
@@ -829,14 +825,6 @@ pub enum Operation {
   UpdateMonitorSettings,
   /// Core upgraded the database of an older version.
   UpgradeDatabase,
-
-  // Variable
-  CreateVariable,
-  UpdateVariableValue,
-  /// A Variable made secret, or no longer secret (which discloses
-  /// its value to every user from then on).
-  UpdateVariableIsSecret,
-  DeleteVariable,
 
   // Login Provider
   CreateLoginProvider,
