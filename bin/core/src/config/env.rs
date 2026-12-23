@@ -242,7 +242,6 @@ mod tests {
     "KOMODO_UI_WRITE_DISABLED" = "true" => |c| c.ui_write_disabled;
     "KOMODO_LOCK_LOGIN_CREDENTIALS_FOR" = "demo, admin" => |c| c.lock_login_credentials_for == ["demo", "admin"];
     "KOMODO_DISABLE_WEBSOCKET_RECONNECT" = "true" => |c| c.disable_websocket_reconnect;
-    "KOMODO_LOCAL_AUTH" = "true" => |c| c.local_auth;
     "KOMODO_MIN_PASSWORD_LENGTH" = "12" => |c| c.min_password_length == 12;
     "KOMODO_INIT_ADMIN_USERNAME" = "env-admin" => |c| c.init_admin_username.as_deref() == Some("env-admin");
     "KOMODO_INIT_ADMIN_PASSWORD" = "env-admin-password" => |c| c.init_admin_password == "env-admin-password";
@@ -542,7 +541,7 @@ mod tests {
       ("KOMODO_JWT_TTL", "  "),
       ("KOMODO_TRUSTED_PROXIES", " , "),
       ("KOMODO_PORT", ""),
-      ("KOMODO_LOCAL_AUTH", " "),
+      ("KOMODO_UI_WRITE_DISABLED", " "),
       ("KOMODO_JWT_SECRET_FILE", ""),
     ])
     .unwrap();
@@ -550,7 +549,7 @@ mod tests {
     assert_eq!(config.jwt_ttl, Timelength::TwoDays);
     assert_eq!(config.trusted_proxies, ["10.0.0.1"]);
     assert_eq!(config.port, 9120);
-    assert!(!config.local_auth);
+    assert!(!config.ui_write_disabled);
   }
 
   /// The security headers are left out when empty, so their
@@ -580,7 +579,7 @@ mod tests {
     for (var, value) in [
       ("KOMODO_PORT", "hunter2"),
       ("KOMODO_JWT_TTL", "hunter2"),
-      ("KOMODO_LOCAL_AUTH", "hunter2"),
+      ("KOMODO_UI_WRITE_DISABLED", "hunter2"),
       ("KOMODO_LOGGING_LEVEL", "hunter2"),
     ] {
       let e = format!("{:#}", load(&[(var, value)]).unwrap_err());
@@ -597,11 +596,11 @@ mod tests {
     assert!(e.contains(&missing), "{e}");
     let config = load(&[
       ("KOMODO_PORT", " 9121 "),
-      ("KOMODO_LOCAL_AUTH", "TRUE"),
+      ("KOMODO_UI_WRITE_DISABLED", "TRUE"),
     ])
     .unwrap();
     assert_eq!(config.port, 9121);
-    assert!(config.local_auth);
+    assert!(config.ui_write_disabled);
   }
 
   /// A variable of a section sets that field only: the file's other

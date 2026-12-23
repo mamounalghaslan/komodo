@@ -39,7 +39,6 @@ To only build what you install, `scripts/build-release.sh` needs none of these, 
    encryption_key = "file:.dev/keys/encryption.key"
    backups_folder = ".dev/backups"
    ui_path = "ui/dist"
-   local_auth = true
    init_admin_username = "admin"
    init_admin_password = "dev-password"
    jwt_secret = "a-secret-of-at-least-32-characters"

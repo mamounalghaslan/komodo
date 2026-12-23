@@ -343,21 +343,27 @@ fn username_write_error(
   }
 }
 
-/// Loads the user with decrypted 2fa credentials for the auth server.
-async fn load_auth_user(
+/// Loads the user with decrypted 2fa credentials for the auth server,
+/// for one who gave the password already: refused when they can't be
+/// decrypted, without a word on the account or the way out, which is
+/// in the log.
+pub(crate) async fn load_auth_user(
   user: User,
 ) -> mogh_error::Result<BoxAuthUser> {
-  let user_id = user.id.clone();
-  let user = AuthUser::load(user)
-    .inspect_err(|e| {
-      error!("Failed to load credentials of user {user_id} | {e:#}")
-    })
+  let user = AuthUser::load(&user)
+    .inspect_err(|e| log_unreadable_2fa(&user, e))
     .context(
-      "Failed to load the users credentials. \
-      An admin can reset the users 2fa if this persists.",
+      "Failed to read the two-factor login. Core's log says why, and what to do.",
     )
     .status_code(StatusCode::INTERNAL_SERVER_ERROR)?;
   Ok(Box::new(user) as BoxAuthUser)
+}
+
+fn log_unreadable_2fa(user: &User, e: &anyhow::Error) {
+  error!(
+    "The two-factor login of user '{}' can't be read, so nobody can log in as them. 'core clear-2fa <username>' switches it off | {e:#}",
+    user.username
+  );
 }
 
 /// The user a local login names (`find_user_with_username`), as the
@@ -366,16 +372,26 @@ async fn load_auth_user(
 /// ([AuthUser::without_log_in]): refused as an unknown name is, after
 /// the same work.
 ///
+/// One whose 2fa credentials can't be decrypted is given with a
+/// second factor nobody can complete
+/// ([AuthUser::with_unreadable_2fa]): the password is checked first,
+/// so a wrong one gets the same answer as for any other name.
+///
 /// A failed query is answered "Failed to query database for
 /// user" (what the `/auth` routes show of it, the driver's message
-/// can name the database host), a user whose 2fa credentials can't
-/// be decrypted with [load_auth_user]'s hint.
+/// can name the database host).
 pub(crate) async fn login_user(
   found: anyhow::Result<Option<(User, LogIn)>>,
 ) -> mogh_error::Result<Option<BoxAuthUser>> {
   match found.context("Failed to query database for user")? {
     None => Ok(None),
-    Some((user, LogIn::Yes)) => load_auth_user(user).await.map(Some),
+    Some((user, LogIn::Yes)) => {
+      let user = AuthUser::load(&user).unwrap_or_else(|e| {
+        log_unreadable_2fa(&user, &e);
+        AuthUser::with_unreadable_2fa(user)
+      });
+      Ok(Some(Box::new(user)))
+    }
     Some((user, _)) => {
       Ok(Some(Box::new(AuthUser::without_log_in(user))))
     }
@@ -538,10 +554,6 @@ impl AuthImpl for KomodoAuthImpl {
   // ==============
   // = LOCAL AUTH =
   // ==============
-
-  fn local_auth_enabled(&self) -> bool {
-    core_config().local_auth
-  }
 
   fn local_login_rate_limiter(&self) -> &RateLimiter {
     &LOCAL_LOGIN_RATE_LIMITER

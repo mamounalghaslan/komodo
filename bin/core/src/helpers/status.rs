@@ -160,9 +160,9 @@ impl<T> NotFoundContext<T> for Option<T> {
   }
 }
 
-/// `400` for an error carrying [BadRequest], else `409` for one carrying [Conflict],
-/// else `404` for one carrying [NotFound], unless it was given
-/// another status than the default `500` already.
+/// `400` for an error carrying [BadRequest], else `409` for one
+/// carrying [Conflict], else `404` for one carrying [NotFound], unless
+/// it was given another status than the default `500` already.
 pub fn marked_status(mut e: mogh_error::Error) -> mogh_error::Error {
   if e.status != StatusCode::INTERNAL_SERVER_ERROR {
     return e;

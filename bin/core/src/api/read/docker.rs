@@ -315,7 +315,8 @@ fn used_by(
     .collect()
 }
 
-/// What `items` makes of the Docker lists of each Server. A Server which can't be reached has none.
+/// What `items` makes of the Docker lists of each Server. A Server
+/// which can't be reached has none.
 async fn from_all_servers<T>(
   items: impl Fn(&Server, &DockerLists) -> Vec<T>,
 ) -> anyhow::Result<Vec<T>> {

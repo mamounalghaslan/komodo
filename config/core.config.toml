@@ -218,8 +218,7 @@ internet_interface = ""
 # AUTH / LOGIN #
 ################
 
-## Allow the login with a username / password: the only way to log in.
-## The password will be hashed and stored in the db for login comparison.
+## The login is a username and a password, which is stored hashed.
 ##
 ## One admin logs in: the super admin. Without an enabled super admin,
 ## the enabled admins do. Other accounts of an older version stay stored,
@@ -231,10 +230,6 @@ internet_interface = ""
 ## `core clear-2fa <username>` switches off the two-factor login, and `core disable-user <username>` stops an account
 ## from logging in.
 ## A backup is restored with `core restore --into <new database name>`, see `core restore --help`.
-##
-## Env: KOMODO_LOCAL_AUTH
-## Default: false
-local_auth = false
 
 ## Configure a minimum password length, for new passwords
 ## (existing ones still log in). Also applies to `init_admin_password`.
@@ -243,7 +238,6 @@ local_auth = false
 min_password_length = 8
 
 ## Initialize the first admin user when starting up Komodo for the first time.
-## Needs `local_auth = true`. Without it, the user isn't created (Core logs an error).
 ## Env: KOMODO_INIT_ADMIN_USERNAME or KOMODO_INIT_ADMIN_USERNAME_FILE
 ## Default: None
 # init_admin_username = "admin"

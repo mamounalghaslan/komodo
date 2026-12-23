@@ -181,14 +181,15 @@ async fn find(
 
 /// Whether the database holds an account, for the login page: it
 /// offers to create the first one. Accounts are never deleted, so it
-/// is only read at startup.
-static ANY_EXIST: AtomicBool = AtomicBool::new(false);
+/// is only read at startup. Until that has shown there is none, there
+/// may be one: a sign up would tell which names are taken.
+static ANY_EXIST: AtomicBool = AtomicBool::new(true);
 
 pub fn any_exist() -> bool {
   ANY_EXIST.load(Ordering::Relaxed)
 }
 
-/// An account was created, or found.
+/// The first account was created.
 pub fn set_exist() {
   ANY_EXIST.store(true, Ordering::Relaxed);
 }
@@ -207,9 +208,8 @@ pub async fn check_on_startup() -> anyhow::Result<()> {
     .try_collect()
     .await
     .context("Failed to query database for users")?;
-  if !accounts.is_empty() {
-    set_exist();
-  }
+  // Before Core serves requests: no sign up can come in between.
+  ANY_EXIST.store(!accounts.is_empty(), Ordering::Relaxed);
   if let Some(advice) = no_log_in_advice(&who_can_log_in(&accounts)) {
     warn!("{advice}");
   }

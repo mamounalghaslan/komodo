@@ -30,13 +30,11 @@ impl Drop for Core {
 
 impl Core {
   /// Every ignored test runs in a process of its own, so the settings
-  /// are its own too: the login with a password on, and the limit of
-  /// the wrong ones off.
+  /// are its own too: the limit of the wrong logins is off.
   async fn start(name: &str) -> Core {
     // Safety: the test is alone in its process, on one thread, and
     // nothing has read the config yet.
     unsafe {
-      std::env::set_var("KOMODO_LOCAL_AUTH", "true");
       std::env::set_var("KOMODO_AUTH_RATE_LIMIT_DISABLED", "true");
     }
     init_test_db_client(name).await;
@@ -224,6 +222,122 @@ async fn without_a_super_admin_an_enabled_admin_logs_in() {
   assert_eq!(core.log_in("admin", PASSWORD).await.0, 401);
 }
 
+/// An old install can still have the setting which switched the login
+/// with a password off, in its config file and its environment.
+#[tokio::test]
+#[ignore = "needs a throwaway MongoDB at KOMODO_TEST_MONGO_URI"]
+async fn an_old_local_auth_setting_locks_nobody_out() {
+  let file = std::env::temp_dir()
+    .join(format!("{}.config.toml", ObjectId::new()));
+  std::fs::write(
+    &file,
+    "title = \"Old install\"\nlocal_auth = false\n",
+  )
+  .unwrap();
+  // Safety: as in [Core::start].
+  unsafe {
+    std::env::set_var("KOMODO_CONFIG_PATHS", &file);
+    std::env::set_var("KOMODO_LOCAL_AUTH", "false");
+  }
+  let core = Core::start("an_old_local_auth_setting").await;
+  assert_eq!(core_config().title, "Old install");
+  std::fs::remove_file(&file).unwrap();
+  accounts::check_on_startup().await.unwrap();
+
+  let (_, options) =
+    core.post("/auth/login/GetLoginOptions", json!({})).await;
+  assert_eq!(options["local"], true, "{options}");
+  assert_eq!(options["registration_disabled"], false, "{options}");
+  let body = json!({ "username": "first", "password": PASSWORD });
+  let (status, body) =
+    core.post("/auth/login/SignUpLocalUser", body).await;
+  assert_eq!(status, 200, "{body}");
+  let token = core.token("first").await;
+  assert_eq!(core.user_of(&token).await.0, 200);
+}
+
+/// The 2FA of the admin was encrypted with a key which is gone. Only
+/// who has the password learns there is one, and nobody gets in
+/// without it.
+#[tokio::test]
+#[ignore = "needs a throwaway MongoDB at KOMODO_TEST_MONGO_URI"]
+async fn an_unreadable_second_factor_shows_and_opens_nothing() {
+  crate::encryption::init_test_keys();
+  let core = Core::start("an_unreadable_second_factor").await;
+  let owner = doc! { "super_admin": true, "admin": true };
+  let id = store("owner", local(), owner).await;
+  let users = db_client().users.clone_with_type::<Document>();
+  let set = async |set: Document| {
+    let id = ObjectId::from_str(&id).unwrap();
+    users
+      .update_one(doc! { "_id": id }, doc! { "$set": set })
+      .await
+      .unwrap();
+  };
+  let unknown = core.log_in("nobody", PASSWORD).await;
+  assert_eq!(unknown.0, 401);
+  let errors = Logged::at(tracing::Level::ERROR);
+  let _logged = tracing::subscriber::set_default(errors.clone());
+  // Encrypted for another account, which reads as another key does.
+  let totp = encryption::seal("x", USER_TOTP_SECRET, "x").unwrap();
+  let passkey = encryption::seal("x", USER_PASSKEY, "x").unwrap();
+  for (kind, totp, passkey) in [
+    ("totp", totp, String::new()),
+    ("passkey", String::new(), passkey),
+  ] {
+    set(doc! {
+      "totp": { "secret": totp, "confirmed_at": 1_i64, "recovery_codes": [] },
+      "passkey": { "passkey": passkey, "created_at": 1_i64 },
+    })
+    .await;
+    let wrong = core.log_in("owner", "not-the-password").await;
+    assert_eq!(wrong, unknown, "{kind}");
+
+    let body = json!({ "username": "owner", "password": PASSWORD });
+    let res = core
+      .http
+      .post(format!("http://{}/auth/login/LoginLocalUser", core.addr))
+      .json(&body)
+      .send()
+      .await
+      .unwrap();
+    assert_eq!(res.status().as_u16(), 200, "{kind}");
+    let cookie =
+      res.headers()["set-cookie"].to_str().unwrap().to_string();
+    let cookie = cookie.split(';').next().unwrap();
+    let body = res.json::<Value>().await.unwrap();
+    assert_eq!(body["type"], "Totp", "{kind}: {body}");
+    assert!(!body.to_string().contains("jwt"), "{kind}: {body}");
+    errors.take();
+    for step in ["CompleteTotpLogin", "CompleteTotpRecoveryLogin"] {
+      let request = core
+        .http
+        .post(format!("http://{}/auth/login/{step}", core.addr))
+        .header("cookie", cookie)
+        .json(&json!({ "code": "000000" }));
+      let (status, body) = core.send(request).await;
+      assert_eq!(status, 500, "{kind} {step}: {body}");
+      let text = body.to_string();
+      assert!(!text.contains("owner"), "{kind} {step}: {text}");
+      assert!(!text.contains("clear-2fa"), "{kind} {step}: {text}");
+      let logged = errors.take();
+      assert!(
+        logged.iter().any(|line| line.contains("core clear-2fa")),
+        "{kind} {step}: {logged:?}"
+      );
+    }
+  }
+
+  // What the command does.
+  set(doc! {
+    "totp": { "secret": "", "confirmed_at": 0_i64, "recovery_codes": [] },
+    "passkey": { "passkey": null, "created_at": 0_i64 },
+  })
+  .await;
+  let token = core.token("owner").await;
+  assert_eq!(core.user_of(&token).await.0, 200);
+}
+
 /// Nothing in the answer tells which account exists, or whose
 /// password was right.
 #[tokio::test]
@@ -255,6 +369,16 @@ async fn a_non_admin_with_the_right_password_is_refused() {
       "{username}"
     );
   }
+
+  // Nor does a sign up tell, though the startup query hasn't shown
+  // that there are accounts.
+  let sign_up = async |username: &str| {
+    let body = json!({ "username": username, "password": PASSWORD });
+    core.post("/auth/login/SignUpLocalUser", body).await
+  };
+  let refused = sign_up("user").await;
+  assert_eq!(refused.0, 401, "{refused:?}");
+  assert_eq!(sign_up("nobody").await, refused);
 
   // The account isn't even given to the auth server with a password.
   let found = accounts::find_by_username("user").await;
@@ -319,7 +443,7 @@ async fn api_keys_and_external_logins_are_refused() {
     core.post("/auth/login/GetLoginOptions", json!({})).await;
   assert_eq!(status, 200, "{options}");
   assert_eq!(options["local"], true, "{options}");
-  assert!(!options.to_string().contains("ithub\":true"), "{options}");
+  assert_eq!(options["providers"], json!([]), "{options}");
   let no_redirects = reqwest::Client::builder()
     .no_proxy()
     .redirect(reqwest::redirect::Policy::none())
@@ -343,13 +467,38 @@ async fn api_keys_and_external_logins_are_refused() {
       );
     }
   }
-  let (status, _) = core
-    .post(
-      "/auth/token",
-      json!({ "grant_type": "urn:ietf:params:oauth:grant-type:token-exchange" }),
-    )
-    .await;
-  assert!((400..500).contains(&status), "{status}");
+  // A token of the provider, as far as it can be told unverified.
+  let encode = |json: Value| {
+    data_encoding::BASE64URL_NOPAD.encode(json.to_string().as_bytes())
+  };
+  let subject_token = format!(
+    "{}.{}.{}",
+    encode(json!({ "alg": "RS256", "typ": "JWT" })),
+    encode(json!({
+      "iss": "https://github.com",
+      "aud": "app",
+      "sub": "7",
+      "exp": unix_seconds() + 600,
+    })),
+    encode(json!("signature")),
+  );
+  let request = core
+    .http
+    .post(format!("http://{}/auth/token", core.addr))
+    .form(&[
+      (
+        "grant_type",
+        "urn:ietf:params:oauth:grant-type:token-exchange",
+      ),
+      ("subject_token", &subject_token),
+      (
+        "subject_token_type",
+        "urn:ietf:params:oauth:token-type:id_token",
+      ),
+    ]);
+  let (status, body) = core.send(request).await;
+  assert_eq!(status, 400, "{body}");
+  assert_eq!(body["error"], "invalid_grant", "{body}");
 
   // Nor does a login make a new key.
   let token = core.token("owner").await;
@@ -442,6 +591,8 @@ async fn credential_changes_end_the_other_sessions() {
 #[ignore = "needs a throwaway MongoDB at KOMODO_TEST_MONGO_URI"]
 async fn sign_up_is_refused_once_an_admin_exists() {
   let core = Core::start("sign_up_is_refused").await;
+  // Until the database was asked, there may be an account.
+  assert!(KomodoAuthImpl.local_registration_disabled());
   accounts::check_on_startup().await.unwrap();
   assert!(!KomodoAuthImpl.local_registration_disabled());
   let sign_up = async |username: &str| {

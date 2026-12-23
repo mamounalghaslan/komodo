@@ -231,10 +231,6 @@ pub struct CoreConfig {
   // ================
   // = Auth / Login =
   // ================
-  /// Enable login with local auth
-  #[serde(default)]
-  pub local_auth: bool,
-
   /// Configure a minimum password length, for new passwords
   /// (existing ones still log in).
   /// Default: 8
@@ -622,7 +618,6 @@ impl Default for CoreConfig {
       first_server_address: Default::default(),
       first_server_name: Default::default(),
       database: Default::default(),
-      local_auth: Default::default(),
       min_password_length: default_min_password_length(),
       init_admin_username: Default::default(),
       init_admin_password: default_init_admin_password(),
@@ -728,7 +723,6 @@ impl CoreConfig {
       ui_write_disabled: config.ui_write_disabled,
       disable_websocket_reconnect: config.disable_websocket_reconnect,
       lock_login_credentials_for: config.lock_login_credentials_for,
-      local_auth: config.local_auth,
       min_password_length: config.min_password_length,
       init_admin_username: config
         .init_admin_username

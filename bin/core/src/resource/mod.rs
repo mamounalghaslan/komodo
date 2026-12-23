@@ -299,10 +299,11 @@ pub struct ListItemsQueryOptions<T: KomodoResource> {
 /// List item pagination for the `List<Resource>` apis, driving the
 /// mongo cursor directly instead of collecting the full resource
 /// list in memory. Each resource pulled from the cursor is converted
-/// to its list item, and `filter` is applied before the item counts toward `limit` / `page`.
-/// This is required because some list item fields (eg. state,
-/// update available) are computed from in-memory caches rather than
-/// stored on the database, so they cannot be part of the db query.
+/// to its list item, and `filter` is applied before the item counts
+/// toward `limit` / `page`. This is required because some list item
+/// fields (eg. state, update available) are computed from in-memory
+/// caches rather than stored on the database, so they cannot be part
+/// of the db query.
 /// Stops pulling from the cursor as soon as the page is full.
 pub async fn list_items<T: KomodoResource>(
   query: ResourceQuery<T::QuerySpecifics>,

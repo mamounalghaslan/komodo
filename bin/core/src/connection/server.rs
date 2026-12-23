@@ -720,8 +720,9 @@ async fn onboard_new_server_handler(
 ///
 /// A key adds one Server: it is switched off before the Server is
 /// created, by the one of several Peripheries which gets to it first.
-/// On again when that fails, eg. as the name is taken meanwhile: the
-/// Periphery tries again.
+/// On again when that fails without a Server to show for it: the
+/// Periphery tries again. With one, it may be the Server this key
+/// added (its creation can fail after that), and the key is used up.
 async fn add_onboarded_server(
   onboarding_key: &OnboardingKey,
   server_query: String,
@@ -743,17 +744,44 @@ async fn add_onboarded_server(
   if claimed.matched_count == 0 {
     return Err(unusable_onboarding_key());
   }
-  let (change, res) =
-    match create_onboarded_server(server_query, public_key).await {
-      Ok(server_id) => {
-        (doc! { "$push": { "onboarded": server_id } }, Ok(()))
+  let created =
+    create_onboarded_server(server_query.clone(), public_key.clone())
+      .await;
+  let change = match &created {
+    Ok(server_id) => doc! { "$push": { "onboarded": server_id } },
+    Err(_) => match server_exists(&server_query, &public_key).await {
+      Ok(false) => doc! { "$set": { "enabled": true } },
+      Ok(true) => return created.map(|_| ()),
+      Err(e) => {
+        warn!("The Server onboarding key stays switched off | {e:#}");
+        return created.map(|_| ());
       }
-      Err(e) => (doc! { "$set": { "enabled": true } }, Err(e)),
-    };
+    },
+  };
   if let Err(e) = keys.update_one(this_key, change).await {
     warn!("Failed to update the Server onboarding key | {e:#}");
   }
-  res
+  created.map(|_| ())
+}
+
+/// Whether there is a Server with this name, or this Periphery key
+/// (in the form of [server_public_key]).
+async fn server_exists(
+  name: &str,
+  public_key: &str,
+) -> anyhow::Result<bool> {
+  let named = db_client()
+    .servers
+    .count_documents(doc! { "name": Server::validated_name(name) })
+    .await
+    .context("Failed to query the database for the Server")?;
+  if named > 0 {
+    return Ok(true);
+  }
+  let key = HybridPublicKey::parse(PkiKind::Mutual, public_key)?;
+  let holder =
+    resource::server_with_key(key.public_key.as_str(), None);
+  Ok(holder.await?.is_some())
 }
 
 fn unusable_onboarding_key() -> anyhow::Error {
@@ -1925,25 +1953,57 @@ pub(crate) mod tests {
     let e = at(key.expires).unwrap_err();
     assert!(e.to_string().contains("for a day"), "{e}");
 
-    // The name is taken: the key isn't used up by that.
+    // A name no Server can have: the key isn't used up by that.
     let new_key = || generated().public.to_string();
-    db.servers
-      .insert_one(Server {
-        name: String::from("taken"),
-        ..Default::default()
-      })
-      .await
-      .unwrap();
-    add_onboarded_server(&key, "taken".into(), new_key())
-      .await
-      .unwrap_err();
     let validate = || {
       OnboardingKeyValidator {
         server_exists: false,
       }
       .validate(proved.clone())
     };
+    let bad_name = ObjectId::new().to_hex();
+    add_onboarded_server(&key, bad_name, new_key())
+      .await
+      .unwrap_err();
     let key = validate().await.unwrap();
+    let switch_on = async || {
+      let on = doc! { "$set": { "enabled": true } };
+      let this = doc! { "public_key": &key.public_key };
+      db.onboarding_keys.update_one(this, on).await.unwrap();
+    };
+    // It is once the Server is stored, though its creation fails
+    // after that: here as no Update can be written.
+    let updates = async |validator: database::bson::Document| {
+      let change =
+        doc! { "collMod": "Update", "validator": validator };
+      db.db.run_command(change).await.unwrap();
+    };
+    db.db.run_command(doc! { "create": "Update" }).await.ok();
+    updates(doc! { "never": { "$exists": true } }).await;
+    add_onboarded_server(&key, "stored".into(), new_key())
+      .await
+      .unwrap_err();
+    updates(doc! {}).await;
+    let stored = doc! { "name": "stored" };
+    db.servers.find_one(stored.clone()).await.unwrap().unwrap();
+    validate().await.unwrap_err();
+    switch_on().await;
+    // Or when another Server has the agent's key.
+    let taken_key = generated().public;
+    db.servers
+      .update_one(
+        stored,
+        doc! { "$set": {
+          "info.public_key": taken_key.as_str(),
+        } },
+      )
+      .await
+      .unwrap();
+    add_onboarded_server(&key, "web".into(), taken_key.to_string())
+      .await
+      .unwrap_err();
+    validate().await.unwrap_err();
+    switch_on().await;
 
     // Two agents logged in with it at the same time.
     let (one, two) = tokio::join!(

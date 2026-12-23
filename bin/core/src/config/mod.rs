@@ -541,7 +541,7 @@ mod tests {
     for (file, contents) in [
       (
         "config.toml",
-        "local_auth = true\ntrusted_proxies = [\"hunter2\"",
+        "ui_write_disabled = true\ntrusted_proxies = [\"hunter2\"",
       ),
       (
         "config.toml",
@@ -685,13 +685,13 @@ mod tests {
 
     let file = dir.write(
       "config.toml",
-      "local_auht = true
+      "ui_write_disabeld = true
        [database]
        pasword = \"hunter2\"
 ",
     );
     let (config, unknown_keys, _) = load();
-    assert!(!config.local_auth);
+    assert!(!config.ui_write_disabled);
     let mut unknown = unknown_keys
       .iter()
       .map(|key| (key.file.as_path(), key.path.as_str()))
@@ -701,7 +701,7 @@ mod tests {
       unknown,
       [
         (file.as_path(), "database.pasword"),
-        (file.as_path(), "local_auht"),
+        (file.as_path(), "ui_write_disabeld"),
       ]
     );
     for key in &unknown_keys {
@@ -716,7 +716,7 @@ mod tests {
   /// ignored, and Core starts with both.
   #[test]
   fn the_settings_of_removed_features_do_not_stop_core() {
-    const REMOVED: [(&str, &str); 27] = [
+    const REMOVED: [(&str, &str); 28] = [
       ("disable_confirm_dialog", "true"),
       ("disable_init_resources", "true"),
       ("enable_fancy_toml", "true"),
@@ -731,6 +731,7 @@ mod tests {
       ("extra_hosts", "[\"https://10.0.0.5:9120\"]"),
       ("init_admin_signing_key", "\"hunter2\""),
       ("transparent_mode", "true"),
+      ("local_auth", "false"),
       ("enable_new_users", "true"),
       ("disable_user_registration", "true"),
       ("disable_local_user_registration", "true"),
@@ -816,7 +817,7 @@ mod tests {
     .unwrap_or_else(|e| panic!("{e:#}"));
     assert_eq!(config.host, "https://komodo.example.com");
     assert_eq!(config.port, 9120);
-    assert_eq!(unknown_keys.len(), 43, "{unknown_keys:?}");
+    assert_eq!(unknown_keys.len(), 44, "{unknown_keys:?}");
     for key in &unknown_keys {
       // The credentials for AWS were a table.
       let variable = format!("KOMODO_{}", key.path.to_uppercase());

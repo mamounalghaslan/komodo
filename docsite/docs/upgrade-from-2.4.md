@@ -46,7 +46,7 @@ Nothing is deleted. The data of removed features stays in the database, unused.
   `COMPOSE_KOMODO_BACKUPS_PATH` to `/backups`. With your own Compose file, make sure a folder that Core can write to is mounted there, or set
   `KOMODO_BACKUPS_FOLDER`. It needs room for a copy of the database.
 - **Know a password.** Only the super admin can log in afterwards, or, without one, the other administrators. If you logged in through GitHub, Google or OIDC,
-  you need `KOMODO_LOCAL_AUTH=true` and a [new password](#nobody-can-log-in).
+  you need a [new password](#nobody-can-log-in).
 - **Check `keep_updates_for_days`** (`KOMODO_KEEP_UPDATES_FOR_DAYS`), if you set it. Every entry in Updates older than that is now deleted.
   2.4 kept the latest one of each stack, build and so on. Unless you set it, everything is kept.
 - **Don't change the encryption key** at the same start as the upgrade. [Change it](backup-and-restore.md#change-the-encryption-key) afterwards.

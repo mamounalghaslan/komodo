@@ -25,7 +25,7 @@ impl AuthUser {
   /// which can't be decrypted or parsed must refuse the login,
   /// never skip the second factor. `core clear-2fa <user>` clears the
   /// 2fa of a user locked out this way.
-  pub fn load(user: User) -> anyhow::Result<AuthUser> {
+  pub fn load(user: &User) -> anyhow::Result<AuthUser> {
     let totp_secret = if user.totp.secret.is_empty() {
       None
     } else {
@@ -68,12 +68,27 @@ impl AuthUser {
       ),
     };
     Ok(AuthUser {
-      user,
+      user: user.clone(),
       totp_secret,
       totp_recovery_codes,
       passkey,
       can_log_in: true,
     })
+  }
+
+  /// The user whose 2fa credentials can't be read ([Self::load]), for
+  /// the check of the password: as one with a TOTP secret, so the
+  /// login goes on to the second factor. That one loads the user
+  /// again, and fails as long as [Self::load] does. An empty secret
+  /// takes no code besides.
+  pub fn with_unreadable_2fa(user: User) -> AuthUser {
+    AuthUser {
+      user,
+      totp_secret: Some(Zeroizing::new(String::new())),
+      totp_recovery_codes: Vec::new(),
+      passkey: None,
+      can_log_in: true,
+    }
   }
 
   /// The user of an account which can't log in, as one without a
@@ -150,7 +165,7 @@ mod tests {
       },
       ..Default::default()
     };
-    let can = AuthUser::load(user.clone()).unwrap();
+    let can = AuthUser::load(&user).unwrap();
     assert_eq!(can.hashed_password(), Some("hash"));
     assert!(can.is_enabled());
     user.totp.secret = String::from("not encrypted with our key");

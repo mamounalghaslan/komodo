@@ -14,7 +14,8 @@ export default function Login(props: {
       appName="KOMODO"
       iconLink="/mogh-512x512.png"
       iconLinkAlt="Komodo"
-      exampleConfigLink="/login-config.txt"
+      // Only shown without a way to log in, and the password is always one.
+      exampleConfigLink=""
       onLogin={userInvalidate}
     />
   );

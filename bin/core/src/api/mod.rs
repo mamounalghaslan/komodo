@@ -81,7 +81,6 @@ mod tests {
   use mogh_error::{AddStatusCodeError as _, Serror};
 
   use super::*;
-  use crate::auth::accounts::LogIn;
 
   fn app() -> Router {
     let failing = || async {
@@ -120,7 +119,7 @@ mod tests {
         .await
         .map(|_| ())
     };
-    // ... and finding a user whose 2fa credentials can't be read.
+    // ... and the second factor of a user whose 2fa can't be read.
     let undecryptable = || async {
       let user = User {
         id: String::from("6566c4fbc3e5d8a7a6a9f0e1"),
@@ -131,16 +130,14 @@ mod tests {
         },
         ..Default::default()
       };
-      crate::auth::login_user(Ok(Some((user, LogIn::Yes))))
-        .await
-        .map(|_| ())
+      crate::auth::load_auth_user(user).await.map(|_| ())
     };
     Router::new().nest(
       "/auth",
       Router::new()
         .route("/login/LoginLocalUser", post(failing))
         .route("/login/DatabaseDown", post(database_down))
-        .route("/login/Undecryptable", post(undecryptable))
+        .route("/login/CompleteTotpLogin", post(undecryptable))
         .route("/login/Refused", post(refused))
         .route("/manage/GetUserId", post(failing))
         .route("/token", post(unavailable))
@@ -192,12 +189,12 @@ mod tests {
     assert!(error.trace.is_empty());
     assert!(!body.contains("mongo:27017"), "{body}");
     assert!(!body.contains("Server selection"), "{body}");
-    let (status, error, _) = call("/auth/login/Undecryptable").await;
+    let (status, error, _) =
+      call("/auth/login/CompleteTotpLogin").await;
     assert_eq!(status, StatusCode::INTERNAL_SERVER_ERROR);
     assert_eq!(
       error.error,
-      "Failed to load the users credentials. \
-      An admin can reset the users 2fa if this persists."
+      "Failed to read the two-factor login. Core's log says why, and what to do."
     );
     assert!(error.trace.is_empty());
     // Client errors keep their message, it is meant for the caller.

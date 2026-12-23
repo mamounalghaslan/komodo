@@ -75,10 +75,6 @@ const EXAMPLE_INIT_ADMIN_PASSWORD: &str = "changeme";
 /// usually changed in the UI, not in the config.
 async fn warn_example_init_admin_password() {
   let config = core_config();
-  // Without local auth, no password logs in.
-  if !config.local_auth {
-    return;
-  }
   let Some(username) = &config.init_admin_username else {
     return;
   };
