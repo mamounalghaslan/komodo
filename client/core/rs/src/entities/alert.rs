@@ -428,6 +428,43 @@ pub enum AlertData {
   },
 }
 
+/// An alert kind as an Alerter lists it in
+/// [alert_types][super::alerter::AlerterConfig::alert_types]. A kind
+/// this version doesn't have keeps its name, so the Alerter loads, is
+/// saved back unchanged, and stays filtered: dropped, a list of only
+/// such kinds would be empty, which means every kind.
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
+#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
+#[serde(untagged)]
+pub enum ListedAlertType {
+  Kind(AlertDataVariant),
+  Removed(String),
+}
+
+/// Resource TOML offers the kinds there are, as before.
+#[cfg(feature = "schemars")]
+impl schemars::JsonSchema for ListedAlertType {
+  fn schema_name() -> std::borrow::Cow<'static, str> {
+    AlertDataVariant::schema_name()
+  }
+
+  fn schema_id() -> std::borrow::Cow<'static, str> {
+    AlertDataVariant::schema_id()
+  }
+
+  fn json_schema(
+    generator: &mut schemars::SchemaGenerator,
+  ) -> schemars::Schema {
+    AlertDataVariant::json_schema(generator)
+  }
+}
+
+impl From<AlertDataVariant> for ListedAlertType {
+  fn from(kind: AlertDataVariant) -> Self {
+    ListedAlertType::Kind(kind)
+  }
+}
+
 impl Default for AlertData {
   fn default() -> Self {
     AlertData::None {}

@@ -49,7 +49,7 @@ pub struct UserGroup {
   pub users: Vec<String>,
 
   /// Give the user group elevated permissions on all resources of a certain type
-  #[serde(default)]
+  #[serde(default, deserialize_with = "super::known_resource_types")]
   #[cfg_attr(feature = "utoipa", schema(value_type = HashMap<ResourceTargetVariant, PermissionLevelAndSpecifics>))]
   pub all:
     IndexMap<ResourceTargetVariant, PermissionLevelAndSpecifics>,

@@ -5,6 +5,7 @@ use std::{
 
 use anyhow::{Context, anyhow};
 use async_timing_util::unix_timestamp_ms;
+use indexmap::IndexMap;
 use mogh_error::{AddStatusCodeError, Serror};
 use rand::RngExt as _;
 use reqwest::StatusCode;
@@ -1822,6 +1823,27 @@ impl From<&alerter::Alerter> for ResourceTarget {
   }
 }
 
+/// Reads a map keyed by resource type (User and UserGroup `all`,
+/// User `recents`), leaving out the types this version doesn't have.
+/// Nothing stored is lost by it: these maps are written one key at a
+/// time, never as a whole.
+pub(crate) fn known_resource_types<'de, D, V, M>(
+  deserializer: D,
+) -> Result<M, D::Error>
+where
+  D: serde::Deserializer<'de>,
+  V: Deserialize<'de>,
+  M: FromIterator<(ResourceTargetVariant, V)>,
+{
+  let map = IndexMap::<String, V>::deserialize(deserializer)?;
+  Ok(
+    map
+      .into_iter()
+      .filter_map(|(name, value)| Some((name.parse().ok()?, value)))
+      .collect(),
+  )
+}
+
 impl ResourceTargetVariant {
   /// These need to use snake case
   pub fn toml_header(&self) -> &'static str {
@@ -2135,6 +2157,87 @@ mod tests {
         .extend(check::<Alert>(alert, &["/target", data]).err());
     }
     assert!(failures.is_empty(), "{}", failures.join("\n"));
+  }
+
+  /// The stored documents 3.0 reads which name resource types or
+  /// alert kinds load with names it doesn't have (`ServerTemplate`,
+  /// `Widget`), and with those of 2.4 once their variants are gone.
+  /// Reads only the fixture.
+  #[test]
+  fn documents_naming_removed_types_still_load() {
+    use super::{
+      ResourceTargetVariant, alerter::Alerter,
+      permission::Permission, user::User, user_group::UserGroup,
+    };
+    use serde::{Serialize, de::DeserializeOwned};
+    use serde_json::Value;
+
+    /// As JSON and as the database's bytes, written back.
+    fn written<T: Serialize + DeserializeOwned>(
+      document: &Value,
+    ) -> [Value; 2] {
+      let from_json = T::deserialize(document).unwrap();
+      let stored = bson::to_vec(document).unwrap();
+      let from_bson = bson::from_slice::<T>(&stored).unwrap();
+      let from_bson = bson::to_vec(&from_bson).unwrap();
+      [
+        serde_json::to_value(from_json).unwrap(),
+        bson::from_slice(&from_bson).unwrap(),
+      ]
+    }
+
+    /// The entries of the types which are left, unchanged.
+    fn known(map: &Value) -> Value {
+      let known = map
+        .as_object()
+        .unwrap()
+        .iter()
+        .filter(|(name, _)| {
+          name.parse::<ResourceTargetVariant>().is_ok()
+        })
+        .map(|(name, value)| (name.clone(), value.clone()))
+        .collect::<serde_json::Map<_, _>>();
+      assert!(!known.is_empty() && !known.contains_key("Widget"));
+      Value::Object(known)
+    }
+
+    let history: Value = serde_json::from_str(include_str!(
+      "../../../../../bin/core/tests/fixtures/history-2.4.json"
+    ))
+    .unwrap();
+    let each = |kind: &str| history[kind].as_array().unwrap().clone();
+
+    for user in each("users") {
+      for written in written::<User>(&user) {
+        assert_eq!(written["all"], known(&user["all"]));
+        assert_eq!(written["recents"], known(&user["recents"]));
+      }
+    }
+    for group in each("user_groups") {
+      for written in written::<UserGroup>(&group) {
+        assert_eq!(written["all"], known(&group["all"]));
+      }
+    }
+    // Every entry stays: a filter which lost its entries would be
+    // empty, which means everything.
+    for alerter in each("alerters") {
+      for written in written::<Alerter>(&alerter) {
+        for list in ["alert_types", "resources", "except_resources"] {
+          assert_eq!(
+            written["config"][list], alerter["config"][list],
+            "{list}"
+          );
+        }
+      }
+    }
+    for permission in each("permissions") {
+      for written in written::<Permission>(&permission) {
+        assert_eq!(
+          written["resource_target"],
+          permission["resource_target"]
+        );
+      }
+    }
   }
 
   /// The UI and the serialized form use the full day names.

@@ -2054,11 +2054,11 @@ mod tests {
     let read =
       deserialize_or_skip::<Alerter>(&raw, "Alerter").unwrap();
     assert_eq!(read.name, "ops");
-    // Eg. an alert type which a newer Core wrote, before a downgrade.
+    // Eg. an endpoint which a newer Core wrote, before a downgrade.
     document
       .get_document_mut("config")
       .unwrap()
-      .insert("alert_types", vec!["NewAlertType"]);
+      .insert("endpoint", doc! { "type": "NewEndpoint" });
     let raw = RawDocumentBuf::from_document(&document).unwrap();
     assert!(
       deserialize_or_skip::<Alerter>(&raw, "Alerter").is_none()

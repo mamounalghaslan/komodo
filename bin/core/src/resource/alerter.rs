@@ -3,6 +3,7 @@ use database::mungos::mongodb::Collection;
 use komodo_client::entities::{
   Operation, ResourceTarget, ResourceTargetVariant,
   action::Action,
+  alert::{AlertDataVariant, ListedAlertType},
   alerter::{
     Alerter, AlerterConfig, AlerterConfigDiff, AlerterEndpoint,
     AlerterListItem, AlerterListItemInfo, AlerterQuerySpecifics,
@@ -25,7 +26,10 @@ use komodo_client::entities::{
   user::User,
 };
 
-use crate::{encryption::ALERTER_ENDPOINT_URL, state::db_client};
+use crate::{
+  encryption::ALERTER_ENDPOINT_URL, helpers::status::bad_request,
+  state::db_client,
+};
 
 use super::get_check_permissions;
 
@@ -109,6 +113,7 @@ impl super::KomodoResource for Alerter {
     config: &mut Self::PartialConfig,
     user: &User,
   ) -> anyhow::Result<()> {
+    refuse_unknown_names(config, None)?;
     validate_config(config, user).await
   }
 
@@ -126,10 +131,12 @@ impl super::KomodoResource for Alerter {
   }
 
   async fn validate_update_config(
-    _id: &str,
+    id: &str,
     config: &mut Self::PartialConfig,
     user: &User,
   ) -> anyhow::Result<()> {
+    let stored = super::get::<Alerter>(id).await?;
+    refuse_unknown_names(config, Some(&stored.config))?;
     validate_config(config, user).await
   }
 
@@ -183,6 +190,45 @@ fn endpoint_url(endpoint: &mut AlerterEndpoint) -> &mut String {
       url
     }
   }
+}
+
+/// Refuses a resource type or alert kind Core doesn't have (eg. a
+/// typo, which would leave the Alerter silently sending nothing),
+/// except an entry the Alerter already stores: one of a removed type
+/// stays, and the UI sends the stored lists back on save.
+fn refuse_unknown_names(
+  config: &PartialAlerterConfig,
+  stored: Option<&AlerterConfig>,
+) -> anyhow::Result<()> {
+  for (targets, stored) in [
+    (&config.resources, stored.map(|s| &s.resources)),
+    (
+      &config.except_resources,
+      stored.map(|s| &s.except_resources),
+    ),
+  ] {
+    for target in targets.iter().flatten() {
+      if let ResourceTarget::Removed { r#type, .. } = target
+        && !stored.is_some_and(|stored| stored.contains(target))
+      {
+        return Err(bad_request(format!(
+          "Unknown resource type: {type}",
+          type = r#type
+        )));
+      }
+    }
+  }
+  for listed in config.alert_types.iter().flatten() {
+    let name = match listed {
+      ListedAlertType::Removed(name) => name.as_str(),
+      ListedAlertType::Kind(AlertDataVariant::Removed) => "Removed",
+      ListedAlertType::Kind(_) => continue,
+    };
+    if !stored.is_some_and(|s| s.alert_types.contains(listed)) {
+      return Err(bad_request(format!("Unknown alert type: {name}")));
+    }
+  }
+  Ok(())
 }
 
 /// The alert resource filters are matched against alert targets by id,
@@ -290,5 +336,56 @@ mod tests {
         .specific
         .contains(&SpecificPermission::Attach)
     );
+  }
+
+  #[test]
+  fn unknown_names_are_refused_unless_already_stored() {
+    let target = |r#type: &str| ResourceTarget::Removed {
+      r#type: r#type.to_string(),
+      id: String::from("w1"),
+    };
+    let kind =
+      |name: &str| ListedAlertType::Removed(name.to_string());
+    let stored = AlerterConfig {
+      resources: vec![target("Widget")],
+      except_resources: vec![target("Widget")],
+      alert_types: vec![kind("WidgetBroke")],
+      ..Default::default()
+    };
+    let kept = PartialAlerterConfig {
+      resources: Some(vec![target("Widget")]),
+      except_resources: Some(vec![target("Widget")]),
+      alert_types: Some(vec![
+        kind("WidgetBroke"),
+        AlertDataVariant::ServerDisk.into(),
+      ]),
+      ..Default::default()
+    };
+    refuse_unknown_names(&kept, Some(&stored)).unwrap();
+    // A new Alerter stores nothing yet.
+    assert!(refuse_unknown_names(&kept, None).is_err());
+    let resources = |targets| PartialAlerterConfig {
+      resources: Some(targets),
+      ..Default::default()
+    };
+    let except = |targets| PartialAlerterConfig {
+      except_resources: Some(targets),
+      ..Default::default()
+    };
+    let kinds = |kinds| PartialAlerterConfig {
+      alert_types: Some(kinds),
+      ..Default::default()
+    };
+    for (config, name) in [
+      (resources(vec![target("Widget"), target("Stak")]), "Stak"),
+      (except(vec![target("Stak")]), "Stak"),
+      (kinds(vec![kind("ServrDisk")]), "ServrDisk"),
+      (kinds(vec![AlertDataVariant::Removed.into()]), "Removed"),
+    ] {
+      let error = refuse_unknown_names(&config, Some(&stored))
+        .unwrap_err()
+        .to_string();
+      assert!(error.contains(name), "{error}");
+    }
   }
 }

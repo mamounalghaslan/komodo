@@ -9,7 +9,7 @@ use typeshare::typeshare;
 use crate::entities::{I64, MongoId};
 
 use super::{
-  JsonValue, ResourceTargetVariant,
+  JsonValue, ResourceTargetVariant, known_resource_types,
   permission::PermissionLevelAndSpecifics,
 };
 
@@ -98,11 +98,11 @@ pub struct User {
   pub last_update_view: I64,
 
   /// Recently viewed ids
-  #[serde(default)]
+  #[serde(default, deserialize_with = "known_resource_types")]
   pub recents: HashMap<ResourceTargetVariant, Vec<String>>,
 
   /// Give the user elevated permissions on all resources of a certain type
-  #[serde(default)]
+  #[serde(default, deserialize_with = "known_resource_types")]
   #[cfg_attr(feature = "utoipa", schema(value_type = HashMap<ResourceTargetVariant, PermissionLevelAndSpecifics>))]
   pub all:
     IndexMap<ResourceTargetVariant, PermissionLevelAndSpecifics>,

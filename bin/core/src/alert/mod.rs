@@ -418,7 +418,7 @@ fn skip_reason(
 
   // Don't send if alert type not configured on the alerter
   if !alerter.config.alert_types.is_empty()
-    && !alerter.config.alert_types.contains(&alert_variant)
+    && !alerter.config.alert_types.contains(&alert_variant.into())
   {
     return Some(
       "the alert type is not in the Alerter's alert types",
@@ -768,7 +768,8 @@ mod tests {
     use komodo_client::entities::ResourceTarget;
     let mut alerter = Alerter::default();
     alerter.config.enabled = false;
-    alerter.config.alert_types = vec![AlertDataVariant::BuildFailed];
+    alerter.config.alert_types =
+      vec![AlertDataVariant::BuildFailed.into()];
     alerter.config.resources =
       vec![ResourceTarget::Server(String::from("s1"))];
     let ts = komodo_timestamp();

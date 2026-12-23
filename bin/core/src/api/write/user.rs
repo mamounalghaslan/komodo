@@ -10,7 +10,7 @@ use database::{
 use komodo_client::{
   api::write::*,
   entities::{
-    NoData, komodo_timestamp,
+    NoData, ResourceTargetVariant, komodo_timestamp,
     user::{NewUserParams, User, UserConfig},
   },
 };
@@ -56,6 +56,15 @@ impl Resolve<WriteArgs> for PushRecentlyViewed {
     let user = get_user(&user.id).await?;
 
     let (resource_type, id) = self.resource.extract_variant_id();
+    if resource_type == ResourceTargetVariant::Removed {
+      return Err(
+        anyhow!(
+          "Unknown resource type: {}",
+          self.resource.type_name()
+        )
+        .status_code(StatusCode::BAD_REQUEST),
+      );
+    }
 
     let field = format!("recents.{resource_type}");
 

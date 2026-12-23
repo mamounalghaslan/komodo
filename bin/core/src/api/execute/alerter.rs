@@ -246,7 +246,7 @@ fn takes_alert(alerter: &Alerter, alerters: &[String]) -> bool {
       || alerter
         .config
         .alert_types
-        .contains(&AlertDataVariant::Custom))
+        .contains(&AlertDataVariant::Custom.into()))
 }
 
 #[cfg(test)]
@@ -265,11 +265,35 @@ mod tests {
     assert!(takes_alert(&alerter, &[String::from("ops")]));
     assert!(takes_alert(&alerter, &[String::from("a1")]));
     assert!(!takes_alert(&alerter, &[String::from("dev")]));
-    alerter.config.alert_types = vec![AlertDataVariant::BuildFailed];
+    alerter.config.alert_types =
+      vec![AlertDataVariant::BuildFailed.into()];
     assert!(!takes_alert(&alerter, &[]));
-    alerter.config.alert_types.push(AlertDataVariant::Custom);
+    alerter
+      .config
+      .alert_types
+      .push(AlertDataVariant::Custom.into());
     assert!(takes_alert(&alerter, &[]));
     alerter.config.enabled = false;
+    assert!(!takes_alert(&alerter, &[]));
+  }
+
+  /// An Alerter listing only kinds which are gone takes nothing: it
+  /// must not read as listing none, which takes everything.
+  #[test]
+  fn only_removed_alert_types_are_not_all_of_them() {
+    let history: serde_json::Value = serde_json::from_str(
+      include_str!("../../../tests/fixtures/history-2.4.json"),
+    )
+    .unwrap();
+    let alerter = history["alerters"]
+      .as_array()
+      .unwrap()
+      .iter()
+      .find(|alerter| alerter["name"] == "only-unknown")
+      .unwrap();
+    let alerter =
+      serde_json::from_value::<Alerter>(alerter.clone()).unwrap();
+    assert!(alerter.config.enabled);
     assert!(!takes_alert(&alerter, &[]));
   }
 }

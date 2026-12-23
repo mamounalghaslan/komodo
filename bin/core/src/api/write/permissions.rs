@@ -316,6 +316,13 @@ impl Resolve<WriteArgs> for UpdatePermissionOnResourceType {
       permission,
     } = self;
 
+    if resource_type == ResourceTargetVariant::Removed {
+      return Err(
+        anyhow!("No permission can be given on a removed type")
+          .status_code(StatusCode::BAD_REQUEST),
+      );
+    }
+
     // Some extra checks if user target is an actual User
     if let UserTarget::User(user_id) = &user_target {
       let user = get_user(user_id).await?;
