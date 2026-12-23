@@ -12,6 +12,9 @@ The statistics are in one file beside them, `Stats.gz`, which each backup replac
 The newest 14 are kept (`KOMODO_MAX_BACKUPS`). A failed backup shows as failed in **Settings > Jobs**, and never pushes out a
 good one.
 
+A document with broken text in it can't be backed up and is left out. The backup then shows as failed too, but it has everything else and counts as
+complete. The file `SKIPPED` in its folder says what is missing.
+
 Only root can read the files. **Copy them to another machine too**: they don't help when this disk breaks.
 
 ## Keep the keys
@@ -53,7 +56,8 @@ these commands, `komodo_restored` is that name: choose any.
      run --rm core core restore --into komodo_restored
    ```
 
-   For another one, add `--folder` and its name, such as `--folder 2026-12-20_01-00-00`.
+   For another one, add `--folder` and its name, such as `--folder 2026-12-20_01-00-00`. If documents are missing in the backup, the
+   output warns of it and says from which collections. An older backup may still have them.
 
 3. Put the new name into `komodo/core.env`:
 

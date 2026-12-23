@@ -49,11 +49,14 @@ Nothing is deleted. The data of removed features stays in the database, unused.
   you need `KOMODO_LOCAL_AUTH=true` and a [new password](#nobody-can-log-in).
 - **Check `keep_updates_for_days`** (`KOMODO_KEEP_UPDATES_FOR_DAYS`), if you set it. Every entry in Updates older than that is now deleted.
   2.4 kept the latest one of each stack, build and so on. Unless you set it, everything is kept.
+- **Don't change the encryption key** at the same start as the upgrade. [Change it](backup-and-restore.md#change-the-encryption-key) afterwards.
 
 ### Save these
 
-On Core's machine, before the upgrade. If its agent isn't in a container, leave out `komodo-periphery-1`. If there is a folder `komodo-2.4` from
-an earlier upgrade, rename that first:
+Each block below makes a new folder, and stops if there is one with that name. If that is from an earlier upgrade, rename it. If a block stops
+later than that, something is missing in its folder: solve what it says, delete the folder it made, and run the whole block again.
+
+On Core's machine, before the upgrade. If its agent isn't in a container, leave out `komodo-periphery-1`:
 
 ```sh
 mkdir -m 700 komodo-2.4 &&
@@ -109,6 +112,8 @@ Copy its own `config.toml` too, if you mount one. The keys are only for an accid
        pull_policy: never
    ```
 
+   On an arm64 machine it is `komodo-core:3.0.0-arm64`, and `komodo-agent:3.0.0-arm64` for the agent.
+
    This is the same if your database is FerretDB or DocumentDB. Leave the `mongo` image as it is: MongoDB can't jump over major versions.
 
 4. Stop the old Core, then start the new one. The commands on this page are for the bundled Compose file, use the one you start Core with:
@@ -149,6 +154,8 @@ If the agent was installed with `--user`, run it **as that user, without root**,
 ```sh
 python3 setup-periphery.py --binary periphery --user
 ```
+
+Log in as that user itself, for example with ssh: switching to the user with `su` or `sudo` isn't enough.
 
 Your settings, keys and service file stay.
 
@@ -224,14 +231,16 @@ What was recorded since the upgrade stays in the 3.0.0 database and doesn't come
      run --rm core core restore --into komodo_2_4 --folder before-3.0.0
    ```
 
+   If it stops part way, or says that the database isn't empty, run it again with another name, and use that name in step 4.
+
 3. Copy out the present keys. The 3.0.0 database needs them if you ever return to it:
 
    ```sh
    mkdir -m 700 komodo-keys-3.0.0 && docker cp komodo-core-1:/config/keys/. komodo-keys-3.0.0
    ```
 
-   If the folder exists, it stops. If you are only starting this list again, leave this command out. If the folder is from an earlier time you went back,
-   use another name.
+   If the folder exists, it stops. Leave this command out only if you are starting this list again **and** the folder has `encryption.key` in it.
+   Otherwise use another name.
 
    Only then, if you changed the encryption key since the upgrade, put the old one back:
 
@@ -255,7 +264,9 @@ What was recorded since the upgrade stays in the 3.0.0 database and doesn't come
    For the images the original project publishes, the line is `ghcr.io/moghtech/komodo-core:2.4.0`, and
    `ghcr.io/moghtech/komodo-periphery:2.4.0` for the agent.
 
-6. Put the 2.4 agent back on every server where you upgraded it. Core 2.4 shows a server with a 3.0.0 agent as not OK. As root:
+6. Put the 2.4 agent back on every server where you upgraded it. Core 2.4 shows a server with a 3.0.0 agent as not OK.
+
+   If you removed settings from the agent's `periphery.config.toml`, put them back first. They are in `periphery-2.4`. Then, as root:
 
    ```sh
    systemctl stop periphery
@@ -271,10 +282,8 @@ What was recorded since the upgrade stays in the 3.0.0 database and doesn't come
    systemctl --user start periphery
    ```
 
-   Without a saved copy, there may be one beside the program, as `periphery.previous`: the one from before the last update. Otherwise it is in the 2.4 agent image, at
-   `/usr/local/bin/periphery`.
-
-   If you removed settings from the agent's `periphery.config.toml`, put them back too. They are in `periphery-2.4`.
+   Without a saved copy, there may be one beside the program, as `periphery.previous`. It can also be a later one, if you updated the agent more than once:
+   `periphery.previous --version` tells. Otherwise it is in the 2.4 agent image, at `/usr/local/bin/periphery`.
 
    In a container, `docker load -i periphery-2.4/image.tar`, put its `image:` line back, and run your `docker compose ... up -d`.
 

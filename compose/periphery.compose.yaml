@@ -16,7 +16,8 @@
 services:
   periphery:
     ## The image scripts/build-release.sh built, loaded on this host with 'docker load'. It is
-    ## published nowhere, so it is never pulled. The tag is the version of that build.
+    ## published nowhere, so it is never pulled. The tag is the version of that build, with
+    ## -arm64 behind it for arm64.
     image: komodo-agent:3.0.0
     pull_policy: never
     init: true

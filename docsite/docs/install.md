@@ -26,7 +26,8 @@ This takes a few minutes and writes the folder `release/3.0.0`:
 
 For arm64 servers, run `scripts/build-release.sh --arch arm64`, which writes `release/3.0.0-arm64`. On an amd64 machine
 that needs QEMU: the package `qemu-user-static`, and on Debian and Ubuntu also `binfmt-support`. The arm64 files were
-only tried under emulation, not on a real arm64 server.
+only tried under emulation, not on a real arm64 server. The images in them have names of their own, such as
+`komodo-agent:3.0.0-arm64`: write that in the `image:` lines of an arm64 server.
 
 ## 2. Copy to the machine for Core
 
@@ -39,6 +40,9 @@ It needs Docker with Compose 2.24 or later. Copy the two images and the `compose
 ssh core-host mkdir komodo &&
 scp release/3.0.0/komodo-*.tar release/3.0.0/SHA256SUMS compose/* core-host:komodo/
 ```
+
+If it says that the folder exists, nothing was copied: look at what is in it first. If only the copying failed, before you edited
+anything there, run the `scp` line alone.
 
 Then, on that machine:
 
@@ -115,6 +119,9 @@ To go from one 3.x build to the next, keep your Compose file and settings, and o
    mkdir $old && docker save -o $old/image.tar $(docker inspect -f '{{.Config.Image}}' komodo-core-1)
    ```
 
+   If it says that the folder exists, there is an image from an earlier update today: put another name after `old=`. If saving
+   failed, delete the folder and run this again.
+
 3. [Build](#1-build), copy `komodo-core.tar` to Core's machine, and `docker load -i` it there.
-4. Change the version in the `image:` line of `core`, if it is another one, and run the `docker compose ... up -d` command from step 4.
+4. Change the version in the `image:` line of `core`, if it is another one, and run the `docker compose ... up -d` command from [Start](#4-start).
 5. [Update the agents](connect-servers.md#update-an-agent), one by one.

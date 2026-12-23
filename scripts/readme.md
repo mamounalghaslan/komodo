@@ -45,7 +45,7 @@ Build once, then copy the program with the two files the installer needs beside 
 and the checksums to check them there:
 
 ```sh
-scripts/build-release.sh   # --arch arm64 for arm64 servers
+scripts/build-release.sh   # --arch arm64 for arm64 servers, its images are tagged <version>-arm64
 cd release/<version>       # release/<version>-arm64
 scp periphery setup-periphery.py periphery.config.toml SHA256SUMS my-server:
 ssh my-server sha256sum -c --ignore-missing SHA256SUMS
@@ -60,7 +60,8 @@ one which doesn't run on the host, eg. built for another architecture, leaves th
 Periphery is restarted at the end, and watched for a few seconds. If it doesn't stay running (a config it rejects, a port already
 taken), the installer prints the end of its log and exits with an error.
 
-*Note*. The program an update replaces is kept beside the new one, as `periphery.previous`. To go back to it:
+*Note*. The program an update replaces is kept beside the new one, as `periphery.previous`. If there is one already, it is only
+replaced when the installed program is known to work: its last run took five minutes or more. To go back to it:
 `mv /usr/local/bin/periphery.previous /usr/local/bin/periphery && systemctl restart periphery`
 (with `--user`: in `~/.local/bin`, and `systemctl --user`).
 
@@ -114,6 +115,9 @@ Will install to paths:
 ## User
 
 *Note*. The user running periphery must be a member of the docker group, in order to reach Docker.
+
+*Note*. Log in as this user itself, eg. with ssh: `su` and `sudo` don't start its systemd, and the installer then stops before it
+installs anything.
 
 ```sh
 read -rsp "Onboarding key: " PERIPHERY_ONBOARDING_KEY && export PERIPHERY_ONBOARDING_KEY

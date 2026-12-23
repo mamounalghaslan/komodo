@@ -104,14 +104,16 @@ No GPUs on the page? The agent's log says why, in a line with `GPU stats unavail
 ## Update an agent
 
 Copy the new files and run the installer again. It keeps the settings, keys and service file.
-Run it as root, or as the user who installed the agent, with `--user`, if it was installed that way:
+Run it as root. If it was installed with `--user`, run it with `--user` too, logged in as that user itself, for example with ssh:
+switching to the user with `su` or `sudo` isn't enough.
 
 ```sh
 python3 setup-periphery.py --binary periphery
 ```
 
-A program that can't run on this server isn't installed. The one it replaces is kept as `periphery.previous`. If the new one
-doesn't stay running, the script shows its log and the command to go back:
+A program that can't run on this server isn't installed. The one it replaces is kept as `periphery.previous`. If there is one
+already, it is only replaced by a program that ran for five minutes, so a broken one never takes the place of one that worked. If
+the new program doesn't stay running, the script shows its log and the command to go back:
 
 ```sh
 mv /usr/local/bin/periphery.previous /usr/local/bin/periphery && systemctl restart periphery
