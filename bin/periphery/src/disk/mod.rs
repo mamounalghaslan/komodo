@@ -17,7 +17,9 @@ use komodo_client::entities::{
   disk_scan::{DiskItemKind, DockerDisk, ImageOrigin},
   stats::SingleDiskUsage,
 };
-use periphery_client::api::disk::ScanDiskResponse;
+use periphery_client::api::disk::{
+  ALREADY_RUNNING, ScanDiskResponse,
+};
 use reqwest::{Method, StatusCode};
 use serde::{Deserialize, de::DeserializeOwned};
 use tokio::sync::{Mutex, MutexGuard};
@@ -63,11 +65,7 @@ static RUNNING: Mutex<()> = Mutex::const_new(());
 fn run_alone(
   running: &Mutex<()>,
 ) -> anyhow::Result<MutexGuard<'_, ()>> {
-  running.try_lock().map_err(|_| {
-    anyhow!(
-      "A disk scan or cleanup is already running on this server. Try again when it is done"
-    )
-  })
+  running.try_lock().map_err(|_| anyhow!(ALREADY_RUNNING))
 }
 
 /// Scans the Docker which the agent monitors.

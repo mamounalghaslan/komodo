@@ -5,6 +5,11 @@ use komodo_client::entities::{
 use mogh_resolver::Resolve;
 use serde::{Deserialize, Serialize};
 
+/// The error of a [ScanDisk] or [CleanDisk] which was refused because
+/// another one runs: nothing was scanned or deleted. Core tells it from
+/// other errors by this text.
+pub const ALREADY_RUNNING: &str = "A disk scan or cleanup is already running on this server. Try again when it is done";
+
 //
 
 /// Finds what Docker keeps on the disk without using it. Deletes

@@ -472,6 +472,11 @@ function resyncAfterWrite(
   // The toast of the delete's Update names it, when the lists no
   // longer do.
   if (operation === "Delete") rememberDeletedResource(data);
+  // Without its scans: the sidebar has the total of all servers.
+  if (type === "DeleteServer") {
+    qc.invalidateQueries({ queryKey: ["ListDiskScanSummaries"] });
+    qc.invalidateQueries({ queryKey: ["ListLatestDiskScans"] });
+  }
 
   const resync = invalidateResourceReads(qc, resource);
   // An update is waited for: until the lists are loaded again, they

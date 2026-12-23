@@ -13,7 +13,7 @@ use tokio::io::{AsyncWrite, AsyncWriteExt, BufWriter};
 use tokio_util::codec::{FramedWrite, LinesCodec};
 use tracing::{error, info};
 
-use super::folders::{mark_complete, mark_started};
+use super::folders::{mark_complete, mark_skipped, mark_started};
 
 /// The backups are a full dump of the database. Secrets stay
 /// ciphertext, but everything else is readable as is (user documents
@@ -41,8 +41,9 @@ pub struct Backup {
 
 /// Backs up every collection of `db` into `folder`, but for Stats,
 /// which goes to `stats_file`. A document which can't be written is
-/// skipped ([Backup::skipped]) and the folder still marked complete:
-/// one broken document must not cost the backup of all others.
+/// skipped ([Backup::skipped]) and the folder still marked complete,
+/// and that something is missing: one broken document must not cost
+/// the backup of all others.
 pub async fn backup_to(
   db: &Database,
   folder: &Path,
@@ -104,7 +105,9 @@ pub async fn backup_to(
         }
         if missing > 0 {
           let line = format!(
-            "[{collection}]: {missing} documents can't be written and are missing in the backup, the first one is {first_skipped}"
+            "[{collection}]: {missing} document{} can't be written and {} missing in the backup, the first one is {first_skipped}",
+            if missing == 1 { "" } else { "s" },
+            if missing == 1 { "is" } else { "are" },
           );
           error!("{line}");
           skipped.push(line);
@@ -135,12 +138,17 @@ pub async fn backup_to(
     ));
   }
 
+  skipped.sort();
+  if !skipped.is_empty() {
+    mark_skipped(folder, &skipped).await.context(
+      "Backed up every collection, but failed to mark that documents are missing",
+    )?;
+  }
   counts.sort();
   mark_complete(folder, &counts).await.context(
     "Backed up every collection, but failed to mark the backup complete",
   )?;
   info!("Finished backing up database ✅");
-  skipped.sort();
   Ok(Backup { counts, skipped })
 }
 

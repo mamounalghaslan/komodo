@@ -12,6 +12,8 @@ export interface LineDiff {
   removed: boolean[];
   /** By line of `modified`: it is new. */
   added: boolean[];
+  /** Too much changed to compare: all of that stretch is marked. */
+  tooLarge: boolean;
 }
 
 /**
@@ -46,7 +48,7 @@ export function diffLines(original: string[], modified: string[]): LineDiff {
   if (n * m > MAX_CELLS) {
     removed.fill(true, start, aEnd);
     added.fill(true, start, bEnd);
-    return { removed, added };
+    return { removed, added, tooLarge: true };
   }
 
   // common[i * width + j]: the length of the longest common sequence of
@@ -78,7 +80,39 @@ export function diffLines(original: string[], modified: string[]): LineDiff {
       added[start + j++] = true;
     }
   }
-  return { removed, added };
+  return { removed, added, tooLarge: false };
+}
+
+/** An empty text has no line, rather than an empty one. */
+const linesOf = (text: string) => (text ? text.split("\n") : []);
+const withoutCr = (line: string) => line.replace(/\r$/, "");
+
+/**
+ * Both texts in runs of changed and kept lines, and what the marks don't
+ * tell. A line which only ends in another way (CRLF) counts as kept: it
+ * looks the same.
+ */
+export function diffTexts(original: string, modified: string) {
+  const a = linesOf(original);
+  const b = linesOf(modified);
+  const before = a.map(withoutCr);
+  const after = b.map(withoutCr);
+  const { removed, added, tooLarge } = diffLines(before, after);
+  // The kept lines of both are the same ones, in the same order.
+  const keptAfter = b.filter((_, i) => !added[i]);
+  const endings = a
+    .filter((_, i) => !removed[i])
+    .some((line, i) => line !== keptAfter[i]);
+  return {
+    before: lineRuns(before, removed),
+    after: lineRuns(after, added),
+    notes: [
+      tooLarge &&
+        "Too much changed to compare it line by line: everything from the first to the last change is marked.",
+      endings &&
+        "Lines which aren't marked differ in their line endings (CRLF or LF).",
+    ].filter((note) => note !== false),
+  };
 }
 
 /** Neighboring lines which are all changed, or all not. */

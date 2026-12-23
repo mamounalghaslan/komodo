@@ -145,7 +145,7 @@ mod tests {
 
   use database::{
     bson::doc,
-    utils::{BackupFolder, backup_folders},
+    utils::{BackupFolder, SKIPPED_MARKER, backup_folders},
   };
   use jiff::{SignedDuration, Timestamp, tz::TimeZone};
 
@@ -255,14 +255,27 @@ mod tests {
     insert_unwritable(&db, "Tag").await;
     let log = run(16, 14).await;
     assert!(!log.success);
-    assert!(log.stderr.contains("[Tag]: 1 doc"), "{}", log.stderr);
+    assert!(
+      log.stderr.contains("[Tag]: 1 document can't"),
+      "{}",
+      log.stderr
+    );
     assert!(
       log.stdout.contains("[Server]: Backed up 1 items"),
       "{}",
       log.stdout
     );
     let folders = backup_folders(&dir.0).await.unwrap();
-    assert!(folders.last().unwrap().complete);
+    // The one a restore picks. It says what is missing, the others
+    // miss nothing.
+    let (last, others) = folders.split_last().unwrap();
+    assert!(last.complete);
+    let marker =
+      std::fs::read_to_string(last.path.join(SKIPPED_MARKER));
+    assert_eq!(marker.unwrap().trim_end(), log.stderr);
+    for other in others {
+      assert!(!other.path.join(SKIPPED_MARKER).exists());
+    }
     db.collection::<database::bson::Document>("Tag")
       .drop()
       .await

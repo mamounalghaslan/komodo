@@ -16,8 +16,8 @@ use komodo_client::{
 };
 use mogh_resolver::HasResponse;
 use periphery_client::api::disk::{
-  CleanDisk, CleanDiskResponse, CleanItem, CleanOutcome, CleanResult,
-  ScanDisk, ScanDiskResponse,
+  ALREADY_RUNNING, CleanDisk, CleanDiskResponse, CleanItem,
+  CleanOutcome, CleanResult, ScanDisk, ScanDiskResponse,
 };
 use serde::{Serialize, de::DeserializeOwned};
 
@@ -107,8 +107,9 @@ pub async fn running_on(
 enum NoAnswer {
   /// It is from before 3.0, and can't do this.
   OldAgent,
-  /// Nothing was asked of it.
-  NotAsked(anyhow::Error),
+  /// It did nothing: it couldn't be asked, or refused as another scan
+  /// or cleanup runs there.
+  NotDone(anyhow::Error),
   /// It was asked, and may have done it. Also when the agent answered
   /// with an error: it does so too when its real answer got lost.
   Unknown(anyhow::Error),
@@ -130,7 +131,7 @@ where
     periphery_connections().connected(&server.id).await?;
     anyhow::Ok(agent)
   };
-  let agent = connect.await.map_err(NoAnswer::NotAsked)?;
+  let agent = connect.await.map_err(NoAnswer::NotDone)?;
   // Those don't answer a request they don't know. Later ones do.
   if periphery_before_v2_4(server).await.is_some() {
     return Err(NoAnswer::OldAgent);
@@ -138,8 +139,11 @@ where
   agent.request(request).await.map_err(|e| {
     let unknown =
       format!("doesn't know the {} request", R::req_type());
-    if format!("{e:#}").contains(&unknown) {
+    let text = format!("{e:#}");
+    if text.contains(&unknown) {
       NoAnswer::OldAgent
+    } else if text.contains(ALREADY_RUNNING) {
+      NoAnswer::NotDone(e)
     } else {
       NoAnswer::Unknown(e)
     }
@@ -160,7 +164,7 @@ pub async fn scan(
       NoAnswer::OldAgent => {
         anyhow!("Update this server's agent to scan its disk.")
       }
-      NoAnswer::NotAsked(e) | NoAnswer::Unknown(e) => e,
+      NoAnswer::NotDone(e) | NoAnswer::Unknown(e) => e,
     });
   let mut scan = DiskScan {
     run_id,
@@ -184,6 +188,19 @@ pub async fn scan(
     }
   }
   if let Err(e) = store::insert(&scan).await {
+    // Most likely it is too large. Without what it found it isn't, and
+    // the Cleanup page shows why there is no new scan.
+    let failed = DiskScan {
+      error: scan.error.or_else(|| Some(error_text(&e))),
+      totals: Default::default(),
+      disk: None,
+      items: Vec::new(),
+      notes: Vec::new(),
+      ..scan
+    };
+    if let Err(e) = store::insert(&failed).await {
+      warn!("Failed to store why a scan failed | {e:#}");
+    }
     update.push_error_log(SCAN_STAGE, format_serror(&e.into()));
   }
 }
@@ -299,7 +316,7 @@ pub async fn clean(
       );
       return;
     }
-    Err(NoAnswer::NotAsked(e)) => {
+    Err(NoAnswer::NotDone(e)) => {
       let e = e.context("Nothing was deleted");
       update.push_error_log(CLEAN_STAGE, format_serror(&e.into()));
       return;

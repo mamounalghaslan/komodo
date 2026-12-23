@@ -86,6 +86,11 @@ impl AlertBuffer {
     }
   }
 
+  /// [AlertBuffer::reset] for all disks of the Server.
+  fn reset_server(&self, server_id: &str) {
+    self.seen.lock().unwrap().retain(|(id, _)| id != server_id);
+  }
+
   /// The disk isn't over its limit: the next time counts as the first.
   fn reset(&self, server_id: &str, mount: &Path) {
     let key = (server_id.to_string(), mount.to_path_buf());

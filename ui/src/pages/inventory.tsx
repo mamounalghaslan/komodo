@@ -1,3 +1,4 @@
+import ScansError from "@/components/scans-error";
 import { fmtBytes, fmtDaysAgo } from "@/lib/disk";
 import {
   readQueryOptions,
@@ -55,7 +56,7 @@ export default function Inventory({ kind }: { kind: "Image" | "Volume" }) {
   const servers =
     useRead("ListServers", { limit: 0 }, { refetchInterval: 15_000 }).data ??
     [];
-  const rows = useRows(kind, servers);
+  const { rows, scansError } = useRows(kind, servers);
   const shown = useMemo(
     () =>
       filterBySplit(
@@ -104,6 +105,7 @@ export default function Inventory({ kind }: { kind: "Image" | "Volume" }) {
             Offline, so not listed: {offline.map(({ name }) => name).join(", ")}
           </Text>
         )}
+        <ScansError error={scansError} />
         <DataTable
           tableKey={`${title.toLowerCase()}-page`}
           data={shown}
@@ -189,11 +191,14 @@ const SCANNED_KINDS = {
   Volume: [Types.DiskItemKind.Volume, Types.DiskItemKind.CiCache],
 };
 
-/** Undefined while they load. */
+/**
+ * The rows, undefined while they load, and why what the last scans found
+ * is missing in them, if it is.
+ */
 function useRows(
   kind: "Image" | "Volume",
   servers: Types.ServerListItem[],
-): Row[] | undefined {
+): { rows: Row[] | undefined; scansError: unknown } {
   const authenticated = useIsAuthenticated();
   const options = { refetchInterval: 15_000 };
   const images = useRead(
@@ -206,7 +211,11 @@ function useRows(
     {},
     { ...options, enabled: kind === "Volume" },
   ).data;
-  const scans = useRead("ListLatestDiskScans", {}).data;
+  const {
+    data: scans,
+    isPending: scansLoading,
+    error,
+  } = useRead("ListLatestDiskScans", {});
   // Neither list has the compose projects, but the containers do.
   const projects = useQueries({
     queries: servers.map(({ id }) =>
@@ -228,18 +237,20 @@ function useRows(
       ),
   });
 
-  return useMemo(() => {
+  const rows = useMemo(() => {
     const listed = kind === "Image" ? images : volumes;
-    if (!listed || !scans) return undefined;
+    // The size of a volume is in the scans, that of an image isn't.
+    if (!listed || (kind === "Volume" && scansLoading)) return undefined;
     // What the last scans found unused.
     const found = new Map(
-      scans.flatMap(({ server_id, started_at, items = [] }) =>
+      (scans ?? []).flatMap(({ server_id, started_at, items = [] }) =>
         items
           .filter((item) => SCANNED_KINDS[kind].includes(item.kind))
           .map((item) => [`${server_id} ${item.id}`, { ...item, started_at }]),
       ),
     );
-    const scannedServers = new Set(scans.map(({ server_id }) => server_id));
+    const scannedServers =
+      scans && new Set(scans.map(({ server_id }) => server_id));
     return listed.map((item): Row => {
       const { server_id, server_name, name, used_by } = item;
       const id = "id" in item ? item.id : name;
@@ -271,10 +282,11 @@ function useRows(
         to: volumeLink(server_id, name),
         bytes: measured?.bytes,
         measured_at: measured?.started_at,
-        not_scanned: !scannedServers.has(server_id),
+        not_scanned: scannedServers && !scannedServers.has(server_id),
       };
     });
-  }, [kind, images, volumes, scans, projects]);
+  }, [kind, images, volumes, scans, scansLoading, projects]);
+  return { rows, scansError: scans ? undefined : error };
 }
 
 function SizeCell({ row: { bytes, measured_at, not_scanned } }: { row: Row }) {

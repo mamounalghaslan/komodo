@@ -15,7 +15,8 @@ export interface ShownLog {
  * something. A search puts all lines it finds into stdout. Its stderr is
  * about the search: that a term was searched for as plain text, or why it
  * ended before the log did. Without it, no lines would read as "not in the
- * log".
+ * log". A log which failed part way has the reason as the last line of its
+ * stderr, which is shown with stdout too.
  */
 export function shownLog(
   log: { stdout: string; stderr: string; success: boolean } | undefined,
@@ -38,10 +39,15 @@ export function shownLog(
   const canSwitch = !!log?.stdout && !!log.stderr;
   const only = log?.stdout ? "stdout" : log?.stderr ? "stderr" : wanted;
   const stream = canSwitch ? wanted : only;
+  const reason =
+    error ??
+    (log && !log.success && stream === "stdout"
+      ? log.stderr.trim().split("\n").at(-1)
+      : undefined);
   return {
     stream,
     canSwitch,
     text: log?.[stream],
-    note: error ? { text: error, failed: true } : undefined,
+    note: reason ? { text: reason, failed: true } : undefined,
   };
 }

@@ -922,6 +922,26 @@ async fn a_lost_connection_leaves_the_cleanup_unknown() {
   assert_eq!(agent.asked().len(), asked);
 }
 
+/// Eg. one which Core lost the connection to.
+#[tokio::test]
+#[ignore = "needs a throwaway MongoDB at KOMODO_TEST_MONGO_URI"]
+async fn an_agent_which_is_busy_deleted_nothing() {
+  let (server, agent, scan) = scanned_server("disk_busy_agent").await;
+  agent.will(Answer::Err(ALREADY_RUNNING));
+  let update = run(clean_request(
+    &server,
+    &scan.id,
+    &[(DiskItemKind::Image, "i1")],
+  ))
+  .await
+  .unwrap();
+  let log = text(&update);
+  assert!(!update.success);
+  assert!(log.contains("Nothing was deleted"), "{log}");
+  assert!(log.contains(ALREADY_RUNNING), "{log}");
+  assert!(!log.contains("may "), "{log}");
+}
+
 #[tokio::test]
 #[ignore = "needs a throwaway MongoDB at KOMODO_TEST_MONGO_URI"]
 async fn an_old_agent_gets_a_clear_message() {
@@ -1019,6 +1039,39 @@ async fn an_unreadable_scan_does_not_hide_the_others() {
   assert_eq!(latest().await, [good]);
 }
 
+/// The chart shows the others.
+#[tokio::test]
+#[ignore = "needs a throwaway MongoDB at KOMODO_TEST_MONGO_URI"]
+async fn an_unreadable_scan_does_not_fail_the_history() {
+  use database::bson::Document;
+  init("disk_unreadable_history").await;
+  db_client()
+    .disk_scans
+    .clone_with_type::<Document>()
+    .insert_many([
+      doc! { "server_id": "s1" },
+      doc! { "server_id": "s1", "started_at": "today" },
+      doc! {
+        "server_id": "s1",
+        "started_at": 1i64,
+        "totals": { "bytes": "many" },
+      },
+      doc! {
+        "server_id": "s1",
+        "started_at": 2i64,
+        "totals": { "bytes": 7i64 },
+      },
+    ])
+    .await
+    .unwrap();
+  let points = store::history(None).await.unwrap();
+  let points = points
+    .iter()
+    .map(|point| (point.started_at, point.bytes))
+    .collect::<Vec<_>>();
+  assert_eq!(points, [(2, 7)]);
+}
+
 /// The documents can be megabytes, and there is one for every scan
 /// ever made.
 #[tokio::test]
@@ -1082,6 +1135,12 @@ async fn a_scan_which_cannot_be_stored_fails_its_update() {
   assert!(!update.success);
   assert!(log.contains("Failed to store the scan"), "{log}");
   assert_eq!(latest().await, [good]);
+  // The Cleanup page has the reason too.
+  let [summary] = summaries().await.try_into().unwrap();
+  assert_eq!(summary.bytes, Some(FOUND_BYTES));
+  let error = summary.failed.unwrap().error;
+  assert!(error.starts_with("Failed to store the scan: "), "{error}");
+  assert!(error.len() < 500, "{error}");
 }
 
 /// Fields added later are missing in the scans stored before.

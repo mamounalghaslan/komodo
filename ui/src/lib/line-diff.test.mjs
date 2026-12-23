@@ -2,7 +2,7 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { diffLines, lineRuns, listPerLine } from "./line-diff.ts";
+import { diffLines, diffTexts, lineRuns, listPerLine } from "./line-diff.ts";
 
 /** The lines marked on each side. */
 const marked = (original, modified) => {
@@ -49,10 +49,48 @@ test("thousands of lines are quick, also with many changes", () => {
 test("two long texts with nothing to match are marked whole", () => {
   const original = ["same", ...Array.from({ length: 5000 }, (_, i) => `a${i}`)];
   const modified = ["same", ...Array.from({ length: 5000 }, (_, i) => `b${i}`)];
-  const { removed, added } = diffLines(original, modified);
+  const { removed, added, tooLarge } = diffLines(original, modified);
+  assert.equal(tooLarge, true);
   assert.equal(removed.filter(Boolean).length, 5000);
   assert.equal(added.filter(Boolean).length, 5000);
   assert.equal(removed[0], false);
+});
+
+test("a text which changed too much to compare says so", () => {
+  const long = (name) =>
+    Array.from({ length: 5000 }, (_, i) => `${name}${i}`).join("\n");
+  const { notes } = diffTexts(long("a"), long("b"));
+  assert.equal(notes.length, 1);
+  assert.match(notes[0], /^Too much changed/);
+  assert.deepEqual(diffTexts("a\nb", "a\nc").notes, []);
+});
+
+test("lines which only end in another way aren't marked", () => {
+  const { before, after, notes } = diffTexts("a\r\nb\r\nc", "a\nX\nc");
+  assert.deepEqual(before, [
+    { changed: false, lines: ["a"] },
+    { changed: true, lines: ["b"] },
+    { changed: false, lines: ["c"] },
+  ]);
+  assert.deepEqual(after[1], { changed: true, lines: ["X"] });
+  assert.equal(notes.length, 1);
+  assert.match(notes[0], /line endings/);
+  // The same endings on both sides.
+  assert.deepEqual(diffTexts("a\r\nb", "a\r\nc").notes, []);
+});
+
+test("an empty text has no line", () => {
+  assert.deepEqual(diffTexts("", "a"), {
+    before: [],
+    after: [{ changed: true, lines: ["a"] }],
+    notes: [],
+  });
+  assert.deepEqual(diffTexts("a", "").after, []);
+  // One with an empty line has it.
+  assert.deepEqual(diffTexts("a", "a\n").after[1], {
+    changed: true,
+    lines: [""],
+  });
 });
 
 test("lines are grouped by whether they changed", () => {

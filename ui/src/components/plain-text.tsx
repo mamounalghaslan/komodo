@@ -1,7 +1,7 @@
 import { Box, Code, Stack, Text } from "@mantine/core";
 import { CopyButton } from "mogh_ui";
 import { ReactNode, useMemo } from "react";
-import { diffLines, lineRuns } from "@/lib/line-diff";
+import { diffTexts, type lineRuns } from "@/lib/line-diff";
 import classes from "./plain-text.module.scss";
 
 /**
@@ -52,14 +52,17 @@ export function PlainDiff({
   original: string;
   modified: string;
 }) {
-  const [before, after] = useMemo(() => {
-    const a = original.split("\n");
-    const b = modified.split("\n");
-    const { removed, added } = diffLines(a, b);
-    return [lineRuns(a, removed), lineRuns(b, added)];
-  }, [original, modified]);
+  const { before, after, notes } = useMemo(
+    () => diffTexts(original, modified),
+    [original, modified],
+  );
   return (
     <Stack gap="xs">
+      {notes.map((note) => (
+        <Text key={note} size="sm">
+          {note}
+        </Text>
+      ))}
       <Text c="dimmed" size="sm">
         Before
       </Text>

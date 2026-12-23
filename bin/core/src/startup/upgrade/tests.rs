@@ -953,7 +953,7 @@ async fn a_backup_missing_a_document_stops_the_upgrade() {
   insert_unwritable(&db.db, "Tag").await;
   let e = upgrade(&db, &dir.0).run(&STEPS).await.unwrap_err();
   let e = format!("{e:#}");
-  assert!(e.contains("[Tag]: 1 documents"), "{e}");
+  assert!(e.contains("[Tag]: 1 document can't"), "{e}");
   assert!(folders(&dir).is_empty());
   // Also the claim is given back.
   assert_eq!(db.upgrades.count_documents(doc! {}).await.unwrap(), 0);

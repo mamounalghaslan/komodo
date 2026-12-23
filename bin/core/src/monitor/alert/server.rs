@@ -91,13 +91,13 @@ fn check_server(
     changes
       .close
       .extend(open_alerts().map(|(_, alert)| (alert.clone(), false)));
-    for disk in disks.unwrap_or_default() {
-      buffer.reset(&server.id, &disk.mount);
-    }
+    buffer.reset_server(&server.id);
     return;
   };
 
   let Some(disks) = disks else {
+    // The readings before and after an outage aren't two in a row.
+    buffer.reset_server(&server.id);
     // No stats while the server is unreachable: its alerts stay open.
     // They only close when no stats are coming either.
     if status.state == ServerState::Disabled
@@ -361,6 +361,24 @@ mod tests {
       (path.to_str(), name.as_str()),
       (Some("/data"), "web-1")
     );
+  }
+
+  /// Two readings over the limit with an outage between them can be two
+  /// short peaks, hours apart.
+  #[test]
+  fn an_outage_starts_the_count_again() {
+    let server = server(DiskAlertRule::Global);
+    let buffer = AlertBuffer::default();
+    let over = status(&[("/data", 80.0)]);
+    let offline = CachedServerStatus {
+      state: ServerState::NotOk,
+      system_stats: None,
+      ..status(&[])
+    };
+    for status in [&over, &offline, &over] {
+      assert!(poll(&server, status, None, &buffer).open.is_empty());
+    }
+    assert_eq!(poll(&server, &over, None, &buffer).open.len(), 1);
   }
 
   #[test]

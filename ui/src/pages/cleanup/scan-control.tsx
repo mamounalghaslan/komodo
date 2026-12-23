@@ -32,7 +32,9 @@ export default function ScanControl({
               ? `Last scan ${fmtDateWithMinutes(new Date(last))}`
               : loading
                 ? "Loading"
-                : "Not scanned"
+                : servers.some(({ scanUnknown }) => scanUnknown)
+                  ? "Last scan unknown"
+                  : "Not scanned"
             : progress
               ? `Scanning, ${progress.done} of ${progress.total} server${progress.total === 1 ? "" : "s"} done`
               : // Started elsewhere, or before the page was loaded.

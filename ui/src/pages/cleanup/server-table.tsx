@@ -15,25 +15,31 @@ export interface CleanupServer {
   enabled: boolean;
   /** Its last good scan. */
   scan?: Types.DiskScan;
+  /** Whether it has one isn't known: the scans couldn't be loaded. */
+  scanUnknown: boolean;
   busy?: "Scanning" | "Cleaning up";
   /** Its last scan, if that failed. */
   failed?: Types.FailedDiskScan;
 }
 
 /**
- * All servers, those with the most to free first. Undefined while they
- * load.
+ * All servers, those with the most to free first, undefined while they
+ * load. Without their scans if those can't be loaded, and why.
  */
-export function useCleanupServers(): CleanupServer[] | undefined {
+export function useCleanupServers(): {
+  servers: CleanupServer[] | undefined;
+  scansError: unknown;
+} {
   const authenticated = useIsAuthenticated();
   const servers = useRead(
     "ListServers",
     { limit: 0 },
     { refetchInterval: 15_000 },
   ).data;
-  const scans = useRead("ListLatestDiskScans", {}).data;
+  const latest = useRead("ListLatestDiskScans", {});
+  const scans = latest.data;
   // These also have the scans which failed.
-  const summaries = useRead("ListDiskScanSummaries", {}).data;
+  const summaries = useRead("ListDiskScanSummaries", {});
   // What runs on a server, whoever started it. Each Update of a server
   // reads it again.
   const states = useQueries({
@@ -43,22 +49,29 @@ export function useCleanupServers(): CleanupServer[] | undefined {
       }),
     ),
   });
-  if (!servers || !scans || !summaries) return undefined;
-  return servers
+  const scansError =
+    (scans ? undefined : latest.error) ??
+    (summaries.data ? undefined : summaries.error);
+  if (!servers || latest.isPending || summaries.isPending) {
+    return { servers: undefined, scansError };
+  }
+  const rows = servers
     .map((server, i) => ({
       server,
       enabled: server.info.state !== Types.ServerState.Disabled,
-      scan: scans.find(({ server_id }) => server_id === server.id),
+      scan: scans?.find(({ server_id }) => server_id === server.id),
+      scanUnknown: !scans,
       busy: states[i]?.data?.scanning_disk
         ? ("Scanning" as const)
         : states[i]?.data?.cleaning_disk
           ? ("Cleaning up" as const)
           : undefined,
       failed:
-        summaries.find(({ server_id }) => server_id === server.id)?.failed ??
-        undefined,
+        summaries.data?.find(({ server_id }) => server_id === server.id)
+          ?.failed ?? undefined,
     }))
     .sort((a, b) => freeable(b) - freeable(a));
+  return { servers: rows, scansError };
 }
 
 /** Those never scanned come last. */
@@ -121,21 +134,17 @@ export default function ServerTable({
             <ServerRow
               key={row.server.id}
               row={row}
-              busy={
-                diskScan.isScanning(row.server.id) ? "Scanning" : row.busy
-              }
+              busy={diskScan.isScanning(row.server.id) ? "Scanning" : row.busy}
               use={row.scan && diskUse(row.scan, points)}
               chosen={chosen === row.server.name}
               toggle={() =>
-                choose(
-                  chosen === row.server.name ? undefined : row.server.name,
-                )
+                choose(chosen === row.server.name ? undefined : row.server.name)
               }
               scan={() => scan(row)}
             />
           ))}
         </Table.Tbody>
-        {servers && (
+        {servers && !servers.some(({ scanUnknown }) => scanUnknown) && (
           <Table.Tfoot>
             <Table.Tr>
               <Table.Th>Total</Table.Th>
@@ -158,7 +167,7 @@ export default function ServerTable({
 }
 
 function ServerRow({
-  row: { server, enabled, scan: lastScan, failed },
+  row: { server, enabled, scan: lastScan, scanUnknown, failed },
   busy,
   use,
   chosen,
@@ -242,7 +251,7 @@ function ServerRow({
         ) : (
           <Table.Td colSpan={6}>
             <Group gap="sm">
-              <Text c="dimmed">Not scanned</Text>
+              <Text c="dimmed">{scanUnknown ? "Unknown" : "Not scanned"}</Text>
               {enabled && !busy && (
                 <Button
                   size="compact-sm"

@@ -21,7 +21,7 @@ use tracing::{error, info, warn};
 
 use super::{
   bulk::check_bulk_write_result,
-  folders::{BackupFolder, backup_folders},
+  folders::{BackupFolder, backup_folders, read_skipped},
 };
 
 /// Restores a backup into `db`, which has to be empty: a restore
@@ -43,6 +43,14 @@ pub async fn restore_into_empty(
       "isn't marked complete: it was made before v2.4, which didn't mark backups complete"
     };
     warn!("{:?} {why}", picked.path);
+  }
+  match read_skipped(&picked.path).await {
+    Ok(Some(skipped)) => warn!(
+      "{:?} doesn't have everything the database had when it was made. What is missing isn't restored\n{skipped}",
+      picked.path
+    ),
+    Ok(None) => {}
+    Err(e) => warn!("{e:#}"),
   }
   restore(db, backups_folder, &picked.path).await
 }

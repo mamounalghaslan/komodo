@@ -1,5 +1,6 @@
 import DiskCleanup from "@/components/disk-cleanup";
 import { KindIcon, Risk } from "@/components/disk-cleanup/item";
+import ScansError from "@/components/scans-error";
 import {
   changeSelection,
   DiskItemGroup,
@@ -48,7 +49,7 @@ export default function Cleanup() {
   const [params, setParams] = useSearchParams();
   const setServer = (server: string | undefined) =>
     setParams(server ? { server } : {});
-  const servers = useCleanupServers();
+  const { servers, scansError } = useCleanupServers();
   const scans = useRead("ListLatestDiskScans", {}).data;
   const diskScan = useDiskScan();
 
@@ -71,6 +72,7 @@ export default function Cleanup() {
       mb="30vh"
     >
       <Stack gap="xl">
+        <ScansError error={scansError} />
         <ServerTable
           servers={servers}
           chosen={name}
@@ -79,8 +81,9 @@ export default function Cleanup() {
           diskScan={diskScan}
         />
         <Found
+          scans={scans}
           // The server is known by its name only when all are loaded.
-          scans={servers && scans}
+          loading={!servers}
           server={name}
           serverId={chosen?.server.id}
           clearServer={() => setServer(undefined)}
@@ -94,12 +97,14 @@ export default function Cleanup() {
 /** What the last scans found, to select from. */
 function Found({
   scans,
+  loading,
   server,
   serverId,
   clearServer,
 }: {
-  /** Undefined while they load. */
+  /** Undefined while they load, or if they can't be loaded. */
   scans: Types.DiskScan[] | undefined;
+  loading: boolean;
   /** The name of the chosen server. */
   server: string | undefined;
   serverId: string | undefined;
@@ -204,12 +209,14 @@ function Found({
         tableKey="cleanup-items"
         mah="none"
         data={shown}
-        loading={!scans}
+        loading={loading}
         noResults={
           <Text c="dimmed">
-            {scans?.some((scan) => !server || scan.server_id === serverId)
-              ? "Nothing found"
-              : "Not scanned"}
+            {!scans
+              ? "Unknown"
+              : scans.some((scan) => !server || scan.server_id === serverId)
+                ? "Nothing found"
+                : "Not scanned"}
           </Text>
         }
         selectOptions={{
@@ -310,7 +317,9 @@ function ItemCell({
   // Those of a project, unless its name says it already.
   const containers =
     row.kind === Types.DiskItemKind.Container
-      ? row.items.map(({ name, id }) => name || id).filter((n) => n !== row.name)
+      ? row.items
+          .map(({ name, id }) => name || id)
+          .filter((n) => n !== row.name)
       : [];
   const more = [
     containers.length && firstOf(containers),
@@ -333,7 +342,11 @@ function ItemCell({
           )}
         </Group>
         {more.length > 0 && (
-          <Text c="dimmed" size="sm" title={[...containers, ...tags, ...users].join(", ")}>
+          <Text
+            c="dimmed"
+            size="sm"
+            title={[...containers, ...tags, ...users].join(", ")}
+          >
             {more.join(". ")}
           </Text>
         )}

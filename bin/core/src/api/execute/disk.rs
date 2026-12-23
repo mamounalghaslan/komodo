@@ -91,7 +91,14 @@ impl DiskWork {
   #[instrument(
     "DiskWork",
     skip_all,
-    fields(update_id = update.id, server = self.server.id)
+    fields(
+      operator = update.operator,
+      update_id = update.id,
+      server = self.server.id,
+      run_id,
+      scan_id,
+      items,
+    )
   )]
   pub async fn run(
     self,
@@ -102,6 +109,16 @@ impl DiskWork {
       reservation,
       kind,
     } = self;
+    let span = tracing::Span::current();
+    match &kind {
+      Kind::Scan { run_id } => {
+        span.record("run_id", run_id);
+      }
+      Kind::Cleanup { scan, selected } => {
+        span.record("scan_id", &scan.id);
+        span.record("items", selected.len());
+      }
+    }
     // Sent while the Server is reserved, as the UI reads its action
     // state then.
     update_update(update.clone()).await?;

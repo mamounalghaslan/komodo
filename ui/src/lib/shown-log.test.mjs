@@ -32,6 +32,17 @@ test("a search shows what it found, and what it says about itself", () => {
   assert.equal(shownLog(log("a", ""), "stdout", true).note, undefined);
 });
 
+test("a log which failed part way says why, on either stream", () => {
+  const failed = log("a", "a warning\ndocker stopped\n", false);
+  assert.deepEqual(shownLog(failed, "stdout", false).note, {
+    text: "docker stopped",
+    failed: true,
+  });
+  // There it is the last line of the text.
+  assert.equal(shownLog(failed, "stderr", false).note, undefined);
+  assert.equal(shownLog(log("a", "b"), "stdout", false).note, undefined);
+});
+
 test("a refused request says why", () => {
   for (const searching of [true, false]) {
     const { note, text } = shownLog(undefined, "stdout", searching, "too long");

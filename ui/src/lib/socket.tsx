@@ -343,6 +343,8 @@ function onUpdate(
 
     // The monitor's own Updates, by what they change.
     switch (update.operation) {
+      // The scans of a deleted server no longer count.
+      case Types.Operation.DeleteServer:
       case Types.Operation.ScanDisk:
       case Types.Operation.CleanDisk:
         invalidate(

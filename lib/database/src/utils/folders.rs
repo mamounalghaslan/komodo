@@ -17,6 +17,12 @@ pub const BACKUP_FOLDER_FORMAT: &str = "%Y-%m-%d_%H-%M-%S";
 /// up per collection.
 pub const COMPLETE_MARKER: &str = "COMPLETE";
 
+/// Written into a dated backup folder before its [COMPLETE_MARKER] if
+/// documents are missing in it, with what is missing. It counts as
+/// complete all the same: every backup after it misses them too, until
+/// they are repaired.
+pub const SKIPPED_MARKER: &str = "SKIPPED";
+
 /// Written into a dated backup folder first, before any collection:
 /// a folder holding it but no [COMPLETE_MARKER] is a backup which
 /// failed (or was stopped) part way, while one holding neither was
@@ -187,6 +193,31 @@ pub async fn mark_started(folder: &Path) -> anyhow::Result<()> {
   .await
 }
 
+/// Marks that documents are missing in the backup in `folder`: `skipped`
+/// has a line per collection.
+pub async fn mark_skipped(
+  folder: &Path,
+  skipped: &[String],
+) -> anyhow::Result<()> {
+  let contents = skipped.join("\n") + "\n";
+  write_marker(folder, SKIPPED_MARKER, &contents).await
+}
+
+/// What is missing in the backup in `folder`, if anything is
+/// ([SKIPPED_MARKER]).
+pub async fn read_skipped(
+  folder: &Path,
+) -> anyhow::Result<Option<String>> {
+  let marker = folder.join(SKIPPED_MARKER);
+  match tokio::fs::read_to_string(&marker).await {
+    Ok(contents) => Ok(Some(contents.trim_end().to_string())),
+    Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+    Err(e) => {
+      Err(e).with_context(|| format!("Failed to read {marker:?}"))
+    }
+  }
+}
+
 /// Marks `folder` complete, writing the counts per collection.
 pub async fn mark_complete(
   folder: &Path,
@@ -275,6 +306,21 @@ mod tests {
       backup_folder_name(at, &TimeZone::UTC),
       "2026-12-01_11-00-05"
     );
+  }
+
+  #[tokio::test]
+  async fn what_a_backup_misses_is_read_back() {
+    let dir = std::env::temp_dir()
+      .join(format!("komodo-skipped-test-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    assert_eq!(read_skipped(&dir).await.unwrap(), None);
+    let skipped = ["[Tag]: 1", "[User]: 2"].map(String::from);
+    mark_skipped(&dir, &skipped).await.unwrap();
+    assert_eq!(
+      read_skipped(&dir).await.unwrap().as_deref(),
+      Some("[Tag]: 1\n[User]: 2")
+    );
+    std::fs::remove_dir_all(&dir).unwrap();
   }
 
   #[tokio::test]

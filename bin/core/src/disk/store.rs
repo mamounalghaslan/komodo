@@ -174,7 +174,8 @@ pub fn history_query(
 }
 
 /// What the good scans found, oldest first. Of all servers when there
-/// are no `server_ids`.
+/// are no `server_ids`. One which can't be read is left out: it must
+/// not hide the others.
 pub async fn history(
   server_ids: Option<Vec<String>>,
 ) -> anyhow::Result<Vec<DiskScanPoint>> {
@@ -193,7 +194,7 @@ pub async fn history(
   }
   let (filter, projection) = history_query(server_ids);
   let scans = find_collect(
-    &db_client().disk_scans.clone_with_type::<Found>(),
+    &db_client().disk_scans.clone_with_type::<Document>(),
     filter,
     FindOptions::builder().projection(projection).build(),
   )
@@ -201,6 +202,13 @@ pub async fn history(
   .context("Failed to query the scans")?;
   let mut points = scans
     .into_iter()
+    .filter_map(|document| {
+      from_document::<Found>(document)
+        .inspect_err(|e| {
+          warn!("Left a disk scan out of the history | {e:#}")
+        })
+        .ok()
+    })
     .filter(|scan| scan.error.is_none())
     .map(|scan| DiskScanPoint {
       run_id: scan.run_id.unwrap_or_default(),
