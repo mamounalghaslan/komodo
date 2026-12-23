@@ -33,10 +33,14 @@ export function fmtDaysAgo(ms: number | undefined, now = Date.now()) {
 
 /** One row of the cleanup page: an item, or several which belong together. */
 export interface DiskItemGroup {
-  /** Unique among the rows of all servers. */
+  /**
+   * Unique among the rows of all servers, and new with each scan: what
+   * was selected before isn't selected in what a new scan found.
+   */
   id: string;
   server_id: string;
   server_name: string;
+  scan_id: string;
   kind: Types.DiskItemKind;
   name: string;
   project?: string;
@@ -55,17 +59,20 @@ export interface DiskItemGroup {
  */
 export function groupItems(scans: Types.DiskScan[]): DiskItemGroup[] {
   const groups = new Map<string, DiskItemGroup>();
-  for (const { server_id, server_name = "", items = [] } of scans) {
-    for (const item of items) {
+  for (const scan of scans) {
+    const { server_id, server_name = "" } = scan;
+    const scan_id = scanId(scan);
+    for (const item of scan.items ?? []) {
       if (item.deleted_at) continue;
       const { key, name } = groupOf(item);
-      const id = JSON.stringify([server_id, item.kind, ...key]);
+      const id = JSON.stringify([server_id, scan_id, item.kind, ...key]);
       const group = groups.get(id);
       if (!group) {
         groups.set(id, {
           id,
           server_id,
           server_name,
+          scan_id,
           kind: item.kind,
           name,
           project: item.project || undefined,
@@ -86,6 +93,8 @@ export function groupItems(scans: Types.DiskScan[]): DiskItemGroup[] {
   }
   return [...groups.values()];
 }
+
+const scanId = (scan: Types.DiskScan) => scan._id?.$oid ?? "";
 
 /** What an item shares with those of its row, and the row's name. */
 function groupOf(item: Types.DiskItem): { key: string[]; name: string } {
@@ -125,4 +134,298 @@ export function needsTyping(items: Types.DiskItem[]) {
     const origin: `${Types.ImageOrigin}` | undefined = item.origin;
     return kind === "Volume" || (kind === "Image" && origin !== "Pulled");
   });
+}
+
+/**
+ * The `selected` items of a server and the stopped containers which
+ * keep the selected images: Docker deletes an image only after them.
+ * `items` are all of the server's last scan, and give the order.
+ */
+export function withBlockers(
+  selected: Types.DiskItem[],
+  items: Types.DiskItem[],
+): Types.DiskItem[] {
+  const ids = new Set(selected.map(itemKey));
+  const blockers = new Set(selected.flatMap((item) => item.blocked_by ?? []));
+  return items.filter(
+    (item) =>
+      ids.has(itemKey(item)) || (isContainer(item) && blockers.has(item.id)),
+  );
+}
+
+/** Only the kind and the id together name an item. */
+const itemKey = ({ kind, id }: Types.DiskItem) => `${kind} ${id}`;
+
+const isContainer = (item: Types.DiskItem) =>
+  (item.kind as `${Types.DiskItemKind}`) === "Container";
+
+/** What is to be deleted on one server: one `CleanDisk` request. */
+export interface ServerCleanup {
+  server_id: string;
+  server_name: string;
+  scan_id: string;
+  items: Types.DiskItem[];
+  /** Those of the `items` which are only there for a selected image. */
+  added: Types.DiskItem[];
+}
+
+/** The cleanup of the selected `rows`, of these `scans`. */
+export function planCleanup(
+  rows: DiskItemGroup[],
+  scans: Types.DiskScan[],
+): ServerCleanup[] {
+  return scans.flatMap((scan) => {
+    const selected = rows
+      .filter(({ scan_id }) => scan_id === scanId(scan))
+      .flatMap(({ items }) => items);
+    if (!selected.length) return [];
+    const items = withBlockers(selected, scan.items ?? []);
+    const chosen = new Set(selected.map(itemKey));
+    return {
+      server_id: scan.server_id,
+      server_name: scan.server_name ?? "",
+      scan_id: scanId(scan),
+      items,
+      added: items.filter((item) => !chosen.has(itemKey(item))),
+    };
+  });
+}
+
+/** Whether a container in this state neither runs nor will by itself. */
+export function isStopped(state: `${Types.ContainerStateStatusEnum}`) {
+  return ["exited", "dead", "created"].includes(state);
+}
+
+/**
+ * The cleanup of these containers of any servers. Only what a server's
+ * last scan found can be deleted: the others are `missing`.
+ */
+export function planContainers<
+  C extends { server_id: string; id?: string },
+>(
+  containers: C[],
+  scans: Types.DiskScan[],
+): { plan: ServerCleanup[]; missing: C[] } {
+  const found = new Set<C>();
+  const plan = scans.flatMap((scan) => {
+    const items = (scan.items ?? []).filter((item) => {
+      const container = containers.find(
+        ({ server_id, id }) =>
+          isContainer(item) && server_id === scan.server_id && id === item.id,
+      );
+      if (container) found.add(container);
+      return !!container;
+    });
+    if (!items.length) return [];
+    return {
+      server_id: scan.server_id,
+      server_name: scan.server_name ?? "",
+      scan_id: scanId(scan),
+      items,
+      added: [],
+    };
+  });
+  return { plan, missing: containers.filter((c) => !found.has(c)) };
+}
+
+/**
+ * Whether the `scans` no longer have what the cleanup was made from: a
+ * server was scanned again, or an item is gone.
+ */
+export function isOutdated(plan: ServerCleanup[], scans: Types.DiskScan[]) {
+  return plan.some(({ scan_id, items }) => {
+    const scan = scans.find((scan) => scanId(scan) === scan_id);
+    const there = new Set(scan?.items?.map(itemKey));
+    return items.some((item) => !there.has(itemKey(item)));
+  });
+}
+
+/** Row ids, as the table keeps its selection. */
+export type RowSelection = Record<string, true>;
+
+/** The rows which the cleanup deletes completely. */
+export function selectedRows(
+  rows: DiskItemGroup[],
+  plan: ServerCleanup[],
+): RowSelection {
+  const going = new Set(
+    plan.flatMap(({ scan_id, items }) =>
+      items.map((item) => `${scan_id} ${itemKey(item)}`),
+    ),
+  );
+  const selected: RowSelection = {};
+  for (const { id, scan_id, items } of rows) {
+    if (items.every((item) => going.has(`${scan_id} ${itemKey(item)}`))) {
+      selected[id] = true;
+    }
+  }
+  return selected;
+}
+
+/**
+ * The rows `selected` by hand after the table changed what it shows as
+ * selected from `shown` to `next`. The difference: `shown` also has the
+ * containers which go with an image. Deselecting such a container
+ * deselects the image, which can't go without it.
+ */
+export function changeSelection(
+  rows: DiskItemGroup[],
+  selected: RowSelection,
+  shown: RowSelection,
+  next: RowSelection,
+): RowSelection {
+  const result = { ...selected };
+  for (const id of Object.keys(next)) {
+    if (next[id] && !shown[id]) result[id] = true;
+  }
+  const kept = new Set<string>();
+  for (const { id, scan_id, items } of rows) {
+    if (!shown[id] || next[id]) continue;
+    delete result[id];
+    for (const item of items) {
+      if (isContainer(item)) kept.add(`${scan_id} ${item.id}`);
+    }
+  }
+  for (const { id, scan_id, items } of rows) {
+    const needs = items.flatMap((item) => item.blocked_by ?? []);
+    if (needs.some((container) => kept.has(`${scan_id} ${container}`))) {
+      delete result[id];
+    }
+  }
+  return result;
+}
+
+/** What one click on "Scan now" found. */
+export interface ScanRun {
+  /** When its first server started, Unix timestamp in milliseconds. */
+  started_at: number;
+  bytes: number;
+  servers: number;
+}
+
+/** The scans of the past by the click which started them, oldest first. */
+export function runs(points: Types.DiskScanPoint[]): ScanRun[] {
+  const found = new Map<string, ScanRun>();
+  for (const { run_id, server_id, started_at, bytes } of points) {
+    const id = run_id || `${server_id} ${started_at}`;
+    const run = found.get(id);
+    if (!run) {
+      found.set(id, { started_at, bytes, servers: 1 });
+      continue;
+    }
+    run.started_at = Math.min(run.started_at, started_at);
+    run.bytes += bytes;
+    run.servers += 1;
+  }
+  return [...found.values()].sort((a, b) => a.started_at - b.started_at);
+}
+
+/**
+ * How full Docker's disk is, and would be after deleting all that was
+ * found, in percent. Undefined when the agent couldn't tell which disk
+ * it is. The disk was measured by the scan: what a cleanup deleted
+ * since is taken off, which only the `points` (of all scans, as they
+ * were measured) still know.
+ */
+export function diskUse(
+  scan: Types.DiskScan,
+  points: Types.DiskScanPoint[],
+): { now: number; after: number } | undefined {
+  if (!scan.disk?.total_bytes) return undefined;
+  const { used_bytes, total_bytes } = scan.disk;
+  const left = scan.totals?.bytes ?? 0;
+  const measured = points.find(
+    ({ server_id, started_at }) =>
+      server_id === scan.server_id && started_at === scan.started_at,
+  );
+  const deleted = Math.max(0, (measured?.bytes ?? left) - left);
+  const percent = (bytes: number) =>
+    (Math.max(0, bytes) / total_bytes) * 100;
+  return {
+    now: percent(used_bytes - deleted),
+    after: percent(used_bytes - deleted - left),
+  };
+}
+
+/**
+ * The servers whose last finished scan failed, with its Update.
+ * `updates` are those of disk scans, newest first.
+ */
+export function failedScans(
+  updates: Types.UpdateListItem[],
+): Record<string, string> {
+  const last = new Map<string, Types.UpdateListItem>();
+  for (const update of updates) {
+    const status: `${Types.UpdateStatus}` = update.status;
+    if (status !== "Complete" || last.has(update.target.id)) continue;
+    last.set(update.target.id, update);
+  }
+  return Object.fromEntries(
+    [...last].flatMap(([server, { id, success }]) =>
+      success ? [] : [[server, id]],
+    ),
+  );
+}
+
+/** What a cleanup did, from the log of its Update. */
+export interface CleanupResult {
+  /** How many items it deleted. */
+  deleted: number;
+  /** What happened to each of the others, a sentence each. */
+  others: string[];
+  /** The free space before and after, if the agent could tell. */
+  free?: string;
+  /** What went wrong with the cleanup as a whole. */
+  errors: string[];
+}
+
+/**
+ * Core writes one line per item, `Volume data (1.2 GB): deleted`, and
+ * the free space last. Any line which isn't known is kept as it is:
+ * nothing may look deleted which isn't.
+ */
+export function cleanupResult({
+  logs,
+}: Pick<Types.Update, "logs">): CleanupResult {
+  const result: CleanupResult = { deleted: 0, others: [], errors: [] };
+  for (const { stdout, stderr } of logs) {
+    if (!stdout) {
+      if (stderr) result.errors.push(errorText(stderr));
+      continue;
+    }
+    for (const line of stdout.split("\n")) {
+      if (/\(-?[\d.]+ \w?B\): deleted$/.test(line)) {
+        result.deleted += 1;
+      } else if (line.startsWith("Free space before: ")) {
+        if (!line.includes("unknown")) result.free = line;
+      } else if (line.trim()) {
+        result.others.push(line.replace(/ \(-?[\d.]+ \w?B\): /, ": "));
+      }
+    }
+  }
+  return result;
+}
+
+/** An error in a log of Core as one line, without its markup. */
+export function errorText(log: string) {
+  const [error, ...trace] = log
+    .replace(/<\/?span[^>]*>/g, "")
+    .replace(/^ERROR: /, "")
+    .split(/\n+(?:TRACE:$|\t\d+: )/m)
+    .map((text) => text.trim())
+    // A technical note that the error is from the agent.
+    .filter((text) => text && !text.startsWith("Decoded error message over"));
+  return [error, ...trace].join(": ");
+}
+
+/**
+ * A random UUID for the servers scanned together. The browser's own
+ * `crypto.randomUUID` is missing on a page loaded over plain http.
+ */
+export function newRunId() {
+  const bytes = crypto.getRandomValues(new Uint8Array(16));
+  bytes[6] = (bytes[6] & 0x0f) | 0x40;
+  bytes[8] = (bytes[8] & 0x3f) | 0x80;
+  const hex = [...bytes].map((byte) => byte.toString(16).padStart(2, "0"));
+  return hex.join("").replace(/^(.{8})(.{4})(.{4})(.{4})/, "$1-$2-$3-$4-");
 }

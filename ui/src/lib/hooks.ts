@@ -672,15 +672,19 @@ export function useExecute<
   C extends Omit<
     UseMutationOptions<ExecuteResponses[T], unknown, P, unknown>,
     "mutationKey" | "mutationFn"
-  >,
+  > & {
+    /** The page shows a failure itself (in `onError`): no toast for it. */
+    inlineError?: boolean;
+  },
 >(type: T, config?: C) {
+  const { inlineError, ...options } = config ?? {};
   return useSecretMutation({
-    ...config,
+    ...options,
     mutationKey: [type],
     mutationFn: (params: P) =>
       sendWithToken((client) => client.execute<T, R>(type, params)),
     onError: (e: RequestError, ...args) => {
-      showRequestError("Execute", type, e);
+      if (!inlineError) showRequestError("Execute", type, e);
       config?.onError && config.onError(e, ...args);
     },
   });

@@ -3,6 +3,7 @@ import DockerResourceLink from "@/components/docker/link";
 import { containerStateIntention } from "@/lib/color";
 import { fmtContainerState } from "@/lib/formatting";
 import ResourceLink from "@/resources/link";
+import { Text } from "@mantine/core";
 import { ColumnDef } from "@tanstack/react-table";
 import { Types } from "komodo_client";
 import {
@@ -68,6 +69,17 @@ export function containerColumns({
       cell: ({ row }) => (
         <ResourceLink type="Server" id={server(row.original)} />
       ),
+    },
+    {
+      id: "Project",
+      header: "Project",
+      cell: ({ row }) =>
+        // Empty when compose didn't create it.
+        row.original.compose_project ? (
+          <Text>{row.original.compose_project}</Text>
+        ) : (
+          <Text c="dimmed">None</Text>
+        ),
     },
     {
       id: "State",

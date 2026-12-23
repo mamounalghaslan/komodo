@@ -23,6 +23,9 @@ const Alerts = lazy(() => import("@/pages/alerts"));
 const Alert = lazy(() => import("@/pages/alert"));
 const Resource = lazy(() => import("@/pages/resource"));
 const Dashboard = lazy(() => import("@/pages/stats"));
+const Containers = lazy(() => import("@/pages/containers"));
+const Inventory = lazy(() => import("@/pages/inventory"));
+const Cleanup = lazy(() => import("@/pages/cleanup"));
 const Container = lazy(() => import("@/pages/docker/container"));
 const Image = lazy(() => import("@/pages/docker/image"));
 const Network = lazy(() => import("@/pages/docker/network"));
@@ -56,6 +59,17 @@ export const Router = () => {
               path="profile"
               element={<Navigate to="/settings?tab=Account" replace />}
             />
+            <Route path="containers" element={<Containers />} />
+            {/* Keyed: the filters of one don't fit the other */}
+            <Route
+              path="images"
+              element={<Inventory key="Image" kind="Image" />}
+            />
+            <Route
+              path="volumes"
+              element={<Inventory key="Volume" kind="Volume" />}
+            />
+            <Route path="cleanup" element={<Cleanup />} />
             <Route path="updates">
               <Route path="" element={<Updates />} />
               <Route path=":id" element={<Update />} />

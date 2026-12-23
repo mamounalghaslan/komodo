@@ -1,0 +1,347 @@
+import DiskCleanup from "@/components/disk-cleanup";
+import { KindIcon, Risk } from "@/components/disk-cleanup/item";
+import {
+  changeSelection,
+  DiskItemGroup,
+  fmtBytes,
+  fmtDaysAgo,
+  groupItems,
+  planCleanup,
+  RowSelection,
+  selectedRows,
+  ServerCleanup,
+} from "@/lib/disk";
+import { useDiskScan } from "@/lib/disk-scan";
+import { useRead, useSetTitle } from "@/lib/hooks";
+import { ICONS } from "@/lib/icons";
+import ResourceLink from "@/resources/link";
+import { Button, Group, SegmentedControl, Stack, Text } from "@mantine/core";
+import { Types } from "komodo_client";
+import { DataTable, Page, Section, SortableHeader } from "mogh_ui";
+import { SetStateAction, useCallback, useMemo, useState } from "react";
+import { useSearchParams } from "react-router-dom";
+import ScanHistory from "./history";
+import ScanControl from "./scan-control";
+import ServerTable, { CleanupServer, useCleanupServers } from "./server-table";
+
+type KindFilter = "all" | "container" | "image" | "volume" | "cache";
+
+const KIND_FILTERS: { value: KindFilter; label: string }[] = [
+  { value: "all", label: "All" },
+  { value: "container", label: "Stopped containers" },
+  { value: "image", label: "Unused images" },
+  { value: "volume", label: "Unattached volumes" },
+  { value: "cache", label: "Build and CI cache" },
+];
+
+const FILTER_OF_KIND = {
+  [Types.DiskItemKind.Container]: "container",
+  [Types.DiskItemKind.Image]: "image",
+  [Types.DiskItemKind.Volume]: "volume",
+  [Types.DiskItemKind.BuildCache]: "cache",
+  [Types.DiskItemKind.CiCache]: "cache",
+} satisfies { [kind in Types.DiskItemKind]: KindFilter };
+
+/** What Docker keeps on the servers without using it, to delete it. */
+export default function Cleanup() {
+  useSetTitle("Cleanup");
+  const [params, setParams] = useSearchParams();
+  const setServer = (server: string | undefined) =>
+    setParams(server ? { server } : {});
+  const servers = useCleanupServers();
+  const scans = useRead("ListLatestDiskScans", {}).data;
+  const diskScan = useDiskScan();
+
+  const name = params.get("server") ?? undefined;
+  const chosen = servers?.find(({ server }) => server.name === name);
+  const scan = ({ server }: CleanupServer) => diskScan.scan([server.id]);
+
+  return (
+    <Page
+      title="Cleanup"
+      icon={ICONS.Prune}
+      description="What Docker keeps on each server that nothing is using."
+      oppositeTitle={
+        <ScanControl
+          servers={name ? (chosen ? [chosen] : []) : (servers ?? [])}
+          diskScan={diskScan}
+        />
+      }
+      mb="30vh"
+    >
+      <Stack gap="xl">
+        <ServerTable
+          servers={servers ?? []}
+          chosen={name}
+          choose={setServer}
+          scan={scan}
+          diskScan={diskScan}
+        />
+        <Found
+          scans={scans}
+          server={name}
+          serverId={chosen?.server.id}
+          clearServer={() => setServer(undefined)}
+        />
+        <ScanHistory />
+      </Stack>
+    </Page>
+  );
+}
+
+/** What the last scans found, to select from. */
+function Found({
+  scans,
+  server,
+  serverId,
+  clearServer,
+}: {
+  /** Undefined while they load. */
+  scans: Types.DiskScan[] | undefined;
+  /** The name of the chosen server. */
+  server: string | undefined;
+  serverId: string | undefined;
+  clearServer: () => void;
+}) {
+  const [kind, setKind] = useState<KindFilter>("all");
+  // The rows selected by hand, see changeSelection.
+  const [selected, setSelected] = useState<RowSelection>({});
+  // What is being confirmed or deleted.
+  const [cleaning, setCleaning] = useState<ServerCleanup[]>();
+
+  const rows = useMemo(() => groupItems(scans ?? []), [scans]);
+  const shown = useMemo(
+    () =>
+      rows
+        .filter(
+          (row) =>
+            (!server || row.server_id === serverId) &&
+            (kind === "all" || FILTER_OF_KIND[row.kind] === kind),
+        )
+        .sort((a, b) => b.bytes - a.bytes),
+    [rows, server, serverId, kind],
+  );
+  // Only of rows in view: a filter must not leave hidden ones selected.
+  const planOf = useCallback(
+    (selected: RowSelection) =>
+      planCleanup(
+        shown.filter(({ id }) => selected[id]),
+        scans ?? [],
+      ),
+    [shown, scans],
+  );
+  const plan = useMemo(() => planOf(selected), [planOf, selected]);
+  const shownSelected = useMemo(() => selectedRows(shown, plan), [shown, plan]);
+  const setShownSelected = (change: SetStateAction<RowSelection>) =>
+    setSelected((selected) => {
+      const before = selectedRows(shown, planOf(selected));
+      const next = typeof change === "function" ? change(before) : change;
+      return changeSelection(rows, selected, before, next);
+    });
+
+  const containerNames = useMemo(() => {
+    const names = new Map<string, string>();
+    for (const { scan_id, kind, items } of rows) {
+      if (kind !== Types.DiskItemKind.Container) continue;
+      for (const { id, name } of items) {
+        names.set(`${scan_id} ${id}`, name || id);
+      }
+    }
+    return names;
+  }, [rows]);
+  /** The containers which only go with a selected image. */
+  const added = useMemo(
+    () =>
+      new Set(
+        plan.flatMap(({ scan_id, added }) =>
+          added.map(({ id }) => `${scan_id} ${id}`),
+        ),
+      ),
+    [plan],
+  );
+
+  const items = plan.flatMap(({ items }) => items);
+  const bytes = items.reduce((sum, item) => sum + (item.bytes ?? 0), 0);
+
+  return (
+    <Section
+      title={server ? `Found on ${server}` : "Found on all servers"}
+      titleFz="h3"
+      icon={<ICONS.Search size="1.2rem" />}
+    >
+      <Group justify="space-between">
+        <Group>
+          <SegmentedControl
+            value={kind}
+            onChange={(kind) => setKind(kind as KindFilter)}
+            data={KIND_FILTERS}
+          />
+          {server && (
+            <Button
+              variant="subtle"
+              rightSection={<ICONS.Clear size="1rem" />}
+              onClick={clearServer}
+            >
+              {server}
+            </Button>
+          )}
+        </Group>
+        <Button
+          variant="filled"
+          color="red"
+          leftSection={<ICONS.Delete size="1rem" />}
+          disabled={!items.length}
+          onClick={() => setCleaning(plan)}
+        >
+          {items.length
+            ? `Delete ${items.length} selected, frees ${fmtBytes(bytes)}`
+            : "Delete selected"}
+        </Button>
+      </Group>
+      <DataTable
+        tableKey="cleanup-items"
+        mah="none"
+        data={shown}
+        loading={!scans}
+        noResults={
+          <Text c="dimmed">
+            {scans?.some((scan) => !server || scan.server_id === serverId)
+              ? "Nothing found"
+              : "Not scanned"}
+          </Text>
+        }
+        selectOptions={{
+          selectKey: ({ id }) => id,
+          state: [shownSelected, setShownSelected],
+        }}
+        columns={[
+          {
+            accessorKey: "name",
+            header: ({ column }) => (
+              <SortableHeader column={column} title="Item" />
+            ),
+            cell: ({ row }) => (
+              <ItemCell
+                row={row.original}
+                containerNames={containerNames}
+                added={
+                  shownSelected[row.original.id]
+                    ? 0
+                    : row.original.items.filter(({ id }) =>
+                        added.has(`${row.original.scan_id} ${id}`),
+                      ).length
+                }
+              />
+            ),
+          },
+          !server && {
+            accessorKey: "server_name",
+            header: ({ column }) => (
+              <SortableHeader column={column} title="Server" />
+            ),
+            cell: ({ row }) => (
+              <ResourceLink type="Server" id={row.original.server_id} />
+            ),
+          },
+          {
+            accessorKey: "project",
+            header: ({ column }) => (
+              <SortableHeader column={column} title="Project" />
+            ),
+            cell: ({ row }) =>
+              row.original.project ? (
+                <Text>{row.original.project}</Text>
+              ) : (
+                <Text c="dimmed">None</Text>
+              ),
+          },
+          {
+            accessorKey: "bytes",
+            header: ({ column }) => (
+              <SortableHeader column={column} title="Size" sortDescFirst />
+            ),
+            cell: ({ row }) => <Text>{fmtBytes(row.original.bytes)}</Text>,
+          },
+          {
+            accessorKey: "last_used_at",
+            header: ({ column }) => (
+              <SortableHeader column={column} title="Last used" />
+            ),
+            cell: ({ row: { original: row } }) => (
+              <Text c={row.last_used_at ? undefined : "dimmed"}>
+                {fmtDaysAgo(row.last_used_at)}
+              </Text>
+            ),
+          },
+          {
+            header: "If deleted",
+            cell: ({ row }) => <Risk item={row.original.items[0]} />,
+          },
+        ]}
+      />
+      {cleaning && (
+        <DiskCleanup
+          plan={cleaning}
+          close={() => setCleaning(undefined)}
+          onStarted={() => setSelected({})}
+        />
+      )}
+    </Section>
+  );
+}
+
+function ItemCell({
+  row,
+  containerNames,
+  added,
+}: {
+  row: DiskItemGroup;
+  containerNames: Map<string, string>;
+  /** How many of its containers go with an image, when not all do. */
+  added: number;
+}) {
+  const [item] = row.items;
+  const tags = item.tags?.slice(1) ?? [];
+  const users = (item.blocked_by ?? []).map(
+    (id) => containerNames.get(`${row.scan_id} ${id}`) ?? id.slice(0, 12),
+  );
+  // Those of a project, unless its name says it already.
+  const containers =
+    row.kind === Types.DiskItemKind.Container
+      ? row.items.map(({ name, id }) => name || id).filter((n) => n !== row.name)
+      : [];
+  const more = [
+    containers.length && firstOf(containers),
+    tags.length && `Also tagged ${firstOf(tags)}`,
+    users.length && `Used by stopped ${firstOf(users)}`,
+    added && `${added} of these go with a selected image`,
+  ].filter((text) => typeof text === "string");
+  return (
+    <Group gap="xs" wrap="nowrap">
+      <KindIcon kind={row.kind} />
+      <Stack gap={0}>
+        <Group gap="xs" wrap="nowrap">
+          <Text className="text-ellipsis" maw={420} title={row.name}>
+            {row.name}
+          </Text>
+          {row.count > 1 && (
+            <Text c="dimmed" size="sm">
+              ×{row.count}
+            </Text>
+          )}
+        </Group>
+        {more.length > 0 && (
+          <Text c="dimmed" size="sm" title={[...containers, ...tags, ...users].join(", ")}>
+            {more.join(". ")}
+          </Text>
+        )}
+      </Stack>
+    </Group>
+  );
+}
+
+/** The first two names, and how many there are besides. */
+function firstOf(names: string[]) {
+  const more = names.length - 2;
+  return names.slice(0, 2).join(", ") + (more > 0 ? ` and ${more} more` : "");
+}

@@ -20,7 +20,6 @@ export default function ServerContainers({
       containers={containers}
       titleOther={titleOther}
       _search={_search}
-      pruneButton
       forceTall
       selectable
     />

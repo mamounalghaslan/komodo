@@ -1,11 +1,8 @@
 import { ReactNode } from "react";
 import { useServerDockerSearch } from ".";
-import { useDockerSelectionState, useRead } from "@/lib/hooks";
-import { dockerSelectKey } from "@/lib/docker-selection";
-import DockerBatchExecutions from "@/components/docker/batch-executions";
+import { useRead } from "@/lib/hooks";
 import { filterBySplit } from "mogh_ui";
 import { Section } from "mogh_ui";
-import { Prune } from "../executions";
 import { Badge, Group } from "@mantine/core";
 import { DataTable, SortableHeader } from "mogh_ui";
 import DockerResourceLink from "@/components/docker/link";
@@ -22,21 +19,12 @@ export default function ServerVolumes({
   const volumes =
     useRead("ListVolumes", { server: id }, { refetchInterval: 10_000 }).data ??
     [];
-  // This Server's rows only (lib/docker-selection.ts).
-  const selectionState = useDockerSelectionState(
-    "Volume",
-    volumes.map(({ name }) => dockerSelectKey(id, name)),
-  );
-
-  const allInUse = volumes.every((volume) => volume.in_use);
 
   const filtered = filterBySplit(volumes, search, (volume) => volume.name);
 
   return (
     <Section titleOther={titleOther}>
       <Group>
-        <DockerBatchExecutions type="Volume" />
-        {!allInUse && <Prune serverId={id} type="Volumes" />}
         <SearchInput value={search} onSearch={setSearch} />
       </Group>
 
@@ -44,10 +32,6 @@ export default function ServerVolumes({
         mih="60vh"
         tableKey="server-volumes"
         data={filtered}
-        selectOptions={{
-          selectKey: ({ name }) => dockerSelectKey(id, name),
-          state: selectionState,
-        }}
         columns={[
           {
             accessorKey: "name",

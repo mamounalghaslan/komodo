@@ -1,3 +1,5 @@
+import { fmtBytes } from "@/lib/disk";
+import { useRead } from "@/lib/hooks";
 import { ICONS } from "@/lib/icons";
 import { Button, Divider, ScrollArea, Stack, Text } from "@mantine/core";
 import { ReactNode } from "react";
@@ -5,9 +7,30 @@ import { Link, useLocation } from "react-router-dom";
 
 const Sidebar = ({ close }: { close: () => void }) => {
   const location = useLocation().pathname;
+  const scans = useRead("ListLatestDiskScans", {}).data;
   // A string is a divider, with it as the label.
-  const links: (string | [label: string, icon: ReactNode, to: string])[] = [
+  const links: (
+    | string
+    | [label: string, icon: ReactNode, to: string, right?: ReactNode]
+  )[] = [
     ["Dashboard", <ICONS.Dashboard size="1rem" />, "/"],
+    "Docker",
+    ["Containers", <ICONS.Container size="1rem" />, "/containers"],
+    ["Images", <ICONS.Image size="1rem" />, "/images"],
+    ["Volumes", <ICONS.Volume size="1rem" />, "/volumes"],
+    [
+      "Cleanup",
+      <ICONS.Prune size="1rem" />,
+      "/cleanup",
+      // What can be freed on all servers.
+      !!scans?.length && (
+        <Text size="xs" c="dimmed">
+          {fmtBytes(
+            scans.reduce((sum, scan) => sum + (scan.totals?.bytes ?? 0), 0),
+          )}
+        </Text>
+      ),
+    ],
     "Activity",
     ["Alerts", <ICONS.Alert size="1rem" />, "/alerts"],
     ["Updates", <ICONS.Update size="1rem" />, "/updates"],
@@ -34,7 +57,7 @@ const Sidebar = ({ close }: { close: () => void }) => {
                 />
               );
             }
-            const [label, icon, to] = link;
+            const [label, icon, to, right] = link;
             const active =
               to === "/"
                 ? location === "/" || location.startsWith("/servers")
@@ -47,7 +70,9 @@ const Sidebar = ({ close }: { close: () => void }) => {
                 to={to}
                 onClick={close}
                 leftSection={icon}
+                rightSection={right}
                 justify="flex-start"
+                styles={{ section: { marginLeft: 0 }, label: { flex: 1 } }}
                 fullWidth
               >
                 {label}

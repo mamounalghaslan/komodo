@@ -1,4 +1,4 @@
-import { useExecute, usePermissions, useRead, useSetTitle } from "@/lib/hooks";
+import { usePermissions, useRead, useSetTitle } from "@/lib/hooks";
 import DockerLabelsSection from "@/components/docker/labels-section";
 import DockerResourceLink from "@/components/docker/link";
 import DockerOptions from "@/components/docker/options";
@@ -6,12 +6,11 @@ import InspectSection from "@/components/inspect-section";
 import { useServer } from "@/resources/server";
 import ResourceSubPage from "@/resources/sub-page";
 import { ICONS } from "@/lib/icons";
-import { ConfirmButton } from "mogh_ui";
 import { DataTable, SortableHeader } from "mogh_ui";
 import { Section } from "mogh_ui";
 import { Center, Group, Loader, Text } from "@mantine/core";
 import { Waypoints } from "lucide-react";
-import { useNavigate, useParams } from "react-router-dom";
+import { useParams } from "react-router-dom";
 
 export default function Network() {
   const { type, id, network } = useParams() as {
@@ -38,7 +37,6 @@ function NetworkInner({
 }) {
   const server = useServer(serverId);
   useSetTitle(`${server?.name} | Network | ${networkName}`);
-  const nav = useNavigate();
 
   // Network inspect needs the Inspect permission on the Server.
   // Without it, the page shows what the network list carries.
@@ -63,13 +61,6 @@ function NetworkInner({
     : list.data?.find((network) => network.name === networkName);
   const isPending = specificInspect ? inspect.isPending : list.isPending;
   const isError = specificInspect ? inspect.isError : list.isError;
-
-  const { mutate: deleteNetwork, isPending: deletePending } = useExecute(
-    "DeleteNetwork",
-    {
-      onSuccess: () => nav("/servers/" + serverId),
-    },
-  );
 
   if (isPending) {
     return (
@@ -155,21 +146,6 @@ function NetworkInner({
             </Group>
           )}
         </>
-      }
-      executions={
-        unused ? (
-          <ConfirmButton
-            variant="filled"
-            color="red"
-            icon={<ICONS.Delete size="1rem" />}
-            loading={deletePending}
-            onClick={() =>
-              deleteNetwork({ server: serverId, name: networkName })
-            }
-          >
-            Delete Network
-          </ConfirmButton>
-        ) : undefined
       }
     >
       {containers && containers.length > 0 && (

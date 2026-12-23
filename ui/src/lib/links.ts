@@ -15,6 +15,19 @@ export function containerLink(serverId: string, container: string) {
   return `/servers/${segment(serverId)}/container/${segment(container)}`;
 }
 
+export function imageLink(serverId: string, image: string) {
+  return `/servers/${segment(serverId)}/image/${segment(image)}`;
+}
+
+export function volumeLink(serverId: string, volume: string) {
+  return `/servers/${segment(serverId)}/volume/${segment(volume)}`;
+}
+
+/** The cleanup of one server. */
+export function cleanupLink(server: string) {
+  return `/cleanup?server=${segment(server)}`;
+}
+
 export function stackServiceLink(stackId: string, service: string) {
   return `/stacks/${segment(stackId)}/service/${segment(service)}`;
 }

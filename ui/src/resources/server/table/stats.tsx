@@ -10,6 +10,7 @@ import { DiskCell, GpuCell } from "./device-cells";
 import { ICONS } from "@/lib/icons";
 import { useRead } from "@/lib/hooks";
 import { fmtBytes } from "@/lib/disk";
+import { cleanupLink } from "@/lib/links";
 import { Link } from "react-router-dom";
 
 const SORT_KEYS = [
@@ -80,7 +81,7 @@ export default function StatsServerTable({
               disabled={disableSorting}
             />
           ),
-          cell: ({ row }) => <NameCell server={row.original} />,
+          cell: ({ row }) => <ServerNameCell server={row.original} />,
         },
         {
           id: "Cpu",
@@ -126,7 +127,7 @@ export default function StatsServerTable({
         {
           header: "Cleanup",
           cell: ({ row }) => (
-            <CleanupCell scans={scans} serverId={row.original.id} />
+            <CleanupCell scans={scans} server={row.original} />
           ),
         },
         ...gpuColumn,
@@ -162,7 +163,7 @@ export default function StatsServerTable({
 }
 
 /** Offline shows with the name: there is no Status column. */
-function NameCell({ server }: { server: Types.ServerListItem }) {
+export function ServerNameCell({ server }: { server: Types.ServerListItem }) {
   if (server.info.state === Types.ServerState.Ok) {
     return <ResourceLink type="Server" id={server.id} />;
   }
@@ -173,6 +174,8 @@ function NameCell({ server }: { server: Types.ServerListItem }) {
       wrap="nowrap"
       c={disabled ? "dimmed" : "red"}
       renderRoot={(props) => <Link to={`/servers/${server.id}`} {...props} />}
+      // Not a click on the row it is in.
+      onClick={(e) => e.stopPropagation()}
     >
       <ICONS.Server size="1rem" />
       <Text className="hover-underline">{server.name}</Text>
@@ -186,24 +189,22 @@ function NameCell({ server }: { server: Types.ServerListItem }) {
 /** What the server's last scan says can be freed. */
 function CleanupCell({
   scans,
-  serverId,
+  server,
 }: {
   /** Undefined while they load. */
   scans: Types.DiskScan[] | undefined;
-  serverId: string;
+  server: Types.ServerListItem;
 }) {
   if (!scans) return null;
-  const scan = scans.find((scan) => scan.server_id === serverId);
-  if (!scan) {
-    return (
-      <Text c="dimmed" style={{ textWrap: "nowrap" }}>
-        Not scanned
-      </Text>
-    );
-  }
+  const scan = scans.find((scan) => scan.server_id === server.id);
   return (
-    <Text style={{ textWrap: "nowrap" }}>
-      {fmtBytes(scan.totals?.bytes ?? 0)}
+    <Text
+      c={scan ? undefined : "dimmed"}
+      className="hover-underline"
+      style={{ textWrap: "nowrap" }}
+      renderRoot={(props) => <Link to={cleanupLink(server.name)} {...props} />}
+    >
+      {scan ? fmtBytes(scan.totals?.bytes ?? 0) : "Not scanned"}
     </Text>
   );
 }

@@ -1,15 +1,12 @@
 import { usePermissions } from "@/lib/hooks";
-import { useContainerTerminalsDisabled } from "@/resources/server/hooks";
 import { ColorIntention } from "mogh_ui";
 import TabsView, { ViewTab } from "@/components/tabs-view";
 import { Types } from "komodo_client";
-import { useMemo } from "react";
 import { ICONS } from "@/lib/icons";
-import TerminalSection from "@/components/terminal/section";
 import LogSection from "@/components/log-section";
 import InspectSection from "@/components/inspect-section";
 
-export type ContainerTabsView = "Log" | "Inspect" | "Terminals";
+export type ContainerTabsView = "Log" | "Inspect";
 
 export interface ContainerTabsProps {
   server: string;
@@ -26,30 +23,14 @@ export default function ContainerTabs({
   intent,
   inspect,
 }: ContainerTabsProps) {
-  const { specificLogs, specificInspect, specificTerminal } = usePermissions({
+  const { specificLogs, specificInspect } = usePermissions({
     type: "Server",
     id: server,
   });
-  const containerTerminalsDisabled = useContainerTerminalsDisabled(server);
   const logDisabled =
     !specificLogs || state === Types.ContainerStateStatusEnum.Empty;
   const inspectDisabled =
     !specificInspect || state === Types.ContainerStateStatusEnum.Empty;
-  const terminalDisabled =
-    !specificTerminal ||
-    containerTerminalsDisabled ||
-    state !== Types.ContainerStateStatusEnum.Running;
-
-  const target: Types.TerminalTarget = useMemo(
-    () => ({
-      type: "Container",
-      params: {
-        server,
-        container,
-      },
-    }),
-    [server, container],
-  );
 
   const tabs: ViewTab<ContainerTabsView>[] = [
     {
@@ -72,15 +53,6 @@ export default function ContainerTabs({
       icon: ICONS.Inspect,
       render: (selector) => (
         <InspectSection json={inspect} titleOther={selector} />
-      ),
-    },
-    {
-      value: "Terminals",
-      hidden: !specificTerminal,
-      disabled: terminalDisabled,
-      icon: ICONS.Terminal,
-      render: (selector) => (
-        <TerminalSection target={target} titleOther={selector} />
       ),
     },
   ];

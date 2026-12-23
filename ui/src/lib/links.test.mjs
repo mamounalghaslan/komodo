@@ -4,10 +4,13 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { matchRoutes } from "react-router";
 import {
+  cleanupLink,
   containerLink,
+  imageLink,
   nextTerminalName,
   stackServiceLink,
   terminalLink,
+  volumeLink,
 } from "./links.ts";
 
 // The routes of the pages these paths lead to (router.tsx).
@@ -17,6 +20,8 @@ const ROUTES = [
     children: [
       { path: ":id/service/:service" },
       { path: ":id/container/:container" },
+      { path: ":id/image/:image" },
+      { path: ":id/volume/:volume" },
       { path: ":id/terminal/:terminal" },
       { path: ":id/service/:service/terminal/:terminal" },
       { path: ":id/container/:container/terminal/:terminal" },
@@ -82,6 +87,17 @@ test("container and service pages by name", () => {
     id: "s1",
     service: "a b",
   });
+});
+
+test("image and volume pages by name", () => {
+  const image = "registry.example.com/team/app:1.0";
+  assert.equal(paramsOf(imageLink("abc", image)).image, image);
+  assert.equal(paramsOf(volumeLink("abc", "data")).volume, "data");
+});
+
+test("the cleanup of a server is found by its name", () => {
+  const url = new URL(cleanupLink("a&b c"), "http://localhost");
+  assert.equal(url.searchParams.get("server"), "a&b c");
 });
 
 test("new terminals are named after the program, not its path", () => {

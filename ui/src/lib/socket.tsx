@@ -329,7 +329,10 @@ function onUpdate(
     });
   }
 
-  if (update.no_op) {
+  if (update.operation === Types.Operation.ScanDisk && state !== "Failed") {
+    // One click scans every server, and the Cleanup page shows how far
+    // it is: two notifications per server would hide all others.
+  } else if (update.no_op) {
     // The run found nothing to do (eg. a Deploy If Changed which
     // detected no changes): nothing happened to tell about.
     IN_PROGRESS_UPDATES.delete(update.id);
@@ -421,8 +424,10 @@ function onUpdate(
         ["ListNetworks"],
         ["InspectNetwork"],
         ["ListImages"],
+        ["ListAllImages"],
         ["InspectImage"],
         ["ListVolumes"],
+        ["ListAllVolumes"],
         ["InspectVolume"],
         ["GetResourceMatchingContainer"],
       );

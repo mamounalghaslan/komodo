@@ -8,18 +8,15 @@ import {
   useRead,
   useSetTitle,
 } from "@/lib/hooks";
-import { UsableResource } from "@/resources";
 import { useServer } from "@/resources/server";
 import { ICONS } from "@/lib/icons";
 import { Section } from "mogh_ui";
 import { Center, Text } from "@mantine/core";
 import { Types } from "komodo_client";
 import { useParams } from "react-router-dom";
-import { ContainerExecutions } from "./executions";
 import { DataTable } from "mogh_ui";
 import DockerLabelsSection from "@/components/docker/labels-section";
 import ContainerTabs from "./tabs";
-import ResourceLink from "@/resources/link";
 import ResourceSubPage from "@/resources/sub-page";
 
 export default function Container() {
@@ -70,11 +67,6 @@ function ContainerInner({
     },
     { enabled: specific.includes(Types.SpecificPermission.Inspect) },
   ).data;
-  const { data: attached } = useRead(
-    "GetResourceMatchingContainer",
-    { server: serverId, container: containerName },
-    { refetchInterval: 10_000 },
-  );
   const portsMap = useContainerPortsMap(listContainer?.ports ?? []);
 
   const state = listContainer?.state ?? Types.ContainerStateStatusEnum.Empty;
@@ -93,12 +85,6 @@ function ContainerInner({
       status={listContainer?.status}
       info={
         <>
-          {attached?.resource && (
-            <ResourceLink
-              type={attached.resource.type as UsableResource}
-              id={attached.resource.id}
-            />
-          )}
           {listContainer?.image && (
             <DockerResourceLink
               type="Image"
@@ -129,17 +115,6 @@ function ContainerInner({
               hostPort={hostPort}
               ports={ports}
               serverId={serverId}
-            />
-          ))}
-        </>
-      }
-      executions={
-        <>
-          {Object.entries(ContainerExecutions).map(([key, Execution]) => (
-            <Execution
-              key={key}
-              serverId={serverId}
-              container={containerName}
             />
           ))}
         </>

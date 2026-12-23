@@ -1,18 +1,18 @@
 import ContainersSection from "@/components/docker/containers-section";
 import DockerLabelsSection from "@/components/docker/labels-section";
 import InspectSection from "@/components/inspect-section";
-import { useExecute, usePermissions, useRead, useSetTitle } from "@/lib/hooks";
+import { usePermissions, useRead, useSetTitle } from "@/lib/hooks";
 import { useServer } from "@/resources/server";
 import ResourceSubPage from "@/resources/sub-page";
 import { ICONS } from "@/lib/icons";
-import { ConfirmButton, fmtDateWithMinutes, fmtSizeBytes } from "mogh_ui";
+import { fmtDateWithMinutes, fmtSizeBytes } from "mogh_ui";
 import { DataTable } from "mogh_ui";
 import { PageGuard } from "mogh_ui";
 import { Section } from "mogh_ui";
 import { ShowHideButton } from "mogh_ui";
 import { Box, Center, Group, Text } from "@mantine/core";
 import { useState } from "react";
-import { useNavigate, useParams } from "react-router-dom";
+import { useParams } from "react-router-dom";
 
 export default function Image() {
   const { type, id, image } = useParams() as {
@@ -40,7 +40,6 @@ function ImageInner({
   const [showHistory, setShowHistory] = useState(false);
   const server = useServer(serverId);
   useSetTitle(`${server?.name} | Image | ${imageName}`);
-  const nav = useNavigate();
 
   // Image inspect and history need the Inspect permission on the Server.
   // Without it, the page shows what the image list carries.
@@ -84,13 +83,6 @@ function ImageInner({
     { enabled: specificInspect },
   ).data;
 
-  const { mutate: deleteImage, isPending: deletePending } = useExecute(
-    "DeleteImage",
-    {
-      onSuccess: () => nav("/servers/" + serverId),
-    },
-  );
-
   const unused = containers && containers.length === 0 ? true : false;
   const intention = unused ? "Critical" : "Good";
 
@@ -128,21 +120,6 @@ function ImageInner({
                   {imageId}
                 </Text>
               </Group>
-            )
-          }
-          executions={
-            unused && (
-              <ConfirmButton
-                variant="filled"
-                color="red"
-                icon={<ICONS.Delete size="1rem" />}
-                loading={deletePending}
-                onClick={() =>
-                  deleteImage({ server: serverId, name: imageName })
-                }
-              >
-                Delete Image
-              </ConfirmButton>
             )
           }
         >

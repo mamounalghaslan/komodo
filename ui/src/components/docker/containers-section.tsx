@@ -1,8 +1,8 @@
-import { useDockerSelectionState, useRead } from "@/lib/hooks";
+import { useDockerSelectionState } from "@/lib/hooks";
+import { isStopped } from "@/lib/disk";
 import { dockerSelectKey } from "@/lib/docker-selection";
 import { filterBySplit } from "mogh_ui";
-import { Prune } from "@/resources/server/executions";
-import DockerBatchExecutions from "./batch-executions";
+import DeleteStopped from "./delete-stopped";
 import { ICONS } from "@/lib/icons";
 import { DataTable } from "mogh_ui";
 import { containerColumns } from "./container-columns";
@@ -17,10 +17,9 @@ export interface ContainersSectionProps extends SectionProps {
   containers: Types.ListContainersResponse;
   show?: boolean;
   setShow?: (show: boolean) => void;
-  pruneButton?: boolean;
   forceTall?: boolean;
   _search?: [string, (search: string) => void];
-  /** Enables multi select of containers for batch executions. */
+  /** Whether stopped containers can be selected, to delete them. */
   selectable?: boolean;
 }
 
@@ -29,28 +28,24 @@ export default function ContainersSection({
   containers,
   show = true,
   setShow,
-  pruneButton,
   forceTall,
   _search,
   selectable,
   titleOther,
   ...sectionProps
 }: ContainersSectionProps) {
-  // The Server's rows only (lib/docker-selection.ts), when selectable.
-  const selectionState = useDockerSelectionState(
-    "Container",
-    selectable
-      ? containers.map(({ name }) => dockerSelectKey(serverId, name))
-      : undefined,
-  );
-  const allRunning = useRead("ListContainers", {
-    server: serverId,
-  }).data?.every(
-    (container) => container.state === Types.ContainerStateStatusEnum.Running,
-  );
   const filtered = _search
     ? filterBySplit(containers, _search[0], (container) => container.name)
     : containers;
+  // The rows shown only (lib/docker-selection.ts), when selectable.
+  const stopped = filtered.filter(({ state }) => isStopped(state));
+  const selectionState = useDockerSelectionState(
+    "Container",
+    selectable
+      ? stopped.map(({ name }) => dockerSelectKey(serverId, name))
+      : undefined,
+  );
+  const [selection, setSelection] = selectionState;
 
   return (
     <Section
@@ -61,15 +56,23 @@ export default function ContainersSection({
     >
       {show && (
         <>
-          {(selectable ||
-            (pruneButton && !allRunning) ||
-            _search ||
-            setShow) && (
+          {(selectable || _search || setShow) && (
             <Group justify="space-between">
               <Group>
-                {selectable && <DockerBatchExecutions type="Container" />}
-                {pruneButton && !allRunning && (
-                  <Prune serverId={serverId} type="Containers" />
+                {selectable && (
+                  <DeleteStopped
+                    selected={stopped
+                      .filter(
+                        ({ name }) =>
+                          selection[dockerSelectKey(serverId, name)],
+                      )
+                      .map(({ id, name }) => ({
+                        server_id: serverId,
+                        id,
+                        name,
+                      }))}
+                    onStarted={() => setSelection({})}
+                  />
                 )}
                 {_search && (
                   <SearchInput value={_search[0]} onSearch={_search[1]} />
@@ -89,6 +92,7 @@ export default function ContainersSection({
                 ? {
                     selectKey: ({ name }) => dockerSelectKey(serverId, name),
                     state: selectionState,
+                    canSelectRow: (row) => isStopped(row.original.state),
                   }
                 : undefined
             }

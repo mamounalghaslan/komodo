@@ -88,6 +88,10 @@ export function useOmniSearch(opened: boolean) {
         actions: (
           [
             ["Dashboard", ICONS.Dashboard, "/"],
+            ["Containers", ICONS.Container, "/containers"],
+            ["Images", ICONS.Image, "/images"],
+            ["Volumes", ICONS.Volume, "/volumes"],
+            ["Cleanup", ICONS.Prune, "/cleanup"],
             ["Alerts", ICONS.Alert, "/alerts"],
             ["Updates", ICONS.Update, "/updates"],
             ["Settings", ICONS.Settings, "/settings"],

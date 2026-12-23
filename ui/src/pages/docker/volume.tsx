@@ -2,15 +2,14 @@ import ContainersSection from "@/components/docker/containers-section";
 import DockerLabelsSection from "@/components/docker/labels-section";
 import DockerOptions from "@/components/docker/options";
 import InspectSection from "@/components/inspect-section";
-import { useExecute, usePermissions, useRead, useSetTitle } from "@/lib/hooks";
+import { usePermissions, useRead, useSetTitle } from "@/lib/hooks";
 import { useServer } from "@/resources/server";
 import ResourceSubPage from "@/resources/sub-page";
 import { ICONS } from "@/lib/icons";
-import { ConfirmButton } from "mogh_ui";
 import { DataTable } from "mogh_ui";
 import { Section } from "mogh_ui";
 import { Center, Group, Loader, Text } from "@mantine/core";
-import { useNavigate, useParams } from "react-router-dom";
+import { useParams } from "react-router-dom";
 
 export default function Volume() {
   const { type, id, volume } = useParams() as {
@@ -37,7 +36,6 @@ function VolumeInner({
 }) {
   const server = useServer(serverId);
   useSetTitle(`${server?.name} | Volume | ${volumeName}`);
-  const nav = useNavigate();
 
   // Volume inspect needs the Inspect permission on the Server.
   // Without it, the page shows what the volume list carries.
@@ -62,13 +60,6 @@ function VolumeInner({
     : list.data?.find((volume) => volume.name === volumeName);
   const isPending = specificInspect ? inspect.isPending : list.isPending;
   const isError = specificInspect ? inspect.isError : list.isError;
-
-  const { mutate: deleteVolume, isPending: deletePending } = useExecute(
-    "DeleteVolume",
-    {
-      onSuccess: () => nav("/servers/" + serverId),
-    },
-  );
 
   const containers = useRead(
     "ListContainers",
@@ -129,18 +120,6 @@ function VolumeInner({
             <Text c="dimmed">Scope:</Text>
             <Text>{scope}</Text>
           </Group>
-        )
-      }
-      executions={
-        unused && (
-          <ConfirmButton
-            color="red"
-            icon={<ICONS.Delete size="1rem" />}
-            loading={deletePending}
-            onClick={() => deleteVolume({ server: serverId, name: volumeName })}
-          >
-            Delete Volume
-          </ConfirmButton>
         )
       }
     >

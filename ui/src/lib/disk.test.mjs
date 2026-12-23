@@ -3,11 +3,24 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
+  changeSelection,
+  cleanupResult,
+  diskUse,
+  errorText,
+  failedScans,
   fmtBytes,
   fmtDaysAgo,
   groupItems,
   imageText,
+  isOutdated,
+  isStopped,
   needsTyping,
+  newRunId,
+  planCleanup,
+  planContainers,
+  runs,
+  selectedRows,
+  withBlockers,
 } from "./disk.ts";
 
 const item = (kind, id, more) => ({
@@ -23,6 +36,7 @@ const item = (kind, id, more) => ({
 });
 
 const scan = (server, items) => ({
+  _id: { $oid: `scan-${server}` },
   server_id: `id-${server}`,
   server_name: server,
   run_id: "run",
@@ -167,4 +181,311 @@ test("what may be the only copy needs typing", () => {
   ]) {
     assert.equal(needsTyping([...harmless, risky]), true);
   }
+});
+
+const ids = (items) => items.map(({ id }) => id);
+
+test("selecting an image adds the containers which keep it", () => {
+  const items = [
+    item("Container", "asr-1"),
+    item("Container", "asr-2"),
+    item("Container", "other"),
+    item("Image", "a", { blocked_by: ["asr-2", "asr-1"] }),
+    item("Image", "b", { blocked_by: ["asr-1", "deleted-since"] }),
+    // A volume may have any name.
+    item("Volume", "asr-1"),
+  ];
+  const select = (...selected) =>
+    withBlockers(
+      items.filter(({ id }) => selected.includes(id)),
+      items,
+    );
+  assert.deepEqual(ids(select("a")), ["asr-1", "asr-2", "a"]);
+  assert.deepEqual(ids(select("a", "b")), ["asr-1", "asr-2", "a", "b"]);
+  assert.deepEqual(ids(select("other")), ["other"]);
+  assert.deepEqual(select("a")[0].kind, "Container");
+  assert.equal(select("a").length, 3);
+  assert.deepEqual(select(), []);
+});
+
+test("the servers scanned by one click are one bar, oldest first", () => {
+  const point = (run_id, server_id, started_at, bytes) => ({
+    run_id,
+    server_id,
+    started_at,
+    bytes,
+  });
+  assert.deepEqual(
+    runs([
+      point("late", "a", 200, 5),
+      point("early", "b", 101, 2),
+      point("early", "a", 100, 1),
+      // Without a run each is its own.
+      point("", "a", 50, 7),
+      point("", "b", 60, 8),
+    ]),
+    [
+      { started_at: 50, bytes: 7, servers: 1 },
+      { started_at: 60, bytes: 8, servers: 1 },
+      { started_at: 100, bytes: 3, servers: 2 },
+      { started_at: 200, bytes: 5, servers: 1 },
+    ],
+  );
+  assert.deepEqual(runs([]), []);
+});
+
+// The same Docker ids on two servers, as after cloning a machine.
+const twins = () => {
+  const items = () => [
+    item("Container", "web-1", { project: "web", bytes: 1 }),
+    item("Container", "web-2", { project: "web", bytes: 1 }),
+    item("Image", "img", { blocked_by: ["web-1", "web-2"], bytes: 10 }),
+    item("Image", "part", { blocked_by: ["web-1"], bytes: 20 }),
+    item("Volume", "data", { bytes: 100 }),
+  ];
+  const scans = [scan("a", items()), scan("b", items())];
+  const rows = groupItems(scans);
+  const row = (server, name) =>
+    rows.find((r) => r.server_name === server && r.name === name);
+  return { scans, rows, row };
+};
+
+test("a cleanup is one request per server, with that server's items", () => {
+  const { scans, row } = twins();
+  const plan = planCleanup([row("a", "img"), row("b", "data")], scans);
+  assert.deepEqual(
+    plan.map(({ server_name, scan_id, items, added }) => [
+      server_name,
+      scan_id,
+      ids(items),
+      ids(added),
+    ]),
+    [
+      ["a", "scan-a", ["web-1", "web-2", "img"], ["web-1", "web-2"]],
+      ["b", "scan-b", ["data"], []],
+    ],
+  );
+  // Selected as well: not only there because of the image.
+  const both = planCleanup([row("a", "img"), row("a", "web")], scans);
+  assert.deepEqual(ids(both[0].items), ["web-1", "web-2", "img"]);
+  assert.deepEqual(both[0].added, []);
+  assert.deepEqual(planCleanup([], scans), []);
+});
+
+test("a cleanup is outdated once the server has another scan", () => {
+  const { scans, row } = twins();
+  const plan = planCleanup([row("a", "data")], scans);
+  assert.equal(isOutdated(plan, scans), false);
+  // Another server's scan changes nothing.
+  const other = { ...scans[1], _id: { $oid: "new" } };
+  assert.equal(isOutdated(plan, [scans[0], other]), false);
+  const again = { ...scans[0], _id: { $oid: "new" } };
+  assert.equal(isOutdated(plan, [again, scans[1]]), true);
+  // Someone else deleted an item meanwhile.
+  const items = scans[0].items.filter(({ id }) => id !== "data");
+  assert.equal(isOutdated(plan, [{ ...scans[0], items }]), true);
+  assert.equal(isOutdated(plan, []), true);
+});
+
+test("a new scan starts with nothing selected", () => {
+  const { scans, rows } = twins();
+  const again = groupItems([{ ...scans[0], _id: { $oid: "new" } }]);
+  const before = new Set(rows.map(({ id }) => id));
+  assert.ok(again.every(({ id }) => !before.has(id)));
+});
+
+test("rows which go with a selected image show as selected", () => {
+  const { scans, rows, row } = twins();
+  const shown = (...selected) =>
+    Object.keys(
+      selectedRows(rows, planCleanup(selected, scans)),
+    ).sort();
+  assert.deepEqual(
+    shown(row("a", "img")),
+    [row("a", "img").id, row("a", "web").id].sort(),
+  );
+  // Only one of the project's containers goes with it.
+  assert.deepEqual(shown(row("a", "part")), [row("a", "part").id]);
+});
+
+test("rows are selected and deselected as clicked", () => {
+  const { scans, rows, row } = twins();
+  const img = row("a", "img").id;
+  const web = row("a", "web").id;
+  const data = row("a", "data").id;
+  const twin = row("b", "img").id;
+  const show = (selected) =>
+    selectedRows(
+      rows,
+      planCleanup(
+        rows.filter(({ id }) => selected[id]),
+        scans,
+      ),
+    );
+  const click = (selected, id) => {
+    const shown = show(selected);
+    const next = { ...shown };
+    next[id] ? delete next[id] : (next[id] = true);
+    return changeSelection(rows, selected, shown, next);
+  };
+
+  let selected = click(click({}, img), data);
+  assert.deepEqual(show(selected), { [img]: true, [web]: true, [data]: true });
+  // The containers were only selected for the image.
+  assert.deepEqual(show(click(selected, img)), { [data]: true });
+  // Without them the image can't go either, the other server's can.
+  selected = click(click(selected, twin), web);
+  assert.deepEqual(Object.keys(selected).sort(), [data, twin].sort());
+  // Selected by hand they stay.
+  selected = click(click({}, web), img);
+  assert.deepEqual(show(click(selected, img)), { [web]: true });
+});
+
+const cleanUpdate = (stdout, more) => ({
+  success: false,
+  logs: [{ stage: "Clean Disk", stdout, stderr: "", ...more }],
+});
+
+test("the result of a cleanup tells about all but the deleted", () => {
+  const result = cleanupResult(
+    cleanUpdate(
+      [
+        "Container a (0 B): deleted",
+        "Image b:1, b:2 (1.2 GB): kept, the container x uses it",
+        "Volume c (8.4 MB): was already gone",
+        "Volume d (8.4 MB): failed, Docker said (409): deleted",
+        "Volume e (8.4 MB): unknown, the agent didn't report it. It may be deleted",
+        "Free space before: 500.1 GB, after: 501.2 GB",
+      ].join("\n"),
+      { stderr: "Not deleted, or not known to be: 3 of 5" },
+    ),
+  );
+  assert.deepEqual(result, {
+    deleted: 1,
+    others: [
+      "Image b:1, b:2: kept, the container x uses it",
+      "Volume c: was already gone",
+      "Volume d: failed, Docker said (409): deleted",
+      "Volume e: unknown, the agent didn't report it. It may be deleted",
+    ],
+    free: "Free space before: 500.1 GB, after: 501.2 GB",
+    errors: [],
+  });
+});
+
+test("a cleanup which didn't start tells why", () => {
+  const { deleted, others, free, errors } = cleanupResult(
+    cleanUpdate("", {
+      stderr: "Update this server's agent to clean up its disk.",
+    }),
+  );
+  assert.deepEqual([deleted, others, free], [0, [], undefined]);
+  assert.deepEqual(errors, [
+    "Update this server's agent to clean up its disk.",
+  ]);
+  // The free space isn't told when the agent can't see the disk.
+  assert.equal(
+    cleanupResult(cleanUpdate("Free space before: unknown, after: unknown"))
+      .free,
+    undefined,
+  );
+});
+
+test("an error is shown as one line of plain text", () => {
+  assert.equal(
+    errorText(
+      '<span style="color: x">ERROR</span>: Failed to ask\n\n<span style="color: y">TRACE</span>:\n\t<span style="color: y">1</span>: no route\n\t<span style="color: y">2</span>: Decoded error message over the wire\n\t<span style="color: y">3</span>: <none> is no tag',
+    ),
+    "Failed to ask: no route: <none> is no tag",
+  );
+  assert.equal(errorText("Plain."), "Plain.");
+});
+
+test("a server's last scan counts, failed or not", () => {
+  const update = (id, server, success, status = "Complete") => ({
+    id,
+    operation: "ScanDisk",
+    target: { type: "Server", id: server },
+    success,
+    status,
+  });
+  // Newest first, as Core lists them.
+  assert.deepEqual(
+    failedScans([
+      // Still runs.
+      update("5", "a", true, "InProgress"),
+      update("4", "a", false),
+      update("3", "b", true),
+      update("2", "b", false),
+      update("1", "a", true),
+    ]),
+    { a: "4" },
+  );
+});
+
+test("how full Docker's disk is counts what was deleted since", () => {
+  const measured = {
+    ...scan("a", []),
+    started_at: 7,
+    disk: { mount: "/", used_bytes: 80, total_bytes: 100 },
+    totals: { bytes: 20 },
+  };
+  const point = (server_id, started_at, bytes) => ({
+    server_id,
+    started_at,
+    bytes,
+  });
+  assert.deepEqual(diskUse(measured, [point("id-a", 7, 20)]), {
+    now: 80,
+    after: 60,
+  });
+  // 30 were found, 10 of them are gone.
+  assert.deepEqual(
+    diskUse(measured, [point("id-a", 6, 99), point("id-a", 7, 30)]),
+    { now: 70, after: 50 },
+  );
+  assert.deepEqual(diskUse(measured, []), { now: 80, after: 60 });
+  assert.equal(diskUse({ ...measured, disk: null }, []), undefined);
+  const none = { mount: "", used_bytes: 0, total_bytes: 0 };
+  assert.equal(diskUse({ ...measured, disk: none }, []), undefined);
+});
+
+test("the id of a run is a random UUID", () => {
+  const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+  assert.match(newRunId(), uuid);
+  assert.notEqual(newRunId(), newRunId());
+});
+
+test("only containers which neither run nor will are stopped", () => {
+  const states = ["exited", "dead", "created", "running", "paused"];
+  assert.deepEqual(states.filter(isStopped), ["exited", "dead", "created"]);
+  assert.equal(isStopped("restarting"), false);
+  assert.equal(isStopped(""), false);
+});
+
+test("containers are deleted by id, as the last scan has them", () => {
+  const { scans } = twins();
+  const container = (server_id, id) => ({ server_id, id, name: id });
+  const { plan, missing } = planContainers(
+    [
+      container("id-a", "web-2"),
+      // Created again since the scan, or its server was never scanned.
+      container("id-a", "web-9"),
+      container("id-c", "web-1"),
+      container("id-c", undefined),
+    ],
+    scans,
+  );
+  assert.deepEqual(
+    plan.map(({ scan_id, items, added }) => [scan_id, ids(items), added]),
+    [["scan-a", ["web-2"], []]],
+  );
+  assert.deepEqual(
+    missing.map(({ server_id, name }) => [server_id, name]),
+    [
+      ["id-a", "web-9"],
+      ["id-c", "web-1"],
+      ["id-c", undefined],
+    ],
+  );
 });
