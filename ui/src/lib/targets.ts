@@ -1,8 +1,7 @@
-// What each Operation and each alert type targets, for the Updates /
-// Alerts filters and the Alerter's alert type filter. The maps are
-// checked against the generated types (`satisfies` a Record over every
-// Operation / AlertData variant): a new variant fails the type check
-// until it is placed here, where hand kept lists drifted.
+// What each Operation targets, for the Updates filters, and which types
+// have a page. The map is checked against the generated types
+// (`satisfies` a Record over every Operation): a new variant fails the
+// type check until it is placed here, where hand kept lists drifted.
 //
 // No `@/` imports: `node --test src/lib/targets.test.mjs` loads this
 // file directly.
@@ -127,37 +126,5 @@ export function operationsOf(type: TargetType | undefined): OperationName[] {
     (operation) =>
       operation !== "None" &&
       (type === undefined || OPERATION_TARGETS[operation] === type),
-  );
-}
-
-/**
- * Each alert type by the target types of its alerts (in the order the
- * Alerter's filter lists them).
- */
-export const ALERT_TYPE_TARGETS = {
-  None: [],
-  Test: ["Alerter"],
-  // Server
-  ServerVersionMismatch: ["Server"],
-  ServerUnreachable: ["Server"],
-  ServerDockerUnavailable: ["Server"],
-  ServerCpu: ["Server"],
-  ServerMem: ["Server"],
-  ServerDisk: ["Server"],
-  // Misc
-  Custom: ["System"],
-} as const satisfies Record<Types.AlertData["type"], readonly TargetType[]>;
-
-export type AlertTypeName = keyof typeof ALERT_TYPE_TARGETS;
-
-/** The alert types targeting a target type, every one without a type. */
-export function alertTypesOf(type: TargetType | undefined): AlertTypeName[] {
-  return (Object.keys(ALERT_TYPE_TARGETS) as AlertTypeName[]).filter(
-    (alertType) =>
-      alertType !== "None" &&
-      (type === undefined ||
-        (ALERT_TYPE_TARGETS[alertType] as readonly TargetType[]).includes(
-          type,
-        )),
   );
 }

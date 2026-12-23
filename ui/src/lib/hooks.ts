@@ -1052,7 +1052,7 @@ export function useTabParam<T extends string>(
  * Map of unique host ports to array of formatted full port map spec
  * Formatted ex: 0.0.0.0:3000:3000/tcp
  */
-export type PortsMap = { [host_port: string]: Array<Types.Port> };
+type PortsMap = { [host_port: string]: Array<Types.Port> };
 
 export function useContainerPortsMap(ports: Types.Port[]) {
   return useMemo(() => {

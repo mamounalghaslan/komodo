@@ -8,8 +8,6 @@ import {
 } from "@mantine/core";
 import { Circle } from "lucide-react";
 import { useDisclosure } from "@mantine/hooks";
-import { tagColor } from "@/lib/color";
-import { Types } from "komodo_client";
 import UpdateList from "@/components/updates/list";
 import { NOT_NO_OP_QUERY } from "@/lib/utils";
 
@@ -28,9 +26,8 @@ export default function TopbarUpdates() {
   });
 
   const isDark = useComputedColorScheme() === "dark";
-  const tagBlue = tagColor(
-    isDark ? Types.TagColor.LightBlue : Types.TagColor.Blue,
-  );
+  // Of the dot which marks unseen updates.
+  const tagBlue = isDark ? "#60A5FA" : "#2563EB";
 
   return (
     <Menu

@@ -59,14 +59,18 @@ function ContainerInner({
     },
     { refetchInterval: 10_000 },
   ).data?.find((container) => container.name === containerName);
-  const inspect = useRead(
+  const {
+    data: inspect,
+    isPending: inspectPending,
+    isError: inspectError,
+  } = useRead(
     "InspectContainer",
     {
       server: serverId,
       container: containerName,
     },
     { enabled: specific.includes(Types.SpecificPermission.Inspect) },
-  ).data;
+  );
   const portsMap = useContainerPortsMap(listContainer?.ports ?? []);
 
   const state = listContainer?.state ?? Types.ContainerStateStatusEnum.Empty;
@@ -126,6 +130,8 @@ function ContainerInner({
         state={state}
         intent={intention}
         inspect={inspect}
+        inspectPending={inspectPending}
+        inspectError={inspectError}
       />
 
       {/* TOP LEVEL CONTAINER INFO */}

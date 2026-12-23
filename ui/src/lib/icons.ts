@@ -43,7 +43,6 @@ import {
   TriangleAlert,
   User,
   X,
-  Zap,
 } from "lucide-react";
 
 export const ICONS = {
@@ -89,7 +88,6 @@ export const ICONS = {
   Alert: TriangleAlert,
   Update: Bell,
   Check,
-  Execution: Zap,
   History,
   Version: Milestone,
   Back: ChevronLeft,

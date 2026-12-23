@@ -14,6 +14,8 @@ export interface ContainerTabsProps {
   state: Types.ContainerStateStatusEnum;
   intent: ColorIntention;
   inspect: Types.Container | undefined;
+  inspectPending: boolean;
+  inspectError: boolean;
 }
 
 export default function ContainerTabs({
@@ -22,6 +24,8 @@ export default function ContainerTabs({
   state,
   intent,
   inspect,
+  inspectPending,
+  inspectError,
 }: ContainerTabsProps) {
   const { specificLogs, specificInspect } = usePermissions({
     type: "Server",
@@ -52,7 +56,12 @@ export default function ContainerTabs({
       disabled: inspectDisabled,
       icon: ICONS.Inspect,
       render: (selector) => (
-        <InspectSection json={inspect} titleOther={selector} />
+        <InspectSection
+          json={inspect}
+          isPending={inspectPending}
+          isError={inspectError}
+          titleOther={selector}
+        />
       ),
     },
   ];

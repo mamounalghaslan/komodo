@@ -24,10 +24,17 @@ const load = (mode) =>
 test("mogh_ui loads its editor where plain text takes its place", () => {
   const monaco = path.join(dir, "node_modules/mogh_ui/dist/components/monaco");
   assert.ok(existsSync(path.join(monaco, "editor.js")));
-  assert.match(
-    readFileSync(path.join(monaco, "index.js"), "utf8"),
-    /import\("\.\/editor"\)/,
+  const index = readFileSync(path.join(monaco, "index.js"), "utf8");
+  assert.match(index, /import\("\.\/editor"\)/);
+  // By the names it takes from there, which plain-editors.tsx exports.
+  const ours = readFileSync(
+    path.join(dir, "src/components/plain-editors.tsx"),
+    "utf8",
   );
+  for (const name of ["MonacoEditorImpl", "MonacoDiffEditorImpl"]) {
+    assert.match(index, new RegExp(`default: m\\.${name}\\b`), name);
+    assert.match(ours, new RegExp(`export function ${name}\\b`), name);
+  }
 });
 
 // mogh_ui and komodo_client may be linked (`file:`):

@@ -4,10 +4,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import {
-  ALERT_TYPE_TARGETS,
   OPERATION_TARGETS,
   RESOURCE_TARGETS,
-  alertTypesOf,
   isResourceType,
   operationsOf,
   resourceTypeOfPath,
@@ -27,23 +25,10 @@ function operationValues() {
   );
 }
 
-function alertTypes() {
-  const start = TYPES.indexOf("export type AlertData = ");
-  // The variants end where the next top level declaration starts.
-  const body = TYPES.slice(start, TYPES.indexOf("\n\n", start));
-  return [...body.matchAll(/^\t\| \{ type: "(\w+)"/gm)].map((m) => m[1]);
-}
-
 test("every Operation of the generated types has its target type", () => {
   const generated = operationValues();
   assert.ok(generated.length > 50);
   assert.deepEqual(Object.keys(OPERATION_TARGETS).sort(), generated.sort());
-});
-
-test("every alert type of the generated types has its target types", () => {
-  const generated = alertTypes();
-  assert.equal(generated.length, 9);
-  assert.deepEqual(Object.keys(ALERT_TYPE_TARGETS).sort(), generated.sort());
 });
 
 test("the filters offer what a target type has", () => {
@@ -57,10 +42,6 @@ test("the filters offer what a target type has", () => {
   assert.ok(operationsOf("Server").includes("CleanDisk"));
   assert.ok(operationsOf(undefined).includes("CreateVariable"));
   assert.ok(!operationsOf(undefined).includes("None"));
-  assert.deepEqual(alertTypesOf("Alerter"), ["Test"]);
-  assert.ok(alertTypesOf(undefined).includes("Custom"));
-  // K-B-6: Docker unavailable, among the Server alerts.
-  assert.ok(alertTypesOf("Server").includes("ServerDockerUnavailable"));
 });
 
 function targetTypes() {

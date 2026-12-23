@@ -6,19 +6,32 @@ import { PlainText } from "@/components/plain-text";
 
 export interface InspectSectionProps extends Omit<SectionProps, "children"> {
   json: unknown;
+  /** Of the request for `json`, where the section shows without it. */
+  isPending?: boolean;
+  isError?: boolean;
   /** A button which shows and hides it. */
   showToggle?: boolean;
 }
 
 export default function InspectSection({
   json,
+  isPending,
+  isError,
   showToggle,
   ...props
 }: InspectSectionProps) {
   const [show, setShow] = useState(true);
   return (
     <Section
-      error={json ? undefined : "Did not find requested information"}
+      isPending={isPending}
+      // An answer stays on show when asking again fails.
+      error={
+        json || isPending
+          ? undefined
+          : isError
+            ? "There was an error fetching the information"
+            : "Did not find requested information"
+      }
       title={props.titleOther ? undefined : "Inspect"}
       icon={props.titleOther ? undefined : <ICONS.Inspect size="1.3rem" />}
       titleRight={
