@@ -9,9 +9,13 @@ import {
 } from "@/lib/hooks";
 import { ICONS } from "@/lib/icons";
 import ResourceMultiSelector from "@/resources/multi-selector";
-import { useStatsGranularity } from "@/resources/server/hooks";
+import {
+  serverThresholds,
+  useStatsGranularity,
+} from "@/resources/server/hooks";
 import StatsServerTable from "@/resources/server/table/stats";
 import {
+  Box,
   Center,
   Group,
   Loader,
@@ -35,6 +39,7 @@ import {
   fmtChartTime,
   hasGpuStats,
   historicalRefetchMs,
+  isDeviceStat,
   StatType,
   statValue,
 } from "@/lib/stat-charts";
@@ -48,6 +53,8 @@ import {
   SERIES_COLORS,
   statTypes,
 } from "@/resources/server/stats/charts";
+import { ExpandDeviceCharts } from "@/resources/server/stats/device-charts";
+import { DeviceStatIcon } from "@/resources/server/stats/devices";
 import { StatBar } from "mogh_ui";
 import { usagePercent } from "@/lib/stats";
 import { ReactNode, useMemo } from "react";
@@ -234,6 +241,14 @@ function CurrentStatsSummary({ servers }: { servers: Types.ServerListItem[] }) {
     0,
   );
 
+  // Each disk / GPU, by server.
+  const deviceGroups = servers.map((server) => ({
+    id: server.id,
+    name: server.name,
+    stats: server.info.stats,
+    ...serverThresholds(server),
+  }));
+
   return (
     <Section>
       <Group align="stretch">
@@ -290,7 +305,7 @@ function CurrentStatsSummary({ servers }: { servers: Types.ServerListItem[] }) {
         />
         <StatBar
           title="Disk Usage"
-          icon={<ICONS.Disk size="1.3rem" />}
+          icon={<DeviceStatIcon type="Disk" groups={deviceGroups} />}
           description={
             diskTotal > 0 && (
               <>
@@ -308,7 +323,7 @@ function CurrentStatsSummary({ servers }: { servers: Types.ServerListItem[] }) {
           <>
             <StatBar
               title="GPU Usage"
-              icon={<ICONS.Gpu size="1.3rem" />}
+              icon={<DeviceStatIcon type="Gpu" groups={deviceGroups} />}
               description={
                 <>
                   Average across <b>{gpuCount}</b> GPU
@@ -321,7 +336,7 @@ function CurrentStatsSummary({ servers }: { servers: Types.ServerListItem[] }) {
             />
             <StatBar
               title="GPU Memory"
-              icon={<ICONS.Gpu size="1.3rem" />}
+              icon={<DeviceStatIcon type="Gpu Memory" groups={deviceGroups} />}
               description={
                 gpuMemTotal > 0 && (
                   <>
@@ -370,6 +385,7 @@ function HistoricalStats({
   });
 
   const series = chartServers.map((server, i) => ({
+    id: server.id,
     name: server.name,
     color: serverColors.get(server.id) ?? SERVER_COLORS[0],
     stats: historicalQueries[i].data?.stats ?? [],
@@ -420,7 +436,12 @@ function MultiServerStatChart({
 }: {
   type: StatType;
   icon: ReactNode;
-  series: { name: string; color: string; stats: Types.SystemStatsRecord[] }[];
+  series: {
+    id: string;
+    name: string;
+    color: string;
+    stats: Types.SystemStatsRecord[];
+  }[];
   isPending: boolean;
 }) {
   // The GPU charts plot the Servers with GPU stats (the others would
@@ -452,6 +473,18 @@ function MultiServerStatChart({
     return [...byTs.values()].sort((a, b) => a.date - b.date);
   }, [series, type]);
 
+  // Oldest first. For the popup with a chart for each disk / GPU.
+  const deviceGroups = useMemo(
+    () =>
+      series.map(({ id, name, color, stats }) => ({
+        id,
+        name,
+        color,
+        records: [...stats].reverse(),
+      })),
+    [series],
+  );
+
   const minTime = chartData[0]?.date ?? 0;
   const maxTime = chartData[chartData.length - 1]?.date ?? 0;
   const timeDiff = maxTime - minTime;
@@ -467,6 +500,11 @@ function MultiServerStatChart({
         <Text fz="xl" fw={500}>
           {isLoadAvg ? "Load Average (1m)" : type}
         </Text>
+        {isDeviceStat(type) && (
+          <Box ml="auto">
+            <ExpandDeviceCharts type={type} groups={deviceGroups} />
+          </Box>
+        )}
       </Group>
       {isPending ? (
         <Center h={200}>

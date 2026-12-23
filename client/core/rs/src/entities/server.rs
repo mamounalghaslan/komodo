@@ -579,7 +579,8 @@ pub enum ServerSortBy {
   Cpu,
   /// Sort by current memory usage percentage.
   Memory,
-  /// Sort by current disk usage percentage.
+  /// Sort by current disk usage percentage, of the
+  /// Server's fullest disk.
   Disk,
   /// Sort by current 1m load average.
   LoadAverage,

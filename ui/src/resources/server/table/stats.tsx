@@ -4,11 +4,10 @@ import { DataTableFeatures, fmtRateBytes, SortableHeader } from "mogh_ui";
 import { ColumnDef } from "@tanstack/react-table";
 import { BoxProps, Group, Text } from "@mantine/core";
 import { Types } from "komodo_client";
-import { useServerStats, useServerThresholds } from "@/resources/server/hooks";
+import { useServerThresholds } from "@/resources/server/hooks";
 import { StatCell } from "mogh_ui";
 import ServerVersion from "@/resources/server/version";
-import ServerDiskUsage from "../diskUsage";
-import ServerGpuList from "../gpuUsage";
+import { DiskCell, GpuCell } from "./device-cells";
 
 const SORT_KEYS = [
   "Name",
@@ -157,6 +156,9 @@ export default function StatsServerTable({
   );
 }
 
+/** Short bars, to leave the width to the disks and GPUs. */
+const BAR_WIDTH = 80;
+
 function CpuCell({ server }: { server: Types.ServerListItem }) {
   const stats = server.info.stats;
   const cpu = stats?.cpu_perc ?? 0;
@@ -165,7 +167,13 @@ function CpuCell({ server }: { server: Types.ServerListItem }) {
   );
   const intent: "Good" | "Warning" | "Critical" =
     cpu < warning ? "Good" : cpu < critical ? "Warning" : "Critical";
-  return <StatCell value={stats ? cpu : undefined} intent={intent} />;
+  return (
+    <StatCell
+      value={stats ? cpu : undefined}
+      intent={intent}
+      barProps={{ value: cpu, w: BAR_WIDTH }}
+    />
+  );
 }
 
 function MemCell({ server }: { server: Types.ServerListItem }) {
@@ -178,64 +186,13 @@ function MemCell({ server }: { server: Types.ServerListItem }) {
   );
   const intent: "Good" | "Warning" | "Critical" =
     perc < warning ? "Good" : perc < critical ? "Warning" : "Critical";
-  return <StatCell value={stats ? perc : undefined} intent={intent} />;
-}
-
-function DiskCell({ server }: { server: Types.ServerListItem }) {
-  const stats = server.info.stats;
-  const used = stats?.disk_used_gb ?? 0;
-  const total = stats?.disk_total_gb ?? 0;
-  const perc = total > 0 ? (used / total) * 100 : 0;
-  const { diskWarning: warning, diskCritical: critical } = useServerThresholds(
-    server.id,
-  );
-  const intent: "Good" | "Warning" | "Critical" =
-    perc < warning ? "Good" : perc < critical ? "Warning" : "Critical";
   return (
     <StatCell
       value={stats ? perc : undefined}
       intent={intent}
-      infoDisabled={!stats}
-      info={<DiskUsageInfo id={server.id} />}
+      barProps={{ value: perc, w: BAR_WIDTH }}
     />
   );
-}
-
-/**
- * The individual disk list is not included in the list item stats.
- * Only mounted when the disk hover card opens, so the full
- * GetSystemStats query is only made on demand.
- */
-function DiskUsageInfo({ id }: { id: string }) {
-  const stats = useServerStats(id);
-  return <ServerDiskUsage id={id} stats={stats} />;
-}
-
-/**
- * The usage averaged over the Server's GPUs, N/A without one. Each
- * GPU is in the hover card. No thresholds: a busy GPU is a GPU in use.
- */
-function GpuCell({ server }: { server: Types.ServerListItem }) {
-  const stats = server.info.stats;
-  const count = stats?.gpu_count ?? 0;
-  return (
-    <StatCell
-      value={count > 0 ? (stats?.gpu_perc ?? 0) : undefined}
-      intent="Good"
-      infoDisabled={count === 0}
-      info={<GpuUsageInfo id={server.id} />}
-    />
-  );
-}
-
-/**
- * The individual GPUs are not included in the list item stats. Like
- * the disks: only mounted when the hover card opens, so the full
- * GetSystemStats query is only made on demand.
- */
-function GpuUsageInfo({ id }: { id: string }) {
-  const stats = useServerStats(id);
-  return <ServerGpuList stats={stats} />;
 }
 
 function LoadAvgCell({ server }: { server: Types.ServerListItem }) {

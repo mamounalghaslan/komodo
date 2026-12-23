@@ -6017,7 +6017,7 @@ export interface __Serror {
 
 export type _Serror = __Serror;
 
-/** Realtime minimal system stats data (zero allocation) */
+/** Realtime minimal system stats data */
 export interface MinimalSystemStats {
 	/** Cpu usage percentage */
 	cpu_perc: number;
@@ -6047,6 +6047,8 @@ export interface MinimalSystemStats {
 	disk_total_gb: number;
 	/** Used portion of all disks combined in GB */
 	disk_used_gb: number;
+	/** Breakdown of individual disks */
+	disks?: SingleDiskUsage[];
 	/** Network ingress usage in MB */
 	network_ingress_bytes: number;
 	/** Network egress usage in MB */
@@ -6059,6 +6061,8 @@ export interface MinimalSystemStats {
 	gpu_mem_used_gb?: number;
 	/** Total GPU memory in GB, of all GPUs combined. */
 	gpu_mem_total_gb?: number;
+	/** Breakdown of individual GPUs. Empty without a GPU. */
+	gpus?: SingleGpuUsage[];
 	/** The rate the system stats are being polled from the system */
 	polling_rate: Timelength;
 	/** Unix timestamp in milliseconds when stats were last polled */
@@ -11136,7 +11140,10 @@ export enum ServerSortBy {
 	Cpu = "Cpu",
 	/** Sort by current memory usage percentage. */
 	Memory = "Memory",
-	/** Sort by current disk usage percentage. */
+	/**
+	 * Sort by current disk usage percentage, of the
+	 * Server's fullest disk.
+	 */
 	Disk = "Disk",
 	/** Sort by current 1m load average. */
 	LoadAverage = "LoadAverage",

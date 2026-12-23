@@ -16,3 +16,11 @@ export function usagePercent(
   const percent = ((used ?? 0) / total) * 100;
   return Number.isFinite(percent) ? percent : undefined;
 }
+
+/** Used of total GB, short enough for a table cell: "71/80 GB", "5.9/7.3 TB". */
+export function fmtUsedOfTotal(usedGb: number, totalGb: number) {
+  if (totalGb >= 1024) {
+    return `${(usedGb / 1024).toFixed(1)}/${(totalGb / 1024).toFixed(1)} TB`;
+  }
+  return `${usedGb.toFixed(0)}/${totalGb.toFixed(0)} GB`;
+}

@@ -10,6 +10,7 @@ import ServerNetworkUsage from "./network-usage";
 import { Clock } from "lucide-react";
 import { ServerRamUsage } from "./ram";
 import ServerGpuUsage from "./gpu";
+import { DeviceStatIcon } from "../devices";
 
 export default function ServerCurrentStats({
   id,
@@ -39,7 +40,19 @@ export default function ServerCurrentStats({
         <Stack w={{ base: "100%", lg: "auto" }}>
           <StatBar
             title="Disk Usage"
-            icon={<ICONS.Disk size="1.3rem" />}
+            icon={
+              <DeviceStatIcon
+                type="Disk"
+                groups={[
+                  {
+                    id,
+                    stats,
+                    diskWarning: server?.config?.disk_warning,
+                    diskCritical: server?.config?.disk_critical,
+                  },
+                ]}
+              />
+            }
             description={
               !!totalDisk && (
                 <>
@@ -54,7 +67,7 @@ export default function ServerCurrentStats({
           />
           <ServerNetworkUsage stats={stats} />
         </Stack>
-        <ServerGpuUsage stats={stats} />
+        <ServerGpuUsage id={id} stats={stats} />
       </Group>
     </Section>
   );

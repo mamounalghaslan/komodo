@@ -1,23 +1,16 @@
 import { Group, Stack, Text } from "@mantine/core";
-import { Types } from "komodo_client";
+import { DeviceStats } from "@/lib/stat-charts";
 
 /**
- * Each GPU of the Server with its usage and memory, for the hover card
- * of a GPU usage averaged over them: which one is busy, which is full.
+ * Each GPU of the Server with its name, usage and memory, for the
+ * hover card of the table cell, which only has room for their numbers.
  */
 export default function ServerGpuList({
   stats,
 }: {
-  stats: Types.SystemStats | undefined;
+  stats: DeviceStats | undefined;
 }) {
   const gpus = stats?.gpus ?? [];
-  if (gpus.length === 0) {
-    return (
-      <Text size="sm" c="dimmed">
-        {stats ? "No GPUs" : "Loading..."}
-      </Text>
-    );
-  }
   return (
     <Stack gap="0.2rem">
       {gpus.map((gpu) => (

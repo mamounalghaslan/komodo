@@ -33,8 +33,8 @@ export function statTypes(withGpu: boolean): [StatType, ReactNode][] {
 
 /**
  * Fixed categorical palette for chart series: the Servers of the Stats
- * page, the GPUs of a Server (Mantine hues, CVD-separation and contrast
- * validated on light and dark surfaces).
+ * page, the GPU charts of a Server (Mantine hues, CVD-separation and
+ * contrast validated on light and dark surfaces).
  */
 export const SERIES_COLORS = [
   "#1c7ed6", // blue.7
@@ -46,11 +46,6 @@ export const SERIES_COLORS = [
   "#7950f2", // violet.6
   "#d6336c", // pink.7
 ];
-
-/** The color of a GPU chart with a single series. */
-export function gpuStatColor(type: StatType) {
-  return type === "Gpu Memory" ? SERIES_COLORS[6] : SERIES_COLORS[3];
-}
 
 const GRANULARITIES = [
   Types.Timelength.FiveSeconds,

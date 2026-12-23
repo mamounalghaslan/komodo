@@ -1,17 +1,19 @@
-import { ICONS } from "@/lib/icons";
 import { usagePercent } from "@/lib/stats";
 import { Stack } from "@mantine/core";
 import { Types } from "komodo_client";
 import { StatBar } from "mogh_ui";
+import { DeviceStatIcon } from "../devices";
 
 /**
  * The usage and memory of the Server's GPUs: averaged / combined when
- * there are several (each is listed in the GPUs table). Nothing
- * without a GPU. No thresholds: a busy GPU is a GPU in use.
+ * there are several, with a button to show each. Nothing without a
+ * GPU. No thresholds: a busy GPU is a GPU in use.
  */
 export default function ServerGpuUsage({
+  id,
   stats,
 }: {
+  id: string;
   stats: Types.SystemStats | undefined;
 }) {
   const gpus = stats?.gpus ?? [];
@@ -24,7 +26,7 @@ export default function ServerGpuUsage({
     <Stack w={{ base: "100%", lg: "auto" }}>
       <StatBar
         title="GPU Usage"
-        icon={<ICONS.Gpu size="1.3rem" />}
+        icon={<DeviceStatIcon type="Gpu" groups={[{ id, stats }]} />}
         description={
           gpus.length === 1 ? (
             gpus[0].name
@@ -41,7 +43,7 @@ export default function ServerGpuUsage({
       />
       <StatBar
         title="GPU Memory"
-        icon={<ICONS.Gpu size="1.3rem" />}
+        icon={<DeviceStatIcon type="Gpu Memory" groups={[{ id, stats }]} />}
         description={
           memTotal > 0 && (
             <>

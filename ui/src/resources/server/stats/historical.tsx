@@ -6,6 +6,7 @@ import { useRead } from "@/lib/hooks";
 import { ChartLine } from "lucide-react";
 import { ShowHideButton } from "mogh_ui";
 import {
+  Box,
   Center,
   Group,
   lighten,
@@ -27,10 +28,9 @@ import {
 import { useLocalStorage } from "@mantine/hooks";
 import {
   fmtChartTime,
-  gpuIndexes,
-  gpuValue,
   hasGpuStats,
   historicalRefetchMs,
+  isDeviceStat,
   StatType,
   statValue,
 } from "@/lib/stat-charts";
@@ -38,13 +38,13 @@ import {
   CHART_TOOLTIP,
   fmtStatTick,
   fmtStatValue,
-  gpuStatColor,
   GranularitySelect,
   isGpuStat,
   isNetworkStat,
   SERIES_COLORS,
   statTypes,
 } from "./charts";
+import { ExpandDeviceCharts } from "./device-charts";
 
 /** `null`: a gap in the line, the record has no such value. */
 type StatDatapoint = { date: number; value: number | null };
@@ -157,35 +157,26 @@ function StatChart({
       }
       return series;
     }
-    if (type === "Gpu" || type === "Gpu Memory") {
-      const indexes = gpuIndexes(records);
-      // Several GPUs: a line each.
-      if (indexes.length > 1) {
-        return indexes.map((index) => ({
-          label: `GPU ${index}`,
-          data: records.map((s) => ({
-            date: s.ts,
-            value: gpuValue(s, index, type),
-          })),
-        }));
-      }
-      return [
-        {
-          label: type,
-          data: records.map((s) => ({
-            date: s.ts,
-            // A gap before the GPU stats started, not an idle 0 %.
-            value: hasGpuStats(s) ? statValue(s, type) : null,
-          })),
-        },
-      ];
-    }
     const single = records.map((stat) => ({
       date: stat.ts,
-      value: statValue(stat, type),
+      // A gap before the GPU stats started, not an idle 0 %.
+      value:
+        isGpuStat(type) && !hasGpuStats(stat) ? null : statValue(stat, type),
     }));
     return [{ label: type, data: single }];
   }, [data, type]);
+
+  // Oldest first. For the popup with a chart for each disk / GPU.
+  const deviceGroups = useMemo(
+    () => [
+      {
+        id: serverId,
+        color: getColor(type),
+        records: [...(data?.stats ?? [])].reverse(),
+      },
+    ],
+    [data, serverId, type],
+  );
 
   const stats = seriesData.flatMap((s) => s.data);
 
@@ -210,18 +201,8 @@ function StatChart({
         "ZFS ARC": lighten(base, 0.55),
       };
     }
-    if (isGpuStat(type)) {
-      return Object.fromEntries(
-        seriesData.map((series, i) => [
-          series.label,
-          seriesData.length > 1
-            ? SERIES_COLORS[i % SERIES_COLORS.length]
-            : gpuStatColor(type),
-        ]),
-      );
-    }
     return { [type]: getColor(type) };
-  }, [type, seriesData]);
+  }, [type]);
 
   const chartData = useMemo(() => {
     if (!seriesData.length) return [];
@@ -239,8 +220,6 @@ function StatChart({
   const isLoadAvg = type === "Load Average";
   // In GB, stacked: used, then the reclaimable bands.
   const isMemory = type === "Memory";
-  // A line per GPU, named in the legend.
-  const isMultiGpu = isGpuStat(type) && seriesData.length > 1;
 
   // Cap Y axis at total RAM so the gap above the stack reads as free.
   const memTotal = useMemo(
@@ -267,6 +246,11 @@ function StatChart({
         <Text fz="xl" fw={500}>
           {type}
         </Text>
+        {isDeviceStat(type) && (
+          <Box ml="auto">
+            <ExpandDeviceCharts type={type} groups={deviceGroups} />
+          </Box>
+        )}
       </Group>
       {isPending ? (
         <Center h={200}>
@@ -347,7 +331,7 @@ function StatChart({
                 ];
               }}
             />
-            {(isLoadAvg || isMemory || isMultiGpu) && (
+            {(isLoadAvg || isMemory) && (
               <Legend
                 iconType="line"
                 wrapperStyle={{ fontSize: 11, paddingTop: 4 }}
@@ -413,6 +397,8 @@ function StatChart({
 function getColor(type: StatType) {
   if (type === "Cpu") return hexColorByIntention("Good")!;
   if (type === "Disk") return hexColorByIntention("Neutral")!;
+  if (type === "Gpu") return SERIES_COLORS[3];
+  if (type === "Gpu Memory") return SERIES_COLORS[6];
   if (type === "Network Ingress") return hexColorByIntention("Good")!;
   if (type === "Network Egress") return hexColorByIntention("Critical")!;
   return hexColorByIntention("Unknown")!;

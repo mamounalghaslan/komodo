@@ -165,9 +165,9 @@ pub struct SystemStats {
   pub refresh_list_ts: I64,
 }
 
-/// Realtime minimal system stats data (zero allocation)
+/// Realtime minimal system stats data
 #[typeshare]
-#[derive(Serialize, Deserialize, Debug, Default, Clone, Copy)]
+#[derive(Serialize, Deserialize, Debug, Default, Clone)]
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 pub struct MinimalSystemStats {
   /// Cpu usage percentage
@@ -194,6 +194,9 @@ pub struct MinimalSystemStats {
   pub disk_total_gb: f64,
   /// Used portion of all disks combined in GB
   pub disk_used_gb: f64,
+  /// Breakdown of individual disks
+  #[serde(default)]
+  pub disks: Vec<SingleDiskUsage>,
   /// Network ingress usage in MB
   pub network_ingress_bytes: f64,
   /// Network egress usage in MB
@@ -210,6 +213,9 @@ pub struct MinimalSystemStats {
   /// Total GPU memory in GB, of all GPUs combined.
   #[serde(default)]
   pub gpu_mem_total_gb: f64,
+  /// Breakdown of individual GPUs. Empty without a GPU.
+  #[serde(default)]
+  pub gpus: Vec<SingleGpuUsage>,
   /// The rate the system stats are being polled from the system
   pub polling_rate: Timelength,
   /// Unix timestamp in milliseconds when stats were last polled
@@ -234,12 +240,14 @@ impl From<&SystemStats> for MinimalSystemStats {
       swap_used_gb: value.swap_used_gb,
       disk_total_gb: disks.total_gb,
       disk_used_gb: disks.used_gb,
+      disks: value.disks.clone(),
       network_ingress_bytes: value.network_ingress_bytes,
       network_egress_bytes: value.network_egress_bytes,
       gpu_count: gpus.count,
       gpu_perc: gpus.usage_perc,
       gpu_mem_used_gb: gpus.mem_used_gb,
       gpu_mem_total_gb: gpus.mem_total_gb,
+      gpus: value.gpus.clone(),
       polling_rate: value.polling_rate,
       refresh_ts: value.refresh_ts,
       refresh_list_ts: value.refresh_list_ts,
@@ -414,6 +422,9 @@ mod tests {
     let minimal = MinimalSystemStats::from(&stats);
     assert_eq!(minimal.disk_used_gb, 3.5);
     assert_eq!(minimal.disk_total_gb, 30.0);
+    // And each is still listed.
+    assert_eq!(minimal.disks.len(), 2);
+    assert_eq!(minimal.disks[1].used_gb, 2.0);
   }
 
   fn gpu(usage_perc: f32, mem_used_gb: f64) -> SingleGpuUsage {
@@ -437,6 +448,9 @@ mod tests {
     assert_eq!(minimal.gpu_perc, 60.0);
     assert_eq!(minimal.gpu_mem_used_gb, 24.0);
     assert_eq!(minimal.gpu_mem_total_gb, 48.0);
+    // And each is still listed.
+    assert_eq!(minimal.gpus.len(), 2);
+    assert_eq!(minimal.gpus[1].usage_perc, 30.0);
   }
 
   /// No GPU is all zeros, never a NaN from averaging nothing.
