@@ -174,7 +174,8 @@ impl Resolve<ExecuteArgs> for RunSync {
                       .get(&name_or_id)
                       .map(|r| r.name.clone()),
                   )*
-                  ResourceTargetVariant::System => None,
+                  ResourceTargetVariant::System
+                  | ResourceTargetVariant::Removed => None,
                 },
                 Err(_) => Some(name_or_id),
               }

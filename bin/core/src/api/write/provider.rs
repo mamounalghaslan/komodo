@@ -170,7 +170,7 @@ async fn record<A: Account>(
   account: &A,
 ) {
   let mut update =
-    make_update(ResourceTarget::system(), operation, user);
+    make_update(ResourceTarget::system(), operation.clone(), user);
   update.push_simple_log(
     stage,
     format!(

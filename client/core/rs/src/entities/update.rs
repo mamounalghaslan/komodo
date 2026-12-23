@@ -157,6 +157,10 @@ pub struct UpdateListItem {
   pub operator: String,
   /// The target resource to which this update refers
   pub target: ResourceTarget,
+  /// The name the target had, if it is of a removed type and its old
+  /// collection still has it.
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub target_name: Option<String>,
   /// The status of the update
   /// - `Queued`
   /// - `InProgress`

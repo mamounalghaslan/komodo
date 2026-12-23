@@ -25,11 +25,12 @@ use crate::{
 };
 
 /// Runs `$body` with `$map` bound to the [AllResourcesById] map of
-/// `$variant`, or gives `$system` for the System variant (no map).
+/// `$variant`, or gives `$system` for the variants without a map (System, Removed).
 macro_rules! with_resource_map {
   ($all:expr, $variant:expr, $map:ident => $body:expr, system => $system:expr) => {
     match $variant {
-      ResourceTargetVariant::System => $system,
+      ResourceTargetVariant::System
+      | ResourceTargetVariant::Removed => $system,
       ResourceTargetVariant::Swarm => {
         let $map = &$all.swarms;
         $body
@@ -134,6 +135,11 @@ pub fn target_of(
     }
     ResourceTargetVariant::Builder => ResourceTarget::Builder(id),
     ResourceTargetVariant::Alerter => ResourceTarget::Alerter(id),
+    // The variant doesn't carry the name of the removed type.
+    ResourceTargetVariant::Removed => ResourceTarget::Removed {
+      r#type: variant.to_string(),
+      id,
+    },
   }
 }
 
@@ -145,7 +151,10 @@ pub fn named_target(
   target: &ResourceTarget,
 ) -> ResourceTarget {
   let (variant, id) = target.extract_variant_id();
-  if variant == ResourceTargetVariant::System {
+  if matches!(
+    variant,
+    ResourceTargetVariant::System | ResourceTargetVariant::Removed
+  ) {
     return target.clone();
   }
   target_of(variant, resource_name(all, variant, id))

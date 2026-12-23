@@ -544,12 +544,12 @@ pub async fn list_resource_ids_for_user<T: KomodoResource>(
 /// of `System` stay admin only.
 pub fn is_own_send_alert(
   target: &ResourceTarget,
-  operation: Operation,
+  operation: &Operation,
   operator: &str,
   user: &User,
 ) -> bool {
   matches!(target, ResourceTarget::System(_))
-    && operation == Operation::SendAlert
+    && *operation == Operation::SendAlert
     && operator == user.id
 }
 
@@ -757,6 +757,23 @@ pub async fn check_user_target_access(
     }
     ResourceTarget::Alerter(id) => {
       check_target::<Alerter>(id, user, required).await
+    }
+    // Nothing can grant a permission on a removed type: this agrees
+    // with the lists, which show its history to admins, and to
+    // everyone in transparent mode.
+    ResourceTarget::Removed { r#type, .. } => {
+      if user.admin
+        || (core_config().transparent_mode
+          && required.level <= PermissionLevel::Read
+          && required.specific.is_empty())
+      {
+        Ok(())
+      } else {
+        Err(forbidden(format!(
+          "User must be admin to view the history of the removed type {type}",
+          type = r#type
+        )))
+      }
     }
   }
 }

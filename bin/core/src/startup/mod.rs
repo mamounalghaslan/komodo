@@ -352,7 +352,8 @@ fn monitored_alert_target(
     | ProcedureFailed
     | ActionFailed
     | ScheduleRun
-    | Custom => return Option::None,
+    | Custom
+    | Removed => return Option::None,
   };
   let (variant, id) = alert.target.extract_variant_id();
   (variant == monitored).then_some((variant, id.as_str()))

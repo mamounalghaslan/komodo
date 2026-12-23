@@ -10046,6 +10046,11 @@ export interface UpdateListItem {
 	/** The target resource to which this update refers */
 	target: ResourceTarget;
 	/**
+	 * The name the target had, if it is of a removed type and its old
+	 * collection still has it.
+	 */
+	target_name?: string;
+	/**
 	 * The status of the update
 	 * - `Queued`
 	 * - `InProgress`

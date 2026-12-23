@@ -695,6 +695,7 @@ mod tests {
       username: String::new(),
       operator: String::new(),
       target: Default::default(),
+      target_name: None,
       status,
       no_op: false,
       version: Default::default(),

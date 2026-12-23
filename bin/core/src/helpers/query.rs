@@ -591,6 +591,15 @@ pub async fn get_user_permission_on_target(
 ) -> anyhow::Result<PermissionLevelAndSpecifics> {
   match target {
     ResourceTarget::System(_) => Ok(PermissionLevel::None.into()),
+    // Nothing can grant a permission on a removed type: admins
+    // have everything, others what transparent mode gives.
+    ResourceTarget::Removed { .. } => Ok(if user.admin {
+      PermissionLevel::Write.all()
+    } else if core_config().transparent_mode {
+      PermissionLevel::Read.into()
+    } else {
+      PermissionLevel::None.into()
+    }),
     ResourceTarget::Swarm(id) => {
       get_user_permission_on_resource::<Swarm>(user, id).await
     }

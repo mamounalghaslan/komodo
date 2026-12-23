@@ -247,8 +247,8 @@ impl SealedUpdate {
     &self.update.target
   }
 
-  pub fn operation(&self) -> Operation {
-    self.update.operation
+  pub fn operation(&self) -> &Operation {
+    &self.update.operation
   }
 
   pub fn operator(&self) -> &str {
@@ -508,6 +508,8 @@ impl UpdateListFields {
       success: self.success,
       operator: self.operator,
       target: self.target,
+      // Looked up by the lists, for the targets of removed types.
+      target_name: None,
       status: self.status,
       no_op: self.no_op,
       version: self.version,
@@ -554,7 +556,7 @@ impl From<&Update> for UpdateRun {
   fn from(update: &Update) -> Self {
     UpdateRun {
       id: update.id.clone(),
-      operation: update.operation,
+      operation: update.operation.clone(),
       start_ts: update.start_ts,
       end_ts: update.end_ts,
       success: update.success,
@@ -1136,7 +1138,7 @@ mod tests {
       assert_eq!(yielded, large, "{}", update.logs.len());
       let sealed = SealedUpdate::from_document(document).unwrap();
       assert_eq!(sealed.target(), &update.target);
-      assert_eq!(sealed.operation(), update.operation);
+      assert_eq!(sealed.operation(), &update.operation);
       assert_eq!(sealed.operator(), update.operator);
       let (read, yielded) = yields(sealed.open()).await;
       assert_eq!(yielded, large);

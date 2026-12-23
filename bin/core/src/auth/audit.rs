@@ -45,7 +45,7 @@ pub async fn record_update(
     None => system_user().to_owned(),
   };
   let mut update =
-    make_update(ResourceTarget::system(), operation, &user);
+    make_update(ResourceTarget::system(), operation.clone(), &user);
   update.push_simple_log(stage, log);
   update.finalize();
   if let Err(e) = add_update(update).await {

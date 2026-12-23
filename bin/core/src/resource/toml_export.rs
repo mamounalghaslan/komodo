@@ -310,7 +310,9 @@ pub async fn export_resources(
           ))
         }
       }
-      ResourceTarget::System(_) => continue,
+      ResourceTarget::System(_) | ResourceTarget::Removed { .. } => {
+        continue;
+      }
     };
   }
 

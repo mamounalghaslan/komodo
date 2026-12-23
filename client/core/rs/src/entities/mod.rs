@@ -1358,7 +1358,6 @@ pub enum IanaTimezone {
 #[derive(
   Debug,
   Clone,
-  Copy,
   PartialEq,
   Eq,
   Hash,
@@ -1558,6 +1557,14 @@ pub enum Operation {
   CreateTrustedIssuer,
   UpdateTrustedIssuer,
   DeleteTrustedIssuer,
+
+  /// An operation this version doesn't have, under the name it was
+  /// recorded with, so that history stays readable and is written
+  /// back unchanged. Must stay the last variant.
+  #[typeshare(skip)]
+  #[serde(untagged)]
+  #[strum(default, transparent)]
+  Removed(String),
 }
 
 #[typeshare]
@@ -1671,6 +1678,22 @@ pub enum ResourceTarget {
   Builder(String),
   Alerter(String),
   ResourceSync(String),
+  // A target of a type this version doesn't have, kept as it was
+  // recorded. Must stay the last variant. (Not a doc comment: the
+  // discriminant would copy it, which changes the shape of
+  // ResourceTargetVariant in the resource schema.)
+  #[typeshare(skip)]
+  #[serde(untagged)]
+  // Not a value to write in resource TOML.
+  #[cfg_attr(
+    feature = "schemars",
+    strum_discriminants(schemars(skip))
+  )]
+  #[cfg_attr(feature = "schemars", schemars(skip))]
+  Removed {
+    r#type: String,
+    id: String,
+  },
 }
 
 impl ResourceTarget {
@@ -1700,6 +1723,16 @@ impl ResourceTarget {
       ResourceTarget::Builder(id) => id.is_empty(),
       ResourceTarget::Alerter(id) => id.is_empty(),
       ResourceTarget::ResourceSync(id) => id.is_empty(),
+      ResourceTarget::Removed { id, .. } => id.is_empty(),
+    }
+  }
+
+  /// The name of the target's type as it is stored (`target.type`).
+  /// Unlike the variant, it keeps the name of a removed type.
+  pub fn type_name(&self) -> String {
+    match self {
+      ResourceTarget::Removed { r#type, .. } => r#type.clone(),
+      target => target.extract_variant().to_string(),
     }
   }
 
@@ -1723,6 +1756,7 @@ impl ResourceTarget {
       ResourceTarget::Procedure(id) => id,
       ResourceTarget::Action(id) => id,
       ResourceTarget::ResourceSync(id) => id,
+      ResourceTarget::Removed { id, .. } => id,
     };
     (self.into(), id)
   }
@@ -1804,6 +1838,7 @@ impl ResourceTargetVariant {
       ResourceTargetVariant::ResourceSync => "resource_sync",
       ResourceTargetVariant::Builder => "builder",
       ResourceTargetVariant::Alerter => "alerter",
+      ResourceTargetVariant::Removed => "removed",
     }
   }
 }
@@ -1887,6 +1922,8 @@ pub fn resource_link(
     ResourceTargetVariant::Alerter => {
       format!("/alerters/{id}")
     }
+    // Nothing to open: the history it is in is listed here.
+    ResourceTargetVariant::Removed => String::from("/updates"),
   };
   format!("{host}{path}")
 }
@@ -2032,6 +2069,72 @@ mod tests {
       ),
       "https://komodo/stacks/id"
     );
+  }
+
+  /// Updates and Alerts keep the names of what 3.0 removes. Each
+  /// entry of the fixture, recorded from 2.4, has to load and be
+  /// written back under the same names, whichever variants are left.
+  /// Reads only the fixture, so it holds as variants are deleted.
+  #[test]
+  fn every_2_4_name_still_loads() {
+    use super::{
+      alert::{Alert, AlertDataVariant},
+      update::Update,
+    };
+    use serde::{Deserialize, Serialize, de::DeserializeOwned};
+    use serde_json::Value;
+
+    fn check<T: Serialize + DeserializeOwned>(
+      entry: &Value,
+      paths: &[&str],
+    ) -> Result<(), String> {
+      let same = |written: &Value, form: &str| {
+        paths.iter().try_for_each(|path| {
+          let (got, want) =
+            (written.pointer(path), entry.pointer(path));
+          (got == want).then_some(()).ok_or_else(|| {
+            format!("{form} {path}: {got:?} instead of {want:?}")
+          })
+        })
+      };
+      let loaded = T::deserialize(entry)
+        .map_err(|e| format!("JSON: {e} | {entry}"))?;
+      same(&serde_json::to_value(&loaded).unwrap(), "JSON")?;
+      // The bytes, as the database driver reads them.
+      let stored = bson::to_vec(entry).unwrap();
+      let loaded = bson::from_slice::<T>(&stored)
+        .map_err(|e| format!("BSON: {e} | {entry}"))?;
+      let written = bson::to_vec(&loaded).unwrap();
+      same(&bson::from_slice(&written).unwrap(), "BSON")
+    }
+
+    let history: Value = serde_json::from_str(include_str!(
+      "../../../../../bin/core/tests/fixtures/history-2.4.json"
+    ))
+    .unwrap();
+    let mut failures = Vec::new();
+    for update in history["updates"].as_array().unwrap() {
+      failures.extend(
+        check::<Update>(update, &["/operation", "/target"]).err(),
+      );
+    }
+    for alert in history["alerts"].as_array().unwrap() {
+      // A kind which is left may gain fields; one which is gone is
+      // kept whole. One which is left but no longer reads its old
+      // data would pass for a gone one.
+      let kind = &alert["data"]["type"];
+      let kept_whole = matches!(
+        Alert::deserialize(alert).map(|a| a.data),
+        Ok(super::alert::AlertData::Removed { .. })
+      );
+      if kept_whole && AlertDataVariant::deserialize(kind).is_ok() {
+        failures.push(format!("{kind} no longer reads its old data"));
+      }
+      let data = if kept_whole { "/data" } else { "/data/type" };
+      failures
+        .extend(check::<Alert>(alert, &["/target", data]).err());
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
   }
 
   /// The UI and the serialized form use the full day names.

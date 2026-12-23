@@ -5749,7 +5749,7 @@
     },
     "ResourceTarget": {
       "description": "Used to reference a specific resource across all resource types",
-      "oneOf": [
+      "anyOf": [
         {
           "type": "object",
           "properties": {

@@ -62,7 +62,7 @@ use crate::{
   },
   permission::{get_check_permissions, list_resources_for_user},
   state::{db_client, deployment_status_cache, stack_status_cache},
-  sync::include_resource_by_tags,
+  sync::{include_resource_by_tags, replace_ids::target_of},
 };
 
 pub mod contents;
@@ -1104,24 +1104,7 @@ async fn export_resource_toml<T: KomodoResource>(
 }
 
 fn resource_target<T: KomodoResource>(id: String) -> ResourceTarget {
-  match T::resource_type() {
-    ResourceTargetVariant::System => ResourceTarget::System(id),
-    ResourceTargetVariant::Swarm => ResourceTarget::Swarm(id),
-    ResourceTargetVariant::Server => ResourceTarget::Server(id),
-    ResourceTargetVariant::Stack => ResourceTarget::Stack(id),
-    ResourceTargetVariant::Deployment => {
-      ResourceTarget::Deployment(id)
-    }
-    ResourceTargetVariant::Build => ResourceTarget::Build(id),
-    ResourceTargetVariant::Repo => ResourceTarget::Repo(id),
-    ResourceTargetVariant::Procedure => ResourceTarget::Procedure(id),
-    ResourceTargetVariant::Action => ResourceTarget::Action(id),
-    ResourceTargetVariant::ResourceSync => {
-      ResourceTarget::ResourceSync(id)
-    }
-    ResourceTargetVariant::Builder => ResourceTarget::Builder(id),
-    ResourceTargetVariant::Alerter => ResourceTarget::Alerter(id),
-  }
+  target_of(T::resource_type(), id)
 }
 
 pub struct ResourceMetaUpdate {
@@ -1844,7 +1827,9 @@ where
     ResourceTarget::ResourceSync(id) => ("recents.ResourceSync", id),
     ResourceTarget::Builder(id) => ("recents.Builder", id),
     ResourceTarget::Alerter(id) => ("recents.Alerter", id),
-    ResourceTarget::System(_) => return,
+    ResourceTarget::System(_) | ResourceTarget::Removed { .. } => {
+      return;
+    }
   };
   if let Err(e) = db_client()
     .users

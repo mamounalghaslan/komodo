@@ -159,7 +159,7 @@ pub async fn live_updates(name: &str) -> Database {
     } else {
       ResourceTarget::Repo(format!("r{}", i % 40))
     },
-    operation: operations[(i % 6) as usize],
+    operation: operations[(i % 6) as usize].clone(),
     start_ts: i,
     status: UpdateStatus::Complete,
     success: i % 7 != 0,

@@ -180,7 +180,7 @@ async fn user_can_see_update(
   if user.admin
     || is_own_send_alert(
       &update.target,
-      update.operation,
+      &update.operation,
       &update.operator,
       user,
     )

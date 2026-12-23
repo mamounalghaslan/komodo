@@ -57,14 +57,14 @@ pub enum Markup {
 impl AlertContent {
   /// What the alert says, with the links to the resources on `host`
   /// (Core's address). None when there is nothing to send
-  /// ([AlertData::None]).
+  /// ([AlertData::None], or a kind which was removed).
   pub fn new(alert: &Alert, host: &str) -> Option<AlertContent> {
     let level = alert.level;
     let link_to = |resource_type, id: &str| {
       resource_link(host, resource_type, id)
     };
     let content = match &alert.data {
-      AlertData::None {} => return None,
+      AlertData::None {} | AlertData::Removed { .. } => return None,
 
       AlertData::Test { id, name } => AlertContent::with_level(
         level,

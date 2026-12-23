@@ -412,6 +412,20 @@ pub enum AlertData {
     #[serde(default)]
     details: String,
   },
+
+  /// An alert of a kind this version doesn't have, kept as it was
+  /// recorded. Must stay the last variant.
+  #[typeshare(skip)]
+  #[serde(untagged)]
+  // Not a value to write in resource TOML.
+  #[cfg_attr(
+    feature = "schemars",
+    strum_discriminants(schemars(skip))
+  )]
+  Removed {
+    r#type: String,
+    data: serde_json::Value,
+  },
 }
 
 impl Default for AlertData {

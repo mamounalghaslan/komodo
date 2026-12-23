@@ -270,7 +270,9 @@ async fn user_can_write_target(
     permits.permitted::<T>(resource).await
   }
   match target {
-    ResourceTarget::System(_) => Ok(false),
+    ResourceTarget::System(_) | ResourceTarget::Removed { .. } => {
+      Ok(false)
+    }
     ResourceTarget::Server(id) => {
       can_write::<Server>(user, id, all, permits).await
     }

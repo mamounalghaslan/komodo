@@ -239,7 +239,8 @@ async fn resolve_targets(
               .id;
             }
           )*
-          ResourceTarget::System(_) => {}
+          ResourceTarget::System(_)
+          | ResourceTarget::Removed { .. } => {}
         }
       };
     }

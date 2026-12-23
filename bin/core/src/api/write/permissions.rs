@@ -507,7 +507,7 @@ async fn extract_user_target_with_validation(
 /// (`404` when there is none).
 async fn extract_resource_target_with_validation(
   resource_target: &ResourceTarget,
-) -> anyhow::Result<(ResourceTargetVariant, String)> {
+) -> mogh_error::Result<(ResourceTargetVariant, String)> {
   let (variant, ident) = resource_target.extract_variant_id();
   let id = match variant {
     ResourceTargetVariant::System => ident.clone(),
@@ -543,6 +543,12 @@ async fn extract_resource_target_with_validation(
     }
     ResourceTargetVariant::Alerter => {
       resolve_resource_id::<Alerter>(ident).await?
+    }
+    ResourceTargetVariant::Removed => {
+      return Err(
+        anyhow!("No permission can be given on a removed type")
+          .status_code(StatusCode::BAD_REQUEST),
+      );
     }
   };
   Ok((variant, id))

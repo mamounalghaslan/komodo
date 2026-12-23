@@ -11,9 +11,11 @@ use database::mungos::{
     options::FindOptions,
   },
 };
+use futures_util::future::try_join_all;
 use komodo_client::{
   api::read::{GetUpdate, ListUpdates, ListUpdatesResponse},
   entities::{
+    ResourceTarget,
     permission::PermissionLevel,
     update::{Update, UpdateListItem},
     user::User,
@@ -44,6 +46,24 @@ use crate::{
 use super::ReadArgs;
 
 const UPDATES_PER_PAGE: i64 = 100;
+
+/// The resource types which were removed (or are being removed) and
+/// had a collection, as `(target.type, collection)`. An upgrade never
+/// writes or drops these collections, so history can still show what
+/// its targets were called. Read as plain documents, as the types of
+/// these resources are gone. No other name is ever looked up.
+const RETIRED_COLLECTIONS: [(&str, &str); 10] = [
+  ("Swarm", "Swarm"),
+  ("Stack", "Stack"),
+  ("Deployment", "Deployment"),
+  ("Build", "Build"),
+  ("Builder", "Builder"),
+  ("Repo", "Repo"),
+  ("Procedure", "Procedure"),
+  ("Action", "Action"),
+  ("ResourceSync", "ResourceSync"),
+  ("ServerTemplate", "ServerTemplate"),
+];
 
 impl Resolve<ReadArgs> for ListUpdates {
   async fn resolve(
@@ -144,15 +164,63 @@ pub async fn find_update_list_items(
     .collect::<HashMap<_, _>>()
   };
 
+  let names =
+    retired_names(updates.iter().map(|u| &u.target)).await?;
   let updates = updates
     .into_iter()
     .map(|u| {
       let username = usernames.get(&u.operator).cloned();
-      u.into_list_item(username)
+      let mut item = u.into_list_item(username);
+      item.target_name = names
+        .get(&(
+          item.target.type_name(),
+          item.target.extract_variant_id().1.clone(),
+        ))
+        .cloned();
+      item
     })
     .collect();
 
   Ok(updates)
+}
+
+/// The names of the `targets` of [RETIRED_COLLECTIONS], by
+/// `(target.type, target.id)`: one query per type, however many
+/// Updates are listed. A resource which was deleted has none.
+async fn retired_names(
+  targets: impl Iterator<Item = &ResourceTarget>,
+) -> anyhow::Result<HashMap<(String, String), String>> {
+  let mut ids = HashMap::<_, HashSet<ObjectId>>::new();
+  for target in targets {
+    let type_name = target.type_name();
+    if let Some(&(kind, collection)) = RETIRED_COLLECTIONS
+      .iter()
+      .find(|(kind, _)| *kind == type_name)
+      && let Ok(id) =
+        ObjectId::from_str(target.extract_variant_id().1)
+    {
+      ids.entry((kind, collection)).or_default().insert(id);
+    }
+  }
+  let found =
+    try_join_all(ids.into_iter().map(|((kind, collection), ids)| async move {
+      let resources = find_collect(
+        &db_client().db.collection::<Document>(collection),
+        doc! { "_id": { "$in": ids.into_iter().collect::<Vec<_>>() } },
+        FindOptions::builder().projection(doc! { "name": 1 }).build(),
+      )
+      .await
+      .with_context(|| {
+        format!("failed to pull {kind} names from db")
+      })?;
+      anyhow::Ok(resources.into_iter().filter_map(move |resource| {
+        let id = resource.get_object_id("_id").ok()?.to_hex();
+        let name = resource.get_str("name").ok()?.to_string();
+        Some(((kind.to_string(), id), name))
+      }))
+    }))
+    .await?;
+  Ok(found.into_iter().flatten().collect())
 }
 
 impl Resolve<ReadArgs> for GetUpdate {
@@ -199,5 +267,68 @@ impl Resolve<ReadArgs> for GetUpdate {
       mask_update_for_access(&mut update, access, &masker);
     }
     Ok(update)
+  }
+}
+
+#[cfg(test)]
+mod tests {
+  use super::*;
+
+  /// History on a removed resource shows the name it still has in its
+  /// old collection, and no other collection is read. Written as raw
+  /// documents, so it holds as the types are removed.
+  #[tokio::test]
+  #[ignore = "needs a throwaway MongoDB at KOMODO_TEST_MONGO_URI"]
+  async fn removed_targets_show_their_old_name() {
+    let db =
+      crate::state::init_test_db_client("removed_target_names").await;
+    let [web, gone, other] = [(); 3].map(|_| ObjectId::new());
+    // `Server` is a live type and `Widget` was never one: a resource
+    // in their collections is not looked up.
+    for (collection, id, name) in [
+      ("Stack", web, "web"),
+      ("Server", other, "host"),
+      ("Widget", other, "thing"),
+    ] {
+      db.db
+        .collection::<Document>(collection)
+        .insert_one(doc! { "_id": id, "name": name })
+        .await
+        .unwrap();
+    }
+    let targets = [
+      ("Stack", web),
+      ("Stack", web),
+      ("Stack", gone),
+      ("Server", other),
+      ("Widget", other),
+    ];
+    db.updates
+      .clone_with_type::<Document>()
+      .insert_many(targets.iter().enumerate().map(
+        |(i, (kind, id))| {
+          doc! {
+            "operation": "LaunchServer",
+            "start_ts": (targets.len() - i) as i64,
+            "success": true,
+            "operator": "System",
+            "target": { "type": *kind, "id": id.to_hex() },
+            "status": "Complete",
+          }
+        },
+      ))
+      .await
+      .unwrap();
+    let names = find_update_list_items(
+      None,
+      FindOptions::builder().sort(doc! { "start_ts": -1 }).build(),
+    )
+    .await
+    .unwrap()
+    .into_iter()
+    .map(|update| update.target_name)
+    .collect::<Vec<_>>();
+    let web = Some(String::from("web"));
+    assert_eq!(names, [web.clone(), web, None, None, None]);
   }
 }

@@ -45,6 +45,12 @@ impl Resolve<WriteArgs> for UpdateResourceMeta {
             .status_code(StatusCode::BAD_REQUEST),
         );
       }
+      ResourceTarget::Removed { .. } => {
+        return Err(
+          anyhow!("cannot update meta of a removed resource type")
+            .status_code(StatusCode::BAD_REQUEST),
+        );
+      }
       ResourceTarget::Swarm(id) => {
         resource::update_meta::<Swarm>(&id, meta, &args.user).await?;
       }
