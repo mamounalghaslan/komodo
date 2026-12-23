@@ -1001,14 +1001,16 @@ keep_updates_for_days = 0
 ## and `Stats.gz` beside them. Mount a volume here.
 ## Env: KOMODO_BACKUPS_FOLDER (or the older KOMODO_CLI_BACKUPS_FOLDER)
 ## Default: /backups
-backups_folder = "/backups"
+## Left commented out: set here, the bundled default config would win
+## over a `komodo.cli.*` file which an older install keeps these in.
+# backups_folder = "/backups"
 
 ## How many backups to keep, or 0 to disable pruning. After a backup, the newest
 ## `max_backups` complete ones are kept, and the newest `max_backups` failed ones
 ## (which never push a complete one out).
 ## Env: KOMODO_MAX_BACKUPS (or the older KOMODO_CLI_MAX_BACKUPS)
 ## Default: 14
-max_backups = 14
+# max_backups = 14
 
 ###################
 # CLOUD PROVIDERS #

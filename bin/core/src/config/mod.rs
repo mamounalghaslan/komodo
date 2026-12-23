@@ -20,6 +20,7 @@ use mogh_pki::{
 };
 
 mod env;
+mod km_file;
 
 /// Should call in startup to ensure Core errors without valid private key.
 pub fn core_keys() -> &'static RotatableKeyPair {
@@ -344,11 +345,12 @@ fn loader_env() -> LoaderEnv {
 pub fn core_config() -> &'static CoreConfig {
   static CORE_CONFIG: OnceLock<CoreConfig> = OnceLock::new();
   CORE_CONFIG.get_or_init(|| {
-    let (config, unknown_keys) =
+    let (config, unknown_keys, backup_note) =
       load_core_config(std::env::vars_os().collect()).unwrap_or_else(
         |e| panic!("Failed to load the Core config | {e:#}"),
       );
     let _ = UNKNOWN_CONFIG_KEYS.set(unknown_keys);
+    let _ = BACKUP_SETTINGS_NOTE.set(backup_note);
     config
   })
 }
@@ -370,13 +372,24 @@ pub fn log_unknown_config_keys() {
   }
 }
 
+/// What [km_file] has to say about the backup settings, found when
+/// [core_config] loaded.
+static BACKUP_SETTINGS_NOTE: OnceLock<Option<String>> =
+  OnceLock::new();
+
+/// Where the backup settings came from when a `komodo.cli.*` file
+/// gave them, or why old backups aren't pruned.
+pub fn backup_settings_note() -> Option<&'static str> {
+  BACKUP_SETTINGS_NOTE.get()?.as_deref()
+}
+
 /// Core's config: the config files at KOMODO_CONFIG_PATHS, with the
 /// variables of `vars` (the process environment) over them, see
 /// [env::core_env_source], and the keys of the config files no
 /// config field takes ([UnknownKey]).
 fn load_core_config(
   vars: Vec<(OsString, OsString)>,
-) -> anyhow::Result<(CoreConfig, Vec<UnknownKey>)> {
+) -> anyhow::Result<(CoreConfig, Vec<UnknownKey>, Option<String>)> {
   env::refuse_short_raw_key_file(&vars)?;
   let loader = loader_env().read_vars(vars.clone())?;
   if loader.config_paths.is_empty() {
@@ -402,16 +415,20 @@ fn load_core_config(
     .iter()
     .map(String::as_str)
     .collect::<Vec<_>>();
+  let env = env::core_env_source().with_vars(vars.clone());
   let Loaded {
     mut config,
     unknown_keys,
     ..
-  } = load_config_files(
+  } = load_config_files(&paths, &keywords, &loader, &env)?;
+  let backup_note = km_file::apply(
+    &mut config,
     &paths,
     &keywords,
     &loader,
-    &env::core_env_source().with_vars(vars),
-  )?;
+    &env,
+    &vars,
+  );
   config.webhook_secret =
     webhook_secret(std::mem::take(&mut config.webhook_secret));
   // A PEM key ends in a newline; an empty one is no key.
@@ -427,7 +444,7 @@ fn load_core_config(
     .map(|host| host.trim().to_string())
     .filter(|host| !host.is_empty())
     .collect();
-  Ok((config, unknown_keys))
+  Ok((config, unknown_keys, backup_note))
 }
 
 #[cfg(test)]
@@ -729,7 +746,7 @@ mod tests {
       )])
       .unwrap_or_else(|e| panic!("{e:#}"))
     };
-    let (_, unknown_keys) = load();
+    let (_, unknown_keys, _) = load();
     assert!(unknown_keys.is_empty(), "{unknown_keys:#?}");
 
     let file = dir.write(
@@ -740,7 +757,7 @@ mod tests {
        pasword = \"hunter2\"
 ",
     );
-    let (config, unknown_keys) = load();
+    let (config, unknown_keys, _) = load();
     assert!(!config.disable_user_registration);
     let mut unknown = unknown_keys
       .iter()
@@ -798,7 +815,7 @@ mod tests {
       ".default.config.toml",
       include_str!("../../../../config/core.config.toml"),
     );
-    let (template, _) = load_core_config(vec![(
+    let (template, ..) = load_core_config(vec![(
       OsString::from("KOMODO_CONFIG_PATHS"),
       OsString::from(dir.0.as_os_str()),
     )])

@@ -237,7 +237,7 @@ mod tests {
     {
       env.push(("KOMODO_CONFIG_PATHS".into(), "".into()));
     }
-    load_core_config(env).map(|(config, _)| config)
+    load_core_config(env).map(|(config, ..)| config)
   }
 
   /// A variable, a value of it, and whether the config holds it.

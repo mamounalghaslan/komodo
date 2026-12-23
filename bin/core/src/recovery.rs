@@ -25,7 +25,9 @@ use komodo_client::entities::{
 };
 use tokio::signal::unix::{SignalKind, signal};
 
-use crate::config::{core_config, log_unknown_config_keys};
+use crate::config::{
+  backup_settings_note, core_config, log_unknown_config_keys,
+};
 
 /// The `core` command line. Without a command, Core runs.
 #[derive(clap::Parser)]
@@ -91,6 +93,9 @@ async fn execute(command: Command) -> anyhow::Result<()> {
   let config = core_config();
   mogh_logger::init(config.logging.with_app(LOG_APP))?;
   log_unknown_config_keys();
+  if let Some(note) = backup_settings_note() {
+    warn!("{note}");
+  }
   // For a database connection with TLS.
   rustls::crypto::aws_lc_rs::default_provider()
     .install_default()

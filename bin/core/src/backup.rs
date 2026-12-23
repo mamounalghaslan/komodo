@@ -11,7 +11,8 @@ use jiff::{Timestamp, tz::TimeZone};
 use komodo_client::entities::{komodo_timestamp, update::Log};
 
 use crate::{
-  config::core_config, helpers::timezone::named_timezone,
+  config::{backup_settings_note, core_config},
+  helpers::timezone::named_timezone,
   state::db_client,
 };
 
@@ -30,14 +31,21 @@ pub async fn run_nightly() -> Log {
       TimeZone::system()
     }),
   };
-  backup_and_prune(
+  let mut log = backup_and_prune(
     &db_client().db,
     &config.backups_folder,
     config.max_backups,
     &timezone,
     Timestamp::now(),
   )
-  .await
+  .await;
+  // Shown with the backup too, where an admin looks more than in
+  // Core's log.
+  if let Some(note) = backup_settings_note() {
+    log.stdout.push_str(note);
+    log.stdout.push('\n');
+  }
+  log
 }
 
 /// [run_nightly] with everything it takes from Core given, the time

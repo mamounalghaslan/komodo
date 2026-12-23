@@ -9,7 +9,7 @@ use mungos::mongodb::{
   Collection, Database,
   bson::{Document, RawDocumentBuf},
 };
-use tokio::io::{AsyncWriteExt, BufWriter};
+use tokio::io::{AsyncWrite, AsyncWriteExt, BufWriter};
 use tokio_util::codec::{FramedWrite, LinesCodec};
 use tracing::{error, info, warn};
 
@@ -21,6 +21,11 @@ use super::folders::{mark_complete, mark_started};
 /// only readable by the user running the backup.
 const BACKUP_DIR_MODE: u32 = 0o700;
 const BACKUP_FILE_MODE: u32 = 0o600;
+
+/// Core backs up on the runtime which serves everything else, and
+/// compressing never waits on anything by itself: after this many
+/// bytes of documents, a few milliseconds of work, the writer yields.
+const YIELD_EVERY_BYTES: usize = 64 * 1024;
 
 /// Backs up every collection of `db` into `folder`, but for Stats,
 /// which goes to `stats_file`. Returns the number of documents backed
@@ -179,9 +184,24 @@ async fn write_gzip_lines(
     .open(path)
     .await
     .with_context(|| format!("Failed to create file at {path:?}"))?;
+  let (count, file) = gzip_lines(documents, file).await?;
+  file
+    .sync_all()
+    .await
+    .context("Failed to sync file to disk")?;
+
+  Ok(count)
+}
+
+/// Writes the documents to `writer` as gzip compressed json lines,
+/// and gives the number written with the writer.
+async fn gzip_lines<W: AsyncWrite + Unpin>(
+  documents: impl Stream<Item = anyhow::Result<RawDocumentBuf>>,
+  writer: W,
+) -> anyhow::Result<(usize, W)> {
   let mut writer = FramedWrite::new(
     BufWriter::new(GzipEncoder::with_quality(
-      file,
+      writer,
       async_compression::Level::Best,
     )),
     LinesCodec::new(),
@@ -189,6 +209,7 @@ async fn write_gzip_lines(
 
   let mut documents = std::pin::pin!(documents);
   let mut count = 0;
+  let mut since_yield = 0;
   while let Some(doc) = documents.try_next().await? {
     let line = match serde_json::to_string(&doc)
       .context("Failed to serialize document")
@@ -199,6 +220,7 @@ async fn write_gzip_lines(
         continue;
       }
     };
+    since_yield += line.len();
     // Only buffered, `send` would also flush the gzip
     // stream (and the file) after every document.
     writer
@@ -206,6 +228,10 @@ async fn write_gzip_lines(
       .await
       .context("Failed to write document to file")?;
     count += 1;
+    if since_yield >= YIELD_EVERY_BYTES {
+      since_yield = 0;
+      tokio::task::yield_now().await;
+    }
   }
 
   <_ as SinkExt<String>>::flush(&mut writer)
@@ -218,14 +244,7 @@ async fn write_gzip_lines(
     .shutdown()
     .await
     .context("Failed to finish writer compression")?;
-  writer
-    .into_inner()
-    .into_inner()
-    .sync_all()
-    .await
-    .context("Failed to sync file to disk")?;
-
-  Ok(count)
+  Ok((count, writer.into_inner().into_inner()))
 }
 
 /// Where the file is written before it is complete. Restore only
@@ -350,6 +369,44 @@ mod tests {
     assert_eq!(read_gzip(&path).await.lines().count(), 1);
     assert_eq!(mode(&path), 0o600);
     assert!(!temp.exists());
+  }
+
+  /// The other tasks of the runtime get turns while documents are
+  /// compressed, also when nothing makes the writer wait: here the
+  /// documents are ready at once and the output goes nowhere. (A
+  /// file gives turns too, but only while a write is unfinished.)
+  #[tokio::test(flavor = "current_thread")]
+  async fn compressing_lets_other_tasks_run() {
+    use std::sync::{
+      Arc,
+      atomic::{AtomicUsize, Ordering},
+    };
+    let turns = Arc::new(AtomicUsize::new(0));
+    let other = tokio::spawn({
+      let turns = turns.clone();
+      async move {
+        loop {
+          turns.fetch_add(1, Ordering::Relaxed);
+          tokio::task::yield_now().await;
+        }
+      }
+    });
+    // The turns taken when each document was asked for.
+    let mut seen = Vec::new();
+    let documents = stream::iter((0..200).map(|_| {
+      seen.push(turns.load(Ordering::Relaxed));
+      Ok(
+        RawDocumentBuf::from_document(
+          &doc! { "text": "a".repeat(10_000) },
+        )
+        .unwrap(),
+      )
+    }));
+    gzip_lines(documents, tokio::io::sink()).await.unwrap();
+    other.abort();
+    // 2 MB, a turn every 64 KiB.
+    let during = seen[199] - seen[0];
+    assert!(during >= 20, "{during}");
   }
 
   #[tokio::test]

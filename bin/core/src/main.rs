@@ -61,6 +61,9 @@ async fn app() -> anyhow::Result<()> {
     }
     // Loaded before the logger (the config sets it up).
     config::log_unknown_config_keys();
+    if let Some(note) = config::backup_settings_note() {
+      warn!("{note}");
+    }
 
     // Zero max attempts would refuse every authentication attempt,
     // locking the instance out. A zero window turns the limiter off
