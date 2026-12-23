@@ -137,7 +137,7 @@ impl Agent {
       return send(Response::Ok(json).encode()).await;
     }
     // The refresh of the server after a cleanup.
-    if !["ScanDisk", "CleanDisk"]
+    if !["ScanDisk", "CleanDisk", "BeginPrivateKeyRotation"]
       .contains(&request["type"].as_str().unwrap())
     {
       return send((&anyhow!("not in this test")).encode()).await;
@@ -251,7 +251,8 @@ fn found() -> Value {
       { "kind": "Container", "id": "c1", "name": "old-web", "bytes": 5 },
       {
         "kind": "Image", "id": "i1", "name": "app:1",
-        "tags": ["app:1", "app:latest"], "bytes": 3_000_000,
+        "tags": ["app:1", "app:latest"],
+        "digests": ["app@sha256:1dc8"], "bytes": 3_000_000,
         "created_at": 7, "blocked_by": ["c1"],
       },
       {
@@ -401,6 +402,43 @@ async fn the_summary_has_the_total_and_the_last_failure() {
   agent.will(Answer::Ok(found()));
   assert!(run(scan_request(&server)).await.unwrap().success);
   assert_eq!(summaries().await, [good(FOUND_BYTES)]);
+}
+
+/// The dashboard asks for them, and a scan can be megabytes.
+#[tokio::test]
+#[ignore = "needs a throwaway MongoDB at KOMODO_TEST_MONGO_URI"]
+async fn the_summary_reads_no_whole_scan() {
+  use database::bson::Document;
+  init("disk_summary_size").await;
+  let server = server("web-1").await;
+  let item = json!({ "kind": "Volume", "id": "a".repeat(1_000_000),
+    "bytes": 7 });
+  let scan = DiskScan {
+    server_id: server.id.clone(),
+    started_at: 5,
+    items: vec![serde_json::from_value(item).unwrap()],
+    ..Default::default()
+  };
+  store::insert(&scan).await.unwrap();
+
+  let db = &db_client().db;
+  db.run_command(doc! { "profile": 2 }).await.unwrap();
+  let [summary] = summaries().await.try_into().unwrap();
+  db.run_command(doc! { "profile": 0 }).await.unwrap();
+  assert_eq!(summary.bytes, Some(7));
+  let answers = database::mungos::find::find_collect(
+    &db.collection::<Document>("system.profile"),
+    doc! { "command.find": "DiskScan" },
+    None,
+  )
+  .await
+  .unwrap()
+  .iter()
+  .map(|answer| answer.get_i32("responseLength").unwrap())
+  .collect::<Vec<_>>();
+  // Of the latest good one, and the latest.
+  assert_eq!(answers.len(), 2);
+  assert!(answers.iter().all(|bytes| *bytes < 1000), "{answers:?}");
 }
 
 #[tokio::test]
@@ -586,6 +624,7 @@ async fn the_agent_gets_the_items_as_the_scan_stored_them() {
         "id": "i1",
         "created_at": 7,
         "tags": ["app:1", "app:latest"],
+        "digests": ["app@sha256:1dc8"],
       }] },
     })
   );
@@ -806,6 +845,73 @@ async fn settings_can_be_saved_during_a_scan() {
   *agent.hold.lock().unwrap() = false;
   let update = poll_update_until_complete(&running.id).await.unwrap();
   assert!(update.success, "{}", text(&update));
+}
+
+/// The rotation ends the connection: a scan which started meanwhile
+/// would lose its answer, and go on at the agent for up to half an
+/// hour.
+#[tokio::test]
+#[ignore = "needs a throwaway MongoDB at KOMODO_TEST_MONGO_URI"]
+async fn nothing_starts_during_a_key_rotation() {
+  let (server, agent, scan) = scanned_server("disk_rotation").await;
+  agent.will(Answer::Err("not in this test"));
+  *agent.hold.lock().unwrap() = true;
+  let rotating = tokio::spawn({
+    let server = server.clone();
+    async move { resource::rotate_server_keys(&server).await }
+  });
+  while agent.asked().len() < 2 {
+    tokio::time::sleep(Duration::from_millis(10)).await;
+  }
+  let updates = stored_updates().await;
+  for request in [
+    scan_request(&server),
+    clean_request(&server, &scan.id, &[(DiskItemKind::Image, "i1")]),
+  ] {
+    let e = start(request).await.err().unwrap();
+    assert_eq!(e.status, StatusCode::CONFLICT);
+    assert_eq!(
+      e.error.to_string(),
+      "A key rotation is already running on web-1. Try again when it is done."
+    );
+  }
+  assert_eq!(stored_updates().await, updates);
+  assert_eq!(agent.asked().len(), 2);
+  save_region(&server).await.unwrap();
+
+  // Free again, also after one which failed.
+  *agent.hold.lock().unwrap() = false;
+  assert!(rotating.await.unwrap().is_err());
+  agent.will(Answer::Ok(found()));
+  assert!(run(scan_request(&server)).await.unwrap().success);
+}
+
+/// The browser went away before its request was answered.
+#[tokio::test]
+#[ignore = "needs a throwaway MongoDB at KOMODO_TEST_MONGO_URI"]
+async fn a_dropped_request_leaves_the_server_free() {
+  let (server, agent, scan) = scanned_server("disk_dropped").await;
+  let state = action_states()
+    .server
+    .get_or_insert_default(&server.id)
+    .await;
+  let asked = agent.asked().len();
+  for request in [
+    scan_request(&server),
+    clean_request(&server, &scan.id, &[(DiskItemKind::Image, "i1")]),
+  ] {
+    let mut request = inner_handler(request, admin());
+    // Until it has the server and waits for the database.
+    while !state.busy().unwrap() {
+      assert!(futures_util::poll!(&mut request).is_pending());
+      tokio::task::yield_now().await;
+    }
+    drop(request);
+    assert!(!state.busy().unwrap());
+  }
+  assert_eq!(agent.asked().len(), asked);
+  agent.will(Answer::Ok(found()));
+  assert!(run(scan_request(&server)).await.unwrap().success);
 }
 
 #[tokio::test]
@@ -1190,6 +1296,7 @@ fn the_log_has_the_lines_the_ui_reads() {
       item(Volume, "c", 8_400_000, &[]),
       item(Volume, "d", 8_400_000, &[]),
       item(Volume, "e", 8_400_000, &[]),
+      item(BuildCache, "build-cache", 1000, &[]),
     ],
     ..Default::default()
   };
@@ -1205,13 +1312,14 @@ fn the_log_has_the_lines_the_ui_reads() {
         "kind": "Volume", "id": "d",
         "outcome": { "Failed": { "error": "Docker said (409): deleted" } },
       },
+      { "kind": "BuildCache", "id": "build-cache", "outcome": "Deleted" },
     ],
     "free_before": 500_100_000_000i64,
     "free_after": 501_200_000_000i64,
   }))
   .unwrap();
-  let (log, gone) = cleanup_log(&scan, &[0, 1, 2, 3, 4], &res);
-  assert_eq!(gone, [0, 2]);
+  let (log, gone) = cleanup_log(&scan, &[0, 1, 2, 3, 4, 5], &res);
+  assert_eq!(gone, [0, 2, 5]);
   assert_eq!(
     log.stdout.lines().collect::<Vec<_>>(),
     [
@@ -1220,10 +1328,11 @@ fn the_log_has_the_lines_the_ui_reads() {
       "Volume c (8.4 MB): was already gone",
       "Volume d (8.4 MB): failed, Docker said (409): deleted",
       "Volume e (8.4 MB): unknown, the agent didn't report it. It may be deleted",
+      "Build cache, also what was added since the scan (1.0 kB): deleted",
       "Free space before: 500.1 GB, after: 501.2 GB",
     ]
   );
-  assert_eq!(log.stderr, "Not deleted, or not known to be: 3 of 5");
+  assert_eq!(log.stderr, "Not deleted, or not known to be: 3 of 6");
 }
 
 #[test]

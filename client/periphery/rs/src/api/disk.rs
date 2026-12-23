@@ -60,6 +60,10 @@ pub struct CleanItem {
   /// deleted.
   #[serde(default)]
   pub tags: Vec<String>,
+  /// [DiskItem::digests]. An image which was pulled by another digest
+  /// since is not deleted. Not checked when it is None.
+  #[serde(default)]
+  pub digests: Option<Vec<String>>,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone)]
@@ -95,7 +99,7 @@ pub enum CleanOutcome {
     by: String,
   },
   /// Not deleted: it is another volume with the same name, or the
-  /// image got a tag since the scan.
+  /// image got a tag, or was pulled by its digest, since the scan.
   Changed,
   /// Not deleted, or Docker didn't confirm it.
   Failed {

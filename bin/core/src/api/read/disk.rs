@@ -37,7 +37,8 @@ impl Resolve<ReadArgs> for ListDiskScanSummaries {
     self,
     _: &ReadArgs,
   ) -> mogh_error::Result<ListDiskScanSummariesResponse> {
-    Ok(store::list_summaries(servers().await?).await?)
+    let ids = servers().await?.map(|(id, _)| id);
+    Ok(store::list_summaries(ids).await?)
   }
 }
 

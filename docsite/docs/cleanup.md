@@ -39,7 +39,7 @@ The column **If deleted** says what you lose:
 
 | Text | Meaning |
 |---|---|
-| Safe, gets rebuilt | cache. The next build takes longer |
+| Safe, gets rebuilt | cache, also the downloads that builds keep in cache mounts (`RUN --mount=type=cache`). The next build takes longer |
 | Loses its logs and files | a stopped container. Its volumes stay, and show up in the next scan |
 | Was pulled from docker.io | Docker says the image was downloaded from there. Komodo doesn't check that it still can be |
 | Built here, may be the only copy | nobody may be able to get this image back |
@@ -58,6 +58,9 @@ Some rows stand for several items:
 The agent looks at each item again right before deleting it, and leaves it alone if anything changed since the scan: a container
 that was started again, an image a container uses now, a volume that was created anew under the same name.
 It never uses Docker's force option.
+
+Docker's build cache is one item, and Docker can't be told to delete only what the scan saw of it. So everything goes that no build
+is using at that moment, also what was added since the scan.
 
 Each server's cleanup is one entry in **Updates**. It lists every item with its result, and the free space before and after. The entry counts as
 failed when anything wasn't deleted, so have a look: "kept, it was started again" is a good failure.

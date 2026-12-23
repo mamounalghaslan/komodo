@@ -358,13 +358,14 @@ test("the result of a cleanup tells about all but the deleted", () => {
         "Volume c (8.4 MB): was already gone",
         "Volume d (8.4 MB): failed, Docker said (409): deleted",
         "Volume e (8.4 MB): unknown, the agent didn't report it. It may be deleted",
+        "Build cache, also what was added since the scan (1.0 kB): deleted",
         "Free space before: 500.1 GB, after: 501.2 GB",
       ].join("\n"),
-      { stderr: "Not deleted, or not known to be: 3 of 5" },
+      { stderr: "Not deleted, or not known to be: 3 of 6" },
     ),
   );
   assert.deepEqual(result, {
-    deleted: 1,
+    deleted: 2,
     others: [
       "Image b:1, b:2: kept, the container x uses it",
       "Volume c: was already gone",

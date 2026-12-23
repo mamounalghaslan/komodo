@@ -160,6 +160,13 @@ function Confirm({
             </Stack>
           </ScrollArea.Autosize>
         )}
+        {items.some(({ kind }) => kind === Types.DiskItemKind.BuildCache) && (
+          <Text c="dimmed" size="sm">
+            Of the build cache, everything goes that no build is using then:
+            also what was added since the scan, and the downloads that builds
+            keep in cache mounts. The next builds take longer.
+          </Text>
+        )}
         {outdated && (
           <Text c="red" role="alert">
             Something changed since you selected: there is a newer scan, or an

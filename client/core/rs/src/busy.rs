@@ -13,7 +13,7 @@ pub trait Busy {
 
 impl Busy for ServerActionState {
   fn busy(&self) -> bool {
-    self.scanning_disk || self.cleaning_disk
+    self.scanning_disk || self.cleaning_disk || self.rotating_keys
   }
 }
 

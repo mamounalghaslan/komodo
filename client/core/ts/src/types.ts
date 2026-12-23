@@ -380,6 +380,8 @@ export interface ServerActionState {
 	scanning_disk: boolean;
 	/** Server currently deleting what a disk scan found. */
 	cleaning_disk: boolean;
+	/** Server currently switching to a new key. */
+	rotating_keys: boolean;
 }
 
 export type GetServerActionStateResponse = ServerActionState;
@@ -2011,6 +2013,11 @@ export interface DiskItem {
 	name?: string;
 	/** All tags of an image. */
 	tags?: string[];
+	/**
+	 * The digests of an image in the registries it was pulled from or
+	 * pushed to. None when they aren't known, eg. in an older scan.
+	 */
+	digests?: string[];
 	/** How many objects this is: 1, except for the build cache. */
 	count: number;
 	/** What deleting it frees, in bytes. */

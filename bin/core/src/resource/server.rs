@@ -125,7 +125,8 @@ impl super::KomodoResource for Server {
       .busy()
   }
 
-  /// A disk scan, which can take half an hour, only reads.
+  /// A disk scan, which can take half an hour, only reads. A key
+  /// rotation keeps what was saved meanwhile.
   async fn busy_for_update(id: &String) -> anyhow::Result<bool> {
     let mut state = action_states()
       .server
@@ -134,6 +135,7 @@ impl super::KomodoResource for Server {
       .unwrap_or_default()
       .get()?;
     state.scanning_disk = false;
+    state.rotating_keys = false;
     Ok(komodo_client::busy::Busy::busy(&state))
   }
 
@@ -595,9 +597,14 @@ pub enum ServerKeyRotation {
 pub async fn rotate_server_keys(
   server: &Server,
 ) -> anyhow::Result<ServerKeyRotation> {
-  if let Some(running) = disk::running_on(&server.id).await? {
-    return Ok(ServerKeyRotation::DiskWork(running));
-  }
+  // Kept until the end, so no scan or cleanup starts meanwhile.
+  let _reservation =
+    match disk::reserve_for_key_rotation(server).await? {
+      Ok(reservation) => reservation,
+      Err(running) => {
+        return Ok(ServerKeyRotation::DiskWork(running));
+      }
+    };
   let periphery = periphery_client(server).await?;
   // A Periphery before v2.4 doesn't answer the first request of the
   // rotation, which fails after 10 s: in the daily rotation of all
@@ -1120,6 +1127,60 @@ mod tests {
   /// A server template of 2.4 is no server: Core lists it nowhere,
   /// connects to it nowhere, and leaves its document alone. Its name
   /// stays taken, with an error which says by what.
+  /// The alerts of a deleted server are closed. Those which were
+  /// closed before keep their time: they are deleted some time after
+  /// it.
+  #[tokio::test]
+  #[ignore = "needs a throwaway MongoDB at KOMODO_TEST_MONGO_URI"]
+  async fn deleting_a_server_closes_only_its_open_alerts() {
+    use komodo_client::entities::{alert::Alert, user::system_user};
+
+    crate::encryption::init_test_keys();
+    let db =
+      crate::state::init_test_db_client("server_delete_alerts").await;
+    let server = Server {
+      id: ObjectId::new().to_hex(),
+      name: String::from("web-1"),
+      ..Default::default()
+    };
+    db.servers.insert_one(&server).await.unwrap();
+    let alert = |server_id: &str, resolved_ts: Option<i64>| Alert {
+      target: ResourceTarget::Server(server_id.to_string()),
+      resolved: resolved_ts.is_some(),
+      resolved_ts,
+      ..Default::default()
+    };
+    db.alerts
+      .insert_many([
+        alert(&server.id, Some(5)),
+        alert(&server.id, None),
+        alert("another", None),
+      ])
+      .await
+      .unwrap();
+    let started = komodo_timestamp();
+    crate::resource::delete::<Server>(&server.id, system_user())
+      .await
+      .unwrap();
+    let alerts = database::mungos::find::find_collect(
+      &db.alerts,
+      doc! {},
+      database::mungos::mongodb::options::FindOptions::builder()
+        .sort(doc! { "_id": 1 })
+        .build(),
+    )
+    .await
+    .unwrap();
+    let [closed, open, other] = alerts.try_into().unwrap();
+    assert_eq!(
+      (closed.resolved, closed.resolved_ts),
+      (true, Some(5))
+    );
+    assert!(open.resolved);
+    assert!(open.resolved_ts.unwrap() >= started);
+    assert_eq!((other.resolved, other.resolved_ts), (false, None));
+  }
+
   #[tokio::test]
   #[ignore = "needs a throwaway MongoDB at KOMODO_TEST_MONGO_URI"]
   async fn templates_are_no_servers_on_mongodb() {

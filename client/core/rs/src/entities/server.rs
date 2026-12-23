@@ -267,6 +267,8 @@ pub struct ServerActionState {
   pub scanning_disk: bool,
   /// Server currently deleting what a disk scan found.
   pub cleaning_disk: bool,
+  /// Server currently switching to a new key.
+  pub rotating_keys: bool,
 }
 
 #[typeshare]

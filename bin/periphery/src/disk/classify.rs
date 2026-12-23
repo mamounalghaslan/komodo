@@ -2,8 +2,9 @@
 
 use std::collections::HashMap;
 
-use komodo_client::entities::disk_scan::{
-  DiskItem, DiskItemKind, ImageOrigin,
+use komodo_client::entities::{
+  disk_scan::{DiskItem, DiskItemKind, ImageOrigin},
+  komodo_timestamp,
 };
 
 use crate::docker::COMPOSE_PROJECT_LABEL;
@@ -17,6 +18,10 @@ const GITLAB_RUNNER_LABEL: &str = "com.gitlab.gitlab-runner";
 
 /// The id of the one item which is all the build cache.
 pub const BUILD_CACHE_ID: &str = "build-cache";
+
+/// How long after its creation a container may still be started by
+/// what created it.
+const START_LIMIT_MS: i64 = 60 * 60 * 1000;
 
 /// What decides if a container is unused, and what it uses.
 #[derive(Debug, Clone, Default)]
@@ -94,9 +99,20 @@ impl ContainerDetail {
 }
 
 /// Whether the container needs its image: it runs, is paused or
-/// restarts. So does one in a state not known here.
+/// restarts, or may be about to start. So does one in a state not
+/// known here.
 pub fn is_in_use(container: &ContainerDetail) -> bool {
-  !is_stopped(&container.state)
+  !is_stopped(&container.state) || may_start_soon(container)
+}
+
+/// Whether it was created only just now, or nobody knows when, and
+/// never started. Compose creates all containers first, and starts
+/// each when those it depends on are healthy.
+pub fn may_start_soon(container: &ContainerDetail) -> bool {
+  container.state == "created"
+    && container.created_at.is_none_or(|created_at| {
+      komodo_timestamp() - created_at < START_LIMIT_MS
+    })
 }
 
 /// Whether a container in this state neither runs nor will continue
@@ -328,6 +344,7 @@ pub fn waste(
       blocked_by,
       origin: images.get(&image.id).copied().unwrap_or_default(),
       tags: image.repo_tags,
+      digests: image.repo_digests,
       ..item(DiskItemKind::Image, image.id)
     });
   }
@@ -383,6 +400,7 @@ fn item(kind: DiskItemKind, id: String) -> DiskItem {
     id,
     name: String::new(),
     tags: Vec::new(),
+    digests: None,
     count: 1,
     bytes: 0,
     project: None,
@@ -410,6 +428,7 @@ mod tests {
       name: id.to_string(),
       image_id: APP.to_string(),
       state: state.to_string(),
+      created_at: Some(1000),
       ..Default::default()
     }
   }
@@ -471,6 +490,29 @@ mod tests {
       let items = scan(std::slice::from_ref(used));
       assert!(ids(&items, DiskItemKind::Image).is_empty());
     }
+  }
+
+  /// Compose creates all containers first, and starts one when those
+  /// it depends on are healthy.
+  #[test]
+  fn a_container_created_just_now_is_not_waste() {
+    let found = |state: &str, created_at: Option<i64>| {
+      let mut container = container("web", state);
+      container.created_at = created_at;
+      let items = scan(&[container]);
+      (
+        ids(&items, DiskItemKind::Container).len(),
+        ids(&items, DiskItemKind::Image).len(),
+      )
+    };
+    let ago =
+      |minutes: i64| Some(komodo_timestamp() - minutes * 60 * 1000);
+    // Nor is its image. The clock may have been set back.
+    for created_at in [ago(0), ago(59), ago(-5), None] {
+      assert_eq!(found("created", created_at), (0, 0));
+    }
+    assert_eq!(found("created", ago(61)), (1, 1));
+    assert_eq!(found("exited", ago(0)), (1, 1));
   }
 
   #[test]
@@ -552,6 +594,8 @@ mod tests {
     assert_eq!(image.blocked_by, ["first", "second", "never"]);
     assert_eq!(image.last_used_at, Some(3000));
     assert_eq!(image.tags, ["app:1", "app:latest"]);
+    let digest = String::from("registry.example.com/app@sha256:app");
+    assert_eq!(image.digests, Some(vec![digest]));
     // Without such a container, its last use is unknown.
     let items = scan(&[]);
     assert!(items[0].blocked_by.is_empty());

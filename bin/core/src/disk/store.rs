@@ -21,7 +21,7 @@ use komodo_client::entities::{
   },
   komodo_timestamp,
 };
-use serde::Deserialize;
+use serde::{Deserialize, de::DeserializeOwned};
 
 use crate::state::db_client;
 
@@ -34,18 +34,27 @@ pub async fn insert(scan: &DiskScan) -> anyhow::Result<()> {
   Ok(())
 }
 
-/// The latest scan of the server which didn't fail, as stored. One
-/// which can't be read is logged and passed over: it must not hide the
-/// ones before it, or the other servers.
+/// The latest scan of the server which didn't fail, as stored.
 pub async fn latest_good(
   server_id: &str,
 ) -> anyhow::Result<Option<DiskScan>> {
+  find_latest_good(server_id, doc! {}).await
+}
+
+/// [latest_good], or only the `fields` of it when there are any. One
+/// which can't be read is logged and passed over: it must not hide the
+/// ones before it, or the other servers.
+async fn find_latest_good<T: DeserializeOwned>(
+  server_id: &str,
+  fields: Document,
+) -> anyhow::Result<Option<T>> {
   let scans = db_client().disk_scans.clone_with_type::<Document>();
   let mut filter = doc! { "server_id": server_id, "error": null };
   loop {
     let Some(document) = scans
       .find_one(filter.clone())
       .sort(doc! { "started_at": -1 })
+      .projection(fields.clone())
       .await
       .context("Failed to query the latest scan")?
     else {
@@ -81,26 +90,63 @@ pub async fn list_latest(
   Ok(scans.into_iter().flatten().collect())
 }
 
-/// The summaries of the `servers` (id and name) which were scanned.
+/// The summaries of the servers with these ids which were scanned.
 pub async fn list_summaries(
-  servers: impl IntoIterator<Item = (String, String)>,
+  servers: impl IntoIterator<Item = String>,
 ) -> anyhow::Result<Vec<DiskScanSummary>> {
   let summaries =
-    try_join_all(servers.into_iter().map(|(id, name)| async move {
-      // Summed from the items like for the page which lists them:
-      // both show the same number.
-      let good = latest_good(&id).await?;
+    try_join_all(servers.into_iter().map(|id| async move {
+      let bytes = latest_bytes(&id).await?;
       let failed = latest_failure(&id).await?;
-      anyhow::Ok((good.is_some() || failed.is_some()).then(|| {
+      anyhow::Ok((bytes.is_some() || failed.is_some()).then_some(
         DiskScanSummary {
           server_id: id,
-          bytes: good.map(|scan| current(scan, name).totals.bytes),
+          bytes,
           failed,
-        }
-      }))
+        },
+      ))
     }))
     .await?;
   Ok(summaries.into_iter().flatten().collect())
+}
+
+/// What can be freed on the server by its latest good scan. Summed
+/// from the items like for the page which lists them: both show the
+/// same number. Reads no more of them, as a scan can be megabytes.
+async fn latest_bytes(
+  server_id: &str,
+) -> anyhow::Result<Option<i64>> {
+  #[derive(Deserialize)]
+  struct Found {
+    #[serde(default)]
+    items: Vec<FoundItem>,
+  }
+  #[derive(Deserialize)]
+  struct FoundItem {
+    /// A scan with a kind not known here is passed over for the page
+    /// too.
+    #[serde(rename = "kind")]
+    _kind: DiskItemKind,
+    #[serde(default)]
+    bytes: i64,
+    #[serde(default)]
+    deleted_at: Option<i64>,
+  }
+  let fields = doc! {
+    "started_at": 1,
+    "items.kind": 1,
+    "items.bytes": 1,
+    "items.deleted_at": 1,
+  };
+  let scan = find_latest_good::<Found>(server_id, fields).await?;
+  Ok(scan.map(|scan| {
+    scan
+      .items
+      .iter()
+      .filter(|item| item.deleted_at.is_none())
+      .map(|item| item.bytes)
+      .sum()
+  }))
 }
 
 /// The latest scan of the server, if that is one which failed. The

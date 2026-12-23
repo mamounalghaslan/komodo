@@ -25,6 +25,10 @@ pub struct RawImage {
   pub id: String,
   #[serde(default, deserialize_with = "null_as_default")]
   pub repo_tags: Vec<String>,
+  /// None when they are left out. That isn't "none", which Docker 24
+  /// writes as `null`.
+  #[serde(default, deserialize_with = "null_as_none_of_them")]
+  pub repo_digests: Option<Vec<String>>,
   #[serde(default, deserialize_with = "null_as_default")]
   pub labels: HashMap<String, String>,
   /// Unix timestamp in seconds.
@@ -146,6 +150,16 @@ where
   T: Default + Deserialize<'de>,
 {
   Ok(Option::deserialize(deserializer)?.unwrap_or_default())
+}
+
+/// [null_as_default] of a list which may also be left out.
+fn null_as_none_of_them<'de, D>(
+  deserializer: D,
+) -> Result<Option<Vec<String>>, D::Error>
+where
+  D: Deserializer<'de>,
+{
+  null_as_default(deserializer).map(Some)
 }
 
 /// The id of a container's image, empty when the container has none.
@@ -282,6 +296,7 @@ impl RawUsage {
     for image in &mut self.images {
       if let Some(listed) = images.remove(bare_id(&image.id)) {
         image.repo_tags = listed.repo_tags;
+        image.repo_digests = listed.repo_digests;
         image.labels = listed.labels;
         image.created = listed.created;
       }
@@ -464,6 +479,7 @@ mod tests {
       serde_json::from_value(json!({
         "Id": id,
         "RepoTags": ["localhost/app:1", "localhost/app:2"],
+        "RepoDigests": ["localhost/app@sha256:1dc8"],
         "Labels": { "com.docker.compose.project": "app" },
         "Created": 1798012822,
       }))
@@ -482,6 +498,10 @@ mod tests {
       ["localhost/app:1", "localhost/app:2"]
     );
     assert_eq!(
+      usage.images[0].repo_digests,
+      Some(vec![String::from("localhost/app@sha256:1dc8")])
+    );
+    assert_eq!(
       usage.images[0].labels["com.docker.compose.project"],
       "app"
     );
@@ -495,6 +515,23 @@ mod tests {
     );
     // Not in the list (anymore): kept as it is.
     assert_eq!(usage.volumes[1].name, "runner-abc-cache-def");
+  }
+
+  /// Left out isn't "none", which Docker 24 writes as `null`.
+  #[test]
+  fn digests_left_out_are_not_known() {
+    let digests = |image: Value| {
+      serde_json::from_value::<RawImage>(image)
+        .unwrap()
+        .repo_digests
+    };
+    assert_eq!(digests(json!({ "Id": "a" })), None);
+    for none in [json!(null), json!([])] {
+      assert_eq!(
+        digests(json!({ "Id": "a", "RepoDigests": none })),
+        Some(Vec::new())
+      );
+    }
   }
 
   #[test]

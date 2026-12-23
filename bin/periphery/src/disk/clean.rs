@@ -17,7 +17,10 @@ use serde::Deserialize;
 
 use super::{
   DockerApi, DockerInfo, RUNNING,
-  classify::{BUILD_CACHE_ID, image_users, is_in_use, volume_users},
+  classify::{
+    BUILD_CACHE_ID, image_users, is_in_use, may_start_soon,
+    volume_users,
+  },
   current_docker_disk, docker_host, is_image_reference, run_alone,
   usage::{RawVolume, bare_id, parse_build_cache, unix_ms},
 };
@@ -192,6 +195,11 @@ async fn clean_container(
   else {
     return Ok(CleanOutcome::AlreadyGone);
   };
+  if may_start_soon(container) {
+    return Err(anyhow!(
+      "It was created less than an hour ago (or Docker doesn't tell when), so it may be about to start"
+    ));
+  }
   if is_in_use(container) {
     return Ok(CleanOutcome::InUse {
       by: container.name.clone(),
@@ -223,11 +231,10 @@ async fn clean_image(
       return Err(anyhow!("Docker answered with image {}", image.id));
     }
     let names = image.names();
-    // Someone gave it a tag since the scan, or gave one back. A digest
-    // is no tag, and the scan doesn't have it.
+    // Someone gave it a tag since the scan, gave one back, or pulled
+    // it by its digest, eg. for a Compose file which names that.
     if names.iter().any(|name| {
-      removed_tags.contains(name)
-        || !(name.contains('@') || item.tags.contains(name))
+      removed_tags.contains(name) || !was_scanned(item, &image, name)
     }) {
       return Ok(CleanOutcome::Changed);
     }
@@ -300,6 +307,23 @@ async fn clean_image(
     }
   }
   Err(anyhow!("Its tags keep changing"))
+}
+
+/// Whether the image had this one of its names when it was scanned.
+fn was_scanned(
+  item: &CleanItem,
+  image: &TaggedImage,
+  name: &String,
+) -> bool {
+  // Docker 29 lists a digest it was pulled by among the tags, in the
+  // scan too.
+  if image.repo_tags.iter().flatten().any(|tag| tag == name) {
+    return item.tags.contains(name);
+  }
+  item
+    .digests
+    .as_ref()
+    .is_none_or(|digests| digests.contains(name))
 }
 
 /// By an id or a name.
@@ -496,6 +520,7 @@ mod tests {
       id: id.to_string(),
       created_at: None,
       tags: Vec::new(),
+      digests: None,
     }
   }
 
@@ -913,6 +938,116 @@ mod tests {
     assert_eq!(clean(&[], json!(["<none>:<none>"])).await, deleted);
   }
 
+  /// Eg. for a Compose file which names the image by its digest. The
+  /// answers are those of Docker 24, which lists the digest apart from
+  /// the tags, and of Docker 29, where it is one of the tags.
+  #[tokio::test]
+  async fn an_image_pulled_by_its_digest_since_the_scan_stays() {
+    const DIGEST: &str = "registry.example.com/app@sha256:1dc8";
+    const OWN: &str = "app@sha256:1dc8";
+    let clean = async |tags: &[&str],
+                       digests: Option<&[&str]>,
+                       now: (Value, Value)| {
+      let docker =
+        FakeDocker::start_with_status(move |request, _| {
+          if request.starts_with("GET /images/")
+            && request.ends_with("/json")
+          {
+            let (tags, digests) = &now;
+            return (
+              200,
+              json!({ "Id": app(), "RepoTags": tags,
+                "RepoDigests": digests }),
+            );
+          }
+          if request.starts_with("DELETE ") {
+            return (200, json!([{ "Deleted": app() }]));
+          }
+          has_one_of_each(request)
+        })
+        .await;
+      let item = CleanItem {
+        digests: digests.map(|digests| {
+          digests.iter().map(ToString::to_string).collect()
+        }),
+        ..image_item(&app(), tags)
+      };
+      let outcome =
+        outcomes(&docker.host, vec![item]).await.remove(0);
+      (outcome, deletions(&docker).len())
+    };
+    let changed = (CleanOutcome::Changed, 0);
+    let deleted = (CleanOutcome::Deleted, 1);
+
+    let old = || (json!(["app:1"]), json!([DIGEST]));
+    assert_eq!(clean(&["app:1"], Some(&[]), old()).await, changed);
+    assert_eq!(
+      clean(&["app:1"], Some(&[DIGEST]), old()).await,
+      deleted
+    );
+    // A scan which doesn't tell the digests.
+    assert_eq!(clean(&["app:1"], None, old()).await, deleted);
+    // The digest which comes with a tag is no other name.
+    let pushed = (json!(["app:1"]), json!([OWN]));
+    assert_eq!(clean(&["app:1"], Some(&[]), pushed).await, deleted);
+
+    for (name, digests) in
+      [(DIGEST, json!([OWN, DIGEST])), (OWN, json!([OWN]))]
+    {
+      let new = || (json!(["app:1", name]), digests.clone());
+      assert_eq!(
+        clean(&["app:1"], Some(&[OWN]), new()).await,
+        changed,
+        "{name}"
+      );
+      assert_eq!(
+        clean(&["app:1", name], Some(&[OWN]), new()).await,
+        deleted,
+        "{name}"
+      );
+    }
+  }
+
+  /// Compose creates all containers first, and starts one when those
+  /// it depends on are healthy.
+  #[tokio::test]
+  async fn a_container_created_just_now_is_not_deleted() {
+    let now = komodo_client::entities::komodo_timestamp() / 1000;
+    let clean = async |state: &'static str, created: Value| {
+      let id = "c".repeat(64);
+      let container = item(DiskItemKind::Container, &id);
+      let docker =
+        FakeDocker::start_with_status(move |request, _| {
+          if request == "GET /containers/json?all=1" {
+            return (
+              200,
+              json!([{ "Id": id, "Names": ["/web"], "State": state,
+                "ImageID": "sha256:other", "Created": created,
+                "Mounts": [] }]),
+            );
+          }
+          has_one_of_each(request)
+        })
+        .await;
+      let outcome =
+        outcomes(&docker.host, vec![container]).await.remove(0);
+      (outcome, deletions(&docker).len())
+    };
+    for created in [json!(now), json!(now - 59 * 60), json!(0)] {
+      let (outcome, deletions) =
+        clean("created", created.clone()).await;
+      let CleanOutcome::Failed { error } = outcome else {
+        panic!("{created}: {outcome:?}");
+      };
+      assert!(error.contains("may be about to start"), "{error}");
+      assert_eq!(deletions, 0, "{created}");
+    }
+    let deleted = (CleanOutcome::Deleted, 1);
+    let hour_ago = json!(now - 61 * 60);
+    assert_eq!(clean("created", hour_ago).await, deleted);
+    assert_eq!(clean("exited", json!(now)).await, deleted);
+  }
+
   #[tokio::test]
   async fn an_image_others_are_built_on_keeps_its_tags() {
     let (result, deletions) = clean_app(&["app:1"], |request, _| {
@@ -1269,7 +1404,8 @@ mod tests {
     /// builder does for each step. Returns its id and its tag, and
     /// leaves no container.
     async fn child_image(&self, image: &str) -> (String, String) {
-      let container = self.container("build", image, json!({})).await;
+      let container =
+        self.stopped_container("build", image, json!({})).await;
       let path = format!(
         "/commit?container={container}&repo={}&tag=child",
         self.name
@@ -1314,6 +1450,20 @@ mod tests {
         }
       }
       self.delete_later(format!("/containers/{id}?force=true"));
+      id
+    }
+
+    /// A container which ran and stopped: one which was only created
+    /// may be about to start.
+    async fn stopped_container(
+      &self,
+      suffix: &str,
+      image: &str,
+      host_config: Value,
+    ) -> String {
+      let id = self.container(suffix, image, host_config).await;
+      self.start(&id).await;
+      self.kill(&id).await;
       id
     }
 
@@ -1420,6 +1570,32 @@ mod tests {
       let container =
         docker.get(&format!("/containers/{id}/json")).await;
       assert_eq!(container["State"]["Status"], "running");
+    })
+    .await;
+  }
+
+  /// As compose leaves it until what it depends on is healthy.
+  #[tokio::test]
+  #[ignore = "needs a throwaway Docker daemon at KOMODO_TEST_DOCKER_HOST"]
+  async fn a_container_created_just_now_survives_with_its_image() {
+    TestDocker::run(async |docker| {
+      let image = docker.image().await;
+      let id = docker.container("web", &image, json!({})).await;
+      let outcomes = docker
+        .clean(vec![
+          item(Container, &id),
+          docker.image_item(&image).await,
+        ])
+        .await;
+      assert!(
+        matches!(outcomes[0], CleanOutcome::Failed { .. }),
+        "{outcomes:?}"
+      );
+      assert_eq!(
+        outcomes[1],
+        in_use(&format!("{}-web", docker.name))
+      );
+      docker.start(&id).await;
     })
     .await;
   }
@@ -1611,7 +1787,7 @@ mod tests {
     TestDocker::run(async |docker| {
       let image = docker.image().await;
       let container =
-        docker.container("old", &image, json!({})).await;
+        docker.stopped_container("old", &image, json!({})).await;
       let response = clean_host(
         &docker.host,
         vec![
@@ -1646,7 +1822,7 @@ mod tests {
       let volume = docker.volume("data").await;
       let binds =
         json!({ "Binds": [format!("{}:/data", volume.id)] });
-      let id = docker.container("db", &image, binds).await;
+      let id = docker.stopped_container("db", &image, binds).await;
       let path = format!("/containers/{id}/json");
       let container = docker.get(&path).await;
       let volumes = container["Mounts"]
@@ -1677,7 +1853,8 @@ mod tests {
       let binds = json!({ "Binds": [format!("{}:/data", used.id)] });
       let running = docker.container("web", &image, binds).await;
       docker.start(&running).await;
-      let stopped = docker.container("old", &image, json!({})).await;
+      let stopped =
+        docker.stopped_container("old", &image, json!({})).await;
       let outcomes = docker
         .clean(vec![
           item(Container, &running),
@@ -1719,7 +1896,7 @@ mod tests {
       let image = docker.image().await;
       let volume = docker.volume("data").await;
       let container =
-        docker.container("old", &image, json!({})).await;
+        docker.stopped_container("old", &image, json!({})).await;
       let items = vec![
         item(Container, &container),
         docker.image_item(&image).await,
@@ -1729,6 +1906,7 @@ mod tests {
           id: format!("{}-never", docker.name),
           created_at: Some(1),
           tags: Vec::new(),
+          digests: None,
         },
       ];
       let outcomes = docker.clean(items.clone()).await;

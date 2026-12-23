@@ -11,7 +11,8 @@ description: The two daily jobs, and the keys Core and the agents know each othe
 | Rotate server keys | 06:00 | gives every online server a new key |
 
 In **Settings > Jobs** you can switch each on or off, change its time, run it now, and see how the last run went. Times are in Core's
-time zone (`TZ` in `core.env`). If Core isn't running at that time, the run is skipped until the next day.
+time zone (`TZ` in `core.env`). If Core isn't running at that time, the run is skipped until the next day. It isn't made up for,
+so look there now and then: it shows when the last run was.
 
 Each run is an entry in **Updates**.
 

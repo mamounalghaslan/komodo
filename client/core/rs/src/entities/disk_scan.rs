@@ -64,6 +64,10 @@ pub struct DiskItem {
   /// All tags of an image.
   #[serde(default)]
   pub tags: Vec<String>,
+  /// The digests of an image in the registries it was pulled from or
+  /// pushed to. None when they aren't known, eg. in an older scan.
+  #[serde(default)]
+  pub digests: Option<Vec<String>>,
   /// How many objects this is: 1, except for the build cache.
   #[serde(default = "default_count")]
   pub count: u32,

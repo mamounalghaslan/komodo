@@ -58,11 +58,31 @@ pub async fn reserve_for_cleanup(
   reserve(server, |state| &mut state.cleaning_disk).await
 }
 
-/// Container operations may run meanwhile, and keep their counts.
+/// Keeps the server for a rotation of its keys. It ends the connection
+/// which a scan or cleanup would answer on. Gives what runs on the
+/// server ("A disk scan") when it can't be kept.
+pub async fn reserve_for_key_rotation(
+  server: &Server,
+) -> anyhow::Result<Result<Reservation, &'static str>> {
+  try_reserve(server, |state| &mut state.rotating_keys).await
+}
+
 async fn reserve(
   server: &Server,
   flag: fn(&mut ServerActionState) -> &mut bool,
 ) -> anyhow::Result<Reservation> {
+  try_reserve(server, flag).await?.map_err(|running| {
+    conflict(format!(
+      "{running} is already running on {}. Try again when it is done.",
+      server.name
+    ))
+  })
+}
+
+async fn try_reserve(
+  server: &Server,
+  flag: fn(&mut ServerActionState) -> &mut bool,
+) -> anyhow::Result<Result<Reservation, &'static str>> {
   let state = action_states()
     .server
     .get_or_insert_default(&server.id)
@@ -72,34 +92,20 @@ async fn reserve(
     move |state| *flag(state) = false,
   );
   let state = state.get()?;
-  reserved.map_err(|_| {
-    conflict(format!(
-      "{} is already running on {}. Try again when it is done.",
-      disk_work(&state).unwrap_or("Another operation"),
-      server.name
-    ))
-  })
+  Ok(reserved.map_err(|_| running(&state)))
 }
 
-/// What runs on the server's disk, as the start of a sentence.
-fn disk_work(state: &ServerActionState) -> Option<&'static str> {
+/// What runs on the server, as the start of a sentence.
+fn running(state: &ServerActionState) -> &'static str {
   if state.scanning_disk {
-    Some("A disk scan")
+    "A disk scan"
   } else if state.cleaning_disk {
-    Some("A disk cleanup")
+    "A disk cleanup"
+  } else if state.rotating_keys {
+    "A key rotation"
   } else {
-    None
-  }
-}
-
-/// The scan or cleanup which runs on the server ("A disk scan"), if
-/// any.
-pub async fn running_on(
-  server_id: &String,
-) -> anyhow::Result<Option<&'static str>> {
-  match action_states().server.get(server_id).await {
-    Some(state) => Ok(disk_work(&state.get()?)),
-    None => Ok(None),
+    // It ended just now.
+    "Another operation"
   }
 }
 
@@ -305,6 +311,7 @@ pub async fn clean(
       id: item.id.clone(),
       created_at: item.created_at,
       tags: item.tags.clone(),
+      digests: item.digests.clone(),
     })
     .collect();
   let res = match ask_agent(server, CleanDisk { items }).await {
@@ -377,8 +384,18 @@ fn cleanup_log(
       gone.push(index);
     }
     lines.push(format!(
-      "{} ({}): {}",
+      "{}{} ({}): {}",
       item_text(item),
+      // Docker can't be told to delete only what the scan saw.
+      if item.kind == DiskItemKind::BuildCache
+        && result.is_some_and(|result| {
+          result.outcome == CleanOutcome::Deleted
+        })
+      {
+        ", also what was added since the scan"
+      } else {
+        ""
+      },
       format_bytes(item.bytes),
       result.map_or_else(
         || {
@@ -424,7 +441,9 @@ fn result_text(result: &CleanResult) -> String {
       format!("kept, the container {by} uses it")
     }
     CleanOutcome::Changed if result.kind == DiskItemKind::Image => {
-      String::from("kept, it has another tag since the scan")
+      String::from(
+        "kept, it got another tag or was pulled by its digest since the scan",
+      )
     }
     CleanOutcome::Changed => String::from(
       "kept, it is another one with the same name since the scan",
