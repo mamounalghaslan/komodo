@@ -140,6 +140,12 @@ impl StatsClient {
     }
   }
 
+  /// The disks as they are now, not as of the last poll.
+  pub fn refresh_disks(&mut self) -> Vec<SingleDiskUsage> {
+    self.disks.refresh(true);
+    self.get_disks()
+  }
+
   fn get_disks(&self) -> Vec<SingleDiskUsage> {
     let config = periphery_config();
     self

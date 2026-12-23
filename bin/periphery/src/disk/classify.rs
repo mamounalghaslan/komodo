@@ -8,7 +8,9 @@ use komodo_client::entities::disk_scan::{
 
 use crate::docker::COMPOSE_PROJECT_LABEL;
 
-use super::usage::{RawContainer, RawUsage, bare_id, unix_ms};
+use super::usage::{
+  RawContainer, RawMount, RawUsage, bare_id, unix_ms,
+};
 
 /// The start of the labels GitLab Runner sets on its cache volumes.
 const GITLAB_RUNNER_LABEL: &str = "com.gitlab.gitlab-runner";
@@ -26,8 +28,7 @@ pub struct ContainerDetail {
   pub state: String,
   /// The names of the volumes it refers to.
   pub volumes: Vec<String>,
-  /// The references of the images it mounts, eg. `alpine:3.20`.
-  pub mounted_images: Vec<String>,
+  pub mounted_images: Vec<MountedImage>,
   pub project: Option<String>,
   /// Unix timestamp in milliseconds.
   pub created_at: Option<i64>,
@@ -36,8 +37,26 @@ pub struct ContainerDetail {
   pub finished_at: Option<i64>,
 }
 
-impl From<RawContainer> for ContainerDetail {
-  fn from(container: RawContainer) -> Self {
+/// An image which a container has mounted as a folder. Docker only
+/// keeps the text it was mounted by.
+#[derive(Debug, Clone, Default)]
+pub struct MountedImage {
+  /// The image which the text means now. None when it means none
+  /// anymore.
+  pub id: Option<String>,
+  /// Whether that is surely the mounted one. A tag may have moved to
+  /// another image since.
+  pub certain: bool,
+}
+
+impl ContainerDetail {
+  /// `mounts` are all its mounts, and `mounted_images` the images
+  /// among them.
+  pub fn new(
+    container: RawContainer,
+    mounts: &[RawMount],
+    mounted_images: Vec<MountedImage>,
+  ) -> Self {
     let RawContainer {
       id,
       names,
@@ -45,23 +64,23 @@ impl From<RawContainer> for ContainerDetail {
       state,
       mut labels,
       created,
-      mounts,
       ..
     } = container;
-    let mounted = |kind: &str| {
-      mounts
-        .iter()
-        .filter(|mount| mount.kind == kind && !mount.name.is_empty())
-        .map(|mount| mount.name.clone())
-        .collect()
-    };
     ContainerDetail {
       name: names
         .first()
         .map(|name| name.trim_start_matches('/').to_string())
         .unwrap_or_else(|| id.clone()),
-      volumes: mounted("volume"),
-      mounted_images: mounted("image"),
+      // Any name but an image's: Docker has more than one kind of
+      // volume.
+      volumes: mounts
+        .iter()
+        .filter(|mount| {
+          mount.image().is_none() && !mount.name.is_empty()
+        })
+        .map(|mount| mount.name.clone())
+        .collect(),
+      mounted_images,
       project: labels.remove(COMPOSE_PROJECT_LABEL),
       created_at: seconds_to_ms(created),
       finished_at: None,
@@ -75,25 +94,35 @@ impl From<RawContainer> for ContainerDetail {
 /// Whether the container needs its image: it runs, is paused or
 /// restarts. So does one in a state not known here.
 pub fn is_in_use(container: &ContainerDetail) -> bool {
-  !matches!(container.state.as_str(), "exited" | "dead" | "created")
+  !is_stopped(&container.state)
+}
+
+/// Whether a container in this state neither runs nor will continue
+/// by itself.
+pub fn is_stopped(state: &str) -> bool {
+  matches!(state, "exited" | "dead" | "created")
 }
 
 /// The containers which use an image, in any state. The image is
 /// unused when none of them [is_in_use].
+///
+/// A container in use which mounts an image, but maybe not the one its
+/// text means now, counts as a user of every image. Of an untagged
+/// image it always does: that is what a moved tag leaves behind, and
+/// Docker deletes it even while it is mounted.
 pub fn image_users<'a>(
   id: &'a str,
   tags: &'a [String],
   containers: &'a [ContainerDetail],
 ) -> impl Iterator<Item = &'a ContainerDetail> {
+  // A digest or `<none>` is no tag.
+  let untagged = !tags.iter().any(|tag| !tag.contains(['@', '<']));
   containers.iter().filter(move |container| {
     // By id, as the container may have been started from another tag.
     bare_id(&container.image_id) == bare_id(id)
       || container.mounted_images.iter().any(|mounted| {
-        bare_id(mounted) == bare_id(id)
-          || tags.iter().any(|tag| {
-            tag == mounted
-              || tag.strip_suffix(":latest") == Some(mounted)
-          })
+        mounted.id.as_deref().map(bare_id) == Some(bare_id(id))
+          || (is_in_use(container) && (untagged || !mounted.certain))
       })
   })
 }
@@ -124,7 +153,7 @@ fn is_ci_cache(name: &str, labels: &HashMap<String, String>) -> bool {
 }
 
 /// Docker writes 0 or the year 1 when it doesn't know the time.
-fn seconds_to_ms(seconds: i64) -> Option<i64> {
+pub fn seconds_to_ms(seconds: i64) -> Option<i64> {
   (seconds > 0).then(|| seconds * 1000)
 }
 
@@ -354,20 +383,42 @@ mod tests {
   }
 
   #[test]
-  fn an_image_mounted_into_a_running_container_is_not_waste() {
-    for (reference, listed) in
-      [("app:1", 0), ("app", 0), ("app:2", 1), ("sha256:app", 0)]
-    {
-      let mut mounting = container("web", "running");
+  fn an_image_which_may_be_mounted_is_not_waste() {
+    let listed = |state: &str,
+                  id: Option<&str>,
+                  certain: bool,
+                  tags: &[&str]| {
+      let mut mounting = container("web", state);
       mounting.image_id = "sha256:other".to_string();
-      mounting.mounted_images = vec![reference.to_string()];
-      let items = scan(&[mounting]);
-      assert_eq!(
-        ids(&items, DiskItemKind::Image).len(),
-        listed,
-        "{reference}"
-      );
+      mounting.mounted_images = vec![MountedImage {
+        id: id.map(str::to_string),
+        certain,
+      }];
+      let mut usage = usage(&[]);
+      usage.images[0].repo_tags =
+        tags.iter().map(|tag| tag.to_string()).collect();
+      let items = waste(usage, &[mounting], &HashMap::new());
+      ids(&items, DiskItemKind::Image).len() == 1
+    };
+    let tagged = &["app:1"][..];
+    assert!(!listed("running", Some(APP), true, tagged));
+    assert!(!listed("running", Some("app"), true, tagged));
+    assert!(listed("running", Some("sha256:else"), true, tagged));
+    // The mounted text means another image now, or none.
+    assert!(!listed("running", Some("sha256:else"), false, tagged));
+    assert!(!listed("running", None, false, tagged));
+    for untagged in [&[][..], &["<none>:<none>"], &["app@sha256:app"]]
+    {
+      assert!(!listed(
+        "running",
+        Some("sha256:else"),
+        true,
+        untagged
+      ));
     }
+    // A stopped container keeps nothing, it is only named.
+    assert!(listed("exited", Some(APP), true, tagged));
+    assert!(listed("exited", None, false, &[]));
   }
 
   #[test]

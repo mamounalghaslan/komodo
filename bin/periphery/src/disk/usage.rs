@@ -57,8 +57,10 @@ pub struct RawContainer {
   /// What the container wrote. Left out when it is 0.
   #[serde(default)]
   pub size_rw: i64,
-  #[serde(default, deserialize_with = "null_as_default")]
-  pub mounts: Vec<RawMount>,
+  /// None when Docker leaves them out. That doesn't mean there are
+  /// none: Podman 3 always writes `null` here.
+  #[serde(default)]
+  pub mounts: Option<Vec<RawMount>>,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -69,6 +71,32 @@ pub struct RawMount {
   /// The volume's name, or the reference of a mounted image.
   #[serde(default)]
   pub name: String,
+  /// Where the data is on the disk. Podman has the reference of a
+  /// mounted image here.
+  #[serde(default)]
+  pub source: String,
+}
+
+impl RawMount {
+  /// The reference of the image, if this mounts one.
+  pub fn image(&self) -> Option<&str> {
+    (self.kind == "image").then_some(if self.name.is_empty() {
+      &self.source
+    } else {
+      &self.name
+    })
+  }
+
+  /// Whether it tells all that is needed: its kind, and which volume
+  /// or image it is.
+  pub fn is_known(&self) -> bool {
+    match self.kind.as_str() {
+      "" => false,
+      "volume" => !self.name.is_empty(),
+      "image" => self.image().is_some_and(|image| !image.is_empty()),
+      _ => true,
+    }
+  }
 }
 
 /// A volume, of the disk usage or the volume list.
@@ -275,7 +303,10 @@ mod tests {
       .containers
       .iter()
       .cloned()
-      .map(ContainerDetail::from)
+      .map(|container| {
+        let mounts = container.mounts.clone().unwrap_or_default();
+        ContainerDetail::new(container, &mounts, Vec::new())
+      })
       .collect::<Vec<_>>();
     let mut items = waste(usage, &containers, &HashMap::new());
     items.sort_by(|a, b| {

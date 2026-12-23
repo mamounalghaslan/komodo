@@ -4,7 +4,12 @@
 //! disk usage reads only the newest answer format, and takes an
 //! older one for "nothing found".
 
-use std::{collections::HashMap, path::Path, time::Duration};
+use std::{
+  collections::HashMap,
+  net::IpAddr,
+  path::{Path, PathBuf},
+  time::Duration,
+};
 
 use anyhow::{Context, anyhow};
 use futures_util::{StreamExt, TryStreamExt, stream};
@@ -13,7 +18,7 @@ use komodo_client::entities::{
   stats::SingleDiskUsage,
 };
 use periphery_client::api::disk::ScanDiskResponse;
-use reqwest::StatusCode;
+use reqwest::{Method, StatusCode};
 use serde::{Deserialize, de::DeserializeOwned};
 
 use crate::{state::stats_client, stats::BYTES_PER_GB};
@@ -21,8 +26,11 @@ use crate::{state::stats_client, stats::BYTES_PER_GB};
 pub mod classify;
 pub mod usage;
 
-use classify::{ContainerDetail, image_users, is_in_use, waste};
-use usage::{RawContainer, disk_usage, unix_ms};
+use classify::{
+  ContainerDetail, MountedImage, image_users, is_in_use, is_stopped,
+  seconds_to_ms, waste,
+};
+use usage::{RawContainer, RawMount, bare_id, disk_usage, unix_ms};
 
 /// Measuring the volumes of a big disk takes minutes. This only ends
 /// a scan which hangs.
@@ -31,6 +39,9 @@ const SCAN_LIMIT: Duration = Duration::from_secs(30 * 60);
 const DEFAULT_DOCKER_HOST: &str = "unix:///var/run/docker.sock";
 /// How many objects are inspected at the same time.
 const INSPECTIONS: usize = 8;
+/// How often the containers are listed before giving up on a list
+/// whose containers can all be inspected.
+const LISTINGS: usize = 5;
 
 /// Scans the Docker which the agent monitors.
 pub async fn scan() -> anyhow::Result<ScanDiskResponse> {
@@ -46,9 +57,7 @@ async fn scan_host(host: &str) -> anyhow::Result<ScanDiskResponse> {
   let api = DockerApi::connect(host)?;
   // Listed after the measurement, which can take minutes: a container
   // started meanwhile counts.
-  let containers = with_stop_times(&api, api.containers().await?)
-    .await
-    .context("Failed to inspect the stopped containers")?;
+  let containers = api.containers(true).await?;
 
   let unused = usage
     .images
@@ -76,39 +85,8 @@ async fn scan_host(host: &str) -> anyhow::Result<ScanDiskResponse> {
   }
 
   let info: DockerInfo = api.get("/info").await?;
-  let disk = docker_disk(
-    &info.docker_root_dir,
-    &stats_client().read().await.stats.disks,
-  );
+  let disk = current_docker_disk(host, &info.docker_root_dir).await;
   Ok(ScanDiskResponse { disk, items })
-}
-
-/// The containers with the time each stopped one stopped, which only
-/// its inspection has. One deleted since it was listed is left out.
-async fn with_stop_times(
-  api: &DockerApi,
-  containers: Vec<ContainerDetail>,
-) -> anyhow::Result<Vec<ContainerDetail>> {
-  stream::iter(containers)
-    .map(|mut container| async move {
-      if is_in_use(&container) {
-        return Ok(Some(container));
-      }
-      let path = format!("/containers/{}/json", container.id);
-      let Some(inspected) =
-        api.find::<InspectedContainer>(&path).await?
-      else {
-        return Ok(None);
-      };
-      container.finished_at = unix_ms(&inspected.state.finished_at);
-      // It may have been started since it was listed.
-      container.state = inspected.state.status;
-      anyhow::Ok(Some(container))
-    })
-    .buffered(INSPECTIONS)
-    .try_filter_map(|container| async { Ok(container) })
-    .try_collect()
-    .await
 }
 
 /// The origin of each image, and the registry of a pulled one. The
@@ -162,7 +140,7 @@ impl DockerApi {
       }
       _ => {
         return Err(anyhow!(
-          "Can't scan the Docker at '{host}': only unix:// and tcp:// addresses are supported"
+          "Can't use the Docker at '{host}': only unix:// and tcp:// addresses are supported"
         ));
       }
     };
@@ -175,32 +153,46 @@ impl DockerApi {
     })
   }
 
+  /// Docker's answer, whatever its status. An error is a
+  /// [reqwest::Error] and means that Docker didn't answer.
+  async fn send(
+    &self,
+    method: Method,
+    path: &str,
+  ) -> anyhow::Result<(StatusCode, Vec<u8>)> {
+    let failed =
+      || format!("Request to Docker at {} failed: {path}", self.host);
+    let response = self
+      .client
+      .request(method, format!("{}{path}", self.base))
+      .send()
+      .await
+      .with_context(failed)?;
+    let status = response.status();
+    let body = response.bytes().await.with_context(failed)?;
+    Ok((status, body.into()))
+  }
+
   /// The answer to a GET request, as Docker sent it. None when Docker
   /// doesn't have the object.
   async fn find_bytes(
     &self,
     path: &str,
   ) -> anyhow::Result<Option<Vec<u8>>> {
-    let failed =
-      || format!("Request to Docker at {} failed: {path}", self.host);
-    let response = self
-      .client
-      .get(format!("{}{path}", self.base))
-      .send()
-      .await
-      .with_context(failed)?;
-    let status = response.status();
-    let body = response.bytes().await.with_context(failed)?;
+    let (status, body) = self.send(Method::GET, path).await?;
     if status == StatusCode::NOT_FOUND {
       return Ok(None);
     }
     if !status.is_success() {
       return Err(
         anyhow!("{status}: {}", String::from_utf8_lossy(&body))
-          .context(failed()),
+          .context(format!(
+            "Request to Docker at {} failed: {path}",
+            self.host
+          )),
       );
     }
-    Ok(Some(body.into()))
+    Ok(Some(body))
   }
 
   pub async fn get_bytes(
@@ -231,14 +223,131 @@ impl DockerApi {
     read_answer(path, &self.get_bytes(path).await?)
   }
 
-  /// All containers, stopped ones included, without their stop time.
+  /// All containers, stopped ones included. The time each stopped
+  /// one stopped is only there with `stop_times`: it takes an
+  /// inspection of each.
+  ///
+  /// What each uses is known, or this is an error: a container whose
+  /// volumes aren't known must not make them look unused.
   pub async fn containers(
     &self,
+    stop_times: bool,
   ) -> anyhow::Result<Vec<ContainerDetail>> {
-    let containers: Vec<RawContainer> =
-      self.get("/containers/json?all=1").await?;
-    Ok(containers.into_iter().map(Into::into).collect())
+    for attempt in 0..LISTINGS {
+      if attempt > 0 {
+        tokio::time::sleep(Duration::from_millis(200)).await;
+      }
+      let listed: Vec<RawContainer> =
+        self.get("/containers/json?all=1").await?;
+      let containers = stream::iter(listed)
+        .map(|container| self.container_detail(container, stop_times))
+        .buffered(INSPECTIONS)
+        .try_collect::<Vec<_>>()
+        .await?;
+      // One which is gone may have been created again meanwhile, eg.
+      // by compose, and use the same volumes: list again.
+      if let Some(containers) = containers.into_iter().collect() {
+        return Ok(containers);
+      }
+    }
+    Err(anyhow!(
+      "Containers were deleted each of the {LISTINGS} times they were listed"
+    ))
   }
+
+  /// None when the container was deleted since it was listed.
+  async fn container_detail(
+    &self,
+    mut container: RawContainer,
+    stop_time: bool,
+  ) -> anyhow::Result<Option<ContainerDetail>> {
+    let known =
+      |mounts: &Vec<RawMount>| mounts.iter().all(RawMount::is_known);
+    let mut mounts = container.mounts.take().filter(known);
+    let mut finished_at = None;
+    if mounts.is_none()
+      || container.image_id.is_empty()
+      || (stop_time && is_stopped(&container.state))
+    {
+      let path = format!("/containers/{}/json", container.id);
+      let Some(inspected) =
+        self.find::<InspectedContainer>(&path).await?
+      else {
+        return Ok(None);
+      };
+      // It may have been started since it was listed.
+      container.state = inspected.state.status;
+      finished_at = unix_ms(&inspected.state.finished_at);
+      if container.image_id.is_empty() {
+        container.image_id = inspected.image;
+      }
+      mounts = mounts.or(inspected.mounts.filter(known));
+    }
+    let mounts = mounts.with_context(|| {
+      format!(
+        "Docker doesn't tell which volumes container {} uses",
+        container.id
+      )
+    })?;
+    if container.image_id.is_empty() {
+      return Err(anyhow!(
+        "Docker doesn't tell which image container {} uses",
+        container.id
+      ));
+    }
+    let mut mounted_images = Vec::new();
+    for reference in mounts.iter().filter_map(RawMount::image) {
+      mounted_images.push(
+        self
+          .mounted_image(reference, seconds_to_ms(container.created))
+          .await?,
+      );
+    }
+    let mut detail =
+      ContainerDetail::new(container, &mounts, mounted_images);
+    detail.finished_at = finished_at;
+    Ok(Some(detail))
+  }
+
+  /// Which image a container created at `created_at` mounted by
+  /// `reference`.
+  async fn mounted_image(
+    &self,
+    reference: &str,
+    created_at: Option<i64>,
+  ) -> anyhow::Result<MountedImage> {
+    if !is_image_reference(reference) {
+      return Ok(MountedImage::default());
+    }
+    let path = format!("/images/{reference}/json");
+    let Some(image) = self.find::<MountableImage>(&path).await?
+    else {
+      return Ok(MountedImage::default());
+    };
+    // An id or a digest always means the same image.
+    let fixed = reference.contains("@sha256:")
+      || bare_id(&image.id).starts_with(bare_id(reference));
+    let certain = fixed
+      || match (image.last_tagged(), created_at) {
+        (Some(tagged), Some(created)) => tagged < created,
+        _ => false,
+      };
+    Ok(MountedImage {
+      id: Some(image.id),
+      certain,
+    })
+  }
+}
+
+/// Whether `text` can be the tag, digest or id of an image, and is
+/// safe to put in the path of a request.
+fn is_image_reference(text: &str) -> bool {
+  text.split('/').all(|part| {
+    !matches!(part, "" | "." | "..")
+      && part
+        .chars()
+        .all(|c| c.is_ascii_alphanumeric() || "._-:@[]".contains(c))
+  })
 }
 
 fn read_answer<T: DeserializeOwned>(
@@ -261,6 +370,11 @@ struct DockerInfo {
 #[serde(rename_all = "PascalCase")]
 struct InspectedContainer {
   state: InspectedState,
+  /// The id of its image.
+  #[serde(default)]
+  image: String,
+  #[serde(default)]
+  mounts: Option<Vec<RawMount>>,
 }
 
 #[derive(Deserialize)]
@@ -269,6 +383,34 @@ struct InspectedState {
   status: String,
   #[serde(default)]
   finished_at: String,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "PascalCase")]
+struct MountableImage {
+  id: String,
+  #[serde(default)]
+  metadata: Option<ImageMetadata>,
+  /// Only there when containerd stores the images.
+  #[serde(default)]
+  descriptor: Option<serde::de::IgnoredAny>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "PascalCase")]
+struct ImageMetadata {
+  #[serde(default)]
+  last_tag_time: Option<String>,
+}
+
+impl MountableImage {
+  /// When it last got a tag, Unix timestamp in milliseconds. Docker's
+  /// own image store doesn't count the tags of a pull, so only
+  /// containerd's is believed.
+  fn last_tagged(&self) -> Option<i64> {
+    self.descriptor.as_ref()?;
+    unix_ms(self.metadata.as_ref()?.last_tag_time.as_deref()?)
+  }
 }
 
 /// Where an image came from, and the registry if it was pulled.
@@ -317,27 +459,479 @@ struct PulledFrom {
   repository: String,
 }
 
+/// The disk which holds the data of the Docker at `host`, as it is
+/// now. None when that is another machine's, or can't be told.
+async fn current_docker_disk(
+  host: &str,
+  root_dir: &str,
+) -> Option<DockerDisk> {
+  if !is_on_this_machine(host) {
+    return None;
+  }
+  let mounts = std::fs::read_to_string("/proc/self/mounts").ok()?;
+  let disks = stats_client().write().await.refresh_disks();
+  docker_disk(root_dir, &mount_points(&mounts), &disks)
+}
+
+fn is_on_this_machine(host: &str) -> bool {
+  match host.split_once("://") {
+    Some(("unix", _)) => true,
+    Some(("tcp", address)) => {
+      let address = address.trim_end_matches('/');
+      let name =
+        address.rsplit_once(':').map_or(address, |(name, _)| name);
+      name == "localhost"
+        || name
+          .trim_matches(['[', ']'])
+          .parse::<IpAddr>()
+          .is_ok_and(|ip| ip.is_loopback())
+    }
+    _ => false,
+  }
+}
+
+/// The folders in `/proc/self/mounts`, which writes a space and the
+/// like as `\040`.
+fn mount_points(mounts: &str) -> Vec<PathBuf> {
+  mounts
+    .lines()
+    .filter_map(|line| line.split(' ').nth(1))
+    .map(|mount| {
+      [
+        ("\\040", " "),
+        ("\\011", "\t"),
+        ("\\012", "\n"),
+        ("\\134", "\\"),
+      ]
+      .iter()
+      .fold(mount.to_string(), |mount, (code, char)| {
+        mount.replace(code, char)
+      })
+      .into()
+    })
+    .collect()
+}
+
 /// The disk of the agent's stats which holds `root_dir`: the longest
-/// mount which contains it.
+/// of all `mounts` which contains it. None when the stats leave that
+/// one out, as the next one above it is another disk.
 fn docker_disk(
   root_dir: &str,
+  mounts: &[PathBuf],
   disks: &[SingleDiskUsage],
 ) -> Option<DockerDisk> {
   let bytes = |gb: f64| (gb * BYTES_PER_GB).round() as i64;
-  disks
+  let mount = mounts
     .iter()
-    .filter(|disk| Path::new(root_dir).starts_with(&disk.mount))
-    .max_by_key(|disk| disk.mount.components().count())
-    .map(|disk| DockerDisk {
+    .filter(|mount| Path::new(root_dir).starts_with(mount))
+    .max_by_key(|mount| mount.components().count())?;
+  disks.iter().find(|disk| disk.mount == *mount).map(|disk| {
+    DockerDisk {
       mount: disk.mount.display().to_string(),
       used_bytes: bytes(disk.used_gb),
       total_bytes: bytes(disk.total_gb),
-    })
+    }
+  })
+}
+
+/// A stand-in for Docker which answers what a test tells it to.
+#[cfg(test)]
+mod fake_docker {
+  use std::sync::{Arc, Mutex};
+
+  use axum::{
+    Router,
+    http::{Method, StatusCode, Uri},
+  };
+  use serde_json::Value;
+
+  pub struct FakeDocker {
+    pub host: String,
+  }
+
+  impl FakeDocker {
+    /// `answer` gets the request, eg. `GET /info`, and how often it
+    /// was asked before. None is a 404.
+    pub async fn start(
+      answer: impl Fn(&str, usize) -> Option<Value>
+      + Clone
+      + Send
+      + Sync
+      + 'static,
+    ) -> FakeDocker {
+      Self::start_with_status(move |request, before| {
+        match answer(request, before) {
+          Some(answer) => (200, answer),
+          None => {
+            (404, serde_json::json!({ "message": "not found" }))
+          }
+        }
+      })
+      .await
+    }
+
+    pub async fn start_with_status(
+      answer: impl Fn(&str, usize) -> (u16, Value)
+      + Clone
+      + Send
+      + Sync
+      + 'static,
+    ) -> FakeDocker {
+      let requests = Arc::new(Mutex::new(Vec::<String>::new()));
+      let app = Router::new().fallback(
+        move |method: Method, uri: Uri| async move {
+          let request = format!("{method} {uri}");
+          let mut log = requests.lock().unwrap();
+          let before =
+            log.iter().filter(|known| **known == request).count();
+          let (status, body) = answer(&request, before);
+          log.push(request);
+          (StatusCode::from_u16(status).unwrap(), body.to_string())
+        },
+      );
+      let listener =
+        tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+      let host = format!("tcp://{}", listener.local_addr().unwrap());
+      tokio::spawn(async move { axum::serve(listener, app).await });
+      FakeDocker { host }
+    }
+  }
 }
 
 #[cfg(test)]
 mod tests {
-  use super::*;
+  use serde_json::{Value, json};
+
+  use super::{fake_docker::FakeDocker, *};
+
+  /// The answer to a scan of a Docker with an image, a volume and
+  /// `containers` as its list has them.
+  fn one_of_each(request: &str, containers: Value) -> Option<Value> {
+    let volume = json!({ "Name": "data",
+      "CreatedAt": "2026-12-23T08:00:00Z" });
+    let image = json!({ "Id": "sha256:app", "RepoTags": ["app:1"],
+      "Created": 1, "Size": 10, "SharedSize": 0 });
+    match request {
+      "GET /system/df?verbose=1" => Some(json!({
+        "Images": [image], "Volumes": [volume], "BuildCache": [],
+        "Containers": containers,
+      })),
+      "GET /images/json" => Some(json!([image])),
+      "GET /images/sha256:app/json" => Some(image),
+      "GET /volumes" => Some(json!({ "Volumes": [volume] })),
+      "GET /containers/json?all=1" => Some(containers),
+      "GET /info" => Some(json!({})),
+      _ => None,
+    }
+  }
+
+  fn found(scan: ScanDiskResponse) -> Vec<(DiskItemKind, String)> {
+    let mut found = scan
+      .items
+      .into_iter()
+      .map(|item| (item.kind, item.id))
+      .collect::<Vec<_>>();
+    found.sort_by_key(|(kind, id)| (*kind as u8, id.clone()));
+    found
+  }
+
+  /// Podman 3 lists every container with `"Mounts": null`.
+  #[tokio::test]
+  async fn mounts_left_out_of_the_list_are_asked_for() {
+    let mounts = json!([
+      { "Type": "volume", "Name": "data", "Destination": "/data" }
+    ]);
+    for listed in [
+      json!({ "Id": "db", "ImageID": "app", "State": "running",
+        "Mounts": null }),
+      json!({ "Id": "db", "ImageID": "app", "State": "running" }),
+      json!({ "Id": "db", "ImageID": "", "State": "running",
+        "Mounts": mounts }),
+      // A mount which doesn't say what it is.
+      json!({ "Id": "db", "ImageID": "app", "State": "running",
+        "Mounts": [{ "Destination": "/data" }] }),
+    ] {
+      let name = listed.to_string();
+      let mounts = mounts.clone();
+      let docker = FakeDocker::start(move |request, _| {
+        if request == "GET /containers/db/json" {
+          return Some(json!({
+            "Image": "sha256:app", "Mounts": mounts,
+            "State": { "Status": "running" },
+          }));
+        }
+        one_of_each(request, json!([listed]))
+      })
+      .await;
+      let scan = scan_host(&docker.host).await.unwrap();
+      assert_eq!(found(scan), [], "{name}");
+    }
+  }
+
+  #[tokio::test]
+  async fn a_container_whose_use_stays_unknown_fails_the_scan() {
+    for (image, mounts) in [
+      ("sha256:app", Value::Null),
+      ("sha256:app", json!([{ "Type": "volume" }])),
+      ("", json!([])),
+    ] {
+      let docker = FakeDocker::start(move |request, _| {
+        if request == "GET /containers/db/json" {
+          return Some(json!({
+            "Image": image, "Mounts": mounts,
+            "State": { "Status": "running" },
+          }));
+        }
+        let listed = json!([{ "Id": "db", "State": "running" }]);
+        one_of_each(request, listed)
+      })
+      .await;
+      let error = scan_host(&docker.host).await.unwrap_err();
+      assert!(format!("{error:#}").contains("container db"));
+    }
+  }
+
+  /// The user's own text is all Docker keeps of an image mount.
+  #[tokio::test]
+  async fn a_mounted_image_is_found_by_every_spelling() {
+    let app = "a".repeat(64);
+    let mounted =
+      |reference: &str, tagged: &str, name_field: bool| {
+        let mount = if name_field {
+          json!({ "Type": "image", "Name": reference,
+          "Source": "/var/lib/docker/rootfs/x" })
+        } else {
+          // Podman
+          json!({ "Type": "image", "Source": reference })
+        };
+        let tagged = tagged.to_string();
+        let app = app.clone();
+        async move {
+          let docker = FakeDocker::start(move |request, _| {
+            let image = json!({ "Id": format!("sha256:{app}"),
+            "RepoTags": ["alpine:3.20"], "Descriptor": {},
+            "Metadata": { "LastTagTime": tagged } });
+            let spellings = [
+              "alpine:3.20",
+              "docker.io/library/alpine:3.20",
+              &format!("alpine@sha256:{app}"),
+              &format!("sha256:{app}"),
+              &app[..12],
+            ]
+            .map(|name| format!("GET /images/{name}/json"));
+            if spellings.iter().any(|name| name == request) {
+              return Some(image);
+            }
+            let containers = json!([{
+              "Id": "web", "ImageID": "sha256:other",
+              "State": "running", "Created": 1798012800,
+              "Mounts": [mount],
+            }]);
+            one_of_each(request, containers)
+          })
+          .await;
+          let api = DockerApi::connect(&docker.host).unwrap();
+          let containers = api.containers(false).await.unwrap();
+          let uses = |id: &str| {
+            let tags = ["some:1".to_string()];
+            let id = format!("sha256:{id}");
+            image_users(&id, &tags, &containers).any(is_in_use)
+          };
+          (uses(&"a".repeat(64)), uses(&"b".repeat(64)))
+        }
+      };
+    // 1798012800 is 08:00:00 of that day.
+    let (before, after) =
+      ("2026-12-23T07:59:59Z", "2026-12-23T08:00:00Z");
+    let digest = format!("alpine@sha256:{app}");
+    let id = format!("sha256:{app}");
+    for reference in [
+      "alpine:3.20",
+      "docker.io/library/alpine:3.20",
+      &digest,
+      &id,
+      &app[..12],
+    ] {
+      for name_field in [true, false] {
+        assert_eq!(
+          mounted(reference, before, name_field).await,
+          (true, false),
+          "{reference}"
+        );
+      }
+    }
+    // Tagged since the container was created: the mounted one may be
+    // any image.
+    for tag in ["alpine:3.20", "docker.io/library/alpine:3.20"] {
+      for time in [after, "0001-01-01T00:00:00Z", ""] {
+        assert_eq!(mounted(tag, time, true).await, (true, true));
+      }
+    }
+    // Nor does a digest or an id move.
+    for fixed in [&digest, &id] {
+      assert_eq!(mounted(fixed, after, true).await, (true, false));
+    }
+    // No image has the name anymore, or it can't be asked for.
+    for gone in ["alpine:3.19", "../info", "a?b=c"] {
+      assert_eq!(mounted(gone, before, true).await, (true, true));
+    }
+  }
+
+  /// `docker compose up` deletes a stopped container and creates it
+  /// again with the same volumes.
+  #[tokio::test]
+  async fn a_container_recreated_while_listed_keeps_its_volume() {
+    let docker = FakeDocker::start(|request, before| {
+      let container = |id: &str| {
+        json!([{ "Id": id, "ImageID": "sha256:app",
+          "State": "exited",
+          "Mounts": [{ "Type": "volume", "Name": "data" }] }])
+      };
+      match (request, before) {
+        ("GET /containers/json?all=1", 1..) => {
+          one_of_each(request, container("new"))
+        }
+        ("GET /containers/new/json", _) => Some(json!({
+          "Image": "sha256:app",
+          "State": { "Status": "running" },
+        })),
+        // "old" is a 404
+        _ => one_of_each(request, container("old")),
+      }
+    })
+    .await;
+    let scan = scan_host(&docker.host).await.unwrap();
+    assert_eq!(found(scan), []);
+  }
+
+  #[tokio::test]
+  async fn containers_which_keep_vanishing_fail_the_scan() {
+    let docker = FakeDocker::start(|request, _| {
+      let listed = json!([{ "Id": "job", "ImageID": "sha256:app",
+        "State": "exited", "Mounts": [] }]);
+      one_of_each(request, listed)
+    })
+    .await;
+    assert!(scan_host(&docker.host).await.is_err());
+  }
+
+  /// Podman's answers from start to end. Its disk usage doesn't say
+  /// which volumes and images are used, and calls a created container
+  /// "configured".
+  #[tokio::test]
+  async fn a_podman_scan_finds_only_what_is_unused() {
+    let podman: Value = serde_json::from_slice(include_bytes!(
+      "../../tests/fixtures/df-podman.json"
+    ))
+    .unwrap();
+    let image = "a".repeat(64);
+    let stopped = "c".repeat(64);
+    let created = "d".repeat(64);
+    // The state of the second container, and the volume of the first.
+    let scan = |state: &'static str, volume: &'static str| {
+      let mut podman = podman.clone();
+      let (image, stopped, created) =
+        (image.clone(), stopped.clone(), created.clone());
+      async move {
+        // An image which nothing uses.
+        let unused = json!({ "Id": "b".repeat(64),
+          "RepoTags": ["2"], "Size": 5, "SharedSize": 0 });
+        podman["Images"].as_array_mut().unwrap().push(unused);
+        let docker = FakeDocker::start(move |request, _| {
+          let inspected = |status: &str, mounts: Value| {
+            json!({ "Image": format!("sha256:{image}"),
+              "State": { "Status": status,
+                "FinishedAt": "2026-12-23T08:00:00Z" },
+              "Mounts": mounts })
+          };
+          match request {
+            "GET /system/df?verbose=1" => Some(podman.clone()),
+            "GET /images/json" => Some(json!([
+              { "Id": format!("sha256:{image}"),
+                "RepoTags": ["localhost/app:1", "localhost/app:2"] },
+              { "Id": format!("sha256:{}", "b".repeat(64)),
+                "RepoTags": ["localhost/old:2"] },
+            ])),
+            "GET /volumes" => Some(json!({ "Volumes": [
+              { "Name": "app-attached",
+                "CreatedAt": "2026-12-23T08:00:23+03:00" },
+              { "Name": "runner-abc-cache-def",
+                "CreatedAt": "2026-12-23T08:00:23+03:00" },
+            ]})),
+            "GET /containers/json?all=1" => {
+              let mut containers = podman["Containers"].clone();
+              containers[1]["State"] = json!(state);
+              Some(containers)
+            }
+            "GET /info" => Some(json!({})),
+            _ if request.contains(&stopped) => Some(inspected(
+              "exited",
+              json!([{ "Type": "volume", "Name": volume }]),
+            )),
+            _ if request.contains(&created) => {
+              Some(inspected(state, json!([])))
+            }
+            _ => None,
+          }
+        })
+        .await;
+        found(scan_host(&docker.host).await.unwrap())
+      }
+    };
+    use DiskItemKind::*;
+    let item = |kind, id: &str| (kind, id.to_string());
+    let unused = "b".repeat(64);
+    assert_eq!(
+      scan("running", "app-attached").await,
+      [
+        item(Container, &stopped),
+        item(Image, &unused),
+        item(CiCache, "runner-abc-cache-def"),
+      ]
+    );
+    // An unknown state counts as in use.
+    assert_eq!(
+      scan("configured", "runner-abc-cache-def").await,
+      [
+        item(Container, &stopped),
+        item(Image, &unused),
+        item(Volume, "app-attached"),
+      ]
+    );
+    assert_eq!(
+      scan("exited", "app-attached").await,
+      [
+        item(Container, &stopped),
+        item(Container, &created),
+        item(Image, &image),
+        item(Image, &unused),
+        item(CiCache, "runner-abc-cache-def"),
+      ]
+    );
+  }
+
+  #[test]
+  fn only_a_docker_here_has_its_disk_here() {
+    for here in [
+      "unix:///var/run/docker.sock",
+      "tcp://127.0.0.1:2375",
+      "tcp://localhost:2375/",
+      "tcp://[::1]:2375",
+      "tcp://localhost",
+    ] {
+      assert!(is_on_this_machine(here), "{here}");
+    }
+    for elsewhere in [
+      "tcp://10.0.0.7:2375",
+      "tcp://docker-proxy:2375",
+      "tcp://localhost.example.com:2375",
+      "tcp://[2001:db8::1]:2375",
+      "ssh://localhost",
+      "",
+    ] {
+      assert!(!is_on_this_machine(elsewhere), "{elsewhere}");
+    }
+  }
 
   #[test]
   fn an_images_identity_tells_its_origin() {
@@ -389,9 +983,17 @@ mod tests {
     };
     let disks =
       [disk("/", 1.0), disk("/data", 4.0), disk("/data2", 8.0)];
+    let mounts = mount_points(
+      "/dev/sda / ext4 rw 0 0\n\
+       proc /proc proc rw 0 0\n\
+       /dev/sdb /data ext4 rw 0 0\n\
+       /dev/sdc /data2 ext4 rw 0 0\n\
+       /dev/sdd /with\\040space ext4 rw 0 0\n",
+    );
+    assert_eq!(mounts[4], Path::new("/with space"));
     let gb = 1024 * 1024 * 1024;
     assert_eq!(
-      docker_disk("/data/docker", &disks),
+      docker_disk("/data/docker", &mounts, &disks),
       Some(DockerDisk {
         mount: "/data".to_string(),
         used_bytes: 2 * gb,
@@ -399,13 +1001,15 @@ mod tests {
       })
     );
     let mount = |root_dir: &str, disks: &[SingleDiskUsage]| {
-      docker_disk(root_dir, disks).map(|disk| disk.mount)
+      docker_disk(root_dir, &mounts, disks).map(|disk| disk.mount)
     };
     assert_eq!(
       mount("/var/lib/docker", &disks),
       Some("/".to_string())
     );
-    assert_eq!(mount("/var/lib/docker", &disks[1..]), None);
+    // The config hides Docker's own disk: not the one above it.
+    assert_eq!(mount("/data/docker", &disks[..1]), None);
+    assert_eq!(mount("/with space/docker", &disks), None);
     assert_eq!(mount("", &disks), None);
   }
 
