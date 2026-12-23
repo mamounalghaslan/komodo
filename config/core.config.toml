@@ -22,8 +22,9 @@
 ## Every variable can also be given as a file holding its value (eg. a docker secret):
 ## KOMODO_TITLE_FILE=/run/secrets/title for KOMODO_TITLE. The file wins over the variable.
 ## Except the key files: KOMODO_PRIVATE_KEY_FILE, KOMODO_ENCRYPTION_KEY_FILE and
-## KOMODO_LAST_ENCRYPTION_KEY_FILE name the key file itself (`file:<path>`), which Core
-## reads, creates when missing, and rotates. A key file under /run/secrets/ isn't rotated.
+## KOMODO_LAST_ENCRYPTION_KEY_FILE name the key file itself (`file:<path>`). Core creates
+## the first two when missing. It only rotates the file of KOMODO_PRIVATE_KEY_FILE,
+## unless that is under /run/secrets/.
 ## A blank variable (empty, or only spaces or commas) counts as not set: the value of
 ## the config file stays. Only the security header variables (KOMODO_X_FRAME_OPTIONS, ...)
 ## can be set empty, which leaves the header out.

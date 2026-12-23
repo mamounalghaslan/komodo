@@ -387,9 +387,9 @@ impl DocumentWrite {
 
 /// What a pass does to one (raw) Update, in one statement:
 ///
-/// - Each text the Update holds in its own place is taken from its place and sealed with the
-///   texts the Update holds sealed already, all together under the
-///   current key: the place is left empty.
+/// - Each text the Update holds in its own place is taken from there
+///   and sealed with the texts the Update holds sealed already, all
+///   together under the current key: the place is left empty.
 /// - With no such text, sealed texts under a picked key are rewrapped:
 ///   their key layer is written under the current key, the data stays.
 ///

@@ -576,10 +576,11 @@ pub fn spawn_update_pass() {
 /// What an operator can do about Updates the database refused to
 /// write ([UpdatesRewrap::refused]). No request deletes Updates, so:
 /// on the database, or by the prune of `keep_updates_for_days`, which
-/// keeps the latest runs the resources read their state from.
+/// deletes every finished Update older than that, not only these.
 const REFUSED_UPDATES_WAY_OUT: &str = "Delete them on the database \
   (eg. in mongosh: db.Update.deleteOne({ _id: ObjectId(\"<id>\") })), or let \
-  'keep_updates_for_days' prune them (it keeps the latest run of each resource)";
+  'keep_updates_for_days' prune them (it deletes every finished Update older than \
+  that many days for good, not only these)";
 
 /// The outcome of a background pass over the Updates
 /// ([spawn_update_pass]), as the lines to log: what was rewrapped
@@ -771,7 +772,13 @@ mod tests {
       );
     }
     assert!(named.contains("deleteOne"), "{named}");
-    assert!(named.contains("keep_updates_for_days"), "{named}");
+    // The prune has no exceptions: who sets it for these must know.
+    assert!(
+      named.ends_with(
+        "let 'keep_updates_for_days' prune them (it deletes every finished Update older than that many days for good, not only these)"
+      ),
+      "{named}"
+    );
     // Refused in plaintext only: the previous key isn't held back.
     let lines =
       update_pass_summary(&refused_report(&ids[..1], 0), &[old]);

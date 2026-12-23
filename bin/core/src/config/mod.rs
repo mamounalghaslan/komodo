@@ -730,8 +730,9 @@ mod tests {
     }
   }
 
-  /// The settings of the features which v3 removed: a config file which still has them is reported as
-  /// above, their variables are ignored, and Core starts with both.
+  /// The settings of the features which v3 removed: a config file
+  /// which still has them is reported as above, their variables are
+  /// ignored, and Core starts with both.
   #[test]
   fn the_settings_of_removed_features_do_not_stop_core() {
     const REMOVED: [(&str, &str); 10] = [

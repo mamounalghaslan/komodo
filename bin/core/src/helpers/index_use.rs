@@ -4,8 +4,8 @@
 //! index dropped, would otherwise turn a lookup into a scan of the
 //! collection without any test noticing.
 //!
-//! And the databases of their own the `#[ignore]`d tests run on
-//! ([live_database]):
+//! [live_database] gives each `#[ignore]`d test a database of its own.
+//! Run them with
 //! `KOMODO_TEST_MONGO_URI=mongodb://127.0.0.1:27017 cargo test -p
 //! komodo_core -- --ignored`, against a throwaway server (eg.
 //! `docker run --rm --ulimit nofile=64000:64000 -p

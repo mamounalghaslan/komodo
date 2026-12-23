@@ -392,12 +392,12 @@ fn multi_line_forms(value: &str) -> Vec<(String, bool)> {
 }
 
 /// The forms a secret value takes in the logs: as it is, and (in the
-/// Stack logs of earlier versions) re-encoded, as `docker compose config` (the deployed
-/// config) writes YAML: single quoted (`'` doubled), double quoted
-/// (escaped the same as JSON and double quoted env values, and as
-/// go-yaml escapes it), or for a multi-line value, a block scalar with
-/// each line indented, so each line is masked on its own
-/// ([multi_line_forms]). Each form also with a literal `$` written as
+/// Stack logs of earlier versions) re-encoded, as `docker compose
+/// config` (the deployed config) writes YAML: single quoted (`'`
+/// doubled), double quoted (escaped the same as JSON and double quoted
+/// env values, and as go-yaml escapes it), or for a multi-line value,
+/// a block scalar with each line indented, so each line is masked on
+/// its own ([multi_line_forms]). Each form also with a literal `$` written as
 /// `$$` (escaped from interpolation), as `docker compose config`
 /// writes it. A long scalar folded onto the next line at a space is
 /// matched by the [Pattern] (see [folded_space_len]).

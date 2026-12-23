@@ -541,11 +541,10 @@ pub async fn get_id_to_resource_map<T: KomodoResource>()
 
 /// Every resource of the type matching `filter`, for the background
 /// loops which go through a whole collection (monitoring, alert
-/// sends, the all resources cache, the refresh polling). A document
-/// which fails to deserialize (hand edited, or written by a newer
-/// Core before a downgrade) is logged and skipped: failing the whole
-/// read would stop the loop for every resource of the type, on every
-/// tick.
+/// sends, the all resources cache). A document which fails to
+/// deserialize (hand edited, or written by a newer Core before a
+/// downgrade) is logged and skipped: failing the whole read would stop
+/// the loop for every resource of the type, on every tick.
 pub async fn list_all_resources_skipping_invalid<
   T: KomodoResource,
 >(
@@ -1020,12 +1019,12 @@ pub fn validated_new_name<T: KomodoResource>(
   Ok(name)
 }
 
-/// The write of a rename: sets `name` ([validated_new_name]) on the resource `id`, with
-/// `updated_at`. A name another resource of the type has is
-/// refused with `409`, also one taken meanwhile: the unique index
-/// refuses it too, with an error quoting the index, which is no
-/// server failure ([conflict_on_duplicate]). The caller reloads the
-/// all resources cache once its rename is done
+/// The write of a rename: sets `name` ([validated_new_name]) on the
+/// resource `id`, with `updated_at`. A name another resource of the
+/// type has is refused with `409`, also one taken meanwhile: the
+/// unique index refuses it too, with an error quoting the index, which
+/// is no server failure ([conflict_on_duplicate]). The caller reloads
+/// the all resources cache once its rename is done
 /// ([refresh_all_resources_cache]).
 pub async fn write_name<T: KomodoResource>(
   id: &str,

@@ -29,9 +29,9 @@ pub async fn init_execution_update(
 /// The [Operation] and [ResourceTarget] of an execution.
 ///
 /// Checks the user may run it: `Execute` on the target resource, or
-/// admin for the maintenance executions. The execution checks this itself too,
-/// but only after its Update is created, and the caller of
-/// `/execute` only ever sees that Update. Checking first answers
+/// admin for the maintenance executions. The execution checks this
+/// itself too, but only after its Update is created, and the caller
+/// of `/execute` only ever sees that Update. Checking first answers
 /// the caller with `403` and leaves no failed Update behind.
 pub async fn check_execution_target(
   request: &ExecuteRequest,

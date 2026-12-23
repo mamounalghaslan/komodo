@@ -174,9 +174,10 @@ mod tests {
   }
 
   /// K-B-7: the inspect of a container, by the user's permission on
-  /// the Server: Write as it is; Inspect with Read (and Read alone) with every known secret masked as
-  /// `<NAME>`, in every string of the answer, while a value which is
-  /// no known secret stays and the answer reads back whole.
+  /// the Server: Write gets it as it is. Read, with or without
+  /// Inspect, gets it with every known secret masked as `<NAME>`, in
+  /// every string of the answer, while a value which is no known
+  /// secret stays and the answer reads back whole.
   #[tokio::test]
   async fn inspects_are_masked_below_write() {
     use komodo_client::entities::docker::container::Container;
