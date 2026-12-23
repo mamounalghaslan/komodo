@@ -6,6 +6,7 @@ import { useRead } from "@/lib/hooks";
 import { ChartLine } from "lucide-react";
 import { ShowHideButton } from "mogh_ui";
 import {
+  Box,
   Center,
   Group,
   lighten,
@@ -27,7 +28,9 @@ import {
 import { useLocalStorage } from "@mantine/hooks";
 import {
   fmtChartTime,
+  hasGpuStats,
   historicalRefetchMs,
+  isDeviceStat,
   StatType,
   statValue,
 } from "@/lib/stat-charts";
@@ -36,17 +39,30 @@ import {
   fmtStatTick,
   fmtStatValue,
   GranularitySelect,
+  isGpuStat,
   isNetworkStat,
-  STAT_TYPES,
+  SERIES_COLORS,
+  statTypes,
 } from "./charts";
+import { ExpandDeviceCharts } from "./device-charts";
 
-type StatDatapoint = { date: number; value: number };
+/** `null`: a gap in the line, the record has no such value. */
+type StatDatapoint = { date: number; value: number | null };
 
 export default function ServerHistoricalStats({ id }: { id: string }) {
   const [show, setShow] = useLocalStorage({
     key: "server-stats-historical-show-v1",
     defaultValue: true,
   });
+  const [granularity] = useStatsGranularity();
+  // The records the charts below plot (the same query, sent once):
+  // the GPU charts are only shown when some have GPU stats.
+  const withGpu =
+    useRead(
+      "GetHistoricalServerStats",
+      { server: id, granularity },
+      { enabled: show, refetchInterval: historicalRefetchMs(granularity) },
+    ).data?.stats.some(hasGpuStats) ?? false;
   return (
     <Section
       withBorder
@@ -62,7 +78,7 @@ export default function ServerHistoricalStats({ id }: { id: string }) {
     >
       {show && (
         <SimpleGrid cols={{ base: 1, xl: 2 }} spacing="xl">
-          {STAT_TYPES.map(([type, icon]) => (
+          {statTypes(withGpu).map(([type, icon]) => (
             <StatChart key={type} serverId={id} type={type} icon={icon} />
           ))}
         </SimpleGrid>
@@ -143,10 +159,24 @@ function StatChart({
     }
     const single = records.map((stat) => ({
       date: stat.ts,
-      value: statValue(stat, type),
+      // A gap before the GPU stats started, not an idle 0 %.
+      value:
+        isGpuStat(type) && !hasGpuStats(stat) ? null : statValue(stat, type),
     }));
     return [{ label: type, data: single }];
   }, [data, type]);
+
+  // Oldest first. For the popup with a chart for each disk / GPU.
+  const deviceGroups = useMemo(
+    () => [
+      {
+        id: serverId,
+        color: getColor(type),
+        records: [...(data?.stats ?? [])].reverse(),
+      },
+    ],
+    [data, serverId, type],
+  );
 
   const stats = seriesData.flatMap((s) => s.data);
 
@@ -177,9 +207,10 @@ function StatChart({
   const chartData = useMemo(() => {
     if (!seriesData.length) return [];
     return seriesData[0].data.map((point, i) => {
-      const record: Record<string, number> = { date: point.date };
+      const record: Record<string, number | null> = { date: point.date };
       seriesData.forEach((series) => {
-        record[series.label] = series.data[i]?.value ?? 0;
+        const value = series.data[i]?.value;
+        record[series.label] = value === undefined ? 0 : value;
       });
       return record;
     });
@@ -215,6 +246,11 @@ function StatChart({
         <Text fz="xl" fw={500}>
           {type}
         </Text>
+        {isDeviceStat(type) && (
+          <Box ml="auto">
+            <ExpandDeviceCharts type={type} groups={deviceGroups} />
+          </Box>
+        )}
       </Group>
       {isPending ? (
         <Center h={200}>
@@ -361,6 +397,8 @@ function StatChart({
 function getColor(type: StatType) {
   if (type === "Cpu") return hexColorByIntention("Good")!;
   if (type === "Disk") return hexColorByIntention("Neutral")!;
+  if (type === "Gpu") return SERIES_COLORS[3];
+  if (type === "Gpu Memory") return SERIES_COLORS[6];
   if (type === "Network Ingress") return hexColorByIntention("Good")!;
   if (type === "Network Egress") return hexColorByIntention("Critical")!;
   return hexColorByIntention("Unknown")!;

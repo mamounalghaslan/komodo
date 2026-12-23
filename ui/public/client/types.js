@@ -742,6 +742,7 @@ var ServerSortBy;
   ServerSortBy2["Disk"] = "Disk";
   ServerSortBy2["LoadAverage"] = "LoadAverage";
   ServerSortBy2["Network"] = "Network";
+  ServerSortBy2["Gpu"] = "Gpu";
 })(ServerSortBy || (ServerSortBy = {}));
 var StackSortBy;
 (function(StackSortBy2) {

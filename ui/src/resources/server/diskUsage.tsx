@@ -1,5 +1,5 @@
 import { Group, Stack, Text } from "@mantine/core";
-import { Types } from "komodo_client";
+import { DeviceStats } from "@/lib/stat-charts";
 import { useServerThresholds } from "@/resources/server/hooks";
 import { hexColorByIntention } from "mogh_ui";
 import { ICONS } from "@/lib/icons";
@@ -11,7 +11,7 @@ export default function ServerDiskUsage({
   withHeader,
 }: {
   id: string;
-  stats: Types.SystemStats | undefined;
+  stats: DeviceStats | undefined;
   withHeader?: boolean;
 }) {
   const used = stats?.disks?.reduce((acc, d) => acc + (d.used_gb || 0), 0) ?? 0;
@@ -52,7 +52,7 @@ export default function ServerDiskUsage({
           </Group>
         </Group>
       )}
-      {stats?.disks.map((disk) => (
+      {stats?.disks?.map((disk) => (
         <Group
           key={disk.mount}
           justify="space-between"

@@ -5,11 +5,14 @@
 // this file directly.
 
 import type { Types } from "komodo_client";
+import { usagePercent } from "./stats.ts";
 
 export type StatType =
   | "Cpu"
   | "Memory"
   | "Disk"
+  | "Gpu"
+  | "Gpu Memory"
   | "Load Average"
   | "Network Ingress"
   | "Network Egress";
@@ -20,14 +23,144 @@ export const STAT_TYPE_ORDER: StatType[] = [
   "Cpu",
   "Memory",
   "Disk",
+  "Gpu",
+  "Gpu Memory",
   "Network Ingress",
   "Network Egress",
 ];
 
+export function isGpuStat(type: StatType) {
+  return type === "Gpu" || type === "Gpu Memory";
+}
+
 /**
- * A record's value on a chart: a percentage (CPU, memory, disk), bytes
- * (network) or the 1 minute load. 0 when the record has none (a total
- * of 0 made the Server page's disk chart plot NaN).
+ * The charts to show, in order: the GPU ones only `withGpu`, ie when
+ * some of the charted records have GPU stats. Most Servers have no
+ * GPU, and theirs would be two empty charts.
+ */
+export function statTypeOrder(withGpu: boolean) {
+  return withGpu
+    ? STAT_TYPE_ORDER
+    : STAT_TYPE_ORDER.filter((type) => !isGpuStat(type));
+}
+
+/**
+ * Whether a record has GPU stats: not one of a Server without a
+ * (supported) GPU, nor from before its Periphery reported them.
+ */
+export function hasGpuStats(stat: Types.SystemStatsRecord) {
+  return (stat.gpus?.length ?? 0) > 0;
+}
+
+/** The stats combined over several devices, which can also be shown for each. */
+export type DeviceStatType = "Disk" | "Gpu" | "Gpu Memory";
+
+export function isDeviceStat(type: StatType): type is DeviceStatType {
+  return type === "Disk" || isGpuStat(type);
+}
+
+/** What the current stats, a table row's stats and a record have in common. */
+export type DeviceStats = {
+  disks?: Types.SingleDiskUsage[];
+  gpus?: Types.SingleGpuUsage[];
+};
+
+/** A disk or GPU, with its usage. */
+export type StatDevice = {
+  /** Unique on its Server, and the same in every record. */
+  key: string;
+  /** The mount point of a disk, "GPU 0". */
+  label: string;
+  /** The name of a GPU. */
+  name?: string;
+  /** `undefined` when it isn't known (a total of 0). */
+  percent: number | undefined;
+  /** Of the disk, or the GPU's memory. */
+  usedGb: number;
+  totalGb: number;
+};
+
+/**
+ * Each device of a stat: the disks by mount point, the GPUs by index.
+ * GPUs keep their own index when another one is missing.
+ */
+export function statDevices(
+  stats: DeviceStats | undefined,
+  type: DeviceStatType,
+): StatDevice[] {
+  if (type === "Disk") {
+    return [...(stats?.disks ?? [])]
+      .sort((a, b) => a.mount.localeCompare(b.mount))
+      .map((disk) => ({
+        key: disk.mount,
+        label: disk.mount,
+        percent: usagePercent(disk.used_gb, disk.total_gb),
+        usedGb: disk.used_gb,
+        totalGb: disk.total_gb,
+      }));
+  }
+  return [...(stats?.gpus ?? [])]
+    .sort((a, b) => a.index - b.index)
+    .map((gpu) => ({
+      key: String(gpu.index),
+      label: `GPU ${gpu.index}`,
+      name: gpu.name,
+      percent:
+        type === "Gpu"
+          ? gpu.usage_perc
+          : usagePercent(gpu.mem_used_gb, gpu.mem_total_gb),
+      usedGb: gpu.mem_used_gb,
+      totalGb: gpu.mem_total_gb,
+    }));
+}
+
+/** A device's line on its own chart. */
+export type DeviceSeries = {
+  key: string;
+  label: string;
+  name?: string;
+  /** `null`: a gap, the record doesn't have the device. Not an idle 0 %. */
+  data: { date: number; value: number | null }[];
+};
+
+/**
+ * Each device found in any of the records (one may have been added,
+ * lost or unmounted meanwhile), with its value in every record.
+ */
+export function deviceSeries(
+  records: Types.SystemStatsRecord[],
+  type: DeviceStatType,
+): DeviceSeries[] {
+  const found = new Map<string, StatDevice>();
+  const values = records.map((record) => {
+    const devices = statDevices(record, type);
+    for (const device of devices) found.set(device.key, device);
+    return {
+      date: record.ts,
+      percent: new Map(devices.map(({ key, percent }) => [key, percent ?? 0])),
+    };
+  });
+  return [...found.values()]
+    .sort((a, b) =>
+      a.label.localeCompare(b.label, undefined, { numeric: true }),
+    )
+    .map(({ key, label, name }) => ({
+      key,
+      label,
+      name,
+      data: values.map(({ date, percent }) => ({
+        date,
+        value: percent.get(key) ?? null,
+      })),
+    }));
+}
+
+/**
+ * A record's value on a chart: a percentage (CPU, memory, disk, GPU),
+ * bytes (network) or the 1 minute load. 0 when the record has none (a
+ * total of 0 made the Server page's disk chart plot NaN). The GPU
+ * values are over all the GPUs: the average usage, and the memory used
+ * of their combined total.
  */
 export function statValue(stat: Types.SystemStatsRecord, type: StatType) {
   switch (type) {
@@ -41,6 +174,12 @@ export function statValue(stat: Types.SystemStatsRecord, type: StatType) {
       return stat.disk_total_gb > 0
         ? (100 * stat.disk_used_gb) / stat.disk_total_gb
         : 0;
+    case "Gpu":
+      return stat.gpu_perc || 0;
+    case "Gpu Memory": {
+      const total = stat.gpu_mem_total_gb ?? 0;
+      return total > 0 ? (100 * (stat.gpu_mem_used_gb ?? 0)) / total : 0;
+    }
     case "Network Ingress":
       return stat.network_ingress_bytes || 0;
     case "Network Egress":

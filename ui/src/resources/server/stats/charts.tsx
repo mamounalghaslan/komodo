@@ -4,7 +4,7 @@
 // lib/stat-charts.ts.
 
 import { ICONS } from "@/lib/icons";
-import { StatType, STAT_TYPE_ORDER } from "@/lib/stat-charts";
+import { isGpuStat, StatType, statTypeOrder } from "@/lib/stat-charts";
 import { useStatsGranularity } from "@/resources/server/hooks";
 import { Select } from "@mantine/core";
 import { Types } from "komodo_client";
@@ -17,14 +17,35 @@ const STAT_ICONS: Record<StatType, ReactNode> = {
   Cpu: <ICONS.Cpu size="1.1rem" />,
   Memory: <ICONS.Memory size="1.1rem" />,
   Disk: <ICONS.Disk size="1.1rem" />,
+  Gpu: <ICONS.Gpu size="1.1rem" />,
+  "Gpu Memory": <ICONS.Gpu size="1.1rem" />,
   "Network Ingress": <Download size="1.1rem" />,
   "Network Egress": <Upload size="1.1rem" />,
 };
 
-/** The charts, in the order shown, with their icons. */
-export const STAT_TYPES: [StatType, ReactNode][] = STAT_TYPE_ORDER.map(
-  (type) => [type, STAT_ICONS[type]],
-);
+/**
+ * The charts, in the order shown, with their icons. The GPU ones only
+ * `withGpu`: when some of the charted records have GPU stats.
+ */
+export function statTypes(withGpu: boolean): [StatType, ReactNode][] {
+  return statTypeOrder(withGpu).map((type) => [type, STAT_ICONS[type]]);
+}
+
+/**
+ * Fixed categorical palette for chart series: the Servers of the Stats
+ * page, the GPU charts of a Server (Mantine hues, CVD-separation and
+ * contrast validated on light and dark surfaces).
+ */
+export const SERIES_COLORS = [
+  "#1c7ed6", // blue.7
+  "#e8590c", // orange.8
+  "#0ca678", // teal.7
+  "#be4bdb", // grape.6
+  "#f03e3e", // red.7
+  "#1098ad", // cyan.7
+  "#7950f2", // violet.6
+  "#d6336c", // pink.7
+];
 
 const GRANULARITIES = [
   Types.Timelength.FiveSeconds,
@@ -54,6 +75,8 @@ export function GranularitySelect() {
     />
   );
 }
+
+export { isGpuStat };
 
 export function isNetworkStat(type: StatType) {
   return type === "Network Ingress" || type === "Network Egress";

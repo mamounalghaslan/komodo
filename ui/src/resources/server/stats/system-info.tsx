@@ -19,6 +19,14 @@ export default function ServerSystemInfo({
     { enabled: isServerAvailable },
   ).data;
   const diskTotal = stats?.disks.reduce((acc, curr) => acc + curr.total_gb, 0);
+  // Each distinct model once, eg. "2x NVIDIA RTX A6000".
+  const gpuCounts = new Map<string, number>();
+  for (const gpu of stats?.gpus ?? []) {
+    gpuCounts.set(gpu.name, (gpuCounts.get(gpu.name) ?? 0) + 1);
+  }
+  const gpus = [...gpuCounts]
+    .map(([name, count]) => (count > 1 ? `${count}x ${name}` : name))
+    .join(", ");
   return (
     <Section title="System Info" icon={<ICONS.Info size="1.3rem" />}>
       <DataTable
@@ -55,6 +63,8 @@ export default function ServerSystemInfo({
             header: "Arch",
             accessorKey: "cpu_arch",
           },
+          // Only with a GPU.
+          ...(gpus ? [{ header: "GPU", accessorFn: () => gpus }] : []),
           {
             header: "Core Count",
             accessorFn: ({ core_count, logical_core_count }) =>

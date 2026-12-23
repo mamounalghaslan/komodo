@@ -1,14 +1,23 @@
 import ResourceDataTable from "@/resources/data-table";
 import ResourceLink from "@/resources/link";
-import { fmtRateBytes, SortableHeader } from "mogh_ui";
+import { DataTableFeatures, fmtRateBytes, SortableHeader } from "mogh_ui";
+import { ColumnDef } from "@tanstack/react-table";
 import { BoxProps, Group, Text } from "@mantine/core";
 import { Types } from "komodo_client";
-import { useServerStats, useServerThresholds } from "@/resources/server/hooks";
+import { useServerThresholds } from "@/resources/server/hooks";
 import { StatCell } from "mogh_ui";
 import ServerVersion from "@/resources/server/version";
-import ServerDiskUsage from "../diskUsage";
+import { DiskCell, GpuCell } from "./device-cells";
 
-const SORT_KEYS = ["Name", "Cpu", "Memory", "Disk", "LoadAverage", "Network"];
+const SORT_KEYS = [
+  "Name",
+  "Cpu",
+  "Memory",
+  "Disk",
+  "Gpu",
+  "LoadAverage",
+  "Network",
+];
 
 export default function StatsServerTable({
   resources,
@@ -22,6 +31,28 @@ export default function StatsServerTable({
   onServerSort?: (sort: { sort_by?: string; sort_desc?: boolean }) => void;
   disableSorting?: boolean;
 } & BoxProps) {
+  // The GPU column only when a listed Server has one.
+  const gpuColumn: ColumnDef<
+    DataTableFeatures,
+    Types.ServerListItem,
+    unknown
+  >[] = resources.some((server) => (server.info.stats?.gpu_count ?? 0) > 0)
+    ? [
+        {
+          id: "Gpu",
+          accessorKey: "id",
+          enableSorting: !!onServerSort,
+          header: ({ column }) => (
+            <SortableHeader
+              column={column}
+              title="GPU"
+              disabled={disableSorting}
+            />
+          ),
+          cell: ({ row }) => <GpuCell server={row.original} />,
+        },
+      ]
+    : [];
   return (
     <ResourceDataTable
       {...boxProps}
@@ -89,6 +120,7 @@ export default function StatsServerTable({
           ),
           cell: ({ row }) => <DiskCell server={row.original} />,
         },
+        ...gpuColumn,
         {
           id: "LoadAverage",
           accessorKey: "id",
@@ -124,6 +156,9 @@ export default function StatsServerTable({
   );
 }
 
+/** Short bars, to leave the width to the disks and GPUs. */
+const BAR_WIDTH = 80;
+
 function CpuCell({ server }: { server: Types.ServerListItem }) {
   const stats = server.info.stats;
   const cpu = stats?.cpu_perc ?? 0;
@@ -132,7 +167,13 @@ function CpuCell({ server }: { server: Types.ServerListItem }) {
   );
   const intent: "Good" | "Warning" | "Critical" =
     cpu < warning ? "Good" : cpu < critical ? "Warning" : "Critical";
-  return <StatCell value={stats ? cpu : undefined} intent={intent} />;
+  return (
+    <StatCell
+      value={stats ? cpu : undefined}
+      intent={intent}
+      barProps={{ value: cpu, w: BAR_WIDTH }}
+    />
+  );
 }
 
 function MemCell({ server }: { server: Types.ServerListItem }) {
@@ -145,37 +186,13 @@ function MemCell({ server }: { server: Types.ServerListItem }) {
   );
   const intent: "Good" | "Warning" | "Critical" =
     perc < warning ? "Good" : perc < critical ? "Warning" : "Critical";
-  return <StatCell value={stats ? perc : undefined} intent={intent} />;
-}
-
-function DiskCell({ server }: { server: Types.ServerListItem }) {
-  const stats = server.info.stats;
-  const used = stats?.disk_used_gb ?? 0;
-  const total = stats?.disk_total_gb ?? 0;
-  const perc = total > 0 ? (used / total) * 100 : 0;
-  const { diskWarning: warning, diskCritical: critical } = useServerThresholds(
-    server.id,
-  );
-  const intent: "Good" | "Warning" | "Critical" =
-    perc < warning ? "Good" : perc < critical ? "Warning" : "Critical";
   return (
     <StatCell
       value={stats ? perc : undefined}
       intent={intent}
-      infoDisabled={!stats}
-      info={<DiskUsageInfo id={server.id} />}
+      barProps={{ value: perc, w: BAR_WIDTH }}
     />
   );
-}
-
-/**
- * The individual disk list is not included in the list item stats.
- * Only mounted when the disk hover card opens, so the full
- * GetSystemStats query is only made on demand.
- */
-function DiskUsageInfo({ id }: { id: string }) {
-  const stats = useServerStats(id);
-  return <ServerDiskUsage id={id} stats={stats} />;
 }
 
 function LoadAvgCell({ server }: { server: Types.ServerListItem }) {

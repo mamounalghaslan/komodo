@@ -1,7 +1,8 @@
 use std::collections::HashSet;
 
 use komodo_client::entities::stats::{
-  SystemStatsRecord, TotalDiskUsage, sum_disk_usage,
+  SystemStatsRecord, TotalDiskUsage, TotalGpuUsage, sum_disk_usage,
+  sum_gpu_usage,
 };
 
 use crate::state::{db_client, server_status_cache};
@@ -24,6 +25,13 @@ pub async fn record_server_stats(
         total_gb: disk_total_gb,
       } = sum_disk_usage(&stats.disks);
 
+      let TotalGpuUsage {
+        usage_perc: gpu_perc,
+        mem_used_gb: gpu_mem_used_gb,
+        mem_total_gb: gpu_mem_total_gb,
+        ..
+      } = sum_gpu_usage(&stats.gpus);
+
       Some(SystemStatsRecord {
         ts,
         sid: status.id.clone(),
@@ -40,6 +48,10 @@ pub async fn record_server_stats(
         disks: stats.disks.clone(),
         network_ingress_bytes: stats.network_ingress_bytes,
         network_egress_bytes: stats.network_egress_bytes,
+        gpu_perc,
+        gpu_mem_used_gb,
+        gpu_mem_total_gb,
+        gpus: stats.gpus.clone(),
       })
     })
     .collect::<Vec<_>>();

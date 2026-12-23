@@ -5,6 +5,7 @@ import { Section } from "mogh_ui";
 import ServerProcesses from "./processes";
 import ServerContainerStats from "./containers";
 import ServerDisks from "./disks";
+import ServerGpus from "./gpus";
 import ServerCurrentStats from "./current";
 import ServerSystemInfo from "./system-info";
 import { useIsServerAvailable } from "../hooks";
@@ -36,6 +37,8 @@ export default function ServerStats({
       <ServerSystemInfo id={id} stats={stats} />
 
       <ServerCurrentStats id={id} stats={stats} />
+
+      <ServerGpus stats={stats} />
 
       <Suspense fallback={null}>
         <ServerHistoricalStats id={id} />

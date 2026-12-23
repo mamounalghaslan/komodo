@@ -579,12 +579,16 @@ pub enum ServerSortBy {
   Cpu,
   /// Sort by current memory usage percentage.
   Memory,
-  /// Sort by current disk usage percentage.
+  /// Sort by current disk usage percentage, of the
+  /// Server's fullest disk.
   Disk,
   /// Sort by current 1m load average.
   LoadAverage,
   /// Sort by current network usage (ingress + egress).
   Network,
+  /// Sort by current GPU usage percentage, averaged over the
+  /// Server's GPUs. Servers without a GPU order as 0.
+  Gpu,
 }
 
 #[typeshare]

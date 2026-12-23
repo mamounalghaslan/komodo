@@ -35,6 +35,15 @@ services:
       # - /path/to/periphery.config.toml:/config/config.toml
       ## Optionally mount custom root CA certificate to trust
       # - /path/to/root_ca.crt:/usr/local/share/ca-certificates/root_ca.crt
+    ## Optionally give Periphery the host's NVIDIA GPUs, to include them in the Server stats.
+    ## Requires the NVIDIA Container Toolkit on the host. Periphery only reads their usage.
+    # deploy:
+    #   resources:
+    #     reservations:
+    #       devices:
+    #         - driver: nvidia
+    #           count: all
+    #           capabilities: [gpu]
 
 volumes:
   keys:

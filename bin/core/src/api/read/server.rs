@@ -233,15 +233,14 @@ impl Resolve<ReadArgs> for ListServers {
       ServerSortBy::Memory => stats_sort(|stats| {
         usage_percent(stats.mem_used_gb, stats.mem_total_gb)
       }),
-      ServerSortBy::Disk => stats_sort(|stats| {
-        usage_percent(stats.disk_used_gb, stats.disk_total_gb)
-      }),
+      ServerSortBy::Disk => stats_sort(fullest_disk_percent),
       ServerSortBy::LoadAverage => {
         stats_sort(|stats| stats.load_average.one)
       }
       ServerSortBy::Network => stats_sort(|stats| {
         stats.network_ingress_bytes + stats.network_egress_bytes
       }),
+      ServerSortBy::Gpu => stats_sort(|stats| stats.gpu_perc as f64),
     };
     let mut servers = resource::list_items_for_user::<Server>(
       self.query,
@@ -289,6 +288,16 @@ fn usage_percent(used: f64, total: f64) -> f64 {
   } else {
     0.0
   }
+}
+
+/// The usage of the fullest disk. The table shows each disk: over
+/// all of them combined, a full one is hidden by a large empty one.
+fn fullest_disk_percent(stats: &MinimalSystemStats) -> f64 {
+  stats
+    .disks
+    .iter()
+    .map(|disk| usage_percent(disk.used_gb, disk.total_gb))
+    .fold(0.0, f64::max)
 }
 
 impl Resolve<ReadArgs> for ListFullServers {
@@ -594,13 +603,41 @@ mod tests {
     time::Duration,
   };
 
-  use komodo_client::entities::server::{
-    PeripheryInformation, ServerConfig,
+  use komodo_client::entities::{
+    server::{PeripheryInformation, ServerConfig},
+    stats::SingleDiskUsage,
   };
 
   use crate::state::CachedServerStatus;
 
   use super::*;
+
+  /// A Server with a full disk next to a large empty one
+  /// orders by the full one, not as nearly empty.
+  #[test]
+  fn servers_sort_by_their_fullest_disk() {
+    let disk = |used_gb, total_gb| SingleDiskUsage {
+      mount: "/".into(),
+      file_system: String::new(),
+      used_gb,
+      total_gb,
+    };
+    let stats = MinimalSystemStats {
+      disks: vec![disk(10.0, 1000.0), disk(95.0, 100.0)],
+      ..Default::default()
+    };
+    assert_eq!(fullest_disk_percent(&stats), 95.0);
+    // No disks, or one without a size: 0, never a NaN.
+    assert_eq!(
+      fullest_disk_percent(&MinimalSystemStats::default()),
+      0.0
+    );
+    let stats = MinimalSystemStats {
+      disks: vec![disk(0.0, 0.0)],
+      ..Default::default()
+    };
+    assert_eq!(fullest_disk_percent(&stats), 0.0);
+  }
 
   /// K2-6: a stats page is the 200 timestamps aligned to the
   /// granularity, going back a page at a time; a page so far back

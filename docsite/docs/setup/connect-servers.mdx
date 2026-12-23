@@ -143,6 +143,24 @@ so `private_key` and `health_file` in a mounted config file have no effect in th
 Set the variables on the container instead, eg. `PERIPHERY_PRIVATE_KEY_FILE` to use another key.
 :::
 
+### GPU stats
+
+Periphery includes the host's NVIDIA GPUs in the Server stats: the usage, memory, temperature and power draw of each,
+with history and charts next to CPU, memory, disk and network. Only NVIDIA GPUs are supported for now.
+
+The stats are read from the library the NVIDIA driver installs (`libnvidia-ml.so.1`, the one `nvidia-smi` uses).
+There is nothing to configure:
+
+- **Systemd / binary install**: works wherever `nvidia-smi` works.
+- **Container**: the container has to be given the GPUs, which requires the
+  [NVIDIA Container Toolkit](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html)
+  on the host. Uncomment the `deploy` section of `periphery.compose.yaml`, or pass `--gpus all` to `docker run`
+  (`--device nvidia.com/gpu=all` with Podman).
+
+A Server without an NVIDIA GPU (or driver) has no GPU stats, and nothing else changes.
+When the driver is installed and the GPUs are still missing, the Periphery log has the reason in a
+`GPU stats unavailable` warning, eg. the driver was updated and the host needs a reboot.
+
 ### Binary
 
 1.  Download the periphery binary from the latest [release](https://github.com/moghtech/komodo/releases).
