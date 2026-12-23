@@ -686,6 +686,23 @@ pub struct CoreConfig {
   #[serde(default)]
   pub keep_updates_for_days: u64,
 
+  // ===========
+  // = Backups =
+  // ===========
+  /// The folder the database backups are written to, one dated folder
+  /// per backup. `km` took them before Core did, so its variable
+  /// (KOMODO_CLI_BACKUPS_FOLDER) is still read.
+  /// Default: `/backups`
+  #[serde(default = "default_backups_folder")]
+  pub backups_folder: PathBuf,
+
+  /// How many backups to keep, or 0 to disable pruning: the newest
+  /// `max_backups` complete ones, and the newest `max_backups` failed
+  /// ones. `km`'s variable (KOMODO_CLI_MAX_BACKUPS) is still read.
+  /// Default: 14
+  #[serde(default = "default_max_backups")]
+  pub max_backups: u16,
+
   // ==================
   // = Poll Intervals =
   // ==================
@@ -969,6 +986,14 @@ fn default_referrer_policy() -> String {
   String::from("strict-origin-when-cross-origin")
 }
 
+fn default_backups_folder() -> PathBuf {
+  PathBuf::from("/backups")
+}
+
+fn default_max_backups() -> u16 {
+  14
+}
+
 fn default_sync_directory() -> PathBuf {
   PathBuf::from("/syncs")
 }
@@ -1091,6 +1116,8 @@ impl Default for CoreConfig {
       keep_stats_for_days: default_prune_days(),
       keep_alerts_for_days: default_prune_days(),
       keep_updates_for_days: Default::default(),
+      backups_folder: default_backups_folder(),
+      max_backups: default_max_backups(),
       resource_poll_interval: default_poll_interval(),
       monitoring_interval: default_monitoring_interval(),
       unhealthy_alert_dwell: default_unhealthy_alert_dwell(),
@@ -1174,6 +1201,8 @@ impl CoreConfig {
       keep_stats_for_days: config.keep_stats_for_days,
       keep_alerts_for_days: config.keep_alerts_for_days,
       keep_updates_for_days: config.keep_updates_for_days,
+      backups_folder: config.backups_folder,
+      max_backups: config.max_backups,
       logging: logger::sanitized(&config.logging),
       pretty_startup_config: config.pretty_startup_config,
       unsafe_unsanitized_startup_config: config

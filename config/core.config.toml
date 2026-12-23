@@ -990,6 +990,24 @@ keep_alerts_for_days = 14
 ## Default: 0
 keep_updates_for_days = 0
 
+###########
+# BACKUPS #
+###########
+
+## The folder the 'Backup Core Database' procedure writes the database
+## backups to (inside the container), one dated folder per backup,
+## and `Stats.gz` beside them. Mount a volume here.
+## Env: KOMODO_BACKUPS_FOLDER (or the older KOMODO_CLI_BACKUPS_FOLDER)
+## Default: /backups
+backups_folder = "/backups"
+
+## How many backups to keep, or 0 to disable pruning. After a backup, the newest
+## `max_backups` complete ones are kept, and the newest `max_backups` failed ones
+## (which never push a complete one out).
+## Env: KOMODO_MAX_BACKUPS (or the older KOMODO_CLI_MAX_BACKUPS)
+## Default: 14
+max_backups = 14
+
 ###################
 # CLOUD PROVIDERS #
 ###################

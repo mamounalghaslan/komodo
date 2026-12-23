@@ -23,7 +23,7 @@ use zeroize::Zeroizing;
 /// the names of their fields too (`KOMODO_GITHUB_OAUTH_CLIENT_ID`),
 /// the form of `KOMODO_OIDC_CLIENT_ID` and of Cicada's variables, as
 /// the current ones.
-pub(super) const ALIASES: [(&str, &str); 12] = [
+pub(super) const ALIASES: [(&str, &str); 14] = [
   ("KOMODO_GITHUB_OAUTH_ID", "KOMODO_GITHUB_OAUTH_CLIENT_ID"),
   (
     "KOMODO_GITHUB_OAUTH_SECRET",
@@ -45,6 +45,9 @@ pub(super) const ALIASES: [(&str, &str); 12] = [
   ("KOMODO_MONGO_PASSWORD", "KOMODO_DATABASE_PASSWORD"),
   ("KOMODO_MONGO_APP_NAME", "KOMODO_DATABASE_APP_NAME"),
   ("KOMODO_MONGO_DB_NAME", "KOMODO_DATABASE_DB_NAME"),
+  // The backup was `km`'s to take, under its own variables.
+  ("KOMODO_CLI_BACKUPS_FOLDER", "KOMODO_BACKUPS_FOLDER"),
+  ("KOMODO_CLI_MAX_BACKUPS", "KOMODO_MAX_BACKUPS"),
 ];
 
 /// The config fields the config type also takes under another key
@@ -279,6 +282,8 @@ mod tests {
     "KOMODO_KEEP_STATS_FOR_DAYS" = "3" => |c| c.keep_stats_for_days == 3;
     "KOMODO_KEEP_ALERTS_FOR_DAYS" = "4" => |c| c.keep_alerts_for_days == 4;
     "KOMODO_KEEP_UPDATES_FOR_DAYS" = "5" => |c| c.keep_updates_for_days == 5;
+    "KOMODO_BACKUPS_FOLDER" = "/env/backups" => |c| c.backups_folder == Path::new("/env/backups");
+    "KOMODO_MAX_BACKUPS" = "6" => |c| c.max_backups == 6;
     "KOMODO_WEBHOOK_SECRET" = "env-webhook-secret" => |c| c.webhook_secret == "env-webhook-secret";
     "KOMODO_WEBHOOK_BASE_URL" = "https://webhooks.env.example" => |c| c.webhook_base_url == "https://webhooks.env.example";
     "KOMODO_TRANSPARENT_MODE" = "true" => |c| c.transparent_mode;
@@ -390,6 +395,8 @@ mod tests {
     "KOMODO_GOOGLE_OAUTH_SECRET" = "old-google-secret" => |c| c.google_oauth.client_secret == "old-google-secret";
     "KOMODO_GITHUB_OAUTH_ID" = "old-github-id" => |c| c.github_oauth.client_id == "old-github-id";
     "KOMODO_GITHUB_OAUTH_SECRET" = "old-github-secret" => |c| c.github_oauth.client_secret == "old-github-secret";
+    "KOMODO_CLI_BACKUPS_FOLDER" = "/old/backups" => |c| c.backups_folder == Path::new("/old/backups");
+    "KOMODO_CLI_MAX_BACKUPS" = "8" => |c| c.max_backups == 8;
     "TZ" = "Europe/Berlin" => |c| c.timezone == "Europe/Berlin";
   };
 
@@ -463,6 +470,29 @@ mod tests {
       config.google_oauth.client_secret,
       "current-google-secret"
     );
+  }
+
+  /// The backup settings were `km`'s, which took the nightly backup:
+  /// an install which set them keeps its folder and its count.
+  #[test]
+  fn old_cli_backup_variables_still_work() {
+    let config = load(&[
+      ("KOMODO_CLI_BACKUPS_FOLDER", "/x"),
+      ("KOMODO_CLI_MAX_BACKUPS", "3"),
+    ])
+    .unwrap();
+    assert_eq!(config.backups_folder, Path::new("/x"));
+    assert_eq!(config.max_backups, 3);
+    // With both names set, the new one wins.
+    let config = load(&[
+      ("KOMODO_CLI_BACKUPS_FOLDER", "/x"),
+      ("KOMODO_BACKUPS_FOLDER", "/y"),
+      ("KOMODO_CLI_MAX_BACKUPS", "3"),
+      ("KOMODO_MAX_BACKUPS", "5"),
+    ])
+    .unwrap();
+    assert_eq!(config.backups_folder, Path::new("/y"));
+    assert_eq!(config.max_backups, 5);
   }
 
   /// A key file variable gives the field `file:<path>`, which Core

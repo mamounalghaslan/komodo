@@ -26,48 +26,58 @@ const BACKUP_FILE_MODE: u32 = 0o600;
 
 /// Backs up every collection of `db` into a new dated folder of
 /// `backups_folder`, named for the time now in `timezone`
-/// ([backup_folder_name]).
+/// ([backup_folder_name]). Its Stats go to `Stats.gz` beside the
+/// dated folders, each backup replacing the one before.
 pub async fn backup(
   db: &Database,
   backups_folder: &Path,
   timezone: &jiff::tz::TimeZone,
 ) -> anyhow::Result<()> {
+  let folder = backups_folder
+    .join(backup_folder_name(jiff::Timestamp::now(), timezone));
+  backup_to(db, &folder, &backups_folder.join("Stats.gz")).await?;
+  Ok(())
+}
+
+/// Backs up every collection of `db` into `folder`, but for Stats,
+/// which goes to `stats_file`. Returns the number of documents backed
+/// up per collection, sorted by collection.
+pub async fn backup_to(
+  db: &Database,
+  folder: &Path,
+  stats_file: &Path,
+) -> anyhow::Result<Vec<(String, usize)>> {
   let collections = db
     .list_collection_names()
     .await
     .context("Failed to list collections on source db")?;
 
-  let now_backups_folder = backups_folder
-    .join(backup_folder_name(jiff::Timestamp::now(), timezone));
-
   tokio::fs::DirBuilder::new()
     .recursive(true)
     .mode(BACKUP_DIR_MODE)
-    .create(&now_backups_folder)
+    .create(folder)
     .await
     .context("Failed to create backup folder")?;
 
   // Before any collection: a folder this backup leaves without the
   // completion marker is then told apart from a backup made before
   // the markers existed, which prune keeps (see prune_plan).
-  if let Err(e) = mark_started(&now_backups_folder).await {
+  if let Err(e) = mark_started(folder).await {
     // Nothing else is in it yet.
-    let _ = tokio::fs::remove_dir(&now_backups_folder).await;
+    let _ = tokio::fs::remove_dir(folder).await;
     return Err(e.context("Failed to mark the backup started"));
   }
 
-  info!("Backing up to {now_backups_folder:?}...");
+  info!("Backing up to {folder:?}...");
 
   let mut handles = collections
     .into_iter()
     .map(|collection| {
       let source = db.collection::<RawDocumentBuf>(&collection);
-      // Stats are kept outside the dated folders,
-      // each backup replaces the one before.
       let file_path = if collection == "Stats" {
-        backups_folder.join("Stats.gz")
+        stats_file.to_path_buf()
       } else {
-        now_backups_folder.join(format!("{collection}.gz"))
+        folder.join(format!("{collection}.gz"))
       };
       let handle =
         tokio::spawn(backup_collection(source, file_path.clone()));
@@ -75,7 +85,9 @@ pub async fn backup(
     })
     .collect::<FuturesUnordered<_>>();
 
-  let mut has_error = false;
+  // Named in the error too: the caller may show it where the log
+  // isn't, as Core does on the backup's Update.
+  let mut errors = Vec::new();
   let mut counts = Vec::new();
   while let Some((collection, file_path, res)) = handles.next().await
   {
@@ -88,31 +100,34 @@ pub async fn backup(
       }
       Ok(Err(e)) => {
         error!("[{collection}]: {e:#}");
-        has_error = true;
+        errors.push(format!("[{collection}]: {e:#}"));
       }
       // The task panicked, and left its file unfinished.
       Err(e) => {
         error!("[{collection}]: Backup task failed | {e:#}");
+        errors.push(format!(
+          "[{collection}]: Backup task failed | {e:#}"
+        ));
         let _ = tokio::fs::remove_file(temp_path(&file_path)).await;
-        has_error = true;
       }
     }
   }
 
-  if has_error {
+  if !errors.is_empty() {
     // No completion marker: the folder holds only some collections,
     // restore doesn't pick it by default.
     return Err(anyhow!(
-      "Finished backing up database with errors 🚨 {now_backups_folder:?} is incomplete"
+      "Finished backing up database with errors 🚨 {folder:?} is incomplete\n{}",
+      errors.join("\n")
     ));
   }
 
   counts.sort();
-  mark_complete(&now_backups_folder, &counts).await.context(
+  mark_complete(folder, &counts).await.context(
     "Backed up every collection, but failed to mark the backup complete",
   )?;
   info!("Finished backing up database ✅");
-  Ok(())
+  Ok(counts)
 }
 
 async fn backup_collection(
