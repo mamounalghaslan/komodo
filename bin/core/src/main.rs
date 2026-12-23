@@ -49,6 +49,7 @@ async fn app() -> anyhow::Result<()> {
     }
     // Loaded before the logger (the config sets it up).
     config::log_unknown_config_keys();
+    config::log_removed_variables();
     if let Some(note) = config::backup_settings_note() {
       warn!("{note}");
     }

@@ -143,7 +143,7 @@ mod tests {
 
   use komodo_client::entities::{
     Timelength,
-    config::core::CoreConfig,
+    config::{core::CoreConfig, removed},
     logger::{LogLevel, StdioLogMode},
   };
 
@@ -747,5 +747,40 @@ mod tests {
       undocumented.is_empty(),
       "read, but not documented in config/core.config.toml: {undocumented:?}"
     );
+  }
+
+  /// A variable [removed] tells about does nothing, and one which did
+  /// something in 2.4 (the `Env:` lines of its config template) is
+  /// still read or told about.
+  #[test]
+  fn a_variable_of_2_4_is_read_or_warned_about() {
+    let mut names = core_env_source().names().unwrap();
+    names.extend(loader_env().names().unwrap());
+    names.extend(ALIASES.iter().map(|(older, _)| older.to_string()));
+    names.extend(loader_env().alias_names());
+    names.push(String::from("TZ"));
+    for name in removed::CORE {
+      assert!(
+        !names.iter().any(|read| read == name),
+        "{name} is read"
+      );
+    }
+    let of_2_4 =
+      include_str!("../../tests/fixtures/core.config-2.4.toml")
+        .lines()
+        .filter(|line| line.contains("Env:"))
+        .flat_map(|line| variables_in(line, "KOMODO_"))
+        .collect::<Vec<_>>();
+    assert!(of_2_4.len() > 100, "{of_2_4:?}");
+    for var in of_2_4 {
+      let without_file = var.strip_suffix("_FILE").unwrap_or(var);
+      assert!(
+        [var, without_file].iter().any(|var| {
+          names.iter().any(|name| name == var)
+            || removed::CORE.contains(var)
+        }),
+        "{var} of 2.4 is neither read nor warned about"
+      );
+    }
   }
 }

@@ -7,7 +7,10 @@ use std::{
 use clap::Parser;
 use colored::Colorize;
 use komodo_client::entities::{
-  config::periphery::{CliArgs, PeripheryConfig},
+  config::{
+    periphery::{CliArgs, PeripheryConfig},
+    removed,
+  },
   logger::LogLevel,
 };
 use mogh_config::{
@@ -59,6 +62,16 @@ static UNKNOWN_CONFIG_KEYS: OnceLock<Vec<UnknownKey>> =
 pub fn log_unknown_config_keys() {
   for key in UNKNOWN_CONFIG_KEYS.get().into_iter().flatten() {
     warn!("{key}");
+  }
+}
+
+/// Warns about the variables of the environment which did something up
+/// to 2.4, by name ([removed]). Called once logging is set up.
+pub fn log_removed_variables() {
+  if let Some(warning) =
+    removed::warning(removed::PERIPHERY, std::env::vars_os())
+  {
+    warn!("{warning}");
   }
 }
 

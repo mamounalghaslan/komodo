@@ -660,8 +660,8 @@ fn before_v2_4(
 /// Whether `version`, as a Periphery reports it (`2.3.4`, also with a
 /// `v` before it or a suffix after a `-` or `+`), is a release before
 /// v2.4. Not for a version which doesn't read like this, nor for
-/// 0.0.0: the version of a Periphery built from source, which tells
-/// nothing.
+/// 0.0.0: the version of a Periphery built from the source of 2.4 or
+/// before, which tells nothing.
 fn release_before_v2_4(version: &str) -> bool {
   let version = version.strip_prefix('v').unwrap_or(version);
   let release = version.split(['-', '+']).next().unwrap_or_default();
@@ -2662,8 +2662,9 @@ mod tests {
   }
 
   /// O-K-18: the versions a Periphery reports which are releases
-  /// before v2.4. One built from source reports 0.0.0, which tells
-  /// nothing, as a version which doesn't read as one.
+  /// before v2.4. One built from the source of 2.4 or before reports
+  /// 0.0.0, which tells nothing, as a version which doesn't read as
+  /// one.
   #[test]
   fn releases_before_v2_4_are_told_from_the_version() {
     for (version, before) in [

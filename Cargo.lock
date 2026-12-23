@@ -1280,7 +1280,7 @@ checksum = "4583a4551df46e2792f82ceeac45e850d2e2d5debba0b91f102385cda5b11f06"
 
 [[package]]
 name = "database"
-version = "0.0.0"
+version = "3.0.0"
 dependencies = [
  "anyhow",
  "async-compression",
@@ -1558,7 +1558,7 @@ dependencies = [
 
 [[package]]
 name = "encoding"
-version = "0.0.0"
+version = "3.0.0"
 dependencies = [
  "anyhow",
  "bytes",
@@ -1693,7 +1693,7 @@ dependencies = [
 
 [[package]]
 name = "formatting"
-version = "0.0.0"
+version = "3.0.0"
 dependencies = [
  "mogh_error",
 ]
@@ -2658,7 +2658,7 @@ dependencies = [
 
 [[package]]
 name = "komodo_client"
-version = "2.4.0"
+version = "3.0.0"
 dependencies = [
  "anyhow",
  "async_timing_util",
@@ -2687,7 +2687,7 @@ dependencies = [
 
 [[package]]
 name = "komodo_core"
-version = "0.0.0"
+version = "3.0.0"
 dependencies = [
  "anyhow",
  "arc-swap",
@@ -2745,7 +2745,7 @@ dependencies = [
 
 [[package]]
 name = "komodo_periphery"
-version = "0.0.0"
+version = "3.0.0"
 dependencies = [
  "anyhow",
  "arc-swap",
@@ -3846,7 +3846,7 @@ checksum = "9b4f627cb1b25917193a259e49bdad08f671f8d9708acfd5fe0a8c1455d87220"
 
 [[package]]
 name = "periphery_client"
-version = "0.0.0"
+version = "3.0.0"
 dependencies = [
  "anyhow",
  "encoding",
@@ -5775,7 +5775,7 @@ dependencies = [
 
 [[package]]
 name = "transport"
-version = "0.0.0"
+version = "3.0.0"
 dependencies = [
  "anyhow",
  "axum",

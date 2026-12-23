@@ -7,7 +7,7 @@ use std::{
 
 use anyhow::Context;
 use colored::Colorize;
-use komodo_client::entities::config::core::CoreConfig;
+use komodo_client::entities::config::{core::CoreConfig, removed};
 use mogh_config::{
   ConfigLoader, EnvSource, Loaded, LoaderEnv, LoaderSettings,
   UnknownKey,
@@ -324,6 +324,16 @@ static UNKNOWN_CONFIG_KEYS: OnceLock<Vec<UnknownKey>> =
 pub fn log_unknown_config_keys() {
   for key in UNKNOWN_CONFIG_KEYS.get().into_iter().flatten() {
     warn!("{key}");
+  }
+}
+
+/// Warns about the variables of the environment which did something up
+/// to 2.4, by name ([removed]). Called once logging is set up.
+pub fn log_removed_variables() {
+  if let Some(warning) =
+    removed::warning(removed::CORE, std::env::vars_os())
+  {
+    warn!("{warning}");
   }
 }
 
@@ -706,7 +716,8 @@ mod tests {
   /// ignored, and Core starts with both.
   #[test]
   fn the_settings_of_removed_features_do_not_stop_core() {
-    const REMOVED: [(&str, &str); 26] = [
+    const REMOVED: [(&str, &str); 27] = [
+      ("disable_confirm_dialog", "true"),
       ("disable_init_resources", "true"),
       ("enable_fancy_toml", "true"),
       ("sync_directory", "\"/syncs\""),
@@ -787,6 +798,34 @@ mod tests {
       .collect::<Vec<_>>();
     removed.sort();
     assert_eq!(unknown, removed);
+  }
+
+  /// The config file of 2.4.0 as it came, for who mounted a copy of
+  /// it: Core starts with it, and reports what it no longer has.
+  #[test]
+  fn a_2_4_config_file_still_loads() {
+    let dir = TestDir::new("config_2_4");
+    let file = dir.write(
+      "core.config.toml",
+      include_str!("../../tests/fixtures/core.config-2.4.toml"),
+    );
+    let (config, unknown_keys, _) = load_core_config(vec![(
+      "KOMODO_CONFIG_PATHS".into(),
+      file.into(),
+    )])
+    .unwrap_or_else(|e| panic!("{e:#}"));
+    assert_eq!(config.host, "https://komodo.example.com");
+    assert_eq!(config.port, 9120);
+    assert_eq!(unknown_keys.len(), 43, "{unknown_keys:?}");
+    for key in &unknown_keys {
+      // The credentials for AWS were a table.
+      let variable = format!("KOMODO_{}", key.path.to_uppercase());
+      assert!(
+        key.path == "aws"
+          || removed::CORE.contains(&variable.as_str()),
+        "{key}"
+      );
+    }
   }
 
   /// Core's security headers default to mogh_server's (D-L11):

@@ -187,7 +187,10 @@ mod tests {
   use clap::Parser as _;
   use komodo_client::entities::{
     Timelength,
-    config::periphery::{CliArgs, PeripheryConfig},
+    config::{
+      periphery::{CliArgs, PeripheryConfig},
+      removed,
+    },
     logger::{LogLevel, StdioLogMode},
   };
 
@@ -433,6 +436,37 @@ mod tests {
     assert_eq!(config.port, 8125);
   }
 
+  /// The config file of 2.4.0 as it came, for who has a copy of it:
+  /// Periphery starts with it, and reports what it no longer has.
+  #[test]
+  fn a_2_4_config_file_still_loads() {
+    let dir = TestDir::new("config_2_4");
+    let file = dir.write(
+      "periphery.config.toml",
+      include_str!("../../tests/fixtures/periphery.config-2.4.toml"),
+    );
+    let (config, unknown_keys) = load_periphery_config(
+      &CliArgs::parse_from(["periphery"]),
+      vars(&[("PERIPHERY_CONFIG_PATHS", &file)]),
+    )
+    .unwrap_or_else(|e| panic!("{e:#}"));
+    assert_eq!(config.port, 8120);
+    let mut unknown = unknown_keys
+      .iter()
+      .map(|key| key.path.as_str())
+      .collect::<Vec<_>>();
+    unknown.sort();
+    assert_eq!(
+      unknown,
+      [
+        "default_terminal_command",
+        "disable_container_terminals",
+        "disable_terminals",
+        "legacy_compose_cli",
+      ]
+    );
+  }
+
   /// A blank variable leaves the config file's value: a blank
   /// `PERIPHERY_ALLOWED_IPS` (eg. a compose file's `${IPS:-}`) used to
   /// empty the list, which allows every ip.
@@ -673,6 +707,40 @@ mod tests {
     assert!(documented.len() > 30, "{documented:?}");
     for var in documented {
       assert!(is_read(var), "{var} is documented, but not read");
+    }
+  }
+
+  /// A variable [removed] tells about does nothing, and one which did
+  /// something in 2.4 (the `Env:` lines of its config template) is
+  /// still read or told about.
+  #[test]
+  fn a_variable_of_2_4_is_read_or_warned_about() {
+    let mut names = periphery_env_source().names().unwrap();
+    names.extend(loader_env().names().unwrap());
+    names.extend(ALIASES.iter().map(|(older, _)| older.to_string()));
+    names.extend(loader_env().alias_names());
+    for name in removed::PERIPHERY {
+      assert!(
+        !names.iter().any(|read| read == name),
+        "{name} is read"
+      );
+    }
+    let of_2_4 =
+      include_str!("../../tests/fixtures/periphery.config-2.4.toml")
+        .lines()
+        .filter(|line| line.contains("Env:"))
+        .flat_map(|line| variables_in(line, "PERIPHERY_"))
+        .collect::<Vec<_>>();
+    assert!(of_2_4.len() > 30, "{of_2_4:?}");
+    for var in of_2_4 {
+      let without_file = var.strip_suffix("_FILE").unwrap_or(var);
+      assert!(
+        [var, without_file].iter().any(|var| {
+          names.iter().any(|name| name == var)
+            || removed::PERIPHERY.contains(var)
+        }),
+        "{var} of 2.4 is neither read nor warned about"
+      );
     }
   }
 }

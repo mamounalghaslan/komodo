@@ -6,6 +6,7 @@ use serde::{Deserialize, Serialize};
 pub mod core;
 #[cfg(feature = "periphery")]
 pub mod periphery;
+pub mod removed;
 
 /// Provide database connection information.
 /// Komodo uses the MongoDB api driver for database communication,

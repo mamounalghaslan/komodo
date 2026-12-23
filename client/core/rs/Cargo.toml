@@ -1,10 +1,9 @@
 [package]
 name = "komodo_client"
 description = "The types Komodo Core, the agent (Periphery) and the UI share"
-version = "2.4.0"
+version.workspace = true
 edition.workspace = true
 license.workspace = true
-homepage.workspace = true
 repository.workspace = true
 
 # See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html

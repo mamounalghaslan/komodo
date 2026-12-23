@@ -43,6 +43,7 @@ async fn app() -> anyhow::Result<()> {
     }
     // Loaded before the logger (the config sets it up).
     config::log_unknown_config_keys();
+    config::log_removed_variables();
 
     // Init + log public key. Will crash if invalid private key here.
     let keys = periphery_keys();
