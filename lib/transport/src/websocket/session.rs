@@ -22,9 +22,8 @@
 //!
 //! A handshake which finished is not a login which succeeded: the
 //! key it proved can still be refused. The session is there either
-//! way (the refusal is its first message, and another login on the
-//! socket runs inside it), but the socket only carries a connection
-//! once a login succeeded on it ([SessionWebsocket::into_connection]).
+//! way (the refusal is its first message), but the socket only
+//! carries a connection once a login succeeded on it ([SessionWebsocket::into_connection]).
 //!
 //! A side before v2.4 knows no session. The login with it
 //! ([crate::auth], which also tells why two sides from v2.4 on never

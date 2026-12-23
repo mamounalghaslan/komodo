@@ -105,6 +105,7 @@ export default function Updates() {
                 <HistoryTarget
                   target={row.original.target}
                   name={row.original.target_name}
+                  template={row.original.target_template}
                 />
               ),
             },

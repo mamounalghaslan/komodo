@@ -147,7 +147,6 @@ async fn handle_login<W: Websocket, L: LoginFlow>(
     identifiers,
     private_key: periphery_keys().load().private.as_str(),
     public_key_validator: core_public_keys(),
-    should_close: true,
   })
   .await
 }

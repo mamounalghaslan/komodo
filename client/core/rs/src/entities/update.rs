@@ -151,10 +151,15 @@ pub struct UpdateListItem {
   pub operator: String,
   /// The target resource to which this update refers
   pub target: ResourceTarget,
-  /// The name the target had, if it is of a removed type and its old
-  /// collection still has it.
+  /// The name the target had, if it is no longer there (a deleted
+  /// Server, a resource of a removed type) and an old record still
+  /// has it.
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub target_name: Option<String>,
+  /// Whether the target is a Server template (before v3), which
+  /// Komodo keeps but no longer shows.
+  #[serde(default)]
+  pub target_template: bool,
   /// The status of the update
   /// - `Queued`
   /// - `InProgress`

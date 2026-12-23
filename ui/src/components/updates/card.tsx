@@ -82,6 +82,7 @@ export default function UpdateCard({
             <HistoryTarget
               target={update.target}
               name={update.target_name}
+              template={update.target_template}
               onClick={_onClick}
               noColor
             />

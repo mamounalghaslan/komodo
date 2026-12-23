@@ -378,14 +378,10 @@ async fn handle_login(
       identifiers,
       private_key: keys.periphery.load().private.as_str(),
       public_key_validator: keys.core,
-      should_close: true,
     },
     |()| take_connection(core, peer),
   )
-  .instrument(info_span!(
-    "StandardCoreLoginFlow",
-    should_close = true
-  ))
+  .instrument(info_span!("StandardCoreLoginFlow"))
   .await?;
   Ok(connection)
 }
@@ -528,7 +524,6 @@ mod tests {
         .build(accept.as_bytes(), query.as_bytes()),
       private_key: keys.private.as_str(),
       public_key_validator: AnyPeriphery,
-      should_close: true,
       socket: &mut socket,
     })
     .await?;

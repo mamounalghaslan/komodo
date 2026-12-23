@@ -14,12 +14,15 @@ import { ReactNode } from "react";
 export default function HistoryTarget({
   target,
   name,
+  template,
   onClick,
   noColor,
 }: {
   target: Types.ResourceTarget;
   /** The name the history has. Without it, the current one is looked up. */
   name?: string;
+  /** Whether it is a server template of an older version. */
+  template?: boolean;
   /** Called by the link of a server, eg. to close the dialog it is in. */
   onClick?: () => void;
   noColor?: boolean;
@@ -32,6 +35,7 @@ export default function HistoryTarget({
         <ServerTarget
           id={target.id}
           name={name}
+          template={template}
           onClick={onClick}
           noColor={noColor}
         />
@@ -70,11 +74,13 @@ function PlainTarget({
 function ServerTarget({
   id,
   name,
+  template,
   onClick,
   noColor,
 }: {
   id: string;
   name?: string;
+  template?: boolean;
   onClick?: () => void;
   noColor?: boolean;
 }) {
@@ -83,7 +89,7 @@ function ServerTarget({
     return (
       <PlainTarget
         icon={<ICONS.Server size="1rem" />}
-        type="Deleted server"
+        type={template ? "Server template" : "Deleted server"}
         name={name}
       />
     );

@@ -359,7 +359,8 @@ impl Upgrade<'_> {
   }
 
   /// Gives every server its rule for disk alerts, from the settings
-  /// 2.4 had. One which has a rule keeps it.
+  /// 2.4 had. One which has a rule keeps it. A template gets one too:
+  /// brought back as a server, it still has its limits.
   async fn server_rules(&self) -> anyhow::Result<()> {
     let servers = self
       .find(

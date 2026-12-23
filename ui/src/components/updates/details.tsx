@@ -104,11 +104,11 @@ export function UpdateDetailsContent({
   // Each message about this Update invalidates it (lib/socket.tsx).
   const { data: update } = useRead("GetUpdate", { id });
   // Only the list has the name of a target which is gone.
-  const targetName = useRead(
+  const listed = useRead(
     "ListUpdates",
     { query: { _id: { $oid: id } } },
     { enabled: !!update && update.target.type !== "System" },
-  ).data?.updates[0]?.target_name;
+  ).data?.updates[0];
 
   if (!update) {
     return <LoadingScreen mt="0" h="50vh" />;
@@ -141,7 +141,8 @@ export function UpdateDetailsContent({
         <Group>
           <HistoryTarget
             target={update.target}
-            name={targetName}
+            name={listed?.target_name}
+            template={listed?.target_template}
             onClick={onNavigate}
           />
 

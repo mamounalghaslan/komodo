@@ -726,6 +726,25 @@ async fn nothing_else_changes() {
   );
   assert_eq!(before.len(), after.len());
 
+  // A template only gets the rule, for whoever brings it back.
+  let template = |contents: &HashMap<String, Vec<Document>>| {
+    contents["Server"]
+      .iter()
+      .find(|server| server.get_str("name") == Ok("blueprint"))
+      .unwrap()
+      .clone()
+  };
+  let mut expected = template(&before);
+  let rule = DiskAlertRule::Custom(DiskLimits {
+    warning: 80.0,
+    critical: 90.0,
+  });
+  expected
+    .get_document_mut("config")
+    .unwrap()
+    .insert("disk_alerts", to_bson(&rule).unwrap());
+  assert_eq!(template(&after), expected);
+
   // What was converted, without the fields which were.
   let strip = |collection: &str, document: &Document| {
     let mut document = document.clone();

@@ -574,7 +574,6 @@ async fn onboarding_login<W: Websocket>(
       identifiers: identifiers.build(query.as_bytes()),
       private_key: core_keys().load().private.as_str(),
       public_key_validator,
-      should_close: true,
     }),
   )
   .await
@@ -827,10 +826,6 @@ impl PublicKeyValidator for OnboardingKeyValidator {
 /// and the Periphery proved the post-quantum key the onboarding key
 /// was created with, if any.
 ///
-/// A key never changes a Server which exists. Komodo 2.4 had
-/// `privileged` keys which did, and a stored one is a key like any
-/// other now.
-///
 /// That one is known from the start (it comes with the private key
 /// the admin copies to the Periphery), so there is nothing to pin at
 /// the first use: a key created with one requires it. One of 2.4 may
@@ -838,6 +833,10 @@ impl PublicKeyValidator for OnboardingKeyValidator {
 ///
 /// An agent whose Server exists needs none of this: it logs in with
 /// its own key ([existing_server_handler]).
+///
+/// A key never changes a Server which exists. Komodo 2.4 had
+/// `privileged` keys which did, and a stored one is a key like any
+/// other now.
 fn check_onboarding_key(
   onboarding_key: OnboardingKey,
   proved: &HybridPublicKey,
@@ -1055,7 +1054,6 @@ pub(crate) mod tests {
       public_key_validator: OnboardingKeyValidator {
         server_exists: false,
       },
-      should_close: true,
     })
     .await
   }
@@ -1644,9 +1642,8 @@ pub(crate) mod tests {
     let query = format!("server={server}");
     let login =
       async |socket: &mut SessionWebsocket<MemorySocket>,
-             key: &EncodedKeyPair,
-             should_close| {
-        ClientLoginFlow::login(LoginFlowArgs {
+             key: &EncodedKeyPair| {
+        ClientLoginFlow::login_leaving_open(LoginFlowArgs {
           socket,
           identifiers: ConnectionIdentifiers {
             host: identifiers.host.as_bytes(),
@@ -1655,17 +1652,16 @@ pub(crate) mod tests {
           },
           private_key: key.private.as_str(),
           public_key_validator: AnyCore,
-          should_close,
         })
         .await
       };
-    let Err(refused) = login(&mut socket, key, false).await else {
+    let Err(refused) = login(&mut socket, key).await else {
       return Ok(());
     };
     let Some(onboarding) = onboarding else {
       return Err(refused);
     };
-    login(&mut socket, onboarding, true)
+    login(&mut socket, onboarding)
       .await
       .map_err(|e| anyhow!("{refused:#} | {e:#}"))
   }

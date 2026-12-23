@@ -3610,10 +3610,16 @@ export interface UpdateListItem {
 	/** The target resource to which this update refers */
 	target: ResourceTarget;
 	/**
-	 * The name the target had, if it is of a removed type and its old
-	 * collection still has it.
+	 * The name the target had, if it is no longer there (a deleted
+	 * Server, a resource of a removed type) and an old record still
+	 * has it.
 	 */
 	target_name?: string;
+	/**
+	 * Whether the target is a Server template (before v3), which
+	 * Komodo keeps but no longer shows.
+	 */
+	target_template?: boolean;
 	/**
 	 * The status of the update
 	 * - `Queued`

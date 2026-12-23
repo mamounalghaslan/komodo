@@ -450,8 +450,9 @@ impl UpdateListFields {
       success: self.success,
       operator: self.operator,
       target: self.target,
-      // Looked up by the lists, for the targets of removed types.
+      // Looked up by the lists, for the targets which are gone.
       target_name: None,
+      target_template: false,
       status: self.status,
       no_op: self.no_op,
       version: self.version,

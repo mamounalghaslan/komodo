@@ -210,7 +210,6 @@ async fn handle_onboarding(
     identifiers,
     public_key_validator: core_public_keys(),
     socket: &mut socket,
-    should_close: true,
   })
   .await
   .context("Onboarding failed")?;

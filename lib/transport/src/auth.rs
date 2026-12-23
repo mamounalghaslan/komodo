@@ -114,10 +114,6 @@ pub struct LoginFlowArgs<'a, 's, V, W> {
   pub identifiers: ConnectionIdentifiers<'a>,
   pub private_key: &'a str,
   pub public_key_validator: V,
-  /// Whether a failed login closes the socket. Otherwise the server
-  /// leaves it ready for another login: it takes the client's answer
-  /// to the refused login off the socket.
-  pub should_close: bool,
   pub socket: &'s mut SessionWebsocket<W>,
 }
 
@@ -148,9 +144,8 @@ impl ServerLoginFlow {
   /// The login, with a last check on a client whose key was
   /// accepted (`admit`), before the outcome is sent. An error of
   /// `admit` refuses the login as a refused key does: the client
-  /// gets it as the login error, the socket is closed (unless
-  /// `should_close` is false), and it is returned as it is. What
-  /// `admit` gives is returned with the validation result, or
+  /// gets it as the login error, the socket is closed, and it is
+  /// returned as it is. What `admit` gives is returned with the validation result, or
   /// dropped when the outcome can't be sent.
   ///
   /// For a refusal which only the holder of an accepted key may
@@ -170,7 +165,6 @@ impl ServerLoginFlow {
       identifiers,
       private_key,
       public_key_validator,
-      should_close,
       socket,
     }: LoginFlowArgs<'a, 's, V, W>,
     admit: impl FnOnce(&V::ValidationResult) -> F,
@@ -220,29 +214,23 @@ impl ServerLoginFlow {
           // Log additional error
           .inspect_err(|e| debug!("{e:#}"))
           .is_ok();
-        // The client's answer: read off a socket which stays open
-        // for another login, and for the host the client bound.
-        // There is none to an error which wasn't sent.
-        let bound_differently = is_binding_failure(&e);
-        let answer = if sent
-          && client_waits
-          && (bound_differently || !should_close)
+        // The client's answer names the host it bound. There is
+        // none to an error which wasn't sent.
+        let answer = if sent && client_waits && is_binding_failure(&e)
         {
           socket.recv_login_error().await
         } else {
           None
         };
-        if should_close {
-          // Close socket
-          let _ = socket.close().await;
-        }
+        // Close socket
+        let _ = socket.close().await;
         match answer {
-          Some(answer) if bound_differently => Err(anyhow!(
+          Some(answer) => Err(anyhow!(
             "{e:#} | The other side answered: {}",
             as_sent(&answer)
           )),
           // Return the original error
-          _ => Err(e),
+          None => Err(e),
         }
       }
     }
@@ -398,10 +386,39 @@ impl LoginFlow for ClientLoginFlow {
       identifiers,
       private_key,
       public_key_validator,
-      should_close,
       socket,
     }: LoginFlowArgs<'a, 's, V, W>,
   ) -> anyhow::Result<V::ValidationResult> {
+    let res = ClientLoginFlow::login_leaving_open(LoginFlowArgs {
+      identifiers,
+      private_key,
+      public_key_validator,
+      socket: &mut *socket,
+    })
+    .await;
+    if res.is_err() {
+      // Close socket
+      let _ = socket.close().await;
+    }
+    res
+  }
+}
+
+impl ClientLoginFlow {
+  /// The login, which leaves the socket open when it fails. Only for
+  /// tests: Periphery 2.4 tries its onboarding key on it next.
+  pub async fn login_leaving_open<V, W>(
+    LoginFlowArgs {
+      identifiers,
+      private_key,
+      public_key_validator,
+      socket,
+    }: LoginFlowArgs<'_, '_, V, W>,
+  ) -> anyhow::Result<V::ValidationResult>
+  where
+    V: PublicKeyValidator,
+    W: Websocket,
+  {
     // What to answer a server which refused the login with, when it
     // isn't the error itself.
     let mut answer = None;
@@ -425,10 +442,6 @@ impl LoginFlow for ClientLoginFlow {
         {
           // Log additional error
           debug!("{e:#}");
-        }
-        if should_close {
-          // Close socket
-          let _ = socket.close().await;
         }
         // Return the original error
         Err(e)

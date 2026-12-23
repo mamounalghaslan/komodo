@@ -242,7 +242,7 @@ async fn ensure_first_server() {
   // If any Server exists, exit early.
   let Ok(None) = db_client()
     .servers
-    .find_one(Document::new())
+    .find_one(resource::known::<Server>(None))
     .await
     .inspect_err(|e| {
       error!(

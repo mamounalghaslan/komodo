@@ -1422,7 +1422,6 @@ impl PeripheryConnection {
         connection: self,
         store,
       },
-      should_close: true,
     })
     .await?;
     // A Server without a key of its own pinned the key it logged in
