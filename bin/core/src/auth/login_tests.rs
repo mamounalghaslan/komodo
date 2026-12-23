@@ -177,7 +177,8 @@ async fn only_the_super_admin_logs_in() {
     // The websocket's login, and its checks while it is open.
     let jwt = RequestAuthentication::Jwt(token);
     let session = resolve_session(jwt.clone()).unwrap();
-    assert!(check_open_session(&session).await.is_err());
+    let e = check_open_session(&session).await.unwrap_err();
+    assert_eq!(e.status, StatusCode::UNAUTHORIZED);
     assert!(authenticate_session(jwt).await.is_err());
   }
 
@@ -185,8 +186,21 @@ async fn only_the_super_admin_logs_in() {
   let jwt = RequestAuthentication::Jwt(token.clone());
   let (_, session) = authenticate_session(jwt).await.unwrap();
   check_open_session(&session).await.unwrap();
+  // Not refused, only not told.
+  let set_admin = async |admin: database::bson::Bson| {
+    let update = doc! { "$set": { "admin": admin } };
+    update_one_by_id(&db_client().users, &owner, update, None)
+      .await
+      .unwrap();
+  };
+  set_admin("unreadable".into()).await;
+  let e = check_open_session(&session).await.unwrap_err();
+  assert_eq!(e.status, StatusCode::INTERNAL_SERVER_ERROR);
+  set_admin(true.into()).await;
+  check_open_session(&session).await.unwrap();
   disable(&owner).await;
-  assert!(check_open_session(&session).await.is_err());
+  let e = check_open_session(&session).await.unwrap_err();
+  assert_eq!(e.status, StatusCode::UNAUTHORIZED);
   assert_eq!(core.user_of(&token).await.0, 401);
 }
 

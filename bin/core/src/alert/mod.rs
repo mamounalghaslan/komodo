@@ -358,13 +358,29 @@ impl std::fmt::Display for SendStatusError {
 
 impl std::error::Error for SendStatusError {}
 
+/// An alert endpoint didn't answer: the connection failed or broke, or
+/// it took too long. Kept typed like [SendStatusError].
+#[derive(Debug)]
+struct NoAnswerError(String);
+
+impl std::fmt::Display for NoAnswerError {
+  fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+    f.write_str(&self.0)
+  }
+}
+
+impl std::error::Error for NoAnswerError {}
+
 /// Whether a failed send is worth another attempt: the endpoint
-/// was rate limited (429) or failed itself (5xx).
+/// was rate limited (429), failed itself (5xx), or didn't answer. In
+/// the last case it may have got the alert, which is then sent twice:
+/// better than not at all.
 fn is_retryable(e: &anyhow::Error) -> bool {
   e.chain().any(|e| {
-    e.downcast_ref::<SendStatusError>().is_some_and(|e| {
-      e.status == 429 || (500..600).contains(&e.status)
-    })
+    e.is::<NoAnswerError>()
+      || e.downcast_ref::<SendStatusError>().is_some_and(|e| {
+        e.status == 429 || (500..600).contains(&e.status)
+      })
   })
 }
 
@@ -518,10 +534,17 @@ async fn send_request(
   destination: &str,
 ) -> anyhow::Result<()> {
   let mut response = request.send().await.map_err(|e| {
-    url.sanitize_error(
+    // Not a url which can't be sent to at all.
+    let unanswered = e.is_request();
+    let e = url.sanitize_error(
       &format!("Error with request to {destination}"),
       e.without_url(),
-    )
+    );
+    if unanswered {
+      anyhow::Error::new(NoAnswerError(format!("{e:#}")))
+    } else {
+      e
+    }
   })?;
   let status = response.status();
   if status.is_success() {
@@ -938,6 +961,61 @@ mod tests {
         && elapsed < Duration::from_millis(1900),
       "{elapsed:?}"
     );
+  }
+
+  /// The network was away for a moment: the first connection is closed
+  /// without an answer, the second one is answered.
+  #[tokio::test]
+  async fn a_send_without_an_answer_is_tried_again() {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url =
+      format!("http://{}/hook", listener.local_addr().unwrap());
+    let endpoint = tokio::spawn(async move {
+      let (socket, _) = listener.accept().await.unwrap();
+      drop(socket);
+      let (mut socket, _) = listener.accept().await.unwrap();
+      let request = read_request(&mut socket).await;
+      socket.write_all(OK.as_bytes()).await.unwrap();
+      request
+    });
+    let destination = destination(DestinationKind::Custom, &url);
+    send_with_retries(&destination, &test_alert())
+      .await
+      .unwrap();
+    assert!(endpoint.await.unwrap().contains("ops-alerts"));
+  }
+
+  #[tokio::test]
+  async fn only_a_missing_answer_is_worth_another_try() {
+    // A port which was free a moment ago: nothing listens on it.
+    let refused = {
+      let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+      format!("http://{}/SECRET", listener.local_addr().unwrap())
+    };
+    // Accepts the connection, and never answers.
+    let silent = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let silent_url =
+      format!("http://{}/SECRET", silent.local_addr().unwrap());
+    let client = build_http_client(
+      Duration::from_millis(200),
+      Duration::from_millis(200),
+    );
+    for (url, retry) in [
+      (refused.as_str(), true),
+      (&silent_url, true),
+      ("ftp://127.0.0.1/SECRET", false),
+      ("SECRET", false),
+    ] {
+      let request = client.post(url).body("alert");
+      let e = send_request(&endpoint(url), request, "the endpoint")
+        .await
+        .unwrap_err()
+        .context("Failed to send alert to Custom Alerter a");
+      assert_eq!(is_retryable(&e), retry, "{url}: {e:#}");
+      let text = format!("{e:#} {e:?}");
+      assert!(text.contains("Error with request to the endpoint"));
+      assert!(!text.contains("SECRET"), "{text}");
+    }
   }
 
   #[tokio::test]

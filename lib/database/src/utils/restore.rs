@@ -131,14 +131,7 @@ async fn restore(
           async { col },
           tokio::spawn(async move {
             let res = async {
-              let mut buffer = Vec::<BulkUpdate>::new();
-              // The update collection is bigger than others,
-              // can hit the max bson limit on the bulk upsert call without this.
-              let max_buffer = if collection == "Update" {
-                1_000
-              } else {
-                10_000
-              };
+              let mut batch = Batch::default();
               let mut count = 0;
               let mut without_id = 0;
 
@@ -172,18 +165,18 @@ async fn restore(
                   continue;
                 };
                 count += 1;
-                buffer.push(upsert);
-                if buffer.len() >= max_buffer {
-                  if let Err(e) = bulk_update_retry_too_big(&db, &collection, &buffer, true).await.and_then(|res| check_bulk_write_result(&res)).context("Failed to flush documents")
+                batch.push(upsert, line.len());
+                if batch.is_full() {
+                  if let Err(e) = bulk_update_retry_too_big(&db, &collection, &batch.upserts, true).await.and_then(|res| check_bulk_write_result(&res)).context("Failed to flush documents")
                   {
                     error!("Failed to flush document batch in {collection} collection | {e:#}");
                     has_error.store(true, atomic::Ordering::Relaxed);
                   };
-                  buffer.clear();
+                  batch = Batch::default();
                 }
               }
-              if !buffer.is_empty() {
-                bulk_update_retry_too_big(&db, &collection, &buffer, true).await.and_then(|res| check_bulk_write_result(&res)).context("Failed to flush documents")?;
+              if !batch.upserts.is_empty() {
+                bulk_update_retry_too_big(&db, &collection, &batch.upserts, true).await.and_then(|res| check_bulk_write_result(&res)).context("Failed to flush documents")?;
               }
               if without_id > 0 {
                 warn!("[{collection}]: Skipped {without_id} documents without an _id");
@@ -285,6 +278,33 @@ fn no_complete_backup(
     "No backup in {backups_folder:?} is complete: the newest, '{failed}', failed or was stopped part way, \
     so it holds only some of the collections. Pass `--folder {failed}` to restore it anyway"
   )
+}
+
+/// The documents which are written together.
+#[derive(Default)]
+struct Batch {
+  upserts: Vec<BulkUpdate>,
+  /// What the documents take in the backup, about as much as in
+  /// memory.
+  bytes: usize,
+}
+
+impl Batch {
+  const MAX_DOCUMENTS: usize = 10_000;
+  /// Some collections (Update, DiskScan) have documents of megabytes.
+  /// MongoDB also refuses a write over 16 MB, which is then sent
+  /// again in halves.
+  const MAX_BYTES: usize = 8 * 1024 * 1024;
+
+  fn push(&mut self, upsert: BulkUpdate, bytes: usize) {
+    self.upserts.push(upsert);
+    self.bytes += bytes;
+  }
+
+  fn is_full(&self) -> bool {
+    self.upserts.len() >= Self::MAX_DOCUMENTS
+      || self.bytes >= Self::MAX_BYTES
+  }
 }
 
 /// The upsert of a backed up / copied document by its `_id`, whatever
@@ -393,6 +413,22 @@ mod tests {
       assert_eq!(upsert.update, doc! { "$set": document });
     }
     assert!(upsert_by_id(doc! { "name": "no id" }).is_none());
+  }
+
+  /// The disk scans of a year can be gigabytes.
+  #[test]
+  fn a_batch_is_full_by_number_or_by_size() {
+    let until_full = |bytes: usize| {
+      let mut batch = Batch::default();
+      while !batch.is_full() {
+        let upsert = upsert_by_id(doc! { "_id": 1 }).unwrap();
+        batch.push(upsert, bytes);
+      }
+      batch.upserts.len()
+    };
+    assert_eq!(until_full(100), 10_000);
+    assert_eq!(until_full(3 * 1024 * 1024), 3);
+    assert_eq!(until_full(16 * 1024 * 1024), 1);
   }
 
   fn temp_dir(name: &str) -> PathBuf {

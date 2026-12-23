@@ -83,14 +83,15 @@ pub async fn handler(
         };
 
         // Every few seconds, verify the login session is
-        // still valid, and kill the connection if not.
+        // still valid, and kill the connection if not. Also if that
+        // can't be told: the client connects and logs in again.
         if recheck {
           match check_open_session(&session).await {
             Ok(()) => checked_at = Instant::now(),
             Err(e) => {
-              let _ = ws_sender
-                .send(Message::text(json!({ "type": "INVALID_USER", "msg": serialize_error(&e) }).to_string()))
-                .await;
+              if let Some(refusal) = refusal(&e) {
+                let _ = ws_sender.send(refusal).await;
+              }
               let _ = ws_sender.close().await;
               return;
             }
@@ -124,4 +125,41 @@ pub async fn handler(
       }
     }
     })
+}
+
+/// Tells the client that its login is no longer valid, which logs the
+/// user out. None when the check only failed, eg. as the database
+/// didn't answer for a moment.
+fn refusal(e: &mogh_error::Error) -> Option<Message> {
+  if e.status.is_server_error() {
+    warn!("Failed to check the login of a websocket | {:#}", e.error);
+    return None;
+  }
+  let msg = serialize_error(&e.error);
+  let refusal = json!({ "type": "INVALID_USER", "msg": msg });
+  Some(Message::text(refusal.to_string()))
+}
+
+#[cfg(test)]
+mod tests {
+  use anyhow::anyhow;
+  use mogh_error::{AddStatusCodeError as _, StatusCode};
+
+  use super::*;
+
+  #[test]
+  fn only_a_refused_login_logs_the_user_out() {
+    let refused = anyhow!("The session has ended. Log in again.")
+      .status_code(StatusCode::UNAUTHORIZED);
+    let Some(Message::Text(message)) = refusal(&refused) else {
+      panic!("no message");
+    };
+    assert!(message.contains(r#""type":"INVALID_USER""#));
+    assert!(message.contains("Log in again"), "{message}");
+
+    let failed = crate::auth::authentication_failed(anyhow!(
+      "Server selection timeout"
+    ));
+    assert_eq!(refusal(&failed), None);
+  }
 }

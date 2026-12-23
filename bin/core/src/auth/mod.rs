@@ -226,17 +226,20 @@ pub async fn authenticate_session(
 /// For a connection which outlives its login (a websocket): whether
 /// the session which opened it still authenticates. Refused once its
 /// token expired, the session ended (log out everywhere, a credential
-/// change elsewhere), or the user can't log in any more.
+/// change elsewhere), or the user can't log in any more. A server
+/// error is no refusal: the check itself failed, eg. as the database
+/// can't be reached.
 pub async fn check_open_session(
   session: &Session,
-) -> anyhow::Result<()> {
+) -> mogh_error::Result<()> {
   if session.expires <= unix_seconds() {
-    return Err(anyhow!("The login has expired. Log in again."));
+    return Err(
+      anyhow!("The login has expired. Log in again.")
+        .status_code(StatusCode::UNAUTHORIZED),
+    );
   }
-  let user = get_credential_user(&session.user_id)
-    .await
-    .map_err(|e| e.error)?;
-  session::check(&user, session).map_err(|e| e.error)
+  let user = get_credential_user(&session.user_id).await?;
+  session::check(&user, session)
 }
 
 fn unix_seconds() -> u64 {
@@ -1080,7 +1083,8 @@ mod tests {
       unix_seconds() - 1,
     );
     let e = check_open_session(&expired).await.unwrap_err();
-    assert!(e.to_string().contains("expired"), "{e:#}");
+    assert_eq!(e.status, StatusCode::UNAUTHORIZED);
+    assert!(e.error.to_string().contains("expired"), "{:#}", e.error);
   }
 
   /// Two sign ups (or renames) of one username at the same time both
