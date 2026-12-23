@@ -1,30 +1,26 @@
-## All in one, multi stage compile + runtime Docker build for your architecture.
+## Builds the `komodo-agent` image from this checkout: compile, then the image Komodo Periphery runs in.
+## Used by scripts/build-release.sh.
 
-FROM rust:1.99.1-trixie AS builder
-RUN cargo install --locked cargo-strip@0.2.3 cargo-edit@0.13.13
-
+# Compile the agent, on the building machine's own architecture (see bin/compile.sh).
+# On bookworm, older than the final image: this program is also installed on servers
+# as it is, and needs a glibc there at least as new as the one it was linked with.
+FROM --platform=$BUILDPLATFORM docker.io/library/rust:1.99.1-bookworm AS builder
 WORKDIR /builder
 COPY Cargo.toml Cargo.lock ./
 COPY ./lib ./lib
 COPY ./client/core/rs ./client/core/rs
 COPY ./client/periphery ./client/periphery
-COPY ./bin/periphery ./bin/periphery
-
-# Set Version
-ARG VERSION="0.0.0"
-ARG IMAGE_TAG=""
-RUN cargo set-version -p komodo_periphery ${VERSION}${IMAGE_TAG:+-${IMAGE_TAG}}
-
-# Compile app
-RUN cargo build -p komodo_periphery --release && cargo strip
+COPY ./bin ./bin
+ARG TARGETARCH
+RUN bash ./bin/compile.sh komodo_periphery periphery
 
 # Final Image
-FROM debian:trixie-slim
+FROM docker.io/library/debian:trixie-slim
 
 COPY ./bin/periphery/debian-deps.sh .
 RUN bash ./debian-deps.sh && rm ./debian-deps.sh
 
-COPY --from=builder /builder/target/release/periphery /usr/local/bin/periphery
+COPY --from=builder /out/periphery /usr/local/bin/periphery
 
 COPY ./bin/entrypoint.sh /usr/local/bin/entrypoint.sh
 RUN chmod +x /usr/local/bin/entrypoint.sh
@@ -54,7 +50,5 @@ CMD [ "periphery" ]
 HEALTHCHECK --timeout=5s --start-period=30s --start-interval=1s \
   CMD test -f "$PERIPHERY_HEALTH_FILE"
 
-# Label for ghcr
-LABEL org.opencontainers.image.source="https://github.com/moghtech/komodo"
 LABEL org.opencontainers.image.description="Komodo Periphery"
 LABEL org.opencontainers.image.licenses="GPL-3.0-or-later"

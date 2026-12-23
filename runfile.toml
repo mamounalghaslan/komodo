@@ -37,21 +37,10 @@ description = "installs the ui, symlinking the local ts client (file:../client/c
 after = "gen-client"
 cmd = "cd ./ui && npm install"
 
-[dev-compose]
-description = "deploys dev.compose.yaml"
-cmd = """
-docker compose -p komodo-dev -f dev.compose.yaml down --remove-orphans && \
-docker compose -p komodo-dev -f dev.compose.yaml up -d"""
-
-[dev-compose-exposed]
-description = "deploys dev.compose.yaml with exposed port and non-ssl periphery"
-cmd = """
-docker compose -p komodo-dev down --remove-orphans && \
-docker compose -p komodo-dev -f dev.compose.yaml -f expose.compose.yaml up -d"""
-
-[dev-compose-build]
-description = "builds and deploys dev.compose.yaml"
-cmd = "docker compose -p komodo-dev -f dev.compose.yaml build"
+[build-release]
+alias = "br"
+description = "builds the images and the periphery binary to install by hand, into release/<version>"
+cmd = "scripts/build-release.sh"
 
 [dev-rustdoc]
 description = "starts the rustdoc site (https://docs.rs/komodo_client/latest/komodo_client/) in dev mode"

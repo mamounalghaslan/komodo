@@ -7,6 +7,9 @@
 ##   2. Komodo Core
 ##   3. Komodo Periphery
 ##
+## Komodo's images come from scripts/build-release.sh. Load them on this host first:
+##   docker load -i komodo-core.tar && docker load -i komodo-agent.tar
+##
 ## Pass both env files to compose, for the variables this file uses from them:
 ##   docker compose -p komodo -f komodo/mongo.compose.yaml --env-file komodo/core.env --env-file komodo/periphery.env up -d
 ## (several --env-file options need Docker Compose v2.24 or newer)
@@ -28,15 +31,18 @@ services:
       MONGO_INITDB_ROOT_PASSWORD: ${KOMODO_DATABASE_PASSWORD}
   
   core:
-    image: ghcr.io/moghtech/komodo-core:${COMPOSE_KOMODO_IMAGE_TAG:-2}
+    ## The image scripts/build-release.sh built, loaded on this host with 'docker load'. It is
+    ## published nowhere, so it is never pulled. The tag is the version of that build.
+    image: komodo-core:3.0.0
+    pull_policy: never
     init: true
     restart: unless-stopped
     depends_on:
       - mongo
     ports:
       - 9120:9120
-    ## Core's environment. Periphery gets periphery.env instead: it has no use for
-    ## the secrets in core.env.
+    ## Core's environment. Periphery gets periphery.env instead, so the secrets
+    ## in core.env stay out of its container.
     env_file: ./core.env
     environment:
       KOMODO_DATABASE_ADDRESS: mongo:27017
@@ -50,11 +56,12 @@ services:
       ## Optionally mount custom root CA certificate to trust
       # - /path/to/root_ca.crt:/usr/local/share/ca-certificates/root_ca.crt
 
-  ## Deploy Periphery container using this block,
-  ## or deploy the Periphery binary with systemd using 
-  ## https://github.com/moghtech/komodo/tree/main/scripts
+  ## Deploy Periphery container using this block, or remove it, and
+  ## install the Periphery binary with systemd using scripts/setup-periphery.py
   periphery:
-    image: ghcr.io/moghtech/komodo-periphery:${COMPOSE_PERIPHERY_IMAGE_TAG:-2}
+    ## Built and loaded like komodo-core, see above.
+    image: komodo-agent:3.0.0
+    pull_policy: never
     init: true
     restart: unless-stopped
     depends_on:

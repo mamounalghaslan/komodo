@@ -1,0 +1,100 @@
+#!/usr/bin/env bash
+
+## Builds everything there is to install, from this checkout:
+##
+##   scripts/build-release.sh [--arch amd64|arm64]
+##
+## Needs podman, or docker with buildx. Rust and Node are not needed: everything compiles in
+## containers. Nothing is published: the files are copied to the servers by hand.
+##
+## Writes release/<version>/ (release/<version>-<arch> for another architecture than amd64):
+##   komodo-core.tar                       the image of Core, for 'podman load -i' / 'docker load -i'
+##   komodo-agent.tar                      the image of the agent, the same way
+##   periphery                             the agent as a program, to install with systemd
+##   setup-periphery.py, periphery.config.toml   what installs that program (see scripts/readme.md)
+##   SHA256SUMS                            check the copied files with 'sha256sum -c SHA256SUMS'
+##
+## The images are named komodo-core:<version> and komodo-agent:<version>, as the compose files
+## name them. The last built ones also stay in the podman / docker of this machine.
+
+set -euo pipefail
+
+usage="usage: scripts/build-release.sh [--arch amd64|arm64]"
+
+case "$(uname -m)" in
+  x86_64) machine=amd64 ;;
+  aarch64 | arm64) machine=arm64 ;;
+  *) machine="$(uname -m)" ;;
+esac
+arch="${machine}"
+
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --arch) arch="${2:-}"; shift 2 || { echo "${usage}" >&2; exit 1; } ;;
+    --arch=*) arch="${1#--arch=}"; shift ;;
+    -h | --help) echo "${usage}"; exit 0 ;;
+    *) echo "${usage}" >&2; exit 1 ;;
+  esac
+done
+case "${arch}" in
+  amd64 | arm64) ;;
+  *) echo "Can't build for the architecture '${arch}'. ${usage}" >&2; exit 1 ;;
+esac
+
+cd "$(dirname "${BASH_SOURCE[0]}")/.."
+
+# The first 'version' of Cargo.toml is the workspace's.
+version="$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml | head -n 1)"
+[ -n "${version}" ] || { echo "No version found in Cargo.toml" >&2; exit 1; }
+
+if command -v podman >/dev/null; then
+  engine=podman
+  # The docker format, as the other one podman has drops the images' health checks.
+  # Without layers, a build leaves only its image behind, not gigabytes of compile stages.
+  build=(podman build --format docker --layers=false)
+elif command -v docker >/dev/null; then
+  engine=docker
+  # Without provenance, as that makes an image an index some 'load' commands can't read.
+  build=(docker buildx build --load --provenance=false)
+else
+  echo "Building needs podman or docker" >&2
+  exit 1
+fi
+
+# The programs compile on this machine's own architecture, but the last steps
+# of the images run commands of the architecture they are for.
+if [ "${arch}" != "${machine}" ] && ! "${engine}" run --rm --platform "linux/${arch}" \
+  docker.io/library/debian:trixie-slim true; then
+  echo "This machine can't run ${arch} containers. Install QEMU's user emulation for it" \
+    "(Fedora: qemu-user-static, Debian and Ubuntu: qemu-user-static and binfmt-support), then try again." >&2
+  exit 1
+fi
+
+out="release/${version}"
+[ "${arch}" = amd64 ] || out="${out}-${arch}"
+mkdir -p "${out}"
+# A build which fails leaves no files of an earlier one to mistake for its own.
+rm -f "${out}"/{komodo-core.tar,komodo-agent.tar,periphery,setup-periphery.py,periphery.config.toml,SHA256SUMS}
+
+# build <image> <Dockerfile>
+build() {
+  # The full name is what docker shortens to komodo-core. Podman would name
+  # it localhost/komodo-core otherwise, which docker doesn't find after a load.
+  local image="docker.io/library/$1:${version}"
+  echo "== Building $1:${version} for ${arch} with ${engine}"
+  "${build[@]}" --platform "linux/${arch}" -f "$2" -t "${image}" .
+  "${engine}" save -o "${out}/$1.tar" "${image}"
+}
+build komodo-core bin/core/aio.Dockerfile
+build komodo-agent bin/periphery/aio.Dockerfile
+
+# The program is the one in the agent image. The container is only created, never started.
+container="$("${engine}" create --platform "linux/${arch}" "docker.io/library/komodo-agent:${version}")"
+"${engine}" cp "${container}:/usr/local/bin/periphery" "${out}/periphery"
+"${engine}" rm "${container}" >/dev/null
+
+cp scripts/setup-periphery.py config/periphery.config.toml "${out}/"
+(cd "${out}" && sha256sum komodo-core.tar komodo-agent.tar periphery setup-periphery.py periphery.config.toml >SHA256SUMS)
+
+echo "== Built ${out}"
+ls -l "${out}"

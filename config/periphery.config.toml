@@ -4,7 +4,7 @@
 
 ## This is the offical "Default" config file for Komodo Periphery.
 ## It serves as documentation for the meaning of the fields.
-## It is located at `https://github.com/moghtech/komodo/blob/main/config/periphery.config.toml`.
+## It is located at `config/periphery.config.toml` in the repo.
 
 ## All fields with a "Default" provided are optional. If they are
 ## left out of the file, the "Default" value will be used.

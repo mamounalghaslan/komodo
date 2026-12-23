@@ -26,9 +26,9 @@ services:
     # ...
 
   db:
-    extends:
-      file: ../dev.compose.yaml
-      service: ferretdb
+    image: mongo
+    volumes:
+      - data:/data/db
 
 volumes:
   data:

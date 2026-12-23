@@ -5,18 +5,24 @@
 ## This compose file will deploy:
 ##   1. Komodo Periphery
 ##
+## Its image comes from scripts/build-release.sh. Load it on this host first:
+##   docker load -i komodo-agent.tar
+##
 ## Its settings are in periphery.env, next to this file: the address of Core, the Server
 ## name to connect as, an onboarding key, the root directory. Pass it to compose as well,
-## for the variables this file uses from it (the image tag and the root directory):
+## for the variable this file uses from it (the root directory):
 ##   docker compose -p periphery -f periphery.compose.yaml --env-file periphery.env up -d
 
 services:
   periphery:
-    image: ghcr.io/moghtech/komodo-periphery:${COMPOSE_PERIPHERY_IMAGE_TAG:-2}
+    ## The image scripts/build-release.sh built, loaded on this host with 'docker load'. It is
+    ## published nowhere, so it is never pulled. The tag is the version of that build.
+    image: komodo-agent:3.0.0
+    pull_policy: never
     init: true
     restart: unless-stopped
     ## Full variable list + descriptions are available here:
-    ## 🦎 https://github.com/moghtech/komodo/blob/main/config/periphery.config.toml 🦎
+    ## 🦎 config/periphery.config.toml 🦎
     env_file: ./periphery.env
     volumes:
       ## Mount private key storage volume

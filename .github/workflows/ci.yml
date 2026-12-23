@@ -12,10 +12,10 @@ permissions:
 
 env:
   CARGO_TERM_COLOR: always
-  # The toolchain the release images build with: keep in sync
-  # with the rust:<version> images in bin/**/*.Dockerfile.
+  # The toolchain the images build with: keep in sync
+  # with the rust:<version> images in bin/*/aio.Dockerfile.
   RUST_TOOLCHAIN: 1.99.1
-  # The node:<version> images in ui/Dockerfile and bin/core/*.Dockerfile.
+  # The node:<version> image in bin/core/aio.Dockerfile.
   NODE_VERSION: 26
 
 jobs:

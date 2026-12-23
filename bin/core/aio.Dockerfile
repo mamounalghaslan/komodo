@@ -1,27 +1,19 @@
-## All in one, multi stage compile + runtime Docker build for your architecture.
+## Builds the `komodo-core` image from this checkout: compile, then the image Komodo Core runs in.
+## Used by scripts/build-release.sh.
 
-# Build Core
-FROM rust:1.99.1-trixie AS core-builder
-RUN cargo install --locked cargo-strip@0.2.3 cargo-edit@0.13.13
-
+# Compile Core, on the building machine's own architecture (see bin/compile.sh).
+FROM --platform=$BUILDPLATFORM docker.io/library/rust:1.99.1-bookworm AS core-builder
 WORKDIR /builder
 COPY Cargo.toml Cargo.lock ./
 COPY ./lib ./lib
 COPY ./client/core/rs ./client/core/rs
 COPY ./client/periphery ./client/periphery
-COPY ./bin/core ./bin/core
+COPY ./bin ./bin
+ARG TARGETARCH
+RUN bash ./bin/compile.sh komodo_core core
 
-# Set Version
-ARG VERSION="0.0.0"
-ARG IMAGE_TAG=""
-RUN cargo set-version -p komodo_core ${VERSION}${IMAGE_TAG:+-${IMAGE_TAG}}
-
-# Compile app
-RUN cargo build -p komodo_core --release && \
-  cargo strip
-
-# Build UI
-FROM node:26-alpine AS ui-builder
+# Build UI (the same files for every architecture)
+FROM --platform=$BUILDPLATFORM docker.io/library/node:26-alpine AS ui-builder
 WORKDIR /builder
 COPY ./ui ./ui
 COPY ./client/core/ts ./client/core/ts
@@ -29,7 +21,7 @@ RUN cd client/core/ts && npm ci && npm run build
 RUN cd ui && npm ci && npm run build
 
 # Final Image
-FROM debian:trixie-slim
+FROM docker.io/library/debian:trixie-slim
 
 COPY ./bin/core/debian-deps.sh .
 RUN bash ./debian-deps.sh && rm ./debian-deps.sh
@@ -40,7 +32,7 @@ WORKDIR /app
 # Copy
 COPY ./config/core.config.toml /config/.default.config.toml
 COPY --from=ui-builder /builder/ui/dist /app/ui
-COPY --from=core-builder /builder/target/release/core /usr/local/bin/core
+COPY --from=core-builder /out/core /usr/local/bin/core
 
 COPY ./bin/entrypoint.sh /usr/local/bin/entrypoint.sh
 COPY ./bin/core/healthcheck.sh /usr/local/bin/healthcheck.sh
@@ -61,7 +53,5 @@ CMD [ "core" ]
 HEALTHCHECK --timeout=5s --start-period=30s --start-interval=1s \
   CMD healthcheck.sh
 
-# Label for Ghcr
-LABEL org.opencontainers.image.source="https://github.com/moghtech/komodo"
 LABEL org.opencontainers.image.description="Komodo Core"
 LABEL org.opencontainers.image.licenses="GPL-3.0-or-later"
