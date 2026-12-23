@@ -16,6 +16,7 @@ mod api;
 mod config;
 mod connection;
 mod deploy;
+mod disk;
 mod docker;
 mod health;
 mod helpers;

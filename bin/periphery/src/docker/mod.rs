@@ -20,6 +20,7 @@ pub mod stack;
 pub mod stats;
 
 mod container;
+pub use container::COMPOSE_PROJECT_LABEL;
 mod network;
 mod node;
 mod service;

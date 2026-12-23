@@ -15,7 +15,7 @@ use super::{
 
 /// The label compose sets on the containers it creates: the project
 /// they are of.
-const COMPOSE_PROJECT_LABEL: &str = "com.docker.compose.project";
+pub const COMPOSE_PROJECT_LABEL: &str = "com.docker.compose.project";
 
 impl DockerClient {
   pub async fn list_containers(

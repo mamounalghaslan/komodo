@@ -8,8 +8,8 @@ use komodo_client::entities::{
 };
 use mogh_resolver::Resolve;
 use periphery_client::api::{
-  build::*, compose::*, container::*, docker::*, git::*, keys::*,
-  poll::*, stats::*, swarm::*, terminal::*, *,
+  build::*, compose::*, container::*, disk::*, docker::*, git::*,
+  keys::*, poll::*, stats::*, swarm::*, terminal::*, *,
 };
 use serde::{Deserialize, Serialize};
 use strum::EnumDiscriminants;
@@ -135,6 +135,9 @@ pub enum PeripheryRequest {
   // All in one (Write)
   PruneSystem(PruneSystem),
 
+  // Disk (Read)
+  ScanDisk(ScanDisk),
+
   // Deploys (ComposeUp, DeploySwarmStack, RunContainer, CreateSwarmService)
   CancelDeploy(CancelDeploy),
 
@@ -215,6 +218,25 @@ impl Resolve<Args> for GetSystemProcesses {
     _: &Args,
   ) -> anyhow::Result<Vec<SystemProcess>> {
     Ok(stats_client().read().await.get_processes())
+  }
+}
+
+//
+
+impl Resolve<Args> for ScanDisk {
+  #[instrument(
+    "ScanDisk",
+    skip_all,
+    fields(
+      id = args.id.to_string(),
+      core = args.core
+    )
+  )]
+  async fn resolve(
+    self,
+    args: &Args,
+  ) -> anyhow::Result<ScanDiskResponse> {
+    crate::disk::scan().await
   }
 }
 

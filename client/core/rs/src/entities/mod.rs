@@ -37,6 +37,8 @@ pub mod builder;
 pub mod config;
 /// Subtypes of [Deployment][deployment::Deployment].
 pub mod deployment;
+/// What Docker keeps on a server's disk without using it.
+pub mod disk_scan;
 /// Networks, Images, Containers.
 pub mod docker;
 /// The logging config ([LogConfig][logger::LogConfig], mogh_logger's)

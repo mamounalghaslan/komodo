@@ -11,6 +11,7 @@ use uuid::Uuid;
 pub mod build;
 pub mod compose;
 pub mod container;
+pub mod disk;
 pub mod docker;
 pub mod git;
 pub mod keys;

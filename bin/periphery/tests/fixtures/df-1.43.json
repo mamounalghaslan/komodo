@@ -1,0 +1,364 @@
+{
+  "LayersSize": 18144455,
+  "Images": [
+    {
+      "Containers": 0,
+      "Created": 1798012827,
+      "Id": "sha256:c727fb4b6c7eca363167cfd79d56b4964f2c47c0d660772ad9e03e2fac81a652",
+      "Labels": null,
+      "ParentId": "",
+      "RepoDigests": null,
+      "RepoTags": [
+        "km7-unused:1"
+      ],
+      "SharedSize": 7802737,
+      "Size": 8702737,
+      "VirtualSize": 8702737
+    },
+    {
+      "Containers": 1,
+      "Created": 1798012825,
+      "Id": "sha256:88aba281b54bcf75397b7be5157552dd9ae11d7ceb29090bf754ed7bed780c89",
+      "Labels": null,
+      "ParentId": "",
+      "RepoDigests": null,
+      "RepoTags": [
+        "km7-built:1",
+        "km7-built:2"
+      ],
+      "SharedSize": 7802737,
+      "Size": 12802737,
+      "VirtualSize": 12802737
+    },
+    {
+      "Containers": 2,
+      "Created": 1778638909,
+      "Id": "sha256:62fb3ecf4ae7be92598fb8f9baabdfe99be22799b3785ae9eb8e84969982ecc8",
+      "Labels": null,
+      "ParentId": "",
+      "RepoDigests": [
+        "busybox@sha256:850f8d5ddea5167d5818f023fbbf809d9dcffc9d3c844e597e26b27b401ab7d5"
+      ],
+      "RepoTags": [
+        "busybox:latest"
+      ],
+      "SharedSize": 0,
+      "Size": 4441718,
+      "VirtualSize": 4441718
+    },
+    {
+      "Containers": 0,
+      "Created": 1776383606,
+      "Id": "sha256:bf8527eb54c3680e728d5b4b383a8ba730d72dae7236fbc8dff97ed6b224a731",
+      "Labels": null,
+      "ParentId": "",
+      "RepoDigests": [
+        "alpine@sha256:d9e853e87e55526f6b2917df91a2115c36dd7c696a35be12163d44e6e2a4b6bc"
+      ],
+      "RepoTags": [
+        "alpine:3.20"
+      ],
+      "SharedSize": 7802737,
+      "Size": 7802737,
+      "VirtualSize": 7802737
+    }
+  ],
+  "Containers": [
+    {
+      "Id": "4033064e4c912c59838a7af8aacaf340ce35ce6e3ab9067330d1f978399bd5f7",
+      "Names": [
+        "/km7-created"
+      ],
+      "Image": "busybox",
+      "ImageID": "sha256:62fb3ecf4ae7be92598fb8f9baabdfe99be22799b3785ae9eb8e84969982ecc8",
+      "Command": "true",
+      "Created": 1798012827,
+      "Ports": [],
+      "SizeRootFs": 4441718,
+      "Labels": {},
+      "State": "created",
+      "Status": "Created",
+      "HostConfig": {
+        "NetworkMode": "default"
+      },
+      "NetworkSettings": {
+        "Networks": {
+          "bridge": {
+            "IPAMConfig": null,
+            "Links": null,
+            "Aliases": null,
+            "NetworkID": "",
+            "EndpointID": "",
+            "Gateway": "",
+            "IPAddress": "",
+            "IPPrefixLen": 0,
+            "IPv6Gateway": "",
+            "GlobalIPv6Address": "",
+            "GlobalIPv6PrefixLen": 0,
+            "MacAddress": "",
+            "DriverOpts": null
+          }
+        }
+      },
+      "Mounts": []
+    },
+    {
+      "Id": "9d48ddb8e4da40393e606ed914480a2d5b5fd997b5205c14e044e772427734f0",
+      "Names": [
+        "/km7-running"
+      ],
+      "Image": "busybox",
+      "ImageID": "sha256:62fb3ecf4ae7be92598fb8f9baabdfe99be22799b3785ae9eb8e84969982ecc8",
+      "Command": "sleep 1000000",
+      "Created": 1798012826,
+      "Ports": [],
+      "SizeRootFs": 4441718,
+      "Labels": {},
+      "State": "running",
+      "Status": "Up 10 seconds",
+      "HostConfig": {
+        "NetworkMode": "default"
+      },
+      "NetworkSettings": {
+        "Networks": {
+          "bridge": {
+            "IPAMConfig": null,
+            "Links": null,
+            "Aliases": null,
+            "NetworkID": "54eeb3f43e3cc69c5404cb0c9fd03fbcb96ea94aa71cadc07f1041333df1fd4a",
+            "EndpointID": "ca85b5c95c78b0adb7228c2a2641880b21e0f5fb9182d44de14d78c9dc8706e7",
+            "Gateway": "172.17.0.1",
+            "IPAddress": "172.17.0.2",
+            "IPPrefixLen": 16,
+            "IPv6Gateway": "",
+            "GlobalIPv6Address": "",
+            "GlobalIPv6PrefixLen": 0,
+            "MacAddress": "02:42:ac:11:00:02",
+            "DriverOpts": null
+          }
+        }
+      },
+      "Mounts": []
+    },
+    {
+      "Id": "c502176afe3ab386f2d2f1d10c5507d8a70e9363bcc8d2eb4d210a54d8cbd600",
+      "Names": [
+        "/km7-stopped"
+      ],
+      "Image": "km7-built:1",
+      "ImageID": "sha256:88aba281b54bcf75397b7be5157552dd9ae11d7ceb29090bf754ed7bed780c89",
+      "Command": "sh -c 'head -c 1200000 /dev/urandom > /v/x; head -c 400000 /dev/urandom > /w'",
+      "Created": 1798012826,
+      "Ports": [],
+      "SizeRw": 400000,
+      "SizeRootFs": 13202737,
+      "Labels": {
+        "com.docker.compose.project": "km7app"
+      },
+      "State": "exited",
+      "Status": "Exited (0) 10 seconds ago",
+      "HostConfig": {
+        "NetworkMode": "default"
+      },
+      "NetworkSettings": {
+        "Networks": {
+          "bridge": {
+            "IPAMConfig": null,
+            "Links": null,
+            "Aliases": null,
+            "NetworkID": "54eeb3f43e3cc69c5404cb0c9fd03fbcb96ea94aa71cadc07f1041333df1fd4a",
+            "EndpointID": "",
+            "Gateway": "",
+            "IPAddress": "",
+            "IPPrefixLen": 0,
+            "IPv6Gateway": "",
+            "GlobalIPv6Address": "",
+            "GlobalIPv6PrefixLen": 0,
+            "MacAddress": "",
+            "DriverOpts": null
+          }
+        }
+      },
+      "Mounts": [
+        {
+          "Type": "volume",
+          "Name": "km7-attached",
+          "Source": "/var/lib/docker/volumes/km7-attached/_data",
+          "Destination": "/v",
+          "Driver": "local",
+          "Mode": "z",
+          "RW": true,
+          "Propagation": ""
+        }
+      ]
+    }
+  ],
+  "Volumes": [
+    {
+      "CreatedAt": "2026-12-23T08:00:26Z",
+      "Driver": "local",
+      "Labels": {
+        "com.gitlab.gitlab-runner.type": "cache"
+      },
+      "Mountpoint": "/var/lib/docker/volumes/km7-labelled/_data",
+      "Name": "km7-labelled",
+      "Options": null,
+      "Scope": "local",
+      "UsageData": {
+        "RefCount": 0,
+        "Size": 700000
+      }
+    },
+    {
+      "CreatedAt": "2026-12-23T08:00:26Z",
+      "Driver": "local",
+      "Labels": null,
+      "Mountpoint": "/var/lib/docker/volumes/runner-abc123-project-7-concurrent-0-cache-3c3f060a0374fc8bc39395164f415a70/_data",
+      "Name": "runner-abc123-project-7-concurrent-0-cache-3c3f060a0374fc8bc39395164f415a70",
+      "Options": null,
+      "Scope": "local",
+      "UsageData": {
+        "RefCount": 0,
+        "Size": 0
+      }
+    },
+    {
+      "CreatedAt": "2026-12-23T08:00:26Z",
+      "Driver": "local",
+      "Labels": null,
+      "Mountpoint": "/var/lib/docker/volumes/km7-attached/_data",
+      "Name": "km7-attached",
+      "Options": null,
+      "Scope": "local",
+      "UsageData": {
+        "RefCount": 1,
+        "Size": 1200000
+      }
+    },
+    {
+      "CreatedAt": "2026-12-23T08:00:26Z",
+      "Driver": "local",
+      "Labels": null,
+      "Mountpoint": "/var/lib/docker/volumes/km7-loose/_data",
+      "Name": "km7-loose",
+      "Options": null,
+      "Scope": "local",
+      "UsageData": {
+        "RefCount": 0,
+        "Size": 1500000
+      }
+    },
+    {
+      "CreatedAt": "2026-12-23T08:00:26Z",
+      "Driver": "local",
+      "Labels": null,
+      "Mountpoint": "/var/lib/docker/volumes/km7-loose2/_data",
+      "Name": "km7-loose2",
+      "Options": null,
+      "Scope": "local",
+      "UsageData": {
+        "RefCount": 0,
+        "Size": 0
+      }
+    }
+  ],
+  "BuildCache": [
+    {
+      "ID": "jdt5hzhrvnehavty2b0uej318",
+      "Type": "source.local",
+      "Description": "local source for dockerfile",
+      "InUse": false,
+      "Shared": false,
+      "Size": 93,
+      "CreatedAt": "2026-12-23T08:00:25.075219848Z",
+      "LastUsedAt": "2026-12-23T08:00:26.084355932Z",
+      "UsageCount": 1
+    },
+    {
+      "ID": "j5y5upxb2a0g70v0o706vr8qk",
+      " Parents": [
+        "uql4tq5r6aneqppesmdu19ys7"
+      ],
+      "Type": "regular",
+      "Description": "mount / from exec /bin/sh -c head -c 2000000 /dev/urandom > /b",
+      "InUse": false,
+      "Shared": true,
+      "Size": 2000000,
+      "CreatedAt": "2026-12-23T08:00:25.461745807Z",
+      "LastUsedAt": "2026-12-23T08:00:26.081173534Z",
+      "UsageCount": 1
+    },
+    {
+      "ID": "mcdtc91rju2fxl5znhrthpwi3",
+      " Parents": [
+        "jjtjkw8l8phjxgrbm0t7uedb1"
+      ],
+      "Type": "regular",
+      "Description": "mount / from exec /bin/sh -c head -c 900000 /dev/urandom > /c",
+      "InUse": false,
+      "Shared": true,
+      "Size": 900000,
+      "CreatedAt": "2026-12-23T08:00:27.278817153Z",
+      "LastUsedAt": "2026-12-23T08:00:28.072320498Z",
+      "UsageCount": 1
+    },
+    {
+      "ID": "jjtjkw8l8phjxgrbm0t7uedb1",
+      "Type": "regular",
+      "Description": "from local ",
+      "InUse": false,
+      "Shared": true,
+      "Size": 0,
+      "CreatedAt": "2026-12-23T08:00:25.131298807Z",
+      "LastUsedAt": "2026-12-23T08:00:28.080125325Z",
+      "UsageCount": 2
+    },
+    {
+      "ID": "egco2ope8iup9fm6l79tsxzt4",
+      "Type": "source.local",
+      "Description": "local source for dockerfile",
+      "InUse": false,
+      "Shared": false,
+      "Size": 54,
+      "CreatedAt": "2026-12-23T08:00:27.124829776Z",
+      "LastUsedAt": "2026-12-23T08:00:28.075484966Z",
+      "UsageCount": 1
+    },
+    {
+      "ID": "c50wvz0t6i1af9g8s59izboq6",
+      "Type": "source.local",
+      "Description": "local source for context",
+      "InUse": false,
+      "Shared": false,
+      "Size": 0,
+      "CreatedAt": "2026-12-23T08:00:27.134241129Z",
+      "LastUsedAt": "2026-12-23T08:00:28.078600136Z",
+      "UsageCount": 1
+    },
+    {
+      "ID": "uql4tq5r6aneqppesmdu19ys7",
+      " Parents": [
+        "jjtjkw8l8phjxgrbm0t7uedb1"
+      ],
+      "Type": "regular",
+      "Description": "mount / from exec /bin/sh -c head -c 3000000 /dev/urandom > /a",
+      "InUse": false,
+      "Shared": true,
+      "Size": 3000000,
+      "CreatedAt": "2026-12-23T08:00:25.265488628Z",
+      "LastUsedAt": "2026-12-23T08:00:26.090552116Z",
+      "UsageCount": 1
+    },
+    {
+      "ID": "mo2k9pw2wkwz4girutfw3s5y2",
+      "Type": "source.local",
+      "Description": "local source for context",
+      "InUse": false,
+      "Shared": false,
+      "Size": 0,
+      "CreatedAt": "2026-12-23T08:00:25.091856965Z",
+      "LastUsedAt": "2026-12-23T08:00:26.088995987Z",
+      "UsageCount": 1
+    }
+  ]
+}

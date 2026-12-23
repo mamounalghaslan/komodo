@@ -53,7 +53,7 @@ pub struct StatsClient {
   gpu: gpu::GpuStats,
 }
 
-const BYTES_PER_GB: f64 = 1073741824.0;
+pub const BYTES_PER_GB: f64 = 1073741824.0;
 const BYTES_PER_MB: f64 = 1048576.0;
 const BYTES_PER_KB: f64 = 1024.0;
 
