@@ -8573,6 +8573,76 @@ export interface DiscordAlerterEndpoint {
 	url: string;
 }
 
+/** The kinds of unused Docker data. */
+export enum DiskItemKind {
+	/** A stopped container. */
+	Container = "Container",
+	/** An image which no running container uses. */
+	Image = "Image",
+	/** A volume which no container refers to. */
+	Volume = "Volume",
+	/** Docker's own build cache, all of it as one item. */
+	BuildCache = "BuildCache",
+	/** A cache volume of GitLab Runner which no container refers to. */
+	CiCache = "CiCache",
+}
+
+/** Where an image came from, as far as Docker tells. */
+export enum ImageOrigin {
+	/**
+	 * Docker doesn't say (older versions, Podman). It may be the only
+	 * copy.
+	 */
+	Unknown = "Unknown",
+	/** Built on the server. It may be the only copy. */
+	Built = "Built",
+	/** Pulled from [DiskItem::registry]. */
+	Pulled = "Pulled",
+}
+
+/** One unused Docker object, or the whole build cache. */
+export interface DiskItem {
+	kind: DiskItemKind;
+	/** The container or image id, the volume name, or `build-cache`. */
+	id: string;
+	name?: string;
+	/** All tags of an image. */
+	tags?: string[];
+	/** How many objects this is: 1, except for the build cache. */
+	count: number;
+	/** What deleting it frees, in bytes. */
+	bytes?: I64;
+	/** The compose project it belongs to. */
+	project?: string;
+	/** Unix timestamp in milliseconds. */
+	created_at?: I64;
+	/**
+	 * Unix timestamp in milliseconds. None when Docker doesn't record
+	 * it.
+	 */
+	last_used_at?: I64;
+	/**
+	 * The ids of the stopped containers which use the image. Docker
+	 * keeps it until they are gone.
+	 */
+	blocked_by?: string[];
+	/** Where an image came from. */
+	origin?: ImageOrigin;
+	/** The registry a pulled image came from, eg. `docker.io`. */
+	registry?: string;
+	/** When a cleanup deleted it, Unix timestamp in milliseconds. */
+	deleted_at?: I64;
+	/** The Update of the cleanup which deleted it. */
+	update_id?: string;
+}
+
+/** The disk which holds Docker's data. */
+export interface DockerDisk {
+	mount: string;
+	used_bytes: I64;
+	total_bytes: I64;
+}
+
 /** Standard docker lists available from a Server. */
 export interface DockerLists {
 	containers: ContainerListItem[];
