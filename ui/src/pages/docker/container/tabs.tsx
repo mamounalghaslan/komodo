@@ -40,7 +40,7 @@ export default function ContainerTabs({
       icon: ICONS.Log,
       render: (selector) => (
         <LogSection
-          target={{ type: "Container", serverId: server, container }}
+          target={{ serverId: server, container }}
           titleOther={selector}
           disabled={logDisabled}
         />

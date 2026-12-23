@@ -61,8 +61,6 @@ export default function StatsServerTable({
   return (
     <ResourceDataTable
       {...boxProps}
-      type="Server"
-      noSelect
       sortKeys={SORT_KEYS}
       onServerSort={onServerSort}
       // Descending first (highest usage on top), the applied

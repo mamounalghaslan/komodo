@@ -7,12 +7,3 @@ body[data-mantine-color-scheme="light"] {
 body[data-mantine-color-scheme="dark"] {
   background-color: #0f1115;
 }
-
-.monaco-editor {
-  position: absolute !important;
-}
-
-.xterm .xterm-viewport::-webkit-scrollbar {
-  width: 5px;
-  border-radius: var(--mantine-radius-sm);
-}

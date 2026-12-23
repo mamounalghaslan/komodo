@@ -22,6 +22,9 @@ export const RESOURCE_TARGETS = [
   "Server",
 ] as const satisfies readonly ResourceType[];
 
+/** A resource type which has a page. */
+export type PageType = (typeof RESOURCE_TARGETS)[number];
+
 /**
  * Whether `type` names a resource type with a page. A type from a url (or the
  * System target of an alert / update) is any string, and looking up
@@ -29,7 +32,7 @@ export const RESOURCE_TARGETS = [
  */
 export function isResourceType(
   type: string | null | undefined,
-): type is ResourceType {
+): type is PageType {
   return !!type && (RESOURCE_TARGETS as readonly string[]).includes(type);
 }
 
@@ -40,7 +43,7 @@ export function isResourceType(
  */
 export function resourceTypeOfPath(
   segment: string | undefined,
-): ResourceType | undefined {
+): PageType | undefined {
   if (!segment) return undefined;
   const type = segment[0].toUpperCase() + segment.slice(1, -1);
   return isResourceType(type) ? type : undefined;
@@ -53,7 +56,7 @@ export function resourceTypeOfPath(
  */
 export function resourceTypeParam(
   params: URLSearchParams,
-): ResourceType | undefined {
+): PageType | undefined {
   const type = params.get("type");
   return isResourceType(type) ? type : undefined;
 }

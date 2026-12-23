@@ -1,56 +1,12 @@
+import { CSSProperties } from "react";
 import { UsableResource } from "@/resources";
 import { Types } from "komodo_client";
 import { RowSelectionState } from "@tanstack/react-table";
 import { Crumb } from "mogh_ui";
-import { CSSProperties, ReactNode } from "react";
-
-export const EXECUTION_ACTION_STATE_REQUERY_MS = 500;
 
 export function versionIsNone(version?: Types.Version) {
   if (!version) return true;
   return version.major === 0 && version.minor === 0 && version.patch === 0;
-}
-
-export function levelToNumber(level: Types.PermissionLevel | undefined) {
-  switch (level) {
-    case undefined:
-      return 0;
-    case Types.PermissionLevel.None:
-      return 0;
-    case Types.PermissionLevel.Read:
-      return 1;
-    case Types.PermissionLevel.Execute:
-      return 2;
-    case Types.PermissionLevel.Write:
-      return 3;
-  }
-}
-
-export function levelSortingFn(
-  a: Types.PermissionLevel | undefined,
-  b: Types.PermissionLevel | undefined,
-) {
-  const al = levelToNumber(a);
-  const bl = levelToNumber(b);
-  const dif = al - bl;
-  return dif === 0 ? 0 : dif / Math.abs(dif);
-}
-
-export function hasMinimumPermissions(
-  permission: Types.PermissionLevelAndSpecifics | undefined,
-  greater_than: Types.PermissionLevel,
-  specific?: Types.SpecificPermission[],
-) {
-  if (!permission) return false;
-  if (levelToNumber(permission.level) < levelToNumber(greater_than))
-    return false;
-  if (!specific) return true;
-  for (const s of specific) {
-    if (!permission.specific.includes(s)) {
-      return false;
-    }
-  }
-  return true;
 }
 
 /**
@@ -67,33 +23,12 @@ export function usableResourcePath(resource: UsableResource) {
   return `${resource.toLowerCase()}s`;
 }
 
-export function usableResourceExecuteKey(resource: UsableResource) {
-  return `${resource.toLowerCase()}`;
-}
-
 /** The `Get<Type>` params of a resource, eg. `{ server: id }`. */
 export function usableResourceGetParams(
   type: UsableResource,
   id: string,
 ): Extract<Types.ReadRequest, { type: `Get${UsableResource}` }>["params"] {
-  switch (type) {
-    case "Server":
-      return { server: id };
-    case "Swarm":
-      return { swarm: id };
-    case "Stack":
-      return { stack: id };
-    case "Deployment":
-      return { deployment: id };
-    case "Build":
-      return { build: id };
-    case "Repo":
-      return { repo: id };
-    case "Builder":
-      return { builder: id };
-    case "Alerter":
-      return { alerter: id };
-  }
+  return type === "Server" ? { server: id } : { alerter: id };
 }
 
 /**
@@ -103,68 +38,11 @@ export function usableResourceGetParams(
  */
 export const NOT_NO_OP_QUERY = { no_op: { $in: [false, null] } };
 
-export function getUpdateQuery(target: Types.ResourceTarget, buildId?: string) {
-  if (buildId) {
-    return {
-      $or: [
-        {
-          "target.type": target.type,
-          "target.id": target.id,
-        },
-        {
-          "target.type": "Build",
-          "target.id": buildId,
-          operation: {
-            $in: [Types.Operation.RunBuild, Types.Operation.CancelBuild],
-          },
-        },
-      ],
-    };
-  } else {
-    return {
-      "target.type": target.type,
-      "target.id": target.id,
-    };
-  }
-}
-
-export function extractRegistryDomain(image_name: string) {
-  if (!image_name) return "docker.io";
-  const maybe_domain = image_name.split("/")[0];
-  if (maybe_domain.includes(".")) {
-    return maybe_domain;
-  } else {
-    return "docker.io";
-  }
-}
-
-export function resourceTargetFromTerminalTarget(
-  target: Types.TerminalTarget,
-): Types.ResourceTarget {
-  switch (target.type) {
-    case "Server":
-      return { type: "Server", id: target.params.server! };
-    case "Container":
-      return { type: "Server", id: target.params.server };
-    case "Stack":
-      return { type: "Stack", id: target.params.stack };
-    case "Deployment":
-      return { type: "Deployment", id: target.params.deployment };
-  }
-}
-
-export function listsEqual(a: string[], b: string[]) {
-  for (const aa of a) {
-    if (!b.includes(aa)) {
-      return false;
-    }
-  }
-  for (const bb of b) {
-    if (!a.includes(bb)) {
-      return false;
-    }
-  }
-  return true;
+export function getUpdateQuery(target: Types.ResourceTarget) {
+  return {
+    "target.type": target.type,
+    "target.id": target.id,
+  };
 }
 
 export function setSelectedStateHandler(
@@ -188,19 +66,6 @@ export function setSelectedStateHandler(
       );
       break;
   }
-}
-
-export function parseVersion(version: string): Types.Version {
-  const [major, minor, patch] = version
-    // In case of 'v2.0.0' fmt
-    .replaceAll("v", "")
-    .split(".")
-    .map(Number);
-  return {
-    major,
-    minor,
-    patch,
-  };
 }
 
 /**
@@ -247,21 +112,6 @@ export function userAvatar(user: Types.User | undefined) {
   );
 }
 
-/** Running, or Unhealthy (running, but failing its healthcheck). */
-export function deploymentIsUp(state?: Types.DeploymentState) {
-  return (
-    state === Types.DeploymentState.Running ||
-    state === Types.DeploymentState.Unhealthy
-  );
-}
-
-/** Running, or Unhealthy (containers failing healthchecks, mixed, or missing). */
-export function stackIsUp(state?: Types.StackState) {
-  return (
-    state === Types.StackState.Running || state === Types.StackState.Unhealthy
-  );
-}
-
 /**
  * Styles for MultiSelect / TagsInput which keep the selected pills on a
  * single horizontally scrolling row (scrollbar hidden) instead of wrapping
@@ -280,19 +130,4 @@ export function multiSelectStyles(
     pill: { flexShrink: 0 },
     inputField: { width: inputWidth },
   };
-}
-
-/**
- * Config group `fields` which only render something (eg. the webhook
- * urls), under names which aren't config fields. `Config` renders a
- * field function under any name, the `fields` type only has the config
- * fields: spread these into it.
- */
-export function renderOnlyFields(fields: { [name: string]: () => ReactNode }) {
-  return fields;
-}
-
-/** Sorts by a string key. */
-export function sortByName<T>(items: T[], name: (item: T) => string) {
-  return [...items].sort((a, b) => name(a).localeCompare(name(b)));
 }

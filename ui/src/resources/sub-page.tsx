@@ -13,9 +13,6 @@ import ResourceLink from "./link";
 import ResourceDescription from "./description";
 import { resourceTypeCrumb, usableResourcePath } from "@/lib/utils";
 import ResourceUpdates from "@/components/updates/resource";
-import { usePermissions } from "@/lib/hooks";
-import { Section } from "mogh_ui";
-import { ICONS } from "@/lib/icons";
 
 export interface ResourceSubPageProps extends EntityHeaderProps {
   parentType: UsableResource;
@@ -23,7 +20,6 @@ export interface ResourceSubPageProps extends EntityHeaderProps {
   pageProps?: EntityPageProps;
   entityTypeName?: string;
   info?: ReactNode;
-  executions?: ReactNode;
   children?: ReactNode;
 }
 
@@ -33,11 +29,9 @@ export default function ResourceSubPage({
   pageProps,
   entityTypeName,
   info,
-  executions,
   children,
   ...headerProps
 }: ResourceSubPageProps) {
-  const { canExecute } = usePermissions({ type: parentType, id: parentId });
   const parent = ResourceComponents[parentType].useListItem(parentId);
   const Header = (
     <Stack justify="space-between">
@@ -89,19 +83,7 @@ export default function ResourceSubPage({
         <ResourceUpdates type={parentType} id={parentId} />
       </Group>
 
-      <Stack gap="xl">
-        {canExecute && executions && (
-          <Section
-            title="Execute"
-            icon={<ICONS.Execution size="1.3rem" />}
-            my="md"
-          >
-            <Group>{executions}</Group>
-          </Section>
-        )}
-
-        {children}
-      </Stack>
+      <Stack gap="xl">{children}</Stack>
     </EntityPage>
   );
 }

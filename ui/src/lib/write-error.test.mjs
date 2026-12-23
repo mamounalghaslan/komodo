@@ -46,27 +46,6 @@ test("a write refused for an old login sends the user to log in again", () => {
   assert.deepEqual(shown, []);
 });
 
-test("promoting and enabling a user are handled like the credential writes", () => {
-  // Core refuses both for a stale session (D-K6: `check_user_widening`
-  // in UpdateUserAdmin and UpdateUserBasePermissions) with the refusal
-  // above; the user page sends them through `useWrite`, so the admin
-  // is sent to log in again, not shown a bare 403.
-  const core = readFileSync(
-    new URL("../../../bin/core/src/api/write/permissions.rs", import.meta.url),
-    "utf8",
-  );
-  const handlers = core.split("impl Resolve<WriteArgs> for ");
-  const page = readFileSync(
-    new URL("../pages/user/index.tsx", import.meta.url),
-    "utf8",
-  );
-  for (const write of ["UpdateUserAdmin", "UpdateUserBasePermissions"]) {
-    const handler = handlers.find((h) => h.startsWith(`${write} {`));
-    assert.match(handler ?? "", /check_user_widening\(/, write);
-    assert.match(page, new RegExp(`= useWrite\\("${write}", \\{`), write);
-  }
-});
-
 test("other failed writes are shown", () => {
   for (const e of [
     { status: 403, result: { error: "Permission denied", trace: [] } },

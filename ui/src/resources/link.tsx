@@ -2,7 +2,6 @@ import { usableResourcePath } from "@/lib/utils";
 import { ResourceComponents, UsableResource, isResourceType } from ".";
 import { Group, GroupProps, Text, TextProps } from "@mantine/core";
 import { Link } from "react-router-dom";
-import { TemplateMarker } from "@/components/template-marker";
 import { ICONS } from "@/lib/icons";
 import { Types } from "komodo_client";
 
@@ -82,7 +81,6 @@ function UsableResourceLink({
       >
         {resource?.name ?? "Unknown"}
       </Text>
-      {resource?.template && <TemplateMarker type={type} />}
     </Group>
   );
 }

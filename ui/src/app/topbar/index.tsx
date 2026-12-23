@@ -2,12 +2,14 @@ import {
   AppShell,
   Box,
   Burger,
+  Button,
   Center,
   Flex,
   Group,
   Text,
 } from "@mantine/core";
-import { SupporterHomeButton, ThemeToggle } from "mogh_ui";
+import { ThemeToggle } from "mogh_ui";
+import { Link } from "react-router-dom";
 import UserDropdown from "@/app/topbar/user-dropdown";
 import TopbarUpdates from "@/app/topbar/updates";
 import OmniSearch, {
@@ -18,9 +20,6 @@ import WebsocketStatus from "@/app/topbar/websocket-status";
 import { useRead } from "@/lib/hooks";
 import TopbarAlerts from "./alerts";
 import KeyboardShortcuts from "./keyboard-shortcuts";
-
-/** Komodo's logo on the home button. */
-const LOGO = <img src="/mogh-512x512.png" width={32} alt="moghtech" />;
 
 const Topbar = ({
   opened,
@@ -52,20 +51,22 @@ const Topbar = ({
       <Group gap="xs" wrap="nowrap" miw={0} flex="1 1 0">
         <Burger opened={opened} onClick={toggle} hiddenFrom="sm" size="sm" />
 
-        {/* The logo alone on small screens. */}
-        <SupporterHomeButton
-          compact
-          brand={null}
-          wordmark="KOMODO"
-          logo={LOGO}
-          hiddenFrom="md"
-        />
-        <SupporterHomeButton
-          brand={null}
-          wordmark="KOMODO"
-          logo={LOGO}
-          visibleFrom="md"
-        />
+        {/* Home. The logo alone on small screens. */}
+        <Button
+          component={Link}
+          to="/"
+          variant="subtle"
+          c="inherit"
+          size="lg"
+          px="xs"
+          aria-label="Home"
+          leftSection={<img src="/mogh-512x512.png" width={32} alt="" />}
+          styles={{ section: { marginRight: 0 } }}
+        >
+          <Text fw={700} fz="lg" lts="0.1em" ml="sm" visibleFrom="md">
+            KOMODO
+          </Text>
+        </Button>
       </Group>
 
       {/** OMNI SEARCH */}

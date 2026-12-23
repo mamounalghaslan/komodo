@@ -5,7 +5,7 @@ import ErrorBoundary from "@/components/error-boundary";
 import { ICONS } from "@/lib/icons";
 import { Clock, Link2 } from "lucide-react";
 import { CopyButton } from "mogh_ui";
-import { MonacoEditor } from "@/components/monaco-editor";
+import { PlainText } from "@/components/plain-text";
 import { LoadingScreen } from "mogh_ui";
 import { atom, useAtom } from "jotai";
 import HistoryTarget from "@/components/history-target";
@@ -164,10 +164,9 @@ export function AlertDetailsContent({
       </Stack>
 
       {/** Alert data */}
-      <MonacoEditor
-        value={JSON.stringify(alert.data.data, undefined, 2)}
-        language="json"
-        readOnly
+      <PlainText
+        text={JSON.stringify(alert.data.data, undefined, 2)}
+        label="alert data"
       />
     </Stack>
   );

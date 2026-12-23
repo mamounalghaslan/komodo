@@ -14,10 +14,6 @@ import {
   coalescedInvalidator,
   updateListItemChanged,
 } from "@/lib/socket-batching";
-import {
-  changesServerResourceCounts,
-  SERVER_RESOURCE_COUNTS_KEY,
-} from "@/lib/server-resource-counts";
 import { ResourceComponents, UsableResource } from "@/resources";
 import { notifications } from "@mantine/notifications";
 import { Badge, Group, Text } from "@mantine/core";
@@ -280,20 +276,6 @@ const IN_PROGRESS_UPDATES: Set<string> = new Set();
 // What the lists last showed of the Updates in progress.
 const LISTED_UPDATES = new Map<string, string>();
 
-/**
- * The Swarm reads a Stack / Deployment Update changes, when it targets
- * a Swarm: a deploy replaces services and their tasks. Only the reads
- * on screen refetch.
- */
-const SWARM_WORKLOAD_READS: Array<[Types.ReadRequest["type"]]> = [
-  ["ListSwarmStacks"],
-  ["InspectSwarmStack"],
-  ["ListSwarmServices"],
-  ["InspectSwarmService"],
-  ["ListSwarmTasks"],
-  ["InspectSwarmTask"],
-];
-
 function onUpdate(
   update: Types.UpdateListItem,
   invalidateKeys: (...keys: QueryKey[]) => void,
@@ -346,42 +328,16 @@ function onUpdate(
     notify();
   }
 
-  // The open Update (its logs) and the resource's busy state
+  // The open Update (its logs) and the server's busy state
   invalidate(["GetUpdate", { id: update.id }]);
-  if (update.target.type === "Swarm") {
-    invalidate(["GetSwarmActionState", { swarm: update.target.id }]);
-  } else if (update.target.type === "Server") {
+  if (update.target.type === "Server") {
     invalidate(["GetServerActionState", { server: update.target.id }]);
-  } else if (update.target.type === "Stack") {
-    invalidate(["GetStackActionState", { stack: update.target.id }]);
-  } else if (update.target.type === "Deployment") {
-    invalidate(["GetDeploymentActionState", { deployment: update.target.id }]);
-  } else if (update.target.type === "Build") {
-    invalidate(["GetBuildActionState", { build: update.target.id }]);
-  } else if (update.target.type === "Repo") {
-    invalidate(["GetRepoActionState", { repo: update.target.id }]);
   }
 
-  // The lists show an Update's status and its resource's state (eg.
-  // building), which change when it starts, fails or completes, not
-  // with each log message in between.
+  // The lists show an Update's status, which changes when it starts,
+  // fails or completes, not with each log message in between.
   if (updateListItemChanged(LISTED_UPDATES, update)) {
-    invalidate(["ListUpdates"], ["ListActiveResources"]);
-    if (update.operation === Types.Operation.RunBuild) {
-      invalidate(["ListBuilds"]);
-    } else if (
-      [
-        Types.Operation.CloneRepo,
-        Types.Operation.PullRepo,
-        Types.Operation.BuildRepo,
-      ].includes(update.operation)
-    ) {
-      invalidate(["ListRepos"]);
-    } else if (update.operation === Types.Operation.Deploy) {
-      invalidate(["ListDeployments"]);
-    } else if (update.operation === Types.Operation.DeployStack) {
-      invalidate(["ListStacks"]);
-    }
+    invalidate(["ListUpdates"]);
   }
 
   // Do invalidations of these only if update is completed
@@ -408,145 +364,28 @@ function onUpdate(
         break;
     }
 
-    if (changesServerResourceCounts(update.operation)) {
-      invalidateKeys(SERVER_RESOURCE_COUNTS_KEY);
-    }
-
-    // Invalidate docker infos (a no-op changed nothing on the host)
-    if (
-      !update.no_op &&
-      ["Server", "Deployment", "Stack"].includes(update.target.type)
-    ) {
-      invalidate(
-        ["ListContainers"],
-        ["ListAllContainers"],
-        ["InspectContainer"],
-        ["ListNetworks"],
-        ["InspectNetwork"],
-        ["ListImages"],
-        ["ListAllImages"],
-        ["InspectImage"],
-        ["ListVolumes"],
-        ["ListAllVolumes"],
-        ["InspectVolume"],
-        ["GetResourceMatchingContainer"],
-      );
-    }
-
-    if (update.target.type === "Swarm") {
-      invalidate(
-        ["ListSwarms"],
-        ["ListFullSwarms"],
-        ["GetSwarmsSummary"],
-        ["GetSwarm"],
-        ["ListSwarmNodes"],
-        ["InspectSwarmNode"],
-        ["ListSwarmStacks"],
-        ["InspectSwarmStack"],
-        ["ListSwarmServices"],
-        ["InspectSwarmService"],
-        ["ListSwarmTasks"],
-        ["InspectSwarmTask"],
-        ["ListSwarmConfigs"],
-        ["InspectSwarmConfig"],
-        ["ListSwarmSecrets"],
-        ["InspectSwarmSecret"],
-      );
-    }
-
     if (update.target.type === "Server") {
-      invalidate(
-        ["ListServers"],
-        ["ListFullServers"],
-        ["GetServersSummary"],
-        ["GetServer"],
-        ["GetServerState"],
-        ["GetHistoricalServerStats"],
-      );
-    }
-
-    if (update.target.type === "Stack") {
-      invalidate(
-        ["ListStacks"],
-        ["ListFullStacks"],
-        ["GetStacksSummary"],
-        ["ListCommonStackExtraArgs"],
-        ["ListComposeProjects"],
-        ["ListContainers"],
-        ["ListNetworks"],
-        ["ListImages"],
-        ["GetStackLog", { stack: update.target.id }],
-        ["SearchStackLog", { stack: update.target.id }],
-        ["GetStack"],
-        ["ListStackServices"],
-        ["GetResourceMatchingContainer"],
-        ["InspectStackSwarmService"],
-        ["InspectStackSwarmInfo"],
-        ...SWARM_WORKLOAD_READS,
-      );
-    }
-
-    if (update.target.type === "Deployment") {
-      invalidate(
-        ["ListDeployments"],
-        ["ListFullDeployments"],
-        ["GetDeploymentsSummary"],
-        ["ListContainers"],
-        ["ListNetworks"],
-        ["ListImages"],
-        ["GetDeployment"],
-        ["GetDeploymentLog", { deployment: update.target.id }],
-        ["SearchDeploymentLog", { deployment: update.target.id }],
-        ["GetDeploymentContainer"],
-        ["GetResourceMatchingContainer"],
-        ["InspectDeploymentSwarmService"],
-        ...SWARM_WORKLOAD_READS,
-      );
-    }
-
-    if (update.target.type === "Build") {
-      invalidate(
-        ["ListBuilds"],
-        ["ListFullBuilds"],
-        ["GetBuildsSummary"],
-        ["GetBuildMonthlyStats"],
-        ["GetBuild"],
-        ["ListBuildVersions"],
-      );
-    }
-
-    if (update.target.type === "Repo") {
-      invalidate(
-        ["ListRepos"],
-        ["ListFullRepos"],
-        ["GetReposSummary"],
-        ["GetRepo"],
-      );
-    }
-
-    if (update.target.type === "Builder") {
-      invalidate(
-        ["ListBuilders"],
-        ["ListFullBuilders"],
-        ["GetBuildersSummary"],
-        ["GetBuilder"],
-      );
+      // Docker infos (a no-op changed nothing on the host)
+      if (!update.no_op) {
+        invalidate(
+          ["ListContainers"],
+          ["ListAllContainers"],
+          ["InspectContainer"],
+          ["ListNetworks"],
+          ["InspectNetwork"],
+          ["ListImages"],
+          ["ListAllImages"],
+          ["InspectImage"],
+          ["ListVolumes"],
+          ["ListAllVolumes"],
+          ["InspectVolume"],
+        );
+      }
+      invalidate(["ListServers"], ["GetServer"], ["GetHistoricalServerStats"]);
     }
 
     if (update.target.type === "Alerter") {
-      invalidate(
-        ["ListAlerters"],
-        ["ListFullAlerters"],
-        ["GetAlertersSummary"],
-        ["GetAlerter"],
-      );
-    }
-
-    if (
-      update.target.type === "System" &&
-      update.operation.includes("Variable")
-    ) {
-      invalidate(["ListVariables"], ["GetVariable"]);
+      invalidate(["ListAlerters"], ["ListFullAlerters"], ["GetAlerter"]);
     }
   }
 }

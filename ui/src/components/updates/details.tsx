@@ -22,7 +22,7 @@ import {
   fmtUpperCamelcase,
 } from "mogh_ui";
 import { Section } from "mogh_ui";
-import { MonacoDiffEditor } from "mogh_ui";
+import { PlainDiff } from "@/components/plain-text";
 import { LoadingScreen } from "mogh_ui";
 import { atom, useAtom } from "jotai";
 import HistoryTarget from "@/components/history-target";
@@ -182,11 +182,9 @@ export function UpdateDetailsContent({
             icon={<SquarePen size="1.2rem" />}
             withBorder
           >
-            <MonacoDiffEditor
+            <PlainDiff
               original={update.prev_toml}
               modified={update.current_toml}
-              language="toml"
-              readOnly
             />
           </Section>
         )}

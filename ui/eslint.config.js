@@ -45,9 +45,7 @@ export default defineConfig([
       // A plain `useMutation` keeps its params and answer in the hook
       // and the mutation cache after it settled: the app's requests go
       // through `useWrite` / `useExecute` (lib/hooks.ts) or mogh_ui's
-      // `useSecretMutation`, which forget them. The editors are
-      // components/monaco-editor.tsx's, which configures Monaco for
-      // Komodo when the first one mounts.
+      // `useSecretMutation`, which forget them.
       "no-restricted-imports": [
         "error",
         {
@@ -57,12 +55,6 @@ export default defineConfig([
               importNames: ["useMutation"],
               message:
                 "Use useWrite / useExecute (lib/hooks.ts) or mogh_ui's useSecretMutation, which forget a settled request's params and answer.",
-            },
-            {
-              name: "mogh_ui",
-              importNames: ["MonacoEditor"],
-              message:
-                "Use MonacoEditor from @/components/monaco-editor, which configures Monaco for Komodo (compose schema, Action declarations) when the first editor mounts.",
             },
           ],
         },

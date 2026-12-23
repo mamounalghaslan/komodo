@@ -3,7 +3,7 @@ import ReactDOM from "react-dom/client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { WebsocketProvider } from "@/lib/socket";
 import { Router } from "@/router";
-import { setAuthUrl, setSupporterUrl, ThemeProvider } from "mogh_ui";
+import { setAuthUrl, ThemeProvider } from "mogh_ui";
 import { themeAdditionalColors } from "@/lib/color";
 import { Notifications } from "@mantine/notifications";
 import { clearLocalDrafts } from "@/lib/utils";
@@ -17,10 +17,6 @@ import "@mantine/spotlight/styles.css";
 import "./index.scss";
 // Import mogh_ui scss
 import "mogh_ui/index.scss";
-
-// Monaco is configured for Komodo (`@/monaco`) when the first editor
-// mounts (components/monaco-editor.tsx), not here: every session
-// downloaded Monaco and the Action editor's declarations.
 
 // Drafts are stored under their user (`useLocalDraft`). The ones stored
 // before that don't tell whose they are: drop them rather than show them
@@ -42,7 +38,6 @@ const client = new QueryClient({
 });
 
 setAuthUrl(KOMODO_BASE_URL + "/auth");
-setSupporterUrl(KOMODO_BASE_URL + "/supporter");
 
 ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
   <React.StrictMode>

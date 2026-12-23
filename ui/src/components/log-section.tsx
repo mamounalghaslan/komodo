@@ -15,44 +15,32 @@ import {
 import { useLocalStorage } from "@mantine/hooks";
 import { notifications } from "@mantine/notifications";
 import { Types } from "komodo_client";
-import { ReactNode, useState } from "react";
+import { useState } from "react";
 
-export type LogTarget =
-  | { type: "Container"; serverId: string; container: string }
-  | { type: "SwarmService"; swarmId: string; service: string }
-  | { type: "Deployment"; deploymentId: string }
-  | { type: "Stack"; stackId: string; services: string[] };
+export interface LogTarget {
+  serverId: string;
+  container: string;
+}
 
 export type LogStream = "stdout" | "stderr";
 
 export interface LogSectionProps extends Omit<SectionProps, "children"> {
   target: LogTarget;
-  extraController?: ReactNode;
   disabled?: boolean;
-  /** What a disabled section says. Default "Logs are not available". */
-  disabledText?: ReactNode;
 }
 
-export default function LogSection({
-  disabled,
-  disabledText = "Logs are not available",
-  ...props
-}: LogSectionProps) {
+export default function LogSection({ disabled, ...props }: LogSectionProps) {
   if (disabled) {
     return (
       <Section {...props}>
-        <Text>{disabledText}</Text>
+        <Text>Logs are not available</Text>
       </Section>
     );
   }
   return <LogSectionInner {...props} />;
 }
 
-export function LogSectionInner({
-  target,
-  extraController,
-  ...props
-}: LogSectionProps) {
+function LogSectionInner({ target, ...props }: LogSectionProps) {
   const [timestamps, setTimestamps] = useLocalStorage({
     key: "log-timestamps-v1",
     defaultValue: false,
@@ -72,9 +60,10 @@ export function LogSectionInner({
     refetch: standardRefetch,
     isFetching: standardLoading,
   } = useRead(
-    `Get${target.type}Log`,
+    "GetContainerLog",
     {
-      ...targetParams(target),
+      server: target.serverId,
+      container: target.container,
       timestamps,
       tail: Number(tail),
     },
@@ -86,9 +75,10 @@ export function LogSectionInner({
     refetch: searchRefetch,
     isFetching: searchLoading,
   } = useRead(
-    `Search${target.type}Log`,
+    "SearchContainerLog",
     {
-      ...targetParams(target),
+      server: target.serverId,
+      container: target.container,
       terms,
       combinator: Types.SearchCombinator.And,
       invert,
@@ -204,8 +194,6 @@ export function LogSectionInner({
             disabled={search.length > 0}
             w={130}
           />
-
-          {extraController}
         </Group>
       }
       {...props}
@@ -213,28 +201,4 @@ export function LogSectionInner({
       <LogViewer log={log?.[stream]} />
     </Section>
   );
-}
-
-function targetParams(target: LogTarget) {
-  switch (target.type) {
-    case "Container":
-      return {
-        server: target.serverId,
-        container: target.container,
-      };
-    case "SwarmService":
-      return {
-        swarm: target.swarmId,
-        service: target.service,
-      };
-    case "Deployment":
-      return {
-        deployment: target.deploymentId,
-      };
-    case "Stack":
-      return {
-        stack: target.stackId,
-        services: target.services,
-      };
-  }
 }

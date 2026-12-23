@@ -1,18 +1,23 @@
 import ResourceUpdates from "@/components/updates/resource";
 import {
   useListItemQuery,
-  usePermissions,
   usePushRecentlyViewed,
   useResourceParamType,
   useSetTitle,
 } from "@/lib/hooks";
 import { ICONS } from "@/lib/icons";
-import { ResourceComponents, UsableResource } from "@/resources";
+import {
+  SERVER_INFO,
+  ServerPageHeader,
+  useFullServer,
+  useServer,
+} from "@/resources/server";
+import ServerTabs from "@/resources/server/tabs";
 import { DividedChildren, EntityPage } from "mogh_ui";
-import { Section, PageBreadcrumbs } from "mogh_ui";
+import { PageBreadcrumbs } from "mogh_ui";
 import { Group, Stack, Text } from "@mantine/core";
 import { Link, Navigate, useParams } from "react-router-dom";
-import { resourceTypeCrumb, usableResourcePath } from "@/lib/utils";
+import { resourceTypeCrumb } from "@/lib/utils";
 import ResourceDescription from "@/resources/description";
 import ResourceNotFound from "@/resources/not-found";
 
@@ -20,42 +25,36 @@ export default function Resource() {
   const type = useResourceParamType();
   const id = useParams().id as string;
 
-  // A first segment naming no resource type (eg. /settings/login-providers,
-  // a typo): the list page shows Not Found for it too.
-  if (!type) return <ResourceNotFound type={undefined} />;
+  // Only servers have a page. A first segment naming no such type (eg.
+  // /settings/login-providers, a typo, a page of a removed feature):
+  // the list page shows Not Found for it too.
+  if (type !== "Server") return <ResourceNotFound type={undefined} />;
   if (!id) return null;
 
-  // Keyed by the resource: the route keeps the page mounted when it
-  // moves to another resource whose list item is cached. What the
+  // Keyed by the server: the route keeps the page mounted when it
+  // moves to another server whose list item is cached. What the
   // components of the page keep (an open dialog, the text of a field)
-  // belongs to the resource before, and would be saved on this one.
-  return <ResourceInner key={`${type}:${id}`} type={type} id={id} />;
+  // belongs to the server before, and would be saved on this one.
+  return <ServerPage key={id} id={id} />;
 }
 
-function ResourceInner({ type, id }: { type: UsableResource; id: string }) {
-  const RC = ResourceComponents[type];
+function ServerPage({ id }: { id: string }) {
   // Same query as `useListItem` under the hood, so they share the cache entry.
-  // Used to distinguish "still loading" from "resource doesn't exist".
-  const resources = useListItemQuery(type, id).data;
-  const resource = RC.useListItem(id);
+  // Used to distinguish "still loading" from "server doesn't exist".
+  const servers = useListItemQuery("Server", id).data;
+  const server = useServer(id);
 
-  const { canExecute } = usePermissions({ type, id });
+  usePushRecentlyViewed({ type: "Server", id });
+  useSetTitle(server?.name);
 
-  usePushRecentlyViewed({ type, id });
-  useSetTitle(resource?.name);
-
-  if (!type || !id) return null;
-
-  if (!resource) {
-    // A url naming the resource (a link built from a name, or typed):
+  if (!server) {
+    // A url naming the server (a link built from a name, or typed):
     // the lookup above also matches names, show it under its id.
-    const named = resources?.find((item) => item.name === id);
+    const named = servers?.find((item) => item.name === id);
     if (named) {
-      return (
-        <Navigate to={`/${usableResourcePath(type)}/${named.id}`} replace />
-      );
+      return <Navigate to={`/servers/${named.id}`} replace />;
     }
-    if (resources) return <ResourceNotFound type={type} />;
+    if (servers) return <ResourceNotFound type="Server" />;
     else return null;
   }
 
@@ -64,13 +63,13 @@ function ResourceInner({ type, id }: { type: UsableResource; id: string }) {
       backTo="/"
       breadcrumbs={
         <PageBreadcrumbs
-          items={[resourceTypeCrumb(type), { label: resource.name }]}
+          items={[resourceTypeCrumb("Server"), { label: server.name }]}
         />
       }
     >
       <Stack hiddenFrom="lg" w="100%">
-        <ResourceHeader type={type} id={id} />
-        <ResourceUpdates type={type} id={id} />
+        <ServerHeader id={id} />
+        <ResourceUpdates type="Server" id={id} />
       </Stack>
       <Group
         visibleFrom="lg"
@@ -80,43 +79,27 @@ function ResourceInner({ type, id }: { type: UsableResource; id: string }) {
         grow
         preventGrowOverflow={false}
       >
-        <ResourceHeader type={type} id={id} />
-        <ResourceUpdates type={type} id={id} />
+        <ServerHeader id={id} />
+        <ResourceUpdates type="Server" id={id} />
       </Group>
 
-      <Stack gap="xl">
-        {canExecute && Object.keys(RC.Executions).length > 0 && (
-          <Section withBorder my="md">
-            <Group justify="stretch">
-              {Object.entries(RC.Executions).map(([key, Execution]) => (
-                <Execution key={key} id={id} />
-              ))}
-            </Group>
-          </Section>
-        )}
-        <RC.Config id={id} />
-      </Stack>
+      <ServerTabs id={id} />
     </EntityPage>
   );
 }
 
-function ResourceHeader({ type, id }: { type: UsableResource; id: string }) {
-  const RC = ResourceComponents[type];
-  const resource = RC.useFull(id);
-  const links = RC.useResourceLinks(resource);
-  const infoEntries = Object.entries(RC.Info);
+function ServerHeader({ id }: { id: string }) {
+  const links = useFullServer(id)?.config?.links;
 
   return (
     <Stack justify="space-between">
       <Stack gap="md" pb="md" className="bordered-light" bdrs="md">
-        <RC.ResourcePageHeader id={id} />
-        {infoEntries.length > 0 && (
-          <DividedChildren px="md">
-            {infoEntries.map(([key, Info]) => (
-              <Info key={key} id={id} />
-            ))}
-          </DividedChildren>
-        )}
+        <ServerPageHeader id={id} />
+        <DividedChildren px="md">
+          {Object.entries(SERVER_INFO).map(([key, Info]) => (
+            <Info key={key} id={id} />
+          ))}
+        </DividedChildren>
         {links && links.length > 0 && (
           <Group px="md">
             {links.map((link) => (
@@ -149,7 +132,7 @@ function ResourceHeader({ type, id }: { type: UsableResource; id: string }) {
           </Group>
         )}
       </Stack>
-      <ResourceDescription type={type} id={id} />
+      <ResourceDescription type="Server" id={id} />
     </Stack>
   );
 }

@@ -30,11 +30,9 @@ test("a dialog which shows a secret once closes only once it is saved", () => {
   // dialog which shows a secret once is checked here too.
   const dialogs = revealing();
   assert.deepEqual(
-    [
-      "components/api-keys/new.tsx",
-      "components/signing-keys/new.tsx",
-      "pages/settings/onboarding/new.tsx",
-    ].filter((file) => !dialogs.some((dialog) => dialog.file === file)),
+    ["pages/settings/add-server.tsx"].filter(
+      (file) => !dialogs.some((dialog) => dialog.file === file),
+    ),
     [],
     "the dialogs known to show a secret once are found",
   );

@@ -16,17 +16,12 @@
 
 import type { Types } from "komodo_client";
 
-type ResourceType = Exclude<Types.ResourceTarget["type"], "System">;
+/** The resource types whose config the ui edits. */
+type ResourceType = Extract<Types.ResourceTarget["type"], "Server" | "Alerter">;
 
 /** The Get of each resource type, and its id parameter. */
 const RESOURCE_GETS = {
   Server: ["GetServer", "server"],
-  Swarm: ["GetSwarm", "swarm"],
-  Stack: ["GetStack", "stack"],
-  Deployment: ["GetDeployment", "deployment"],
-  Build: ["GetBuild", "build"],
-  Repo: ["GetRepo", "repo"],
-  Builder: ["GetBuilder", "builder"],
   Alerter: ["GetAlerter", "alerter"],
 } as const satisfies Record<ResourceType, readonly [string, string]>;
 

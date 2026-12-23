@@ -10,8 +10,6 @@ import {
   QueryClient,
   UseMutationOptions,
   UseQueryOptions,
-  keepPreviousData,
-  skipToken,
   useQuery,
   useQueryClient,
 } from "@tanstack/react-query";
@@ -26,28 +24,14 @@ import {
   useSyncExternalStore,
 } from "react";
 import { RowSelectionState } from "@tanstack/react-table";
-import type { WebhookIdOrName } from "@/lib/webhook";
-import { knownTagIds } from "@/lib/tags";
 import { rememberDeletedResource } from "@/lib/deleted-resources";
 import { keepRowSelection } from "@/lib/docker-selection";
 import { resourceTypeOfPath } from "@/lib/targets";
 import { atom, PrimitiveAtom, useAtom } from "jotai";
 import { atomFamily } from "jotai-family";
-import { atomWithHash } from "jotai-location";
 import { useParams, useSearchParams } from "react-router-dom";
-import {
-  UsableResource,
-  UsableResourceTarget,
-  RESOURCE_TARGETS,
-} from "@/resources";
-import {
-  EXECUTION_ACTION_STATE_REQUERY_MS,
-  hasMinimumPermissions,
-  resourceTargetFromTerminalTarget,
-  setSelectedStateHandler,
-  termMatchesTypeKeyword,
-  userDraftKey,
-} from "@/lib/utils";
+import { UsableResource, UsableResourceTarget } from "@/resources";
+import { setSelectedStateHandler, userDraftKey } from "@/lib/utils";
 import { shownDraft } from "@/lib/drafts";
 import {
   NO_GRANT,
@@ -433,26 +417,6 @@ export function readQueryOptions<
   };
 }
 
-/**
- * [useRead] for a whole request, which may not be known (yet), eg. an
- * optional prop. The query is skipped while `request` is undefined.
- */
-export function useReadRequest(
-  request: Types.ReadRequest | undefined,
-  config?: { refetchInterval?: number },
-) {
-  const authenticated = useIsAuthenticated();
-  return useQuery({
-    ...config,
-    queryKey: [request?.type, request?.params],
-    queryFn: request
-      ? () =>
-          sendWithToken((client) => client.read(request.type, request.params))
-      : skipToken,
-    enabled: authenticated,
-  });
-}
-
 export function useInvalidate() {
   const qc = useQueryClient();
   return <
@@ -464,39 +428,17 @@ export function useInvalidate() {
 }
 
 /**
- * `useExecute` options re-querying a resource's action state (eg.
- * `GetStackActionState`) shortly after an execution was accepted, so
- * its buttons show it running. Written out on every resource page
- * before.
- */
-export function useInvalidateActionStateAfter(
-  key: Extract<Types.ReadRequest["type"], `Get${string}ActionState`>,
-) {
-  const invalidate = useInvalidate();
-  return {
-    onSuccess: () =>
-      setTimeout(() => invalidate([key]), EXECUTION_ACTION_STATE_REQUERY_MS),
-  };
-}
-
-/**
  * Resource CRUD write types, split into operation + resource type.
  *
  * Kept as a literal (rather than derived from `RESOURCE_TARGETS`) to avoid
  * touching the circular `@/resources` import at module init.
  */
 const RESOURCE_WRITE_REGEX =
-  /^(Create|Update|Rename|Delete|Copy)(Swarm|Server|Stack|Deployment|Build|Repo|Builder|Alerter)$/;
+  /^(Create|Update|Rename|Delete|Copy)(Server|Alerter)$/;
 
 /** The param key each `Get<Resource>` read takes its id / name under. */
 const GET_RESOURCE_PARAM: { [key in UsableResource]: string } = {
-  Swarm: "swarm",
   Server: "server",
-  Stack: "stack",
-  Deployment: "deployment",
-  Build: "build",
-  Repo: "repo",
-  Builder: "builder",
   Alerter: "alerter",
 };
 
@@ -510,15 +452,6 @@ function invalidateResourceReads(qc: QueryClient, resource: string) {
     ].map((key) => qc.invalidateQueries({ queryKey: [key] })),
   );
 }
-
-/**
- * Writes which change a resource (its file contents / pending changes)
- * without returning it, by the resource type.
- */
-const RESOURCE_CONTENT_WRITES: { [type: string]: UsableResource } = {
-  WriteStackFileContents: "Stack",
-  WriteBuildFileContents: "Build",
-};
 
 /**
  * Resync the reads a successful write invalidates.
@@ -542,21 +475,12 @@ function resyncAfterWrite(
     return qc.invalidateQueries({ queryKey: ["ListJobs"] });
   }
 
-  // The file editors clear their draft once the write resolves, and then
-  // show the resource's contents: the write waits for the refetch (see
-  // `useWrite`), so they show what was just written.
-  const contentResource = RESOURCE_CONTENT_WRITES[type];
-  if (contentResource) {
-    return invalidateResourceReads(qc, contentResource);
-  }
-
-  // Common meta (name / description / tags / template), targeted by ResourceTarget
+  // Common meta (name / description), targeted by ResourceTarget
   // rather than by a per-resource-type write.
   if (type === "UpdateResourceMeta") {
     const target = (variables as Types.UpdateResourceMeta | undefined)?.target;
     if (target && target.type !== "System") {
       invalidateResourceReads(qc, target.type);
-      qc.invalidateQueries({ queryKey: ["ListTags"] });
     }
     return;
   }
@@ -900,81 +824,6 @@ export function useListItem<T extends UsableResource>(
   ) as ReadResponses[`List${T}s`][number] | undefined;
 }
 
-export type ResourceMap = {
-  [Resource in UsableResource]: Types.ResourceListItem<unknown>[] | undefined;
-};
-
-export function useAllResources(
-  terms?: string[],
-  limit?: number,
-  refetchInterval?: number,
-  enabled?: boolean,
-): ResourceMap {
-  const options = {
-    refetchInterval,
-    enabled,
-    // Keep the previous results visible while fetching after a search
-    // change to prevent resource flashing.
-    placeholderData: keepPreviousData,
-  };
-  // A term naming the type ('stacks', ...) scopes the search to it,
-  // it isn't part of the names searched.
-  const params = (keyword: string) => ({
-    query: {
-      terms: terms?.filter((term) => !termMatchesTypeKeyword(keyword, term)),
-    },
-    limit,
-  });
-  const Swarm = useRead("ListSwarms", params("swarms"), options).data;
-  const Server = useRead("ListServers", params("servers"), options).data;
-  const Stack = useRead("ListStacks", params("stacks"), options).data;
-  const Deployment = useRead(
-    "ListDeployments",
-    params("deployments"),
-    options,
-  ).data;
-  const Build = useRead("ListBuilds", params("builds"), options).data;
-  const Repo = useRead("ListRepos", params("repos"), options).data;
-  const Builder = useRead("ListBuilders", params("builders"), options).data;
-  const Alerter = useRead("ListAlerters", params("alerters"), options).data;
-  // A new map only when a list changes, not on every render: users
-  // depend on it (eg. the omni search selects its first result
-  // whenever its results change).
-  return useMemo(
-    () => ({
-      Swarm,
-      Server,
-      Stack,
-      Deployment,
-      Build,
-      Repo,
-      Builder,
-      Alerter,
-    }),
-    [
-      Swarm,
-      Server,
-      Stack,
-      Deployment,
-      Build,
-      Repo,
-      Builder,
-      Alerter,
-    ],
-  );
-}
-
-// Returns true if Komodo has no resources.
-export function useNoResources() {
-  const resources = useAllResources();
-  for (const target of RESOURCE_TARGETS) {
-    if (resources[target] && resources[target].length) {
-      return false;
-    }
-  }
-  return true;
-}
-
 export function usePushRecentlyViewed({ type, id }: Types.ResourceTarget) {
   const userInvalidate = useUserInvalidate();
 
@@ -1001,110 +850,6 @@ export function useSetTitle(more?: string) {
   }, [title]);
 }
 
-const tagsAtom = atomWithStorage<string[]>("tags-v0", []);
-
-/**
- * The tag filter, remembered per browser. `tags` holds only the ids of
- * tags which exist once `ListTags` loads ([knownTagIds]): a deleted
- * tag's id is neither shown nor sent (Core answers a list query with an
- * unknown tag with a 404), and leaves the storage with the next change.
- */
-export function useTags() {
-  const [stored, setTags] = useAtom<string[]>(tagsAtom);
-  const allTags = useRead("ListTags", {}).data;
-  const tags = useMemo(() => knownTagIds(stored, allTags), [stored, allTags]);
-
-  const add_tag = (tag_id: string) =>
-    setTags((stored) => [
-      ...knownTagIds(stored, allTags).filter((id) => id !== tag_id),
-      tag_id,
-    ]);
-  const remove_tag = (tag_id: string) =>
-    setTags((stored) =>
-      knownTagIds(stored, allTags).filter((id) => id !== tag_id),
-    );
-  const toggle_tag = (tag_id: string) => {
-    if (tags.includes(tag_id)) {
-      remove_tag(tag_id);
-    } else {
-      add_tag(tag_id);
-    }
-  };
-  const clear_tags = () => setTags([]);
-
-  return {
-    tags,
-    add_tag,
-    remove_tag,
-    toggle_tag,
-    clear_tags,
-  };
-}
-
-/** The tag ids to filter the lists by (see [useTags]). */
-export function useTagsFilter() {
-  return useTags().tags;
-}
-
-export type WebhookIntegration = "Github" | "Gitlab";
-export type WebhookIntegrations = {
-  [key: string]: WebhookIntegration;
-};
-
-const WEBHOOK_INTEGRATIONS_ATOM = atomWithStorage<WebhookIntegrations>(
-  "webhook-integrations-v2",
-  {},
-);
-
-export function useWebhookIntegrations() {
-  const [integrations, setIntegrations] = useAtom<WebhookIntegrations>(
-    WEBHOOK_INTEGRATIONS_ATOM,
-  );
-  return {
-    integrations,
-    setIntegration: (provider: string, integration: WebhookIntegration) =>
-      setIntegrations({
-        ...integrations,
-        [provider]: integration,
-      }),
-    getIntegration: (provider: string) => {
-      return integrations[provider]
-        ? integrations[provider]
-        : provider.includes("gitlab")
-          ? "Gitlab"
-          : "Github";
-    },
-  };
-}
-
-export type { WebhookIdOrName };
-
-const WEBHOOK_ID_OR_NAME_ATOM = atomWithStorage<WebhookIdOrName>(
-  "webhook-id-or-name-v1",
-  "Id",
-);
-
-export function useWebhookIdOrName() {
-  return useAtom<WebhookIdOrName>(WEBHOOK_ID_OR_NAME_ATOM);
-}
-
-const selectedResources = atomFamily<UsableResource, PrimitiveAtom<string[]>>(
-  () => atom<string[]>([]),
-);
-export function useSelectedResources(type: UsableResource) {
-  return useAtom(selectedResources(type));
-}
-
-/** Controlled DataTable `selectOptions.state` backed by
- * the selected resources atom, so batch executions
- * (eg. Delete) can clear the table selection state. */
-export function useResourceSelectionState(
-  type: UsableResource,
-): [RowSelectionState, Dispatch<SetStateAction<RowSelectionState>>] {
-  const [selected, setSelected] = useSelectedResources(type);
-  return useSelectionState(selected, setSelected);
-}
-
 const selectedDockerResources = atomFamily<
   DockerResourceType,
   PrimitiveAtom<string[]>
@@ -1112,7 +857,7 @@ const selectedDockerResources = atomFamily<
 /** Holds list of `${server_id} ${resource_name}`
  * (concatenated with a space)
  */
-export function useSelectedDockerResources(type: DockerResourceType) {
+function useSelectedDockerResources(type: DockerResourceType) {
   return useAtom(selectedDockerResources(type));
 }
 
@@ -1169,22 +914,13 @@ function useSelectionState(
   );
 }
 
-const filterByUpdateAvailable = atomWithHash<boolean>(
-  "filter-update-available",
-  false,
-);
-export function useFilterByUpdateAvailable(): [boolean, () => void] {
-  const [filter, set] = useAtom<boolean>(filterByUpdateAvailable);
-  return [filter, () => set(!filter)];
-}
-
 /**
  * The user's permission level on `target`, undefined while it loads
  * (and without a target, which asks nothing). For a page which tells
  * what a missing permission keeps from the user: [usePermissions]'
  * `level` reads None meanwhile. An admin's is Write (not asked).
  */
-export function usePermissionLevel(
+function usePermissionLevel(
   target: Types.ResourceTarget | undefined,
 ): Types.PermissionLevel | undefined {
   const user = useUser().data;
@@ -1199,7 +935,10 @@ export function usePermissionLevel(
   return typeof permission === "string" ? permission : permission?.level;
 }
 
-export function usePermissions({ type, id }: Types.ResourceTarget) {
+export function usePermissions({
+  type,
+  id,
+}: UsableResourceTarget | { type: "System"; id: string }) {
   const user = useUser().data;
   const perms = useRead(
     "GetPermission",
@@ -1208,25 +947,19 @@ export function usePermissions({ type, id }: Types.ResourceTarget) {
     { enabled: user ? !user?.admin : false },
   ).data as
     Types.PermissionLevelAndSpecifics | Types.PermissionLevel | undefined;
-  const info = useRead("GetCoreInfo", {}).data;
-  const ui_write_disabled = info?.ui_write_disabled ?? false;
-  const disable_non_admin_create = info?.disable_non_admin_create ?? false;
+  const ui_write_disabled =
+    useRead("GetCoreInfo", {}).data?.ui_write_disabled ?? false;
 
   if (user?.admin) {
     return {
       level: Types.PermissionLevel.Write,
-      // `ui_write_disabled` locks editing in the UI for admins too: the
-      // file editors, rename, tags, description and delete (each
-      // gated by `canWrite`), not only the config forms.
+      // `ui_write_disabled` locks editing in the UI for admins too:
+      // rename, description and delete (each gated by `canWrite`), not
+      // only the config forms.
       canWrite: !ui_write_disabled,
-      canExecute: true,
-      canCreate: true,
       specific: Object.values(Types.SpecificPermission),
       specificLogs: true,
       specificInspect: true,
-      specificTerminal: true,
-      specificAttach: true,
-      specificProcesses: true,
     };
   }
 
@@ -1241,40 +974,13 @@ export function usePermissions({ type, id }: Types.ResourceTarget) {
       : (perms as Types.PermissionLevelAndSpecifics | undefined)?.specific) ??
     [];
 
-  const canWrite = !ui_write_disabled && level === Types.PermissionLevel.Write;
-  const canExecute = hasMinimumPermissions(
-    { level, specific },
-    Types.PermissionLevel.Execute,
-  );
-
-  const [
-    specificLogs,
-    specificInspect,
-    specificTerminal,
-    specificAttach,
-    specificProcesses,
-  ] = [
-    specific.includes(Types.SpecificPermission.Logs),
-    specific.includes(Types.SpecificPermission.Inspect),
-    specific.includes(Types.SpecificPermission.Terminal),
-    specific.includes(Types.SpecificPermission.Attach),
-    specific.includes(Types.SpecificPermission.Processes),
-  ];
-
-  const canCreate = canCreateResource(type, user, disable_non_admin_create);
-
   return {
     /** The permission level, unlike `canWrite` also with `ui_write_disabled`. */
     level,
-    canWrite,
-    canExecute,
-    canCreate,
+    canWrite: !ui_write_disabled && level === Types.PermissionLevel.Write,
     specific,
-    specificLogs,
-    specificInspect,
-    specificTerminal,
-    specificAttach,
-    specificProcesses,
+    specificLogs: specific.includes(Types.SpecificPermission.Logs),
+    specificInspect: specific.includes(Types.SpecificPermission.Inspect),
   };
 }
 
@@ -1343,37 +1049,6 @@ export function useTabParam<T extends string>(
   ];
 }
 
-export function useTerminalTargetPermissions(target: Types.TerminalTarget) {
-  const resourceTarget = resourceTargetFromTerminalTarget(target);
-  return usePermissions(resourceTarget);
-}
-
-const templatesQueryBehaviorAtom =
-  atomWithStorage<Types.TemplatesQueryBehavior>(
-    "templates-query-behavior-v0",
-    Types.TemplatesQueryBehavior.Exclude,
-  );
-
-export function useTemplatesQueryBehavior() {
-  return useAtom<Types.TemplatesQueryBehavior>(templatesQueryBehaviorAtom);
-}
-
-export type SettingsView =
-  | "Variables"
-  | "Tags"
-  | "Builders"
-  | "Alerters"
-  | "Providers"
-  | "Users"
-  | "Login"
-  | "Onboard"
-  | "Supporter";
-
-const viewAtom = atomWithStorage<SettingsView>("settings-view-v3", "Variables");
-export function useSettingsView() {
-  return useAtom<SettingsView>(viewAtom);
-}
-
 /**
  * Map of unique host ports to array of formatted full port map spec
  * Formatted ex: 0.0.0.0:3000:3000/tcp
@@ -1396,110 +1071,4 @@ export function useContainerPortsMap(ports: Types.Port[]) {
     }
     return map;
   }, [ports]);
-}
-
-interface DashboardPreferences {
-  showServerStats: boolean;
-  showTables: boolean;
-}
-
-const dashboardPreferencesAtom = atomWithStorage(
-  "komodo-dashboard-preferences-v2",
-  {
-    showServerStats: false,
-    showTables: false,
-  },
-);
-
-export function useDashboardPreferences() {
-  const [preferences, setPreferences] = useAtom<DashboardPreferences>(
-    dashboardPreferencesAtom,
-  );
-
-  const updatePreference = <K extends keyof DashboardPreferences>(
-    key: K,
-    value: DashboardPreferences[K],
-  ) => {
-    setPreferences({ ...preferences, [key]: value });
-  };
-
-  const togglePreference = <K extends keyof DashboardPreferences>(key: K) => {
-    updatePreference(key, !preferences[key]);
-  };
-
-  return {
-    preferences,
-    updatePreference,
-    togglePreference,
-  };
-}
-
-/**
- * Checks if target operation is cancelling
- * by querying relevant Updates on the target.
- * If a 'Cancel' operation is more recent than
- * an InProgress 'Run' operation, the target
- * is cancelling. `runOp` may be several operations
- * (a Stack deploys as DeployStack / DeployStackService).
- * A cancel which failed cancelled nothing (eg. the Server
- * couldn't cancel the deploy), so it can be tried again.
- */
-export function useIsCancelling(
-  target: Types.ResourceTarget,
-  runOp: Types.Operation | Types.Operation[],
-  cancelOp: Types.Operation,
-) {
-  const updates = useRead("ListUpdates", {
-    query: {
-      "target.type": target.type,
-      "target.id": target.id,
-    },
-  }).data?.updates;
-  if (!updates) {
-    return true;
-  }
-  const runOps = Array.isArray(runOp) ? runOp : [runOp];
-  let hasCancel = false;
-  for (const update of updates) {
-    if (update.operation === cancelOp) {
-      // In progress, or went through.
-      hasCancel ||= update.success;
-    } else if (
-      runOps.includes(update.operation) &&
-      update.status === Types.UpdateStatus.InProgress
-    ) {
-      return hasCancel;
-    }
-  }
-  return false;
-}
-
-/// Mirrors the backend `user_can_create` for each resource type.
-function canCreateResource(
-  type: UsableResource | "System",
-  user: Types.User | undefined,
-  disable_non_admin_create: boolean,
-): boolean {
-  if (!user) return false;
-  if (user.admin) return true;
-  switch (type) {
-    case "Server":
-      return !disable_non_admin_create && !!user.create_server_permissions;
-    case "Build":
-      return !disable_non_admin_create && !!user.create_build_permissions;
-    // Admin only server side
-    case "Alerter":
-    case "Builder":
-      return false;
-    default:
-      return !disable_non_admin_create;
-  }
-}
-
-/** Whether the current user can create the given resource type. */
-export function useCanCreate(type: UsableResource): boolean {
-  const user = useUser().data;
-  const disable_non_admin_create =
-    useRead("GetCoreInfo", {}).data?.disable_non_admin_create ?? false;
-  return canCreateResource(type, user, disable_non_admin_create);
 }

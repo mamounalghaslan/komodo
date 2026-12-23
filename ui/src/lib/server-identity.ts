@@ -103,15 +103,3 @@ export function attemptedKeyNote(
   }
   return "The saved public key, with another post-quantum key. Confirm it only if this Periphery's private key file was restored or converted: otherwise it is not the Server's Periphery.";
 }
-
-/**
- * The note of the copy dialog of a Server (`CopyServer`, also from a
- * template): Core copies the address only for a user with Write on the
- * source, otherwise the copy is an inbound Server (a copy is no second
- * handle on the source's Periphery). Nothing while the level loads
- * (`undefined`), nor with Write.
- */
-export function copyServerNote(sourceLevel: string | undefined) {
-  if (sourceLevel === undefined || sourceLevel === "Write") return undefined;
-  return "Without Write on the source, the copy gets no address.";
-}

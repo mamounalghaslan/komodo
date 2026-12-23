@@ -38,22 +38,3 @@ runs the node tests (`src/**/*.test.mjs`) of the UI's pure modules: the log html
 links, timezones, ... Node strips the types of the `.ts` modules they
 load, which have no `@/` imports for that reason. There is no browser
 test suite.
-
-## Notes
-
-### `react-xtermjs` peer override
-
-`react-xtermjs` (1.0.12, latest) still declares a peer dependency on
-`@xterm/xterm@^5.5.0` while we run `@xterm/xterm` 6. Yarn 1 ignored that
-mismatch silently; npm enforces it and refuses to install. The `overrides`
-block in `package.json` pins the peer to our own version instead:
-
-```json
-"overrides": {
-  "react-xtermjs": {
-    "@xterm/xterm": "$@xterm/xterm"
-  }
-}
-```
-
-Remove it once `react-xtermjs` publishes a release that peers on xterm 6.
