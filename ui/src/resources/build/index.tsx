@@ -128,7 +128,6 @@ export const BuildComponents: RequiredResourceComponents<
       <ResourceHeader
         type="Build"
         id={id}
-        resource={build}
         intent={buildStateIntention(build?.info.state)}
         icon={ICONS.Build}
         name={build?.name}

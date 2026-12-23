@@ -2,7 +2,6 @@ import { fmtVersion } from "@/lib/formatting";
 import { useRead } from "@/lib/hooks";
 import { versionIsNone } from "@/lib/utils";
 import UpdateLog from "@/components/update-log";
-import { ResourceComponents, UsableResource } from "@/resources";
 import {
   ActionIcon,
   Button,
@@ -26,7 +25,7 @@ import { Section } from "mogh_ui";
 import { MonacoDiffEditor } from "mogh_ui";
 import { LoadingScreen } from "mogh_ui";
 import { atom, useAtom } from "jotai";
-import ResourceLink from "@/resources/link";
+import HistoryTarget from "@/components/history-target";
 import { To, useLocation, useNavigate } from "react-router-dom";
 
 const updateDetailsAtom = atom<string>();
@@ -104,17 +103,18 @@ export function UpdateDetailsContent({
   const close = __close ?? _close;
   // Each message about this Update invalidates it (lib/socket.tsx).
   const { data: update } = useRead("GetUpdate", { id });
+  // Only the list has the name of a target older versions managed.
+  const targetName = useRead(
+    "ListUpdates",
+    { query: { _id: { $oid: id } } },
+    { enabled: !!update && !["System", "Server"].includes(update.target.type) },
+  ).data?.updates[0]?.target_name;
 
   const enableFancyToml = useRead("GetCoreInfo", {}).data?.enable_fancy_toml;
 
   if (!update) {
     return <LoadingScreen mt="0" h="50vh" />;
   }
-
-  const Components =
-    update.target.type === "System"
-      ? null
-      : ResourceComponents[update.target.type];
 
   return (
     <Stack gap="xl" m="md">
@@ -141,19 +141,11 @@ export function UpdateDetailsContent({
 
         {/** RESOURCE / VERSION */}
         <Group>
-          {Components ? (
-            <ResourceLink
-              type={update.target.type as UsableResource}
-              id={update.target.id}
-              onClick={onNavigate}
-              fz="md"
-            />
-          ) : (
-            <Group gap="xs" wrap="nowrap">
-              <ICONS.Settings size="1rem" />
-              System
-            </Group>
-          )}
+          <HistoryTarget
+            target={update.target}
+            name={targetName}
+            onClick={onNavigate}
+          />
 
           {update.version && (
             <Group gap="xs" wrap="nowrap">

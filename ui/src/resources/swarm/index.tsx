@@ -85,7 +85,6 @@ export const SwarmComponents: RequiredResourceComponents<
       <ResourceHeader
         type="Swarm"
         id={id}
-        resource={swarm}
         intent={swarmStateIntention(swarm?.info.state)}
         icon={ICONS.Swarm}
         name={swarm?.name}

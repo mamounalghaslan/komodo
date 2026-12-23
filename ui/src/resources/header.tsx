@@ -3,18 +3,15 @@ import { UsableResource } from ".";
 import { useInvalidate, usePermissions, useWrite } from "@/lib/hooks";
 import { notifications } from "@mantine/notifications";
 import ResourceHeaderAction from "./header-action";
-import { Types } from "komodo_client";
 
 export interface ResourceHeaderProps extends Omit<EntityHeaderProps, "action"> {
   type: UsableResource;
   id: string;
-  resource: Types.ResourceListItem<unknown> | undefined;
 }
 
 export default function ResourceHeader({
   type,
   id,
-  resource,
   ...props
 }: ResourceHeaderProps) {
   const inv = useInvalidate();
@@ -30,7 +27,7 @@ export default function ResourceHeader({
   );
   return (
     <EntityHeader
-      action={<ResourceHeaderAction type={type} id={id} resource={resource} />}
+      action={<ResourceHeaderAction type={type} id={id} />}
       // Without it the name isn't editable.
       onRename={canWrite ? (name) => rename({ id, name }) : undefined}
       renamePending={renamePending}

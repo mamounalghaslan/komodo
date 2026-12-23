@@ -2,7 +2,7 @@ import { useUpdateDetails } from "@/components/updates/details";
 import UserAvatar from "@/components/user-avatar";
 import { useRead, useSetTitle } from "@/lib/hooks";
 import { NOT_NO_OP_QUERY } from "@/lib/utils";
-import ResourceLink, { SystemTarget } from "@/resources/link";
+import HistoryTarget from "@/components/history-target";
 import TargetFilterBar from "@/components/target-filter-bar";
 import { operationsOf, resourceTypeParam } from "@/lib/targets";
 import { ICONS } from "@/lib/icons";
@@ -101,15 +101,12 @@ export default function Updates() {
             },
             !params.get("id") && {
               header: "Resource",
-              cell: ({ row }) =>
-                row.original.target.type === "System" ? (
-                  <SystemTarget />
-                ) : (
-                  <ResourceLink
-                    type={row.original.target.type}
-                    id={row.original.target.id}
-                  />
-                ),
+              cell: ({ row }) => (
+                <HistoryTarget
+                  target={row.original.target}
+                  name={row.original.target_name}
+                />
+              ),
             },
             {
               header: "Operation",

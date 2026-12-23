@@ -1,6 +1,5 @@
 import { fmtDateWithMinutes, fmtDuration, fmtUpperCamelcase } from "mogh_ui";
 import { useInvalidate, useRead, useUser, useWrite } from "@/lib/hooks";
-import { ResourceComponents, UsableResource } from "@/resources";
 import { ActionIcon, Button, Drawer, Group, Stack, Text } from "@mantine/core";
 import ErrorBoundary from "@/components/error-boundary";
 import { ICONS } from "@/lib/icons";
@@ -9,7 +8,8 @@ import { CopyButton } from "mogh_ui";
 import { MonacoEditor } from "@/components/monaco-editor";
 import { LoadingScreen } from "mogh_ui";
 import { atom, useAtom } from "jotai";
-import ResourceLink from "@/resources/link";
+import HistoryTarget from "@/components/history-target";
+import { alertName } from "@/lib/alert-kinds";
 import { notifications } from "@mantine/notifications";
 import { ConfirmButton } from "mogh_ui";
 import { To, useLocation, useNavigate } from "react-router-dom";
@@ -108,11 +108,6 @@ export function AlertDetailsContent({
     return <LoadingScreen mt="0" h="50vh" />;
   }
 
-  const RC =
-    alert.target.type === "System"
-      ? null
-      : ResourceComponents[alert.target.type];
-
   return (
     <Stack gap="xl" m="md">
       {/** HEADER */}
@@ -127,19 +122,11 @@ export function AlertDetailsContent({
       <Stack gap="sm">
         {/** RESOURCE / VERSION */}
         <Group gap="xs">
-          {RC ? (
-            <ResourceLink
-              type={alert.target.type as UsableResource}
-              id={alert.target.id}
-              onClick={onNavigate}
-              fz="md"
-            />
-          ) : (
-            <Group gap="xs" wrap="nowrap">
-              <ICONS.Settings size="1rem" />
-              System
-            </Group>
-          )}
+          <HistoryTarget
+            target={alert.target}
+            name={alertName(alert.data)}
+            onClick={onNavigate}
+          />
         </Group>
 
         {/** DATE / DURATION / COPY LINK */}

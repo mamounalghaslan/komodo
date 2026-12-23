@@ -113,7 +113,6 @@ export const BuilderComponents: RequiredResourceComponents<
       <ResourceHeader
         type="Builder"
         id={id}
-        resource={builder}
         intent={intent}
         icon={ICONS.Builder}
         name={builder?.name}

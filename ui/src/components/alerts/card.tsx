@@ -5,7 +5,8 @@ import { fmtDate, fmtUpperCamelcase } from "mogh_ui";
 import { ICONS } from "@/lib/icons";
 import { useAlertDetails } from "./details";
 import AlertLevel from "./level";
-import ResourceLink from "@/resources/link";
+import HistoryTarget from "@/components/history-target";
+import { alertName } from "@/lib/alert-kinds";
 import { hexColorByIntention } from "mogh_ui";
 
 export default function AlertCard({
@@ -59,18 +60,11 @@ export default function AlertCard({
         <FirstRow />
         <Flex justify="space-between" c="dimmed">
           <Group gap="xs">
-            {alert.target.type === "System" ? (
-              <>
-                <ICONS.System size="1rem" />
-                System
-              </>
-            ) : (
-              <ResourceLink
-                onClick={_onClick}
-                type={alert.target.type}
-                id={alert.target.id}
-              />
-            )}
+            <HistoryTarget
+              target={alert.target}
+              name={alertName(alert.data)}
+              onClick={_onClick}
+            />
           </Group>
           <AlertLevel level={alert.level} />
         </Flex>

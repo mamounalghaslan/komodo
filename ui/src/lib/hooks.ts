@@ -34,7 +34,7 @@ import { resourceTypeOfPath } from "@/lib/targets";
 import { atom, PrimitiveAtom, useAtom } from "jotai";
 import { atomFamily } from "jotai-family";
 import { atomWithHash } from "jotai-location";
-import { useParams } from "react-router-dom";
+import { useParams, useSearchParams } from "react-router-dom";
 import {
   UsableResource,
   UsableResourceTarget,
@@ -321,10 +321,7 @@ export function useUser() {
   // its backoff), not restarted.
   useEffect(() => {
     if (doubted && sendableJwt(jwt)) {
-      qc.refetchQueries(
-        { queryKey: USER_QUERY_KEY },
-        { cancelRefetch: false },
-      );
+      qc.refetchQueries({ queryKey: USER_QUERY_KEY }, { cancelRefetch: false });
     }
   }, [qc, doubted, jwt]);
 
@@ -478,10 +475,7 @@ export function useInvalidateActionStateAfter(
   const invalidate = useInvalidate();
   return {
     onSuccess: () =>
-      setTimeout(
-        () => invalidate([key]),
-        EXECUTION_ACTION_STATE_REQUERY_MS,
-      ),
+      setTimeout(() => invalidate([key]), EXECUTION_ACTION_STATE_REQUERY_MS),
   };
 }
 
@@ -545,6 +539,14 @@ function resyncAfterWrite(
   data: unknown,
   variables: unknown,
 ): Promise<unknown> | undefined {
+  // Both answer with the settings as they are now. The jobs show the
+  // time and whether they are on as well.
+  if (type === "UpdateDiskLimits" || type === "UpdateJob") {
+    qc.setQueryData(["GetMonitorSettings", {}], data);
+    qc.invalidateQueries({ queryKey: ["ListJobs"] });
+    return;
+  }
+
   // The file editors clear their draft once the write resolves, and then
   // show the resource's contents: the write waits for the refetch (see
   // `useWrite`), so they show what was just written.
@@ -627,11 +629,15 @@ export function useWrite<
   C extends Omit<
     UseMutationOptions<WriteResponses[R["type"]], unknown, P, unknown>,
     "mutationKey" | "mutationFn"
-  >,
+  > & {
+    /** The form shows a failure itself (in `onError`): no toast for it. */
+    inlineError?: boolean;
+  },
 >(type: T, config?: C) {
   const qc = useQueryClient();
+  const { inlineError, ...options } = config ?? {};
   return useSecretMutation({
-    ...config,
+    ...options,
     mutationKey: [type],
     mutationFn: (params: P) =>
       sendWithToken((client) => client.write<T, R>(type, params)),
@@ -646,7 +652,9 @@ export function useWrite<
       // user to log in again, rather than showing as failed.
       handleWriteError(e, {
         reauthenticate: handleReauthenticationRequired,
-        showFailure: (e) => showRequestError("Write", type, e),
+        showFailure: (e) => {
+          if (!inlineError) showRequestError("Write", type, e);
+        },
       });
       config?.onError && config.onError(e, ...args);
     },
@@ -1019,10 +1027,7 @@ const tagsAtom = atomWithStorage<string[]>("tags-v0", []);
 export function useTags() {
   const [stored, setTags] = useAtom<string[]>(tagsAtom);
   const allTags = useRead("ListTags", {}).data;
-  const tags = useMemo(
-    () => knownTagIds(stored, allTags),
-    [stored, allTags],
-  );
+  const tags = useMemo(() => knownTagIds(stored, allTags), [stored, allTags]);
 
   const add_tag = (tag_id: string) =>
     setTags((stored) => [
@@ -1324,6 +1329,33 @@ export function useConfigCanWrite(target: UsableResourceTarget) {
     qc.invalidateQueries({ queryKey: key, exact: true });
   }, [askAgain, qc, key]);
   return configEditable(canWrite, seen, updates);
+}
+
+/**
+ * Whether to offer changes which aren't of one resource (the limits,
+ * the jobs, the destinations, the servers): Core takes them from an
+ * admin, and `ui_write_disabled` locks editing in the UI for everyone.
+ */
+export function useCanManage() {
+  const admin = useUser().data?.admin ?? false;
+  const locked = useRead("GetCoreInfo", {}).data?.ui_write_disabled ?? false;
+  return admin && !locked;
+}
+
+/**
+ * The tab of a page, kept in its url (`?tab=`): it can be linked to,
+ * and a reload shows it again. The first one is the default.
+ */
+export function useTabParam<T extends string>(
+  tabs: readonly [T, ...T[]],
+): [T, (tab: string) => void] {
+  const [params, setParams] = useSearchParams();
+  const param = params.get("tab");
+  return [
+    tabs.find((tab) => tab === param) ?? tabs[0],
+    // The rest of the url belongs to the tab which is left.
+    (tab) => setParams(tab === tabs[0] ? {} : { tab }, { replace: true }),
+  ];
 }
 
 export function useTerminalTargetPermissions(target: Types.TerminalTarget) {

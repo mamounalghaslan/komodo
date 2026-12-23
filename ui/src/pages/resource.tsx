@@ -1,4 +1,3 @@
-import ExportToml from "@/components/export-toml";
 import ResourceUpdates from "@/components/updates/resource";
 import {
   useListItemQuery,
@@ -8,21 +7,14 @@ import {
   useSetTitle,
 } from "@/lib/hooks";
 import { ICONS } from "@/lib/icons";
-import {
-  ResourceComponents,
-  SETTINGS_RESOURCES,
-  UsableResource,
-} from "@/resources";
-import { AddResourceTags, ResourceTags } from "@/resources/tags";
+import { ResourceComponents, UsableResource } from "@/resources";
 import { DividedChildren, EntityPage } from "mogh_ui";
 import { Section, PageBreadcrumbs } from "mogh_ui";
 import { Group, Stack, Text } from "@mantine/core";
-import { Types } from "komodo_client";
 import { Link, Navigate, useParams } from "react-router-dom";
 import { resourceTypeCrumb, usableResourcePath } from "@/lib/utils";
 import ResourceDescription from "@/resources/description";
 import ResourceNotFound from "@/resources/not-found";
-import NewResource from "@/resources/new";
 
 export default function Resource() {
   const type = useResourceParamType();
@@ -47,7 +39,7 @@ function ResourceInner({ type, id }: { type: UsableResource; id: string }) {
   const resources = useListItemQuery(type, id).data;
   const resource = RC.useListItem(id);
 
-  const { canCreate, canExecute } = usePermissions({ type, id });
+  const { canExecute } = usePermissions({ type, id });
 
   usePushRecentlyViewed({ type, id });
   useSetTitle(resource?.name);
@@ -67,36 +59,13 @@ function ResourceInner({ type, id }: { type: UsableResource; id: string }) {
     else return null;
   }
 
-  let showExport = true;
-  if (type === "ResourceSync") {
-    const info = resource?.info as Types.ResourceSyncListItemInfo;
-    showExport = !info?.file_contents && (info.file_contents || !info.managed);
-  }
-
   return (
     <EntityPage
-      backTo={
-        "/" +
-        (SETTINGS_RESOURCES.includes(type)
-          ? "settings"
-          : usableResourcePath(type))
-      }
+      backTo="/"
       breadcrumbs={
         <PageBreadcrumbs
-          items={[
-            ...(SETTINGS_RESOURCES.includes(type)
-              ? [{ label: "Settings", to: "/settings" }]
-              : []),
-            resourceTypeCrumb(type),
-            { label: resource.name },
-          ]}
+          items={[resourceTypeCrumb(type), { label: resource.name }]}
         />
-      }
-      actions={
-        <>
-          {canCreate && <NewResource type={type} copyId={id} />}
-          {showExport && <ExportToml targets={[{ type, id }]} />}
-        </>
       }
     >
       <Stack hiddenFrom="lg" w="100%">
@@ -135,8 +104,6 @@ function ResourceHeader({ type, id }: { type: UsableResource; id: string }) {
   const RC = ResourceComponents[type];
   const resource = RC.useFull(id);
   const links = RC.useResourceLinks(resource);
-  const { canWrite } = usePermissions({ type, id });
-
   const infoEntries = Object.entries(RC.Info);
 
   return (
@@ -181,19 +148,6 @@ function ResourceHeader({ type, id }: { type: UsableResource; id: string }) {
             ))}
           </Group>
         )}
-        <Group px="md" gap="sm">
-          {!resource?.tags?.length && (
-            <Text c="dimmed" fz="sm">
-              Tags:
-            </Text>
-          )}
-          <ResourceTags
-            target={{ id, type }}
-            disabled={!canWrite}
-            click_to_delete
-          />
-          {canWrite && <AddResourceTags id={id} type={type} />}
-        </Group>
       </Stack>
       <ResourceDescription type={type} id={id} />
     </Stack>

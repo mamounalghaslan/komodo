@@ -102,7 +102,6 @@ export const RepoComponents: RequiredResourceComponents<
       <ResourceHeader
         type="Repo"
         id={id}
-        resource={repo}
         intent={repoStateIntention(repo?.info.state)}
         icon={ICONS.Repo}
         name={repo?.name}

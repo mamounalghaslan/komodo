@@ -6,7 +6,10 @@ import AlertList from "@/components/alerts/list";
 import { Types } from "komodo_client";
 import { timelengthMs } from "@/lib/timelength";
 
-const QUERY: Types.ListAlerts["query"] = { resolved: false };
+const QUERY: Types.ListAlerts["query"] = {
+  resolved: false,
+  "data.type": "ServerDisk",
+};
 
 /**
  * How often the open alerts are fetched. Core opens and closes them

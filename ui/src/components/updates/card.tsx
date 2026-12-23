@@ -15,7 +15,7 @@ import { versionIsNone } from "@/lib/utils";
 import { ICONS } from "@/lib/icons";
 import UserAvatar from "@/components/user-avatar";
 import { useUpdateDetails } from "./details";
-import ResourceLink from "@/resources/link";
+import HistoryTarget from "@/components/history-target";
 import { fmtDate, fmtUpperCamelcase, hexColorByIntention } from "mogh_ui";
 
 export default function UpdateCard({
@@ -79,19 +79,12 @@ export default function UpdateCard({
         <FirstRow />
         <Flex justify="space-between" c="dimmed" fz={{ base: "sm", lg: "md" }}>
           <Group gap="xs">
-            {update.target.type === "System" ? (
-              <>
-                <ICONS.System size="1rem" />
-                System
-              </>
-            ) : (
-              <ResourceLink
-                onClick={_onClick}
-                type={update.target.type}
-                id={update.target.id}
-                noColor
-              />
-            )}
+            <HistoryTarget
+              target={update.target}
+              name={update.target_name}
+              onClick={_onClick}
+              noColor
+            />
           </Group>
           <UserAvatar userId={update.operator} />
         </Flex>

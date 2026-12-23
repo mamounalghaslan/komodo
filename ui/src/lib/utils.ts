@@ -213,8 +213,12 @@ export function parseVersion(version: string): Types.Version {
   };
 }
 
-/** Crumb linking to the list page for a resource type, eg. `Servers` -> /servers */
+/**
+ * Crumb linking to the list page for a resource type. The servers are
+ * listed on the dashboard.
+ */
 export function resourceTypeCrumb(type: UsableResource): Crumb {
+  if (type === "Server") return { label: "Dashboard", to: "/" };
   const name = type === "ResourceSync" ? "Resource Sync" : type;
   return { label: `${name}s`, to: `/${usableResourcePath(type)}` };
 }

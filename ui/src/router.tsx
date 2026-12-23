@@ -12,6 +12,7 @@ import { LoadingScreen, useAuthState, useResetOnUserChange } from "mogh_ui";
 import { type RequestError } from "komodo_client";
 import { isRefusedToken, sendableJwt, useJwt, useUser } from "@/lib/hooks";
 import App from "@/app";
+import ResourceNotFound from "@/resources/not-found";
 
 const Login = lazy(() => import("@/pages/login"));
 const UserDisabled = lazy(() => import("@/pages/user-disabled"));
@@ -20,30 +21,12 @@ const Updates = lazy(() => import("@/pages/updates"));
 const Update = lazy(() => import("@/pages/update"));
 const Alerts = lazy(() => import("@/pages/alerts"));
 const Alert = lazy(() => import("@/pages/alert"));
-const Dashboard = lazy(() => import("@/pages/dashboard"));
-const Resources = lazy(() => import("@/pages/resources"));
 const Resource = lazy(() => import("@/pages/resource"));
-const Profile = lazy(() => import("@/pages/profile"));
-const User = lazy(() => import("@/pages/user"));
-const UserGroup = lazy(() => import("@/pages/user-group"));
-const LoginProvider = lazy(() => import("@/pages/login-provider"));
-const TrustedIssuer = lazy(() => import("@/pages/trusted-issuer"));
-const Schedules = lazy(() => import("@/pages/schedules"));
-const Stats = lazy(() => import("@/pages/stats"));
-const Terminals = lazy(() => import("@/pages/terminals"));
-const Terminal = lazy(() => import("@/pages/terminal"));
-const Containers = lazy(() => import("@/pages/containers"));
+const Dashboard = lazy(() => import("@/pages/stats"));
 const Container = lazy(() => import("@/pages/docker/container"));
 const Image = lazy(() => import("@/pages/docker/image"));
 const Network = lazy(() => import("@/pages/docker/network"));
 const Volume = lazy(() => import("@/pages/docker/volume"));
-const StackService = lazy(() => import("@/pages/stack-service"));
-const SwarmNode = lazy(() => import("@/pages/swarm/node"));
-const SwarmStack = lazy(() => import("@/pages/swarm/stack"));
-const SwarmService = lazy(() => import("@/pages/swarm/service"));
-const SwarmTask = lazy(() => import("@/pages/swarm/task"));
-const SwarmConfig = lazy(() => import("@/pages/swarm/config"));
-const SwarmSecret = lazy(() => import("@/pages/swarm/secret"));
 
 export const Router = () => {
   // Drop the previous user's cached data when this tab's user changes,
@@ -67,22 +50,12 @@ export const Router = () => {
         <Route element={<RequireAuth />}>
           <Route path="/" element={<App />}>
             <Route path="" element={<Dashboard />} />
-            <Route path="containers" element={<Containers />} />
-            <Route path="terminals" element={<Terminals />} />
-            <Route path="stats" element={<Stats />} />
-            <Route path="schedules" element={<Schedules />} />
-            <Route path="profile" element={<Profile />} />
             <Route path="settings" element={<Settings />} />
+            {/* The user menu's link */}
             <Route
-              path="settings/login-providers/:id"
-              element={<LoginProvider />}
+              path="profile"
+              element={<Navigate to="/settings?tab=Account" replace />}
             />
-            <Route
-              path="settings/trusted-issuers/:id"
-              element={<TrustedIssuer />}
-            />
-            <Route path="user-groups/:id" element={<UserGroup />} />
-            <Route path="users/:id" element={<User />} />
             <Route path="updates">
               <Route path="" element={<Updates />} />
               <Route path=":id" element={<Update />} />
@@ -91,46 +64,15 @@ export const Router = () => {
               <Route path="" element={<Alerts />} />
               <Route path=":id" element={<Alert />} />
             </Route>
+            <Route path="servers" element={<Navigate to="/" replace />} />
+            <Route path="stats" element={<Navigate to="/" replace />} />
             <Route path=":type">
-              <Route path="" element={<Resources />} />
+              <Route path="" element={<ResourceNotFound type={undefined} />} />
               <Route path=":id" element={<Resource />} />
-
-              {/* Stack Service */}
-              <Route path=":id/service/:service" element={<StackService />} />
-
-              {/* Docker Resource */}
               <Route path=":id/container/:container" element={<Container />} />
               <Route path=":id/network/:network" element={<Network />} />
               <Route path=":id/image/:image" element={<Image />} />
               <Route path=":id/volume/:volume" element={<Volume />} />
-
-              {/* Swarm Resource */}
-              <Route path=":id/swarm-node/:node" element={<SwarmNode />} />
-              <Route path=":id/swarm-stack/:stack" element={<SwarmStack />} />
-              <Route
-                path=":id/swarm-service/:service"
-                element={<SwarmService />}
-              />
-              <Route path=":id/swarm-task/:task" element={<SwarmTask />} />
-              <Route
-                path=":id/swarm-config/:config"
-                element={<SwarmConfig />}
-              />
-              <Route
-                path=":id/swarm-secret/:secret"
-                element={<SwarmSecret />}
-              />
-
-              {/* Terminal Pages */}
-              <Route path=":id/terminal/:terminal" element={<Terminal />} />
-              <Route
-                path=":id/service/:service/terminal/:terminal"
-                element={<Terminal />}
-              />
-              <Route
-                path=":id/container/:container/terminal/:terminal"
-                element={<Terminal />}
-              />
             </Route>
           </Route>
         </Route>

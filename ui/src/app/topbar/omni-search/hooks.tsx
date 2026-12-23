@@ -1,14 +1,8 @@
-import {
-  SettingsView,
-  useAllResources,
-  useRead,
-  useSettingsView,
-  useUser,
-} from "@/lib/hooks";
+import { useRead } from "@/lib/hooks";
 import { ICONS } from "@/lib/icons";
-import { termMatchesTypeKeyword, usableResourcePath } from "@/lib/utils";
-import { containerLink, stackServiceLink, terminalLink } from "@/lib/links";
-import { RESOURCE_TARGETS, ResourceComponents } from "@/resources";
+import { termMatchesTypeKeyword } from "@/lib/utils";
+import { containerLink } from "@/lib/links";
+import { ResourceComponents } from "@/resources";
 import {
   createSpotlight,
   SpotlightActionData,
@@ -16,11 +10,9 @@ import {
 } from "@mantine/spotlight";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { TemplateMarker } from "@/components/template-marker";
 import { DOCKER_LINK_ICONS } from "@/components/docker/link";
 import { Types } from "komodo_client";
-import { hexColorByIntention, useDebounce } from "mogh_ui";
-import { containerStateIntention, swarmStateIntention } from "@/lib/color";
+import { useDebounce } from "mogh_ui";
 import { keepPreviousData } from "@tanstack/react-query";
 
 const ITEM_LIMIT = 7;
@@ -71,203 +63,68 @@ export function useOmniSearch(opened: boolean) {
     placeholderData: keepPreviousData,
   }).data;
 
-  const servicesQuery: Types.ListAllStackServices = useMemo(
-    () => ({
-      terms: debouncedTerms
-        // Allows search like 'serv my name' to return services matching 'my name'
-        .filter((term) => !termMatchesTypeKeyword("services", term)),
+  const servers = useRead(
+    "ListServers",
+    {
+      query: {
+        // Allows search like 'serv my name', as above
+        terms: debouncedTerms.filter(
+          (term) => !termMatchesTypeKeyword("servers", term),
+        ),
+      },
       limit: 10,
-      page: 0,
-    }),
-    [debouncedTerms],
-  );
-
-  const services = useRead("ListAllStackServices", servicesQuery, {
-    refetchInterval: 15_000,
-    enabled: opened && !!debouncedTerms.length,
-    placeholderData: keepPreviousData,
-  }).data;
-
-  const terminalsQuery: Types.ListTerminals = useMemo(
-    () => ({
-      terms: debouncedTerms
-        // Allows search like 'term my name' to return terminals matching 'my name'
-        .filter((term) => !termMatchesTypeKeyword("terminals", term)),
-      limit: 10,
-      page: 0,
-    }),
-    [debouncedTerms],
-  );
-
-  const terminals = useRead("ListTerminals", terminalsQuery, {
-    refetchInterval: 15_000,
-    enabled: opened,
-    placeholderData: keepPreviousData,
-  }).data;
-
-  const user = useUser().data;
-  const resources = useAllResources(debouncedTerms, 10, 15_000, opened);
-  const [, setSettingsView] = useSettingsView();
+    },
+    {
+      refetchInterval: 15_000,
+      enabled: opened,
+      placeholderData: keepPreviousData,
+    },
+  ).data;
 
   const _actions = useMemo(() => {
     return [
       {
         group: "",
-        actions: [
-          {
-            id: "Dashboard",
-            label: "Dashboard",
-            leftSection: <ICONS.Dashboard size="1.3rem" />,
-            onClick: () => nav("/"),
-          },
-
-          ...RESOURCE_TARGETS.map((_type) => {
-            const type = _type === "ResourceSync" ? "Sync" : _type;
-            const Components = ResourceComponents[_type];
-            return {
-              id: type + "s",
-              label: type + "s",
-              leftSection: <Components.Icon size="1.3rem" />,
-              onClick: () => {
-                if (type === "Builder" || type === "Alerter") {
-                  setSettingsView((type + "s") as SettingsView);
-                  nav("/settings");
-                } else {
-                  nav(usableResourcePath(_type));
-                }
-              },
-            };
-          }),
-
-          {
-            id: "Containers",
-            label: "Containers",
-            leftSection: <ICONS.Container size="1.3rem" />,
-            onClick: () => nav("/containers"),
-          },
-          {
-            id: "Terminals",
-            label: "Terminals",
-            leftSection: <ICONS.Terminal size="1.3rem" />,
-            onClick: () => nav("/terminals"),
-          },
-          {
-            id: "Stats",
-            label: "Stats",
-            leftSection: <ICONS.Stats size="1.3rem" />,
-            onClick: () => nav("/stats"),
-          },
-          {
-            id: "Schedules",
-            label: "Schedules",
-            leftSection: <ICONS.Schedule size="1.3rem" />,
-            onClick: () => nav("/schedules"),
-          },
-          {
-            id: "Variables",
-            label: "Variables",
-            leftSection: <ICONS.Variable size="1.3rem" />,
-            onClick: () => {
-              setSettingsView("Variables");
-              nav("/settings");
-            },
-          },
-          user?.admin && {
-            id: "Users",
-            label: "Users",
-            leftSection: <ICONS.User size="1.3rem" />,
-            onClick: () => {
-              setSettingsView("Users");
-              nav("/settings");
-            },
-          },
-          user?.admin && {
-            id: "Onboard",
-            label: "Onboard",
-            leftSection: <ICONS.OnboardingKey size="1.3rem" />,
-            onClick: () => {
-              setSettingsView("Onboard");
-              nav("/settings");
-            },
-          },
-        ].filter((item) => {
-          if (!item) return;
-          const label = item.label.toLowerCase();
-          return (
-            searchTerms.length === 0 ||
-            searchTerms.every((term) => label.includes(term))
-          );
-        }) as SpotlightActionData[],
+        actions: (
+          [
+            ["Dashboard", ICONS.Dashboard, "/"],
+            ["Alerts", ICONS.Alert, "/alerts"],
+            ["Updates", ICONS.Update, "/updates"],
+            ["Settings", ICONS.Settings, "/settings"],
+          ] as const
+        )
+          .filter(([label]) =>
+            searchTerms.every((term) => label.toLowerCase().includes(term)),
+          )
+          .map(([label, Icon, to]): SpotlightActionData => ({
+            id: label,
+            label,
+            leftSection: <Icon size="1.3rem" />,
+            onClick: () => nav(to),
+          })),
       },
 
-      ...RESOURCE_TARGETS.map((_type) => {
-        const type = _type === "ResourceSync" ? "Sync" : _type;
-        // Matches the server side term stripping in useAllResources
-        const typeKeyword = type.toLowerCase() + "s";
-        const Components = ResourceComponents[_type];
-        return {
-          group: type + "s",
-          actions:
-            resources[_type]
-              ?.filter((resource) => {
-                const lowerName = resource.name.toLowerCase();
-                return (
-                  searchTerms.length === 0 ||
-                  searchTerms.every(
-                    (term) =>
-                      lowerName.includes(term) ||
-                      termMatchesTypeKeyword(typeKeyword, term),
-                  )
-                );
-              })
-              .map((resource) => {
-                const info = resource.info as {
-                  swarm_id?: string;
-                  swarm_name?: string;
-                  server_id?: string;
-                  server_name?: string;
-                };
-                return {
-                  id: type + " " + resource.name,
-                  label: resource.name,
-                  onClick: () =>
-                    nav(`/${usableResourcePath(_type)}/${resource.id}`),
-                  leftSection: (
-                    <Components.Icon id={resource.id} size="1.3rem" />
-                  ),
-                  rightSection: resource.template && (
-                    <TemplateMarker type={_type} />
-                  ),
-                  description: info.swarm_id
-                    ? "Swarm: " + info.swarm_name
-                    : info.server_id
-                      ? "Server: " + info.server_name
-                      : undefined,
-                };
-              }) ?? [],
-        };
-      }),
-
       {
-        group: "Services",
+        group: "Servers",
         actions:
-          services?.map((service) => {
-            const intention = service?.swarm_service?.State
-              ? swarmStateIntention(service?.swarm_service?.State)
-              : containerStateIntention(
-                  service?.container?.state,
-                  service?.container?.health,
-                );
-            const color = hexColorByIntention(intention);
-            return {
-              id: service.stack_id + " " + service.service,
-              label: service.service,
-              description: "Stack: " + service.stack_name,
-              onClick: () =>
-                nav(stackServiceLink(service.stack_id, service.service)),
-              leftSection: <ICONS.Service size="1.3rem" color={color} />,
-            };
-          }) ?? [],
+          servers
+            // The rows shown are from the search before while the next
+            // one loads.
+            ?.filter(({ name }) =>
+              searchTerms.every(
+                (term) =>
+                  name.toLowerCase().includes(term) ||
+                  termMatchesTypeKeyword("servers", term),
+              ),
+            )
+            .map(({ id, name }) => ({
+              id: "Server " + name,
+              label: name,
+              onClick: () => nav(`/servers/${id}`),
+              leftSection: (
+                <ResourceComponents.Server.Icon id={id} size="1.3rem" />
+              ),
+            })) ?? [],
       },
 
       {
@@ -288,32 +145,8 @@ export function useOmniSearch(opened: boolean) {
             ),
           })) ?? [],
       },
-
-      {
-        group: "Terminals",
-        actions:
-          terminals?.map((terminal) => ({
-            id: JSON.stringify(terminal.target) + " " + terminal.name,
-            label: terminal.name,
-            description: terminalTargetDescription(
-              terminal.target,
-              terminal.target_name,
-            ),
-            onClick: () => nav(terminalLink(terminal)),
-            leftSection: <ICONS.Terminal size="1.3rem" />,
-          })) ?? [],
-      },
     ];
-  }, [
-    resources,
-    containers,
-    services,
-    terminals,
-    searchTerms,
-    user,
-    nav,
-    setSettingsView,
-  ]);
+  }, [containers, servers, searchTerms, nav]);
 
   useEffect(() => {
     // Mantine only auto selects the first action when the query changes,
@@ -360,22 +193,4 @@ export function useOmniSearch(opened: boolean) {
     setSearch,
     actions,
   };
-}
-
-function terminalTargetDescription(
-  target: Types.TerminalTarget,
-  target_name: string | undefined,
-) {
-  switch (target.type) {
-    case "Server":
-      return "Server: " + target_name;
-    case "Container":
-      return (
-        "Server: " + target_name + ", Container: " + target.params.container
-      );
-    case "Stack":
-      return "Stack: " + target_name + ", Service: " + target.params.service;
-    case "Deployment":
-      return "Deployment: " + target_name;
-  }
 }

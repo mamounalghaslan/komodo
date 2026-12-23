@@ -1,151 +1,174 @@
 import { useAlertDetails } from "@/components/alerts/details";
 import AlertLevel from "@/components/alerts/level";
+import HistoryTarget from "@/components/history-target";
+import AlertRules from "@/components/alert-rules";
+import { alertName, DISK_ALERT } from "@/lib/alert-kinds";
 import { alertLevelIntention } from "@/lib/color";
-import { useRead } from "@/lib/hooks";
-import ResourceLink, { SystemTarget } from "@/resources/link";
-import TargetFilterBar from "@/components/target-filter-bar";
-import { alertTypesOf, resourceTypeParam } from "@/lib/targets";
+import { useRead, useSetTitle, useTabParam } from "@/lib/hooks";
 import { ICONS } from "@/lib/icons";
-import { DataTable, fmtDateWithMinutes } from "mogh_ui";
-import { LabelledSwitch } from "mogh_ui";
-import { Page } from "mogh_ui";
-import { StatusBadge } from "mogh_ui";
-import { ActionIcon, Stack } from "@mantine/core";
-import { Types } from "komodo_client";
+import { Group, Pagination, Stack, Text } from "@mantine/core";
 import { keepPreviousData } from "@tanstack/react-query";
-import { useEffect, useMemo, useState } from "react";
-import { useSearchParams } from "react-router-dom";
+import { Types } from "komodo_client";
+import {
+  DataTable,
+  fmtDateWithMinutes,
+  fmtUpperCamelcase,
+  LabelledSwitch,
+  MobileFriendlyTabs,
+  Page,
+  StatusBadge,
+} from "mogh_ui";
+import { useState } from "react";
 
 export default function Alerts() {
-  const [page, setPage] = useState(0);
-  const [params, setParams] = useSearchParams();
-  const { open: openDetails } = useAlertDetails();
-
-  const { type, id, alertType, open } = useMemo(
-    () => ({
-      type: resourceTypeParam(params),
-      id: params.get("id") ?? undefined,
-      alertType:
-        (params.get("alertType") as Types.AlertData["type"]) ?? undefined,
-      open: params.get("open") === "true" || undefined,
-    }),
-    [params],
-  );
-
-  const { data: alerts } = useRead(
-    "ListAlerts",
-    {
-      query: {
-        "target.type": type,
-        "target.id": id,
-        "data.type": alertType,
-        // Only open ones, or all of them.
-        resolved: open ? false : undefined,
-      },
-      page,
-    },
-    // Keep the previous rows visible while fetching after a
-    // query key change (page / filters) to prevent table flashing.
-    { placeholderData: keepPreviousData },
-  );
-
-  // Back to the first page whenever a filter changes, otherwise
-  // the query can point past the last page and come back empty.
-  useEffect(() => {
-    setPage(0);
-  }, [type, id, alertType, open]);
-
+  useSetTitle("Alerts");
+  const [tab, setTab] = useTabParam(["Alerts", "Rules"]);
   return (
     <Page
       title="Alerts"
       icon={ICONS.Alert}
-      description="View historical alerts"
+      description="Disks filling up, on any server."
+      mb="30vh"
     >
-      <Stack>
-        {/* QUERY */}
-        <TargetFilterBar
-          params={params}
-          setParams={setParams}
-          valueKey="alertType"
-          valuePlaceholder="Select alert type"
-          values={alertTypesOf(type)}
-          page={page}
-          setPage={setPage}
-          hasNextPage={!!alerts?.next_page}
-        >
-          <LabelledSwitch
-            label="Only Open"
-            checked={!!open}
-            onCheckedChange={() => {
-              const p = new URLSearchParams(params.toString());
-              open ? p.delete("open") : p.set("open", "true");
-              setParams(p);
-            }}
-          />
-        </TargetFilterBar>
+      <MobileFriendlyTabs
+        value={tab}
+        onValueChange={setTab}
+        tabs={[
+          { value: "Alerts", icon: ICONS.Alert, content: <AlertHistory /> },
+          { value: "Rules", icon: ICONS.Settings, content: <AlertRules /> },
+        ]}
+      />
+    </Page>
+  );
+}
 
-        <DataTable
-          tableKey="alerts"
-          data={alerts?.alerts ?? []}
-          columns={[
-            {
-              header: "Details",
-              cell: () => {
-                return (
-                  <ActionIcon>
-                    <ICONS.Search size="1rem" />
-                  </ActionIcon>
-                );
-              },
-            },
-            !params.get("id") && {
-              header: "Resource",
-              // A System alert (eg. AwsBuilderTerminationFailed, open
-              // until an admin closes it) targets no resource.
-              cell: ({ row }) =>
-                row.original.target.type === "System" ? (
-                  <SystemTarget />
-                ) : (
-                  <ResourceLink
-                    type={row.original.target.type}
-                    id={row.original.target.id}
-                  />
-                ),
-            },
-            {
-              header: "Status",
-              cell: ({ row }) => {
-                return (
-                  <StatusBadge
-                    text={row.original.resolved ? "RESOLVED" : "OPEN"}
-                    intent={
-                      row.original.resolved
-                        ? "Good"
-                        : alertLevelIntention(row.original.level)
-                    }
-                  />
-                );
-              },
-            },
-            {
-              header: "Level",
-              cell: ({ row }) => <AlertLevel level={row.original.level} />,
-            },
-            {
-              header: "Alert Type",
-              accessorKey: "data.type",
-            },
-            {
-              header: "Time",
-              accessorFn: ({ ts }) => fmtDateWithMinutes(new Date(ts)),
-            },
-          ]}
-          onRowClick={(row) => {
-            const alertId = row._id?.$oid;
-            if (alertId) openDetails(alertId);
+function AlertHistory() {
+  const [onlyOpen, setOnlyOpen] = useState(false);
+  const [olderKinds, setOlderKinds] = useState(false);
+  const [page, setPage] = useState(0);
+  const { open: openDetails } = useAlertDetails();
+
+  // Versions before 3.0 also had alerts about CPU, memory, containers
+  // and more. A new installation has none, and doesn't hear of them.
+  const hasOlderKinds = !!useRead("ListAlerts", {
+    query: { "data.type": { $ne: DISK_ALERT } },
+  }).data?.alerts.length;
+
+  const { data, isPending } = useRead(
+    "ListAlerts",
+    {
+      query: {
+        "data.type": olderKinds ? undefined : DISK_ALERT,
+        resolved: onlyOpen ? false : undefined,
+      },
+      page,
+    },
+    // Core opens and closes alerts by itself, without an Update.
+    { placeholderData: keepPreviousData, refetchInterval: 15_000 },
+  );
+
+  return (
+    <Stack>
+      <Group>
+        <LabelledSwitch
+          label="Only open"
+          checked={onlyOpen}
+          onCheckedChange={(onlyOpen) => {
+            setOnlyOpen(onlyOpen);
+            setPage(0);
           }}
         />
-      </Stack>
-    </Page>
+        {hasOlderKinds && (
+          <LabelledSwitch
+            label="Show older kinds"
+            checked={olderKinds}
+            onCheckedChange={(olderKinds) => {
+              setOlderKinds(olderKinds);
+              setPage(0);
+            }}
+          />
+        )}
+      </Group>
+      <DataTable
+        tableKey="alerts-v2"
+        loading={isPending}
+        data={data?.alerts ?? []}
+        onRowClick={(row) => row._id?.$oid && openDetails(row._id.$oid)}
+        columns={[
+          {
+            // The older kinds are also about other things.
+            header: olderKinds ? "Target" : "Server",
+            cell: ({ row }) => (
+              <HistoryTarget
+                target={row.original.target}
+                name={alertName(row.original.data)}
+              />
+            ),
+          },
+          olderKinds && {
+            header: "Kind",
+            cell: ({ row }) => fmtUpperCamelcase(row.original.data.type),
+          },
+          {
+            header: "Disk",
+            cell: ({ row }) =>
+              row.original.data.type === DISK_ALERT &&
+              row.original.data.data.path,
+          },
+          {
+            header: "Usage",
+            cell: ({ row }) =>
+              row.original.data.type === DISK_ALERT && (
+                <DiskUsage disk={row.original.data.data} />
+              ),
+          },
+          {
+            header: "Level",
+            cell: ({ row }) => <AlertLevel level={row.original.level} />,
+          },
+          {
+            header: "Status",
+            cell: ({ row }) => (
+              <StatusBadge
+                text={row.original.resolved ? "RESOLVED" : "OPEN"}
+                intent={
+                  row.original.resolved
+                    ? "Good"
+                    : alertLevelIntention(row.original.level)
+                }
+              />
+            ),
+          },
+          {
+            header: "Since",
+            accessorFn: ({ ts }) => fmtDateWithMinutes(new Date(ts)),
+          },
+        ]}
+      />
+      {(page > 0 || !!data?.next_page) && (
+        <Pagination
+          total={data?.next_page ? page + 2 : page + 1}
+          value={page + 1}
+          onChange={(page) => setPage(page - 1)}
+        />
+      )}
+    </Stack>
+  );
+}
+
+function DiskUsage({
+  disk: { used_gb, total_gb },
+}: {
+  disk: Pick<Types.SingleDiskUsage, "used_gb" | "total_gb">;
+}) {
+  return (
+    <Group gap="xs" wrap="nowrap">
+      <Text fw={600}>
+        {total_gb ? ((used_gb / total_gb) * 100).toFixed(0) : 0}%
+      </Text>
+      <Text c="dimmed" size="sm">
+        {used_gb.toFixed(0)} of {total_gb.toFixed(0)} GB
+      </Text>
+    </Group>
   );
 }

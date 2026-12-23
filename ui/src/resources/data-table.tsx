@@ -25,6 +25,8 @@ export interface ResourceDataTableProps<
   /** Sorted by Core: the table passes the sort here, and never sorts its
    * rows itself (a column's sortFn is not called). */
   onServerSort?: (sort: ServerSort) => void;
+  /** No row checkboxes. */
+  noSelect?: boolean;
 }
 
 /**
@@ -37,6 +39,7 @@ export default function ResourceDataTable<T extends { name: string }>({
   resources,
   sortKeys,
   onServerSort,
+  noSelect,
   ...tableProps
 }: ResourceDataTableProps<T>) {
   const selectionState = useResourceSelectionState(type);
@@ -52,10 +55,11 @@ export default function ResourceDataTable<T extends { name: string }>({
           onServerSort(sort ? { sort_by: sort.id, sort_desc: sort.desc } : {});
         })
       }
-      selectOptions={{
-        selectKey: ({ name }) => name,
-        state: selectionState,
-      }}
+      selectOptions={
+        noSelect
+          ? undefined
+          : { selectKey: ({ name }) => name, state: selectionState }
+      }
     />
   );
 }

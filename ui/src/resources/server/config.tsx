@@ -1,12 +1,22 @@
-import { linksGroup } from "@/components/config/links";
-import { useWrite, useLocalDraft, useConfigCanWrite } from "@/lib/hooks";
+import {
+  useWrite,
+  useLocalDraft,
+  useConfigCanWrite,
+  useRead,
+  requestErrorMessage,
+} from "@/lib/hooks";
+import {
+  DiskRuleModeControl,
+  Percent,
+  ruleOfMode,
+} from "@/components/disk-rule";
 import { useFullServer } from ".";
 import { ReactNode, useEffect, useState } from "react";
 import { Types } from "komodo_client";
-import { Config, ConfigInput, ConfigList } from "mogh_ui";
+import { Config, ConfigInput, ConfigItem, ConfigList } from "mogh_ui";
 import { ConfirmButton } from "mogh_ui";
 import { ICONS } from "@/lib/icons";
-import { Group } from "@mantine/core";
+import { Group, Text } from "@mantine/core";
 import { useIsServerAvailable } from "./hooks";
 import ConfigMaintenanceWindows from "@/components/maintenance-windows";
 import { PostQuantumEnrollment } from "@/components/post-quantum-enrollment";
@@ -44,7 +54,12 @@ export default function ServerConfig({
     readOnly: !canWrite,
   });
 
-  const { mutateAsync } = useWrite("UpdateServer");
+  // Also shown at the disk rule, which is what Core may refuse.
+  const [error, setError] = useState<string>();
+  const { mutateAsync } = useWrite("UpdateServer", {
+    onSuccess: () => setError(undefined),
+    onError: (e) => setError(requestErrorMessage(e)),
+  });
   const { mutate: updatePublicKey, isPending: updatePublicPending } = useWrite(
     "UpdateServerPublicKey",
   );
@@ -74,7 +89,7 @@ export default function ServerConfig({
             fields: {
               enabled: {
                 description:
-                  "Whether to attempt to connect to this host / send alerts if offline. Disabling will also convert all attached resource's state to 'Unknown'.",
+                  "Whether Komodo connects to this server, and watches it.",
               },
             },
           },
@@ -139,8 +154,7 @@ export default function ServerConfig({
                 />
               ),
               auto_rotate_keys: {
-                description:
-                  "Include in key rotation with 'RotateAllServerKeys'.",
+                description: "Include this server in the daily key rotation.",
               },
             },
           },
@@ -197,10 +211,25 @@ export default function ServerConfig({
               },
             },
           },
-          // Its header shows them, but the config had no editor.
-          linksGroup<Types.ServerConfig>(disabled),
         ],
-        alerts: [
+        "disk alerts": [
+          {
+            label: "Disk",
+            labelHidden: true,
+            fields: {
+              disk_alerts: (rule, set) => (
+                <DiskRule
+                  rule={rule ?? { type: "Global" }}
+                  onChange={(disk_alerts) => {
+                    setError(undefined);
+                    set({ disk_alerts });
+                  }}
+                  disabled={disabled}
+                  error={update.disk_alerts && error}
+                />
+              ),
+            },
+          },
           {
             label: "Maintenance",
             description: (
@@ -227,5 +256,60 @@ export default function ServerConfig({
         ],
       }}
     />
+  );
+}
+
+/** Which disk limits the server follows. */
+function DiskRule({
+  rule,
+  onChange,
+  disabled,
+  error,
+}: {
+  rule: Types.DiskAlertRule;
+  onChange: (rule: Types.DiskAlertRule) => void;
+  disabled: boolean;
+  error: string | undefined;
+}) {
+  const global = useRead("GetMonitorSettings", {}).data?.disk;
+  const limits = rule.type === "Custom" ? rule.params : global;
+  const edit = (change: Partial<Types.DiskLimits>) =>
+    limits && onChange({ type: "Custom", params: { ...limits, ...change } });
+  return (
+    <ConfigItem
+      label="Disk rule"
+      description="This server follows the global rule on the Alerts page until you change it here."
+    >
+      {limits && (
+        <Group align="end">
+          <DiskRuleModeControl
+            value={rule.type}
+            onChange={(mode) => onChange(ruleOfMode(mode, limits))}
+            disabled={disabled}
+          />
+          {rule.type !== "Off" && (
+            <>
+              <Percent
+                label="Warn above"
+                value={limits.warning}
+                onChange={(warning) => edit({ warning: Number(warning) })}
+                disabled={disabled || rule.type === "Global"}
+              />
+              <Percent
+                label="Critical above"
+                value={limits.critical}
+                onChange={(critical) => edit({ critical: Number(critical) })}
+                disabled={disabled || rule.type === "Global"}
+              />
+            </>
+          )}
+        </Group>
+      )}
+      {error && (
+        <Text c="red" role="alert">
+          {error}
+        </Text>
+      )}
+    </ConfigItem>
   );
 }

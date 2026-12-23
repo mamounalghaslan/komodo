@@ -6,8 +6,11 @@ import { BoxProps, Group, Text } from "@mantine/core";
 import { Types } from "komodo_client";
 import { useServerThresholds } from "@/resources/server/hooks";
 import { StatCell } from "mogh_ui";
-import ServerVersion from "@/resources/server/version";
 import { DiskCell, GpuCell } from "./device-cells";
+import { ICONS } from "@/lib/icons";
+import { useRead } from "@/lib/hooks";
+import { fmtBytes } from "@/lib/disk";
+import { Link } from "react-router-dom";
 
 const SORT_KEYS = [
   "Name",
@@ -31,6 +34,7 @@ export default function StatsServerTable({
   onServerSort?: (sort: { sort_by?: string; sort_desc?: boolean }) => void;
   disableSorting?: boolean;
 } & BoxProps) {
+  const scans = useRead("ListLatestDiskScans", {}).data;
   // The GPU column only when a listed Server has one.
   const gpuColumn: ColumnDef<
     DataTableFeatures,
@@ -57,6 +61,7 @@ export default function StatsServerTable({
     <ResourceDataTable
       {...boxProps}
       type="Server"
+      noSelect
       sortKeys={SORT_KEYS}
       onServerSort={onServerSort}
       // Descending first (highest usage on top), the applied
@@ -75,9 +80,7 @@ export default function StatsServerTable({
               disabled={disableSorting}
             />
           ),
-          cell: ({ row }) => (
-            <ResourceLink type="Server" id={row.original.id} />
-          ),
+          cell: ({ row }) => <NameCell server={row.original} />,
         },
         {
           id: "Cpu",
@@ -120,6 +123,12 @@ export default function StatsServerTable({
           ),
           cell: ({ row }) => <DiskCell server={row.original} />,
         },
+        {
+          header: "Cleanup",
+          cell: ({ row }) => (
+            <CleanupCell scans={scans} serverId={row.original.id} />
+          ),
+        },
         ...gpuColumn,
         {
           id: "LoadAverage",
@@ -147,12 +156,55 @@ export default function StatsServerTable({
           ),
           cell: ({ row }) => <NetCell server={row.original} />,
         },
-        {
-          header: "Version",
-          cell: ({ row }) => <ServerVersion id={row.original.id} />,
-        },
       ]}
     />
+  );
+}
+
+/** Offline shows with the name: there is no Status column. */
+function NameCell({ server }: { server: Types.ServerListItem }) {
+  if (server.info.state === Types.ServerState.Ok) {
+    return <ResourceLink type="Server" id={server.id} />;
+  }
+  const disabled = server.info.state === Types.ServerState.Disabled;
+  return (
+    <Group
+      gap="xs"
+      wrap="nowrap"
+      c={disabled ? "dimmed" : "red"}
+      renderRoot={(props) => <Link to={`/servers/${server.id}`} {...props} />}
+    >
+      <ICONS.Server size="1rem" />
+      <Text className="hover-underline">{server.name}</Text>
+      <Text size="sm" fw={600}>
+        {disabled ? "Disabled" : "Offline"}
+      </Text>
+    </Group>
+  );
+}
+
+/** What the server's last scan says can be freed. */
+function CleanupCell({
+  scans,
+  serverId,
+}: {
+  /** Undefined while they load. */
+  scans: Types.DiskScan[] | undefined;
+  serverId: string;
+}) {
+  if (!scans) return null;
+  const scan = scans.find((scan) => scan.server_id === serverId);
+  if (!scan) {
+    return (
+      <Text c="dimmed" style={{ textWrap: "nowrap" }}>
+        Not scanned
+      </Text>
+    );
+  }
+  return (
+    <Text style={{ textWrap: "nowrap" }}>
+      {fmtBytes(scan.totals?.bytes ?? 0)}
+    </Text>
   );
 }
 

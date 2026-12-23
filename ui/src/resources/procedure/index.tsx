@@ -69,7 +69,6 @@ export const ProcedureComponents: RequiredResourceComponents<
       <ResourceHeader
         type="Procedure"
         id={id}
-        resource={procedure}
         intent={procedureStateIntention(procedure?.info.state)}
         icon={ICONS.Procedure}
         name={procedure?.name}

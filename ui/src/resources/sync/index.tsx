@@ -107,7 +107,6 @@ export const ResourceSyncComponents: RequiredResourceComponents<
       <ResourceHeader
         type="ResourceSync"
         id={id}
-        resource={resourceSync}
         intent={resourceSyncStateIntention(resourceSync?.info.state)}
         icon={ICONS.ResourceSync}
         name={resourceSync?.name}

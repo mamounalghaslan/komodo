@@ -138,7 +138,6 @@ export const StackComponents: RequiredResourceComponents<
       <ResourceHeader
         type="Stack"
         id={id}
-        resource={stack}
         intent={stackStateIntention(
           stack?.info.state,
           stack?.info.services &&

@@ -70,7 +70,6 @@ export const AlerterComponents: RequiredResourceComponents<
       <ResourceHeader
         type="Alerter"
         id={id}
-        resource={alerter}
         intent={alerter?.info.enabled ? "Good" : "Critical"}
         icon={ICONS.Alerter}
         name={alerter?.name}

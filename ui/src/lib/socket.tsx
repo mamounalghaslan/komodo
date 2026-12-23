@@ -395,6 +395,26 @@ function onUpdate(
   if (update.status === Types.UpdateStatus.Complete) {
     invalidate(["ListAlerts"]);
 
+    // The monitor's own Updates, by what they change.
+    switch (update.operation) {
+      case Types.Operation.ScanDisk:
+      case Types.Operation.CleanDisk:
+        invalidate(["ListLatestDiskScans"], ["ListDiskScanHistory"]);
+        break;
+      case Types.Operation.UpdateMonitorSettings:
+        invalidate(["GetMonitorSettings"], ["ListJobs"]);
+        break;
+      case Types.Operation.RotateAllServerKeys:
+        invalidate(["ListJobs"], ["ListServers"], ["GetServer"]);
+        break;
+      case Types.Operation.BackupCoreDatabase:
+        invalidate(["ListJobs"]);
+        break;
+      case Types.Operation.RotateCoreKeys:
+        invalidate(["GetCoreInfo"]);
+        break;
+    }
+
     if (changesServerResourceCounts(update.operation)) {
       invalidateKeys(SERVER_RESOURCE_COUNTS_KEY);
     }

@@ -16,25 +16,15 @@ export type TargetType = Types.ResourceTarget["type"];
 export type ResourceType = Exclude<TargetType, "System">;
 
 /**
- * Every resource type, in the order the sidebar lists them. The test
- * checks it against the generated `ResourceTarget`.
+ * The resource types with a page. History also names others: those of
+ * features which were removed.
  */
 export const RESOURCE_TARGETS = [
   "Server",
-  "Swarm",
-  "Stack",
-  "Deployment",
-  "Build",
-  "Repo",
-  "Procedure",
-  "Action",
-  "Builder",
-  "Alerter",
-  "ResourceSync",
 ] as const satisfies readonly ResourceType[];
 
 /**
- * Whether `type` names a resource type. A type from a url (or the
+ * Whether `type` names a resource type with a page. A type from a url (or the
  * System target of an alert / update) is any string, and looking up
  * the resource components of no resource type crashed the page.
  */

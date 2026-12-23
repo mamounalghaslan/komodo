@@ -122,7 +122,9 @@ export default function LoginRecordsTable({
                         )?.kind
                       : undefined
                   }
-                  link={superAdmin}
+                  // The logins of one user show on the Account tab, and
+                  // the login providers have no page any more.
+                  link={superAdmin && !user}
                 />
               );
             },

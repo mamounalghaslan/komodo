@@ -140,7 +140,6 @@ export const DeploymentComponents: RequiredResourceComponents<
       <ResourceHeader
         type="Deployment"
         id={id}
-        resource={deployment}
         intent={deploymentStateIntention(
           deployment?.info.state,
           deployment?.info.update_available,

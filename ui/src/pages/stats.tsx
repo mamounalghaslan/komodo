@@ -1,11 +1,9 @@
-import TagsFilter from "@/components/tags/filter";
 import {
   readQueryOptions,
   useDebouncedTermSearch,
   useIsAuthenticated,
   useRead,
   useSetTitle,
-  useTagsFilter,
 } from "@/lib/hooks";
 import { ICONS } from "@/lib/icons";
 import ResourceMultiSelector from "@/resources/multi-selector";
@@ -79,8 +77,8 @@ const SERVER_COLORS = SERIES_COLORS;
 /** Beyond this many series, lines become unreadable and colors would repeat. */
 const MAX_CHART_SERVERS = SERVER_COLORS.length;
 
-export default function Stats() {
-  useSetTitle("Stats");
+export default function Dashboard() {
+  useSetTitle();
 
   // Server ids
   const [selectedServers, setSelectedServers] = useLocalStorage<string[]>({
@@ -91,7 +89,6 @@ export default function Stats() {
   const { search, setSearch, terms } = useDebouncedTermSearch({
     localStorageKey: "stats.search.v1",
   });
-  const tags = useTagsFilter();
 
   // Server side sort, passed up from the table.
   const [sortBy, setSortBy] = useLocalStorage<Types.ServerSortBy>({
@@ -102,7 +99,7 @@ export default function Stats() {
   const serversData = useRead(
     "ListServers",
     {
-      query: { terms, tags },
+      query: { terms },
       limit: 0,
       sort_by: sortBy,
       sort_desc: true,
@@ -158,12 +155,7 @@ export default function Stats() {
   );
 
   return (
-    <Page
-      title="Stats"
-      icon={ICONS.Stats}
-      description="System stats across all servers."
-      mb="30vh"
-    >
+    <Page title="Dashboard" icon={ICONS.Dashboard} mb="30vh">
       <Stack gap="xl">
         <Group w={{ base: "100%", xs: "fit-content" }}>
           <ResourceMultiSelector
@@ -194,7 +186,6 @@ export default function Stats() {
             leftSectionPointerEvents="none"
           />
           <SearchInput value={search} onSearch={setSearch} />
-          <TagsFilter />
         </Group>
 
         {Content}

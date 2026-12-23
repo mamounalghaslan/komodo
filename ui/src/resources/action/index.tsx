@@ -65,7 +65,6 @@ export const ActionComponents: RequiredResourceComponents<
       <ResourceHeader
         type="Action"
         id={id}
-        resource={action}
         intent={actionStateIntention(action?.info.state)}
         icon={({ size }) => <ActionComponents.Icon id={id} size={size} />}
         name={action?.name}

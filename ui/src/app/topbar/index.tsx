@@ -1,10 +1,13 @@
-import { AppShell, Box, Burger, Center, Flex, Group } from "@mantine/core";
 import {
-  SupporterBadge,
-  SupporterHomeButton,
-  ThemeToggle,
-  useSupporterBrand,
-} from "mogh_ui";
+  AppShell,
+  Box,
+  Burger,
+  Center,
+  Flex,
+  Group,
+  Text,
+} from "@mantine/core";
+import { SupporterHomeButton, ThemeToggle } from "mogh_ui";
 import UserDropdown from "@/app/topbar/user-dropdown";
 import TopbarUpdates from "@/app/topbar/updates";
 import OmniSearch, {
@@ -13,22 +16,11 @@ import OmniSearch, {
 } from "@/app/topbar/omni-search";
 import WebsocketStatus from "@/app/topbar/websocket-status";
 import { useRead } from "@/lib/hooks";
-import { SUPPORTER_APP, SUPPORTER_ROOT_KEYS } from "@/lib/supporter";
-import TopbarLink from "./link";
 import TopbarAlerts from "./alerts";
 import KeyboardShortcuts from "./keyboard-shortcuts";
 
 /** Komodo's logo on the home button. */
 const LOGO = <img src="/mogh-512x512.png" width={32} alt="moghtech" />;
-
-/**
- * What the hover card of the supporter badge says under the thanks,
- * and what the one of "Become a supporter" says. A supporter key
- * unlocks nothing: every feature stays free.
- */
-const SUPPORTED_TEXT = "Thank you for supporting Komodo.";
-const UNSUPPORTED_TEXT =
-  "Komodo is free and open source software. Supporters fund continued development.";
 
 const Topbar = ({
   opened,
@@ -39,24 +31,14 @@ const Topbar = ({
 }) => {
   const version = useRead("GetVersion", {}, { refetchInterval: 30_000 }).data
     ?.version;
-  // The supporter key in use, verified in the browser once per page
-  // load against the date of this build, and the branding of an
-  // organization's key: its icon on the badge, or its icon and name
-  // in place of the KOMODO home button (`homeBrand`). An icon which
-  // includes the name shows alone (`hideName`).
-  const { supporter, branding, homeBrand } = useSupporterBrand({
-    app: SUPPORTER_APP,
-    releaseDate: __RELEASE_DATE__,
-    rootKeys: SUPPORTER_ROOT_KEYS,
-  });
   return (
     <AppShell.Header
       // With the search in the middle (lg), the two sides share the
       // room next to it equally, which centers it. A right side which
-      // needs more than its share (the supporter badge, a long
-      // username) takes it from the left, and the search moves over
-      // instead of being covered. Without it, the left side has all
-      // the room the right side leaves.
+      // needs more than its share (a long username) takes it from the
+      // left, and the search moves over instead of being covered.
+      // Without it, the left side has all the room the right side
+      // leaves.
       renderRoot={(props) => <Flex align="center" gap="md" {...props} />}
       style={(theme) => ({
         borderColor: theme.colors["accent-border"][1],
@@ -70,28 +52,19 @@ const Topbar = ({
       <Group gap="xs" wrap="nowrap" miw={0} flex="1 1 0">
         <Burger opened={opened} onClick={toggle} hiddenFrom="sm" size="sm" />
 
-        {/* The logo (or the brand's icon) alone on small screens. */}
+        {/* The logo alone on small screens. */}
         <SupporterHomeButton
           compact
-          brand={homeBrand}
+          brand={null}
           wordmark="KOMODO"
           logo={LOGO}
           hiddenFrom="md"
         />
         <SupporterHomeButton
-          brand={homeBrand}
+          brand={null}
           wordmark="KOMODO"
           logo={LOGO}
           visibleFrom="md"
-        />
-
-        <SupporterBadge
-          ml="6px"
-          supporter={supporter}
-          branding={branding}
-          supportedText={SUPPORTED_TEXT}
-          unsupportedText={UNSUPPORTED_TEXT}
-          visibleFrom="sm"
         />
       </Group>
 
@@ -113,12 +86,10 @@ const Topbar = ({
         <Box hiddenFrom="lg">
           <OmniSearchIcon />
         </Box>
-        <TopbarLink to="/docs">API</TopbarLink>
-        <TopbarLink to="https://komo.do/docs/intro">Docs</TopbarLink>
         {version && (
-          <TopbarLink to="https://github.com/moghtech/komodo/releases">
+          <Text c="dimmed" size="sm" mr="sm" visibleFrom="md">
             v{version}
-          </TopbarLink>
+          </Text>
         )}
         <KeyboardShortcuts />
         <WebsocketStatus />
