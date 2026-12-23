@@ -56,10 +56,10 @@ fn user_router() -> Router {
 /// error name internals (the database host, the query), while the
 /// top-level message is Core's own: every database call of the auth
 /// hooks ([crate::auth]) adds one ("Failed to query database for
-/// user"), and some are meant for the user, eg. "An admin can reset
-/// the users 2fa if this persists" when a user's 2fa credentials
-/// can't be decrypted, which the status' reason alone would lose
-/// (X1a-4, as Cicada's auth router).
+/// user"), and some are meant for the user, eg. "Core's log says why,
+/// and what to do" when the admin's 2fa credentials can't be
+/// decrypted, which the status' reason alone would lose (X1a-4, as
+/// Cicada's auth router).
 ///
 /// `/auth/manage` is authenticated, and like the other authenticated
 /// apis keeps the details (mogh_error's default, not changed process
@@ -220,6 +220,41 @@ mod tests {
     let error = res.json::<serde_json::Value>().await.unwrap();
     assert_eq!(error["error"], "temporarily_unavailable");
     assert_eq!(error["error_description"], "Try again later");
+    server.abort();
+  }
+
+  /// Core's app as `main` serves it: the configured
+  /// Content-Security-Policy is on the api and on the UI alike.
+  #[tokio::test]
+  async fn the_security_headers_are_on_every_answer() {
+    let policy = "default-src 'self'; object-src 'none'";
+    let config = komodo_client::entities::config::core::CoreConfig {
+      content_security_policy: policy.to_string(),
+      ..Default::default()
+    };
+    let app = mogh_server::configure_app(super::app(), &&config)
+      .unwrap()
+      .into_make_service_with_connect_info::<std::net::SocketAddr>();
+    let listener =
+      tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    let server =
+      tokio::spawn(async move { axum::serve(listener, app).await });
+    let client =
+      reqwest::Client::builder().no_proxy().build().unwrap();
+    for path in ["/version", "/servers"] {
+      let res = client
+        .get(format!("http://{addr}{path}"))
+        .send()
+        .await
+        .unwrap();
+      let headers = res.headers();
+      assert_eq!(
+        headers["content-security-policy"], policy,
+        "{path}"
+      );
+      assert_eq!(headers["x-frame-options"], "DENY", "{path}");
+    }
     server.abort();
   }
 }

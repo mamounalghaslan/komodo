@@ -90,8 +90,7 @@ function VolumeInner({
   return (
     <ResourceSubPage
       entityTypeName="Volume"
-      parentType="Server"
-      parentId={serverId}
+      serverId={serverId}
       name={volumeName}
       icon={ICONS.Volume}
       intent={intention}

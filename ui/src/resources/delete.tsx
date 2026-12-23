@@ -1,25 +1,14 @@
 import { useNavigate } from "react-router-dom";
-import { UsableResource } from ".";
 import { useCanWrite, useRead, useWrite } from "@/lib/hooks";
-import { usableResourceGetParams, usableResourcePath } from "@/lib/utils";
 import { ConfirmModal } from "mogh_ui";
 import { ICONS } from "@/lib/icons";
 
-export default function DeleteResource({
-  type,
-  id,
-}: {
-  type: UsableResource;
-  id: string;
-}) {
+export default function DeleteResource({ id }: { id: string }) {
   const nav = useNavigate();
   const canWrite = useCanWrite();
-  const resource = useRead(
-    `Get${type}`,
-    usableResourceGetParams(type, id),
-  ).data;
-  const { mutateAsync, isPending } = useWrite(`Delete${type}`, {
-    onSuccess: () => nav(`/${usableResourcePath(type)}`),
+  const resource = useRead("GetServer", { server: id }).data;
+  const { mutateAsync, isPending } = useWrite("DeleteServer", {
+    onSuccess: () => nav("/servers"),
   });
 
   if (!resource || !canWrite) return null;

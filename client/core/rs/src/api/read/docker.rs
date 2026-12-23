@@ -23,39 +23,8 @@ use super::KomodoReadRequest;
 
 //
 
-/// Gets a summary of data relating to all containers.
-/// Response: [GetContainersSummaryResponse].
-///
-/// Pre v2.3.0, called `GetDockerContainersSummary`
-#[typeshare]
-#[derive(Serialize, Deserialize, Debug, Clone, Resolve)]
-#[empty_traits(KomodoReadRequest)]
-#[response(GetContainersSummaryResponse)]
-#[error(mogh_error::Error)]
-pub struct GetContainersSummary {}
-
-/// Response for [GetContainersSummary]
-#[typeshare]
-#[derive(Serialize, Deserialize, Debug, Clone, Default)]
-pub struct GetContainersSummaryResponse {
-  /// The total number of Containers
-  pub total: u32,
-  /// The number of Containers with Running state
-  pub running: u32,
-  /// The number of Containers with Stopped or Paused or Created state
-  pub stopped: u32,
-  /// The number of Containers with Restarting or Dead state
-  pub unhealthy: u32,
-  /// The number of Containers with Unknown state
-  pub unknown: u32,
-}
-
-//
-
 /// List all containers on the target servers.
 /// Response: [ListAllContainersResponse].
-///
-/// Pre v2.3.0, called `ListAllDockerContainers`
 #[typeshare]
 #[derive(Serialize, Deserialize, Debug, Clone, Resolve)]
 #[empty_traits(KomodoReadRequest)]
@@ -107,8 +76,6 @@ pub type ListAllContainersResponse = Vec<ContainerListItem>;
 
 /// List all containers on the target server.
 /// Response: [ListContainersResponse].
-///
-/// Pre v2.3.0, called `ListDockerContainers`
 #[typeshare]
 #[derive(Serialize, Deserialize, Debug, Clone, Resolve)]
 #[empty_traits(KomodoReadRequest)]
@@ -129,8 +96,6 @@ pub type ListContainersResponse = Vec<ContainerListItem>;
 ///
 /// The answer holds the container's environment, with the secrets in
 /// it.
-///
-/// Pre v2.3.0, called `InspectDockerContainer`
 #[typeshare]
 #[derive(Serialize, Deserialize, Debug, Clone, Resolve)]
 #[empty_traits(KomodoReadRequest)]
@@ -225,8 +190,6 @@ pub type SearchContainerLogResponse = Log;
 //
 
 /// List the container networks on the server. Response: [ListNetworksResponse].
-///
-/// Pre v2.3.0, called `ListDockerNetworks`
 #[typeshare]
 #[derive(Serialize, Deserialize, Debug, Clone, Resolve)]
 #[empty_traits(KomodoReadRequest)]
@@ -244,8 +207,6 @@ pub type ListNetworksResponse = Vec<NetworkListItem>;
 //
 
 /// Inspect a container network on the server. Response: [InspectNetworkResponse].
-///
-/// Pre v2.3.0, called `InspectDockerNetwork`
 #[typeshare]
 #[derive(Serialize, Deserialize, Debug, Clone, Resolve)]
 #[empty_traits(KomodoReadRequest)]
@@ -266,8 +227,6 @@ pub type InspectNetworkResponse = Network;
 
 /// List the container images locally cached on the target server.
 /// Response: [ListImagesResponse].
-///
-/// Pre v2.3.0, called `ListDockerImages`
 #[typeshare]
 #[derive(Serialize, Deserialize, Debug, Clone, Resolve)]
 #[empty_traits(KomodoReadRequest)]
@@ -299,8 +258,6 @@ pub type ListAllImagesResponse = Vec<ServerImageListItem>;
 //
 
 /// Inspect a container image on the server. Response: [Image].
-///
-/// Pre v2.3.0, called `InspectDockerImage`
 #[typeshare]
 #[derive(Serialize, Deserialize, Debug, Clone, Resolve)]
 #[empty_traits(KomodoReadRequest)]
@@ -320,8 +277,6 @@ pub type InspectImageResponse = Image;
 //
 
 /// Get image history from the server. Response: [ListImageHistoryResponse].
-///
-/// Pre v2.3.0, called `ListDockerImageHistory`
 #[typeshare]
 #[derive(Serialize, Deserialize, Debug, Clone, Resolve)]
 #[empty_traits(KomodoReadRequest)]
@@ -342,8 +297,6 @@ pub type ListImageHistoryResponse = Vec<ImageHistoryResponseItem>;
 
 /// List all container volumes on the target server.
 /// Response: [ListVolumesResponse].
-///
-/// Pre v2.3.0, called `ListDockerVolumes`
 #[typeshare]
 #[derive(Serialize, Deserialize, Debug, Clone, Resolve)]
 #[empty_traits(KomodoReadRequest)]
@@ -375,8 +328,6 @@ pub type ListAllVolumesResponse = Vec<ServerVolumeListItem>;
 //
 
 /// Inspect a container volume on the server. Response: [Volume].
-///
-/// Pre v2.3.0, called `InspectDockerVolume`
 #[typeshare]
 #[derive(Serialize, Deserialize, Debug, Clone, Resolve)]
 #[empty_traits(KomodoReadRequest)]

@@ -22,7 +22,7 @@ mod alert;
 mod alerter;
 mod onboarding;
 mod resource;
-mod server;
+pub mod server;
 mod settings;
 mod user;
 
@@ -47,7 +47,6 @@ pub enum WriteRequest {
   UpdateResourceMeta(UpdateResourceMeta),
 
   // ==== SERVER ====
-  CreateServer(CreateServer),
   DeleteServer(DeleteServer),
   UpdateServer(UpdateServer),
   RenameServer(RenameServer),
@@ -90,8 +89,8 @@ async fn variant_handler(
   Path(Variant { variant }): Path<Variant>,
   Json(params): Json<serde_json::Value>,
 ) -> mogh_error::Result<axum::response::Response> {
-  // An unknown method (or alias of one) or params which don't
-  // parse: 422, naming the field, never a value of the params.
+  // An unknown method or params which don't parse: 422, naming the
+  // field, never a value of the params.
   let req: WriteRequest =
     mogh_error::variant_request(&variant, params)?;
   handler(user, authenticated_at, Json(req)).await
@@ -201,15 +200,11 @@ mod tests {
     let e = variant_error("CreateNothing", json!({})).await;
     assert_eq!(e.status, StatusCode::UNPROCESSABLE_ENTITY);
     assert!(format!("{:#}", e.error).contains("CreateNothing"));
-    let e = variant_error("CreateServer", json!({})).await;
-    assert_eq!(e.status, StatusCode::UNPROCESSABLE_ENTITY);
-    // Aliases are methods too.
-    let e =
-      variant_error("DeleteDockerRegistryAccount", json!({})).await;
+    let e = variant_error("CreateAlerter", json!({})).await;
     assert_eq!(e.status, StatusCode::UNPROCESSABLE_ENTITY);
     let e = variant_error(
-      "CreateServer",
-      json!({ "name": "web-1", "public_key": ["hunter2"] }),
+      "UpdateServerPublicKey",
+      json!({ "server": "web-1", "public_key": ["hunter2"] }),
     )
     .await;
     assert_eq!(e.status, StatusCode::UNPROCESSABLE_ENTITY);
@@ -288,7 +283,7 @@ mod tests {
       e.error
     );
     check_recent_login(&auth, &create, Some(now)).unwrap();
-    let other = request("CreateServer", json!({ "name": "web-1" }));
+    let other = request("CreateAlerter", json!({ "name": "slack" }));
     check_recent_login(&auth, &other, stale).unwrap();
   }
 }

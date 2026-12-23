@@ -6,23 +6,19 @@ use database::mungos::{
   mongodb::bson::{doc, oid::ObjectId, to_bson, to_document},
 };
 use futures_util::future::join_all;
-use komodo_client::{
-  api::write::CreateServer,
-  entities::{
-    ResourceTarget,
-    alert::{Alert, AlertDataVariant},
-    config::core::CoreConfig,
-    komodo_timestamp,
-    server::{PartialServerConfig, Server, ServerInfo},
-    update::Log,
-    user::system_user,
-  },
+use komodo_client::entities::{
+  ResourceTarget,
+  alert::{Alert, AlertDataVariant},
+  config::core::CoreConfig,
+  komodo_timestamp,
+  server::{PartialServerConfig, Server, ServerInfo},
+  update::Log,
+  user::system_user,
 };
 use mogh_auth_server::middleware::verify_api_key_secret_async;
-use mogh_resolver::Resolve;
 
 use crate::{
-  api::write::WriteArgs,
+  api::write::server::create_server,
   auth::{self, KomodoAuthImpl, accounts},
   config::core_config,
   helpers::status::NotFound,
@@ -244,22 +240,20 @@ async fn ensure_first_server() {
     return;
   };
   let name = config.first_server_name.as_deref().unwrap_or("Local");
-  if let Err(e) = (CreateServer {
-    name: name.to_string(),
-    config: PartialServerConfig {
+  if let Err(e) = create_server(
+    name,
+    PartialServerConfig {
       address: config.first_server_address.clone(),
       enabled: Some(true),
       ..Default::default()
     },
-    public_key: None,
-  })
-  .resolve(&WriteArgs {
-    user: system_user().to_owned(),
-  })
+    None,
+    system_user(),
+  )
   .await
   {
     error!(
-      "Failed to initialize first Server. Failed to CreateServer. {:#}",
+      "Failed to initialize first Server. Failed to create it. {:#}",
       e.error
     );
   }

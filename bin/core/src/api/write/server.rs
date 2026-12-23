@@ -4,7 +4,7 @@ use komodo_client::{
   api::write::*,
   entities::{
     Operation,
-    server::{Server, ServerInfo},
+    server::{PartialServerConfig, Server, ServerInfo},
     update::Update,
     user::User,
   },
@@ -322,29 +322,33 @@ fn new_server_info(
   Ok(Some(info_with_key(&public_key)))
 }
 
-impl Resolve<WriteArgs> for CreateServer {
-  #[instrument(
-    "CreateServer",
-    skip_all,
-    fields(
-      operator = user.id,
-      server = self.name,
-      config = resource::secrets::redacted_partial_json::<Server>(
-        &self.config
-      )
+/// Creates a Server for an agent which onboards, or the first one of
+/// the config. There is no request for it.
+///
+/// With a `public_key` (as Periphery logs it at startup, with or
+/// without the fingerprint of its post-quantum key behind it), the
+/// Server's logins have to prove it from the first one. One another
+/// Server has already is refused (`409`): a Periphery is the identity
+/// of one Server. Without one, the key of the first login is pinned.
+#[instrument(
+  "CreateServer",
+  skip_all,
+  fields(
+    operator = user.id,
+    server = name,
+    config = resource::secrets::redacted_partial_json::<Server>(
+      &config
     )
-  )]
-  async fn resolve(
-    self,
-    WriteArgs { user }: &WriteArgs,
-  ) -> mogh_error::Result<Server> {
-    let info = new_server_info(
-      self.public_key.as_deref(),
-      periphery_public_keys(),
-    )?;
-    resource::create::<Server>(&self.name, self.config, info, user)
-      .await
-  }
+  )
+)]
+pub async fn create_server(
+  name: &str,
+  config: PartialServerConfig,
+  public_key: Option<&str>,
+  user: &User,
+) -> mogh_error::Result<Server> {
+  let info = new_server_info(public_key, periphery_public_keys())?;
+  resource::create::<Server>(name, config, info, user).await
 }
 
 impl Resolve<WriteArgs> for DeleteServer {
@@ -872,23 +876,24 @@ mod tests {
     crate::encryption::init_test_keys();
     let db =
       crate::state::init_test_db_client("server_create_keys").await;
-    let args = WriteArgs {
-      user: system_user().to_owned(),
-    };
     let pair = EncodedKeyPair::generate(PkiKind::Mutual).unwrap();
     let key = pair.hybrid_public_key(PkiKind::Mutual).unwrap();
 
     let created = join_all((0..8).map(|clone| {
-      CreateServer {
-        name: format!("clone-{clone}"),
-        // Nothing to connect to.
-        config: PartialServerConfig {
-          enabled: Some(false),
-          ..Default::default()
-        },
-        public_key: Some(key.to_string()),
+      let key = key.to_string();
+      async move {
+        create_server(
+          &format!("clone-{clone}"),
+          // Nothing to connect to.
+          PartialServerConfig {
+            enabled: Some(false),
+            ..Default::default()
+          },
+          Some(&key),
+          system_user(),
+        )
+        .await
       }
-      .resolve(&args)
     }))
     .await;
     let (created, refused): (Vec<_>, Vec<_>) =

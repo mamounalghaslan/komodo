@@ -5,16 +5,11 @@ export type ReadResponses = {
   GetCoreInfo: Types.GetCoreInfoResponse;
 
   // ==== SERVER ====
-  GetServersSummary: Types.GetServersSummaryResponse;
   GetServer: Types.GetServerResponse;
-  GetServerState: Types.GetServerStateResponse;
-  GetPeripheryInformation: Types.GetPeripheryInformationResponse;
   GetServerActionState: Types.GetServerActionStateResponse;
   ListServers: Types.ListServersResponse;
-  ListFullServers: Types.ListFullServersResponse;
 
   // ==== DOCKER ====
-  GetContainersSummary: Types.GetContainersSummaryResponse;
   ListAllContainers: Types.ListAllContainersResponse;
   ListContainers: Types.ListContainersResponse;
   InspectContainer: Types.InspectContainerResponse;
@@ -37,8 +32,6 @@ export type ReadResponses = {
   ListSystemProcesses: Types.ListSystemProcessesResponse;
 
   // ==== ALERTER ====
-  GetAlertersSummary: Types.GetAlertersSummaryResponse;
-  GetAlerter: Types.GetAlerterResponse;
   ListAlerters: Types.ListAlertersResponse;
   ListFullAlerters: Types.ListFullAlertersResponse;
 
@@ -69,7 +62,6 @@ export type WriteResponses = {
   UpdateResourceMeta: Types.UpdateResourceMetaResponse;
 
   // ==== SERVER ====
-  CreateServer: Types.Server;
   DeleteServer: Types.Server;
   UpdateServer: Types.Server;
   RenameServer: Types.Update;

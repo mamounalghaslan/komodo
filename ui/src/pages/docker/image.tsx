@@ -86,8 +86,7 @@ function ImageInner({
       {image && (
         <ResourceSubPage
           entityTypeName="Image"
-          parentType="Server"
-          parentId={serverId}
+          serverId={serverId}
           name={imageName}
           icon={ICONS.Image}
           intent={intention}

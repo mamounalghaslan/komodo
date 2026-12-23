@@ -4,7 +4,7 @@ use std::{
   sync::{Arc, OnceLock},
 };
 
-use anyhow::{Context, anyhow};
+use anyhow::Context;
 use async_timing_util::{
   FIFTEEN_SECONDS_MS, get_timelength_in_ms, unix_timestamp_ms,
 };
@@ -17,7 +17,6 @@ use komodo_client::{
   entities::{
     server::{
       Server, ServerActionState, ServerListItem, ServerSortBy,
-      ServerState,
     },
     stats::{MinimalSystemStats, SystemInformation, SystemProcess},
   },
@@ -29,65 +28,12 @@ use reqwest::StatusCode;
 use tokio::sync::Mutex;
 
 use crate::{
-  helpers::{
-    all_resources::AllResourcesById, query::get_cached_server_state,
-    reachable_periphery_client, status::bad_request,
-  },
+  helpers::{reachable_periphery_client, status::bad_request},
   resource,
-  state::{
-    action_states, all_resources_cache, db_client,
-    server_status_cache,
-  },
+  state::{action_states, db_client, server_status_cache},
 };
 
 use super::{ReadArgs, list_limit};
-
-impl Resolve<ReadArgs> for GetServersSummary {
-  async fn resolve(
-    self,
-    _: &ReadArgs,
-  ) -> mogh_error::Result<GetServersSummaryResponse> {
-    Ok(servers_summary(&all_resources_cache().load_full()).await)
-  }
-}
-
-/// The Servers counted by state, from the all resources cache
-/// and the status cache (where the list items read the state and the
-/// version too): the dashboard polls this every 10 s.
-async fn servers_summary(
-  all: &AllResourcesById,
-) -> GetServersSummaryResponse {
-  let core_version = env!("CARGO_PKG_VERSION");
-  let mut res = GetServersSummaryResponse::default();
-
-  for server in all.servers.values() {
-    res.total += 1;
-    let status = server_status_cache().get(&server.id).await;
-    let state = status.as_ref().map(|s| s.state).unwrap_or_default();
-    let version = status
-      .as_ref()
-      .and_then(|s| s.periphery_info.as_ref())
-      .map(|info| info.version.as_str());
-    match state {
-      ServerState::Ok => {
-        // Check for version mismatch
-        if matches!(version, Some(version) if version != core_version)
-        {
-          res.warning += 1;
-        } else {
-          res.healthy += 1;
-        }
-      }
-      ServerState::NotOk => {
-        res.unhealthy += 1;
-      }
-      ServerState::Disabled => {
-        res.disabled += 1;
-      }
-    }
-  }
-  res
-}
 
 impl Resolve<ReadArgs> for GetServer {
   async fn resolve(self, _: &ReadArgs) -> mogh_error::Result<Server> {
@@ -195,54 +141,6 @@ fn fullest_disk_percent(stats: &MinimalSystemStats) -> f64 {
     .fold(0.0, f64::max)
 }
 
-impl Resolve<ReadArgs> for ListFullServers {
-  async fn resolve(
-    self,
-    _: &ReadArgs,
-  ) -> mogh_error::Result<ListFullServersResponse> {
-    let states = self.query.specific.states.clone();
-    let limit = list_limit(self.limit);
-    let mut resources = resource::list_full_filtered::<Server, _>(
-      self.query,
-      limit,
-      self.page,
-      |server| {
-        let states = states.clone();
-        async move {
-          if states.is_empty()
-            || states
-              .contains(&get_cached_server_state(&server.id).await)
-          {
-            Some(server)
-          } else {
-            None
-          }
-        }
-      },
-    )
-    .await?;
-    resource::secrets::open_or_redact_list::<Server>(&mut resources);
-    Ok(resources)
-  }
-}
-
-impl Resolve<ReadArgs> for GetServerState {
-  async fn resolve(
-    self,
-    _: &ReadArgs,
-  ) -> mogh_error::Result<GetServerStateResponse> {
-    let server = resource::get::<Server>(&self.server).await?;
-    let status = server_status_cache()
-      .get(&server.id)
-      .await
-      .ok_or(anyhow!("did not find cached status for server"))?;
-    let response = GetServerStateResponse {
-      status: status.state,
-    };
-    Ok(response)
-  }
-}
-
 impl Resolve<ReadArgs> for GetServerActionState {
   async fn resolve(
     self,
@@ -256,24 +154,6 @@ impl Resolve<ReadArgs> for GetServerActionState {
       .unwrap_or_default()
       .get()?;
     Ok(action_state)
-  }
-}
-
-impl Resolve<ReadArgs> for GetPeripheryInformation {
-  async fn resolve(
-    self,
-    _: &ReadArgs,
-  ) -> mogh_error::Result<GetPeripheryInformationResponse> {
-    let server = resource::get::<Server>(&self.server).await?;
-    server_status_cache()
-      .get(&server.id)
-      .await
-      .context("Missing server status")?
-      .periphery_info
-      .as_ref()
-      .cloned()
-      .context("Server status missing Periphery Info. The Server may be disconnected.")
-      .status_code(StatusCode::INTERNAL_SERVER_ERROR)
   }
 }
 
@@ -450,12 +330,7 @@ mod tests {
     time::Duration,
   };
 
-  use komodo_client::entities::{
-    server::{PeripheryInformation, ServerConfig},
-    stats::SingleDiskUsage,
-  };
-
-  use crate::state::CachedServerStatus;
+  use komodo_client::entities::stats::SingleDiskUsage;
 
   use super::*;
 
@@ -513,68 +388,6 @@ mod tests {
         "{page}"
       );
     }
-  }
-
-  /// The summary counts the Servers from the
-  /// caches (there is no database in the tests), as the list items
-  /// show their state and version.
-  #[tokio::test]
-  async fn servers_are_counted_from_the_caches() {
-    let server = |id: &str| {
-      let server = Server {
-        id: format!("servers-summary-{id}"),
-        config: ServerConfig::default(),
-        ..Default::default()
-      };
-      (server.id.clone(), server)
-    };
-    let all = AllResourcesById {
-      servers: HashMap::from([
-        server("ok"),
-        server("old"),
-        server("down"),
-        server("disabled"),
-        server("unpolled"),
-      ]),
-      ..Default::default()
-    };
-    let current = env!("CARGO_PKG_VERSION");
-    for (id, state, version) in [
-      ("ok", ServerState::Ok, current),
-      ("old", ServerState::Ok, "0.0.1"),
-      ("down", ServerState::NotOk, current),
-      ("disabled", ServerState::Disabled, current),
-    ] {
-      let id = format!("servers-summary-{id}");
-      server_status_cache()
-        .insert(
-          id.clone(),
-          CachedServerStatus {
-            id,
-            state,
-            periphery_info: Some(PeripheryInformation {
-              version: version.to_string(),
-              ..Default::default()
-            }),
-            ..Default::default()
-          }
-          .into(),
-        )
-        .await;
-    }
-    let res = servers_summary(&all).await;
-    assert_eq!(res.total, 5);
-    assert_eq!(res.healthy, 1);
-    assert_eq!(res.warning, 1);
-    // Not polled yet: as the list shows it.
-    assert_eq!(
-      res.unhealthy,
-      1 + i64::from(ServerState::default() == ServerState::NotOk)
-    );
-    assert_eq!(
-      res.disabled,
-      1 + i64::from(ServerState::default() == ServerState::Disabled)
-    );
   }
 
   #[tokio::test]

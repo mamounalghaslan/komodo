@@ -11,32 +11,6 @@ use super::KomodoWriteRequest;
 
 //
 
-/// Create a server. Response: [Server].
-#[typeshare]
-#[derive(Serialize, Deserialize, Debug, Clone, Resolve)]
-#[empty_traits(KomodoWriteRequest)]
-#[response(Server)]
-#[error(mogh_error::Error)]
-pub struct CreateServer {
-  /// The name given to newly created server.
-  pub name: String,
-  /// Optional partial config to initialize the server with.
-  #[serde(default)]
-  pub config: _PartialServerConfig,
-  /// Initial public key to assign to Server. A key another Server
-  /// has already is refused (`409`): a Periphery is the identity of
-  /// one Server. Without one, the key of the Server's first login is
-  /// pinned.
-  ///
-  /// Given as Periphery logs it at startup, `<public key>` or
-  /// `<public key>.<fingerprint>`: with the fingerprint of its
-  /// post-quantum key, the Server's logins have to prove both from
-  /// the first one.
-  pub public_key: Option<String>,
-}
-
-//
-
 /// Deletes the server at the given id, and returns the deleted server.
 /// Response: [Server]
 #[typeshare]

@@ -214,15 +214,6 @@ impl Census {
       .collect::<Vec<_>>()
       .join(", ")
   }
-
-  /// The number of sealed values, under any key.
-  pub fn total_sealed(&self) -> u64 {
-    self
-      .by_field
-      .iter()
-      .flat_map(|field| field.by_kid.values())
-      .sum()
-  }
 }
 
 /// Count the stored values of `fields` by state. Needs no keys.

@@ -48,10 +48,12 @@ async function recordingFetch(answer, run) {
  * would send the body again.
  */
 test("a request carries its credential and follows no redirect", async () => {
-  const answer = () => Response.json({ version: "2.4.0" });
+  const answer = () => Response.json({ version: "3.0.0" });
   const calls = await recordingFetch(answer, async () => {
     const client = komodo_at("http://komodo.test");
-    assert.equal(await client.core_version(), "2.4.0");
+    assert.deepEqual(await client.read("GetVersion", {}), {
+      version: "3.0.0",
+    });
   });
   assert.equal(calls.length, 1);
   const [{ url, init }] = calls;
@@ -72,7 +74,7 @@ test("a redirect is refused, not followed", async () => {
     res.end();
   });
   try {
-    await assert.rejects(komodo_at(komodo.url).core_version(), (e) => {
+    await assert.rejects(komodo_at(komodo.url).read("GetVersion", {}), (e) => {
       assert.equal(e.status, 1);
       return true;
     });
@@ -97,7 +99,7 @@ test("core's errors are told from a proxy's", async () => {
       res.writeHead(401, { "content-type": "application/json" });
       res.end(JSON.stringify({ error: "Invalid user credentials", trace: [] }));
     };
-    await assert.rejects(komodo_at(komodo.url).core_version(), (e) => {
+    await assert.rejects(komodo_at(komodo.url).read("GetVersion", {}), (e) => {
       assert.equal(e.status, 401);
       assert.equal(e.server, true);
       assert.equal(e.result.error, "Invalid user credentials");
@@ -107,7 +109,7 @@ test("core's errors are told from a proxy's", async () => {
       res.writeHead(401, { "content-type": "text/html" });
       res.end("<html>Sign in to the gateway</html>");
     };
-    await assert.rejects(komodo_at(komodo.url).core_version(), (e) => {
+    await assert.rejects(komodo_at(komodo.url).read("GetVersion", {}), (e) => {
       assert.equal(e.status, 401);
       assert.equal(e.server, undefined);
       return true;

@@ -1,17 +1,10 @@
-import { UsableResource } from "@/resources";
 import { Group } from "@mantine/core";
 import DeleteResource from "@/resources/delete";
 
-export default function ResourceHeaderAction({
-  type,
-  id,
-}: {
-  type: UsableResource;
-  id: string;
-}) {
+export default function ResourceHeaderAction({ id }: { id: string }) {
   return (
     <Group wrap="nowrap">
-      <DeleteResource type={type} id={id} />
+      <DeleteResource id={id} />
     </Group>
   );
 }

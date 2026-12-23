@@ -3,10 +3,10 @@ use serde::{Deserialize, Serialize};
 use typeshare::typeshare;
 
 use crate::entities::{
-  I64, Timelength, U64,
+  Timelength, U64,
   server::{
-    PeripheryInformation, Server, ServerActionState, ServerListItem,
-    ServerQuery, ServerSortBy, ServerState,
+    Server, ServerActionState, ServerListItem, ServerQuery,
+    ServerSortBy,
   },
   stats::{
     SystemInformation, SystemProcess, SystemStats, SystemStatsRecord,
@@ -76,60 +76,6 @@ pub type ListServersResponse = Vec<ServerListItem>;
 
 //
 
-/// List servers matching optional query. Response: [ListFullServersResponse].
-#[typeshare]
-#[derive(Serialize, Deserialize, Debug, Clone, Default, Resolve)]
-#[empty_traits(KomodoReadRequest)]
-#[response(ListFullServersResponse)]
-#[error(mogh_error::Error)]
-pub struct ListFullServers {
-  /// optional structured query to filter servers.
-  #[serde(default)]
-  pub query: ServerQuery,
-
-  /// Retrieve more results by incrementing the page.
-  /// `page: 0` is default.
-  #[serde(default)]
-  pub page: U64,
-
-  /// Set the limit for number of resources per-page.
-  /// If not provided, uses the Core config
-  /// `default_pagination_limit` (default: 50).
-  ///
-  /// Passing `limit: 0` returns all results (unlimited).
-  ///
-  /// Note: the page logic relies on this being consistent
-  /// across queries for more pages.
-  pub limit: Option<U64>,
-}
-
-#[typeshare]
-pub type ListFullServersResponse = Vec<Server>;
-
-//
-
-/// Get the state of the target server. Response: [GetServerStateResponse].
-#[typeshare]
-#[derive(Serialize, Deserialize, Debug, Clone, Resolve)]
-#[empty_traits(KomodoReadRequest)]
-#[response(GetServerStateResponse)]
-#[error(mogh_error::Error)]
-pub struct GetServerState {
-  /// Id or name
-  #[serde(alias = "id", alias = "name")]
-  pub server: String,
-}
-
-/// The response for [GetServerState].
-#[typeshare]
-#[derive(Serialize, Deserialize, Debug, Clone)]
-pub struct GetServerStateResponse {
-  /// The server status.
-  pub status: ServerState,
-}
-
-//
-
 /// Get current action state for the servers. Response: [ServerActionState].
 #[typeshare]
 #[derive(Serialize, Deserialize, Debug, Clone, Resolve)]
@@ -144,25 +90,6 @@ pub struct GetServerActionState {
 
 #[typeshare]
 pub type GetServerActionStateResponse = ServerActionState;
-
-//
-
-/// Get the Periphery information of the target server,
-/// including the Periphery version and public key.
-/// Response: [PeripheryInformation].
-#[typeshare]
-#[derive(Serialize, Deserialize, Debug, Clone, Resolve)]
-#[empty_traits(KomodoReadRequest)]
-#[response(GetPeripheryInformationResponse)]
-#[error(mogh_error::Error)]
-pub struct GetPeripheryInformation {
-  /// Id or name
-  #[serde(alias = "id", alias = "name")]
-  pub server: String,
-}
-
-#[typeshare]
-pub type GetPeripheryInformationResponse = PeripheryInformation;
 
 //
 
@@ -254,31 +181,4 @@ pub struct GetHistoricalServerStatsResponse {
   pub stats: Vec<SystemStatsRecord>,
   /// If there is a next page of data, pass this to `page` to get it.
   pub next_page: Option<u32>,
-}
-
-//
-
-/// Gets a summary of data relating to all servers.
-/// Response: [GetServersSummaryResponse].
-#[typeshare]
-#[derive(Serialize, Deserialize, Debug, Clone, Resolve)]
-#[empty_traits(KomodoReadRequest)]
-#[response(GetServersSummaryResponse)]
-#[error(mogh_error::Error)]
-pub struct GetServersSummary {}
-
-/// Response for [GetServersSummary].
-#[typeshare]
-#[derive(Serialize, Deserialize, Debug, Clone, Default)]
-pub struct GetServersSummaryResponse {
-  /// The total number of servers.
-  pub total: I64,
-  /// The number of healthy (`status: OK`) servers.
-  pub healthy: I64,
-  /// The number of servers with warnings (e.g., version mismatch).
-  pub warning: I64,
-  /// The number of unhealthy servers.
-  pub unhealthy: I64,
-  /// The number of disabled servers.
-  pub disabled: I64,
 }

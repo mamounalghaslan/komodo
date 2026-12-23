@@ -21,12 +21,7 @@ import {
 
 export * as MoghAuth from "mogh_auth_client";
 export * as Types from "./types.js";
-export type {
-  ExecuteResponses,
-  ReadResponses,
-  WriteResponses,
-  RequestError,
-};
+export type { ExecuteResponses, ReadResponses, WriteResponses, RequestError };
 
 // The client rejects with mogh_auth_client's `RequestError`: its
 // `status` is the http status, `1` when Core wasn't reached (network /
@@ -100,42 +95,10 @@ function withNote(error: unknown, note: string): unknown {
   };
 }
 
-/**
- * The status of Core's reply to a failed websocket login, which reads
- * `[<status> <reason>]: <error>`, eg.
- * `[401 Unauthorized]: Invalid user credentials`.
- */
-function wsLoginFailureStatus(message: string) {
-  const status = /^\[(\d{3})\b/.exec(message)?.[1];
-  return status ? Number(status) : undefined;
-}
-
-/** Why [subscribe_to_update_websocket] stopped. */
-export type UpdateSubscriptionEnd =
-  | { type: "Cancelled" }
-  /**
-   * Core refused the login (eg. `[401 Unauthorized]: ...` for
-   * an ended session) or the user (`INVALID_USER`, who can't log in
-   * any more): trying again would be refused too.
-   */
-  | { type: "Refused"; status?: number; message: string }
-  /** The socket closed, and `retry` is off. */
-  | { type: "Closed" };
-
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /** The credentials of `KomodoClient`: a login token (`auth.login`). */
 export type InitOptions = { type: "jwt"; params: { jwt: string } };
-
-export class CancelToken {
-  cancelled: boolean;
-  constructor() {
-    this.cancelled = false;
-  }
-  cancel() {
-    this.cancelled = true;
-  }
-}
 
 export type ClientState = {
   jwt: string | undefined;
@@ -221,35 +184,6 @@ export function KomodoClient(url: string, options: InitOptions) {
       params,
     );
 
-  const execute_and_poll = async <
-    T extends ExecuteRequest["type"],
-    Req extends Extract<ExecuteRequest, { type: T }>,
-  >(
-    type: T,
-    params: Req["params"],
-    options?: PollOptions,
-  ) => {
-    const res = await execute(type, params);
-    return await poll_execution_update(res as any as Update, options);
-  };
-
-  /** Follows the Update an execute call answered with until it completes. */
-  const poll_execution_update = async (
-    update: Update,
-    options?: PollOptions,
-  ) => {
-    if (update.status === UpdateStatus.Complete) return update;
-    const id = update._id?.$oid;
-    if (!id) {
-      // Its `success` says nothing about the execution yet.
-      throw clientError(
-        `Core answered ${update.operation} with an in progress Update without an id, which can't be followed to completion`,
-        ["Its result can be found among the Updates of the target"],
-      );
-    }
-    return await poll_update_until_complete(id, options);
-  };
-
   const poll_update_until_complete = async (
     update_id: string,
     {
@@ -314,35 +248,25 @@ export function KomodoClient(url: string, options: InitOptions) {
     }
   };
 
-  const core_version = () => read("GetVersion", {}).then((res) => res.version);
-
   const get_update_websocket = ({
     on_update,
     on_login,
-    on_open,
     on_close,
     on_invalid_user,
-    on_refused,
   }: {
     on_update: (update: UpdateListItem) => void;
     on_login?: () => void;
-    on_open?: () => void;
     on_close?: () => void;
-    /** The login is refused, or no longer valid. */
-    on_invalid_user?: (msg: any) => void;
     /**
-     * Core refused the credentials (a `[401 Unauthorized]: ...` /
-     * `[403 Forbidden]: ...` login reply) or the user (`INVALID_USER`),
-     * rather than failing the login otherwise (eg.
-     * `[429 Too Many Requests]: ...`).
+     * The login is refused, or no longer valid. Also called for a login
+     * which failed otherwise (eg. `[429 Too Many Requests]: ...`).
      */
-    on_refused?: (status: number | undefined, message: string) => void;
+    on_invalid_user?: (msg: any) => void;
   }) => {
     const ws = new WebSocket(url.replace("http", "ws") + UPDATE_WS_PATH);
 
     // Handle login on websocket open
     ws.addEventListener("open", () => {
-      on_open?.();
       const login_msg: WsLoginMessage = {
         type: "Jwt",
         params: { jwt: options.params.jwt },
@@ -357,16 +281,11 @@ export function KomodoClient(url: string, options: InitOptions) {
         message = JSON.parse(data);
       } catch {
         // eg. the "[401 Unauthorized]: ..." login failure text
-        const status = wsLoginFailureStatus(String(data));
-        if (status === 401 || status === 403) {
-          on_refused?.(status, String(data));
-        }
         return on_invalid_user?.(String(data));
       }
       // Control frame sent by Core before it closes the socket
       // when the login is no longer valid.
       if (message?.type === "INVALID_USER") {
-        on_refused?.(undefined, String(message.msg ?? "INVALID_USER"));
         return on_invalid_user?.(message.msg);
       }
       if (!message?.target || !message?.operation) return;
@@ -378,100 +297,6 @@ export function KomodoClient(url: string, options: InitOptions) {
     }
 
     return ws;
-  };
-
-  const subscribe_to_update_websocket = async ({
-    on_update,
-    on_open,
-    on_login,
-    on_close,
-    on_invalid_user,
-    retry = true,
-    retry_timeout_ms = 5_000,
-    cancel = new CancelToken(),
-    on_cancel,
-  }: {
-    on_update: (update: UpdateListItem) => void;
-    on_login?: () => void;
-    on_open?: () => void;
-    on_close?: () => void;
-    /**
-     * Core refused the login, or it is no longer valid. Also called for
-     * a login which failed otherwise (eg. `[429 Too Many Requests]: ...`),
-     * which is retried.
-     */
-    on_invalid_user?: (msg: any) => void;
-    retry?: boolean;
-    retry_timeout_ms?: number;
-    cancel?: CancelToken;
-    on_cancel?: () => void;
-  }): Promise<UpdateSubscriptionEnd> => {
-    while (true) {
-      if (cancel.cancelled) {
-        on_cancel?.();
-        return { type: "Cancelled" };
-      }
-
-      // Whether Core refused the credentials (`[401 Unauthorized]`
-      // / `[403 Forbidden]`) or the user (`INVALID_USER`). Logging
-      // in again would be refused too, and each refusal counts
-      // against Core's per IP auth rate limit, which every client
-      // on this IP shares.
-      let refused: { status?: number; message: string } | undefined;
-      // Rejects for a url the runtime won't make a socket for: no try
-      // could succeed. Core being down shows as the socket closing,
-      // which is retried below.
-      const ws = get_update_websocket({
-        on_open,
-        on_login,
-        on_update,
-        on_close,
-        on_invalid_user,
-        on_refused: (status, message) => {
-          refused = { status, message };
-        },
-      });
-
-      try {
-        // The close event comes after every message Core sent before
-        // closing (eg. `INVALID_USER`), unlike the `readyState` change.
-        let closed = false;
-        ws.addEventListener("close", () => {
-          closed = true;
-        });
-
-        // This while loop will end when the socket is closed
-        while (!closed) {
-          if (cancel.cancelled) ws.close();
-          // Sleep for a bit before checking for websocket closed
-          await new Promise((resolve) => setTimeout(resolve, 500));
-        }
-
-        if (cancel.cancelled) {
-          // Handled above, without waiting to retry first.
-          continue;
-        }
-
-        if (refused) {
-          return { type: "Refused", ...refused };
-        }
-
-        if (retry) {
-          // Sleep for a bit before retrying connection to avoid spam.
-          await new Promise((resolve) => setTimeout(resolve, retry_timeout_ms));
-        } else {
-          return { type: "Closed" };
-        }
-      } catch (error) {
-        console.error(error);
-        if (retry) {
-          // Sleep for a bit before retrying (eg. a handler threw).
-          await new Promise((resolve) => setTimeout(resolve, retry_timeout_ms));
-        } else {
-          return { type: "Closed" };
-        }
-      }
-    }
   };
 
   return {
@@ -527,22 +352,9 @@ export function KomodoClient(url: string, options: InitOptions) {
      * ```
      *
      * NOTE. These calls return immediately when the update is created, NOT when the execution task finishes.
-     * To have the call only return when the task finishes, use [execute_and_poll].
+     * To wait until the task finishes, use [poll_update_until_complete].
      */
     execute,
-    /**
-     * Call the `/execute` api, and poll the update until the task has completed.
-     *
-     * ```
-     * const update = await komodo.execute_and_poll("TestAlerter", {
-     *   alerter: "my-alerter"
-     * });
-     * ```
-     *
-     * Polls like [poll_update_until_complete], which takes the same `options`.
-     * Rejects when the Update can't be followed (Core answered without its id).
-     */
-    execute_and_poll,
     /**
      * Poll an Update (returned by the `execute` calls) until the `status` is `Complete`.
      *
@@ -555,26 +367,10 @@ export function KomodoClient(url: string, options: InitOptions) {
      * ```
      */
     poll_update_until_complete,
-    /** Returns the version of Komodo Core the client is calling to. */
-    core_version,
     /**
      * Connects to update websocket, performs login and attaches handlers,
      * and returns the WebSocket handle.
      */
     get_update_websocket,
-    /**
-     * Subscribes to the update websocket with automatic reconnect loop.
-     *
-     * Note. Awaiting this method only finishes once cancelled, or once
-     * Core refuses the login (bad credentials, `[401 Unauthorized]` /
-     * `[403 Forbidden]`) or the user (who can't log in any more,
-     * `INVALID_USER`), after calling `on_invalid_user`: logging in
-     * again would only be refused again, and count against Core's auth
-     * rate limit. It resolves with the reason ([UpdateSubscriptionEnd]),
-     * the refusal included.
-     *
-     * It rejects at once for a url the `WebSocket` refuses.
-     */
-    subscribe_to_update_websocket,
   };
 }

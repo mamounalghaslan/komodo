@@ -12,14 +12,11 @@ use axum::{
   response::Response,
 };
 use database::mungos::mongodb::bson::{doc, oid::ObjectId};
-use komodo_client::{
-  api::write::CreateServer,
-  entities::{
-    komodo_timestamp,
-    onboarding_key::OnboardingKey,
-    server::{PartialServerConfig, Server},
-    user::system_user,
-  },
+use komodo_client::entities::{
+  komodo_timestamp,
+  onboarding_key::OnboardingKey,
+  server::{PartialServerConfig, Server},
+  user::system_user,
 };
 use mogh_auth_server::request_ip::{RequestIp, TrustedProxies};
 use mogh_error::{AddStatusCode, AddStatusCodeError};
@@ -28,7 +25,6 @@ use mogh_pki::{
   pq::{HybridPublicKey, PinVerdict, PqFingerprint},
 };
 use mogh_rate_limit::{RateLimiter, WithFailureRateLimit as _};
-use mogh_resolver::Resolve;
 use periphery_client::{
   api::PeripheryConnectionQuery,
   transport::{EncodedTransportMessage, LoginMessage},
@@ -49,7 +45,7 @@ use transport::{
 };
 
 use crate::{
-  api::write::WriteArgs,
+  api::write::server::create_server,
   config::{core_config, core_keys},
   helpers::{query::id_or_name_filter, refusal::Refusal},
   monitor::refresh_server_cache,
@@ -794,17 +790,15 @@ async fn create_onboarded_server(
   server_query: String,
   public_key: String,
 ) -> anyhow::Result<String> {
-  let server = CreateServer {
-    name: server_query,
-    config: PartialServerConfig {
+  let server = create_server(
+    &server_query,
+    PartialServerConfig {
       enabled: Some(true),
       ..Default::default()
     },
-    public_key: Some(public_key),
-  }
-  .resolve(&WriteArgs {
-    user: system_user().to_owned(),
-  })
+    Some(&public_key),
+    system_user(),
+  )
   .await
   .map_err(|e| e.error)
   .context("Server onboarding flow failed at Server creation")?;
@@ -1918,10 +1912,12 @@ pub(crate) mod tests {
   #[tokio::test]
   #[ignore = "needs a throwaway MongoDB at KOMODO_TEST_MONGO_URI"]
   async fn an_onboarding_key_works_once_and_expires_after_a_day() {
+    use mogh_resolver::Resolve as _;
+
     crate::encryption::init_test_keys();
     let db =
       crate::state::init_test_db_client("onboarding_key_once").await;
-    let args = WriteArgs {
+    let args = crate::api::write::WriteArgs {
       user: system_user().to_owned(),
     };
     let before = komodo_timestamp();

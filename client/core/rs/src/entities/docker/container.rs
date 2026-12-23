@@ -82,15 +82,6 @@ pub struct ContainerListItem {
   pub labels: HashMap<String, String>,
 }
 
-impl ContainerListItem {
-  /// The container is running, but its Docker healthcheck reports `unhealthy`.
-  /// `starting`, `healthy`, `none` and `Empty` (older Periphery) all count as healthy.
-  pub fn is_unhealthy(&self) -> bool {
-    self.state == ContainerStateStatusEnum::Running
-      && self.health == HealthStatusEnum::Unhealthy
-  }
-}
-
 /// An open port on a container
 #[typeshare]
 #[derive(
@@ -1027,38 +1018,12 @@ pub struct ContainerStats {
 mod tests {
   use super::*;
 
-  /// Older Peripheries don't send `health`. It must default to `Empty`,
-  /// which is treated as healthy.
+  /// Older Peripheries don't send `health`: it is `Empty` then.
   #[test]
-  fn container_list_item_without_health_is_not_unhealthy() {
+  fn a_container_without_health_still_loads() {
     let container: ContainerListItem =
       serde_json::from_str(r#"{"name":"web","state":"running"}"#)
         .unwrap();
     assert_eq!(container.health, HealthStatusEnum::Empty);
-    assert!(!container.is_unhealthy());
-  }
-
-  #[test]
-  fn is_unhealthy_requires_running_and_unhealthy() {
-    let container: ContainerListItem = serde_json::from_str(
-      r#"{"name":"web","state":"running","health":"unhealthy"}"#,
-    )
-    .unwrap();
-    assert!(container.is_unhealthy());
-
-    let container: ContainerListItem = serde_json::from_str(
-      r#"{"name":"web","state":"exited","health":"unhealthy"}"#,
-    )
-    .unwrap();
-    assert!(!container.is_unhealthy());
-
-    for health in ["", "none", "starting", "healthy"] {
-      let container: ContainerListItem =
-        serde_json::from_str(&format!(
-          r#"{{"name":"web","state":"running","health":"{health}"}}"#
-        ))
-        .unwrap();
-      assert!(!container.is_unhealthy(), "health: {health:?}");
-    }
   }
 }

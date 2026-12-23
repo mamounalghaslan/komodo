@@ -63,7 +63,6 @@ export function ServerPageHeader({ id }: { id: string }) {
   );
   return (
     <ResourceHeader
-      type="Server"
       id={id}
       intent={serverStateIntention(server?.info.state, versionMismatch)}
       icon={ICONS.Server}

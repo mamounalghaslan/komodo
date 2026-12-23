@@ -8,10 +8,6 @@ import { AlerterComponents } from "./alerter";
  * name types of removed features: lib/targets.ts keeps those complete.
  */
 export type UsableResource = "Server" | "Alerter";
-export type UsableResourceTarget = Extract<
-  Types.ResourceTarget,
-  { type: UsableResource }
->;
 
 // Kept in lib/targets.ts (no `@/` imports), where the node tests check
 // the list against the generated types.

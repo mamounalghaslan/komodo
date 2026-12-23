@@ -312,10 +312,6 @@ function onUpdate(
   if (update.operation === Types.Operation.ScanDisk && state !== "Failed") {
     // One click scans every server, and the Cleanup page shows how far
     // it is: two notifications per server would hide all others.
-  } else if (update.no_op) {
-    // The run found nothing to do (eg. a Deploy If Changed which
-    // detected no changes): nothing happened to tell about.
-    IN_PROGRESS_UPDATES.delete(update.id);
   } else if (state === "In Progress") {
     if (!IN_PROGRESS_UPDATES.has(update.id)) {
       IN_PROGRESS_UPDATES.add(update.id);
@@ -369,27 +365,26 @@ function onUpdate(
     }
 
     if (update.target.type === "Server") {
-      // Docker infos (a no-op changed nothing on the host)
-      if (!update.no_op) {
-        invalidate(
-          ["ListContainers"],
-          ["ListAllContainers"],
-          ["InspectContainer"],
-          ["ListNetworks"],
-          ["InspectNetwork"],
-          ["ListImages"],
-          ["ListAllImages"],
-          ["InspectImage"],
-          ["ListVolumes"],
-          ["ListAllVolumes"],
-          ["InspectVolume"],
-        );
-      }
-      invalidate(["ListServers"], ["GetServer"], ["GetHistoricalServerStats"]);
+      invalidate(
+        ["ListContainers"],
+        ["ListAllContainers"],
+        ["InspectContainer"],
+        ["ListNetworks"],
+        ["InspectNetwork"],
+        ["ListImages"],
+        ["ListAllImages"],
+        ["InspectImage"],
+        ["ListVolumes"],
+        ["ListAllVolumes"],
+        ["InspectVolume"],
+        ["ListServers"],
+        ["GetServer"],
+        ["GetHistoricalServerStats"],
+      );
     }
 
     if (update.target.type === "Alerter") {
-      invalidate(["ListAlerters"], ["ListFullAlerters"], ["GetAlerter"]);
+      invalidate(["ListAlerters"], ["ListFullAlerters"]);
     }
   }
 }

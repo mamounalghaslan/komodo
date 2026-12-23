@@ -48,51 +48,24 @@ enum ReadRequest {
   GetCoreInfo(GetCoreInfo),
 
   // ==== SERVER ====
-  GetServersSummary(GetServersSummary),
   GetServer(GetServer),
-  GetServerState(GetServerState),
-  GetPeripheryInformation(GetPeripheryInformation),
   GetServerActionState(GetServerActionState),
   ListServers(ListServers),
-  ListFullServers(ListFullServers),
 
   // ==== CONTAINER ====
-  #[serde(alias = "GetDockerContainersSummary")]
-  #[strum_discriminants(serde(alias = "GetDockerContainersSummary"))]
-  GetContainersSummary(GetContainersSummary),
-  #[serde(alias = "ListAllDockerContainers")]
-  #[strum_discriminants(serde(alias = "ListAllDockerContainers"))]
   ListAllContainers(ListAllContainers),
-  #[serde(alias = "ListDockerContainers")]
-  #[strum_discriminants(serde(alias = "ListDockerContainers"))]
   ListContainers(ListContainers),
-  #[serde(alias = "InspectDockerContainer")]
-  #[strum_discriminants(serde(alias = "InspectDockerContainer"))]
   InspectContainer(InspectContainer),
   GetContainerLog(GetContainerLog),
   SearchContainerLog(SearchContainerLog),
-  #[serde(alias = "ListDockerNetworks")]
-  #[strum_discriminants(serde(alias = "ListDockerNetworks"))]
   ListNetworks(ListNetworks),
-  #[serde(alias = "InspectDockerNetwork")]
-  #[strum_discriminants(serde(alias = "InspectDockerNetwork"))]
   InspectNetwork(InspectNetwork),
-  #[serde(alias = "ListDockerImages")]
-  #[strum_discriminants(serde(alias = "ListDockerImages"))]
   ListImages(ListImages),
   ListAllImages(ListAllImages),
-  #[serde(alias = "InspectDockerImage")]
-  #[strum_discriminants(serde(alias = "InspectDockerImage"))]
   InspectImage(InspectImage),
-  #[serde(alias = "ListDockerImageHistory")]
-  #[strum_discriminants(serde(alias = "ListDockerImageHistory"))]
   ListImageHistory(ListImageHistory),
-  #[serde(alias = "ListDockerVolumes")]
-  #[strum_discriminants(serde(alias = "ListDockerVolumes"))]
   ListVolumes(ListVolumes),
   ListAllVolumes(ListAllVolumes),
-  #[serde(alias = "InspectDockerVolume")]
-  #[strum_discriminants(serde(alias = "InspectDockerVolume"))]
   InspectVolume(InspectVolume),
 
   // ==== SERVER STATS ====
@@ -102,8 +75,6 @@ enum ReadRequest {
   ListSystemProcesses(ListSystemProcesses),
 
   // ==== ALERTER ====
-  GetAlertersSummary(GetAlertersSummary),
-  GetAlerter(GetAlerter),
   ListAlerters(ListAlerters),
   ListFullAlerters(ListFullAlerters),
 
@@ -142,8 +113,8 @@ async fn variant_handler(
   Path(Variant { variant }): Path<Variant>,
   Json(params): Json<serde_json::Value>,
 ) -> mogh_error::Result<axum::response::Response> {
-  // An unknown method (or alias of one) or params which don't
-  // parse: 422, naming the field, never a value of the params.
+  // An unknown method or params which don't parse: 422, naming the
+  // field, never a value of the params.
   let req: ReadRequest =
     mogh_error::variant_request(&variant, params)?;
   handler(user, Json(req)).await
@@ -248,9 +219,6 @@ mod tests {
     let e = variant_error("GetNothing", json!({})).await;
     assert_eq!(e.status, StatusCode::UNPROCESSABLE_ENTITY);
     let e = variant_error("GetUpdate", json!({})).await;
-    assert_eq!(e.status, StatusCode::UNPROCESSABLE_ENTITY);
-    // Aliases are methods too.
-    let e = variant_error("ListDockerContainers", json!({})).await;
     assert_eq!(e.status, StatusCode::UNPROCESSABLE_ENTITY);
   }
 }

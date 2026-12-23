@@ -23,14 +23,6 @@ export function usableResourcePath(resource: UsableResource) {
   return `${resource.toLowerCase()}s`;
 }
 
-/** The `Get<Type>` params of a resource, eg. `{ server: id }`. */
-export function usableResourceGetParams(
-  type: UsableResource,
-  id: string,
-): Extract<Types.ReadRequest, { type: `Get${UsableResource}` }>["params"] {
-  return type === "Server" ? { server: id } : { alerter: id };
-}
-
 /**
  * The `ListUpdates` query leaving out the no-op Updates: the runs which
  * found nothing to do (eg. a Deploy If Changed which detected no changes).

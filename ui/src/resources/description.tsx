@@ -1,41 +1,29 @@
 import { useInvalidate, useCanWrite, useRead, useWrite } from "@/lib/hooks";
-import { usableResourceGetParams } from "@/lib/utils";
-import { UsableResource } from ".";
 import { notifications } from "@mantine/notifications";
 import { TextUpdateModal } from "mogh_ui";
 import { Button, Text } from "@mantine/core";
-import { fmtUpperCamelcase } from "mogh_ui";
 
-export default function ResourceDescription({
-  type,
-  id,
-}: {
-  type: UsableResource;
-  id: string;
-}) {
+export default function ResourceDescription({ id }: { id: string }) {
   const canWrite = useCanWrite();
   const inv = useInvalidate();
-  const resource = useRead(
-    `Get${type}`,
-    usableResourceGetParams(type, id),
-  ).data;
+  const resource = useRead("GetServer", { server: id }).data;
 
   const { mutate: updateDescription } = useWrite("UpdateResourceMeta", {
     onSuccess: () => {
-      inv([`Get${type}`]);
+      inv(["GetServer"]);
       notifications.show({
-        message: `Updated description on ${type} '${resource?.name}'`,
+        message: `Updated description on Server '${resource?.name}'`,
       });
     },
   });
 
   return (
     <TextUpdateModal
-      title={`Update ${fmtUpperCamelcase(type)} Description`}
+      title="Update Server Description"
       placeholder="Set Description"
       value={resource?.description}
       onUpdate={(description) =>
-        updateDescription({ target: { type, id }, description })
+        updateDescription({ target: { type: "Server", id }, description })
       }
       disabled={!canWrite}
       target={(open) => (

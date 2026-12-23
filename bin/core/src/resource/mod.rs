@@ -1,4 +1,4 @@
-use std::{collections::HashMap, future::Future, str::FromStr};
+use std::{collections::HashMap, str::FromStr};
 
 use anyhow::{Context, anyhow};
 use database::{
@@ -432,57 +432,6 @@ pub async fn list_full<T: KomodoResource>(
   let mut filters = Document::new();
   query.add_filters(&mut filters);
   list_all_resources::<T>(filters, limit, skip).await
-}
-
-/// Same as [list_full], but applies an additional in-memory
-/// `filter` (eg. by state computed from the in memory caches), with
-/// limit / page applied after the filter. Required because such
-/// filters cannot be expressed in the db level query.
-///
-/// `filter` receives each resource by value, and returns
-/// `Some(resource)` to keep it in the results, or `None` to drop it.
-pub async fn list_full_filtered<T: KomodoResource, F>(
-  query: ResourceQuery<T::QuerySpecifics>,
-  limit: u64,
-  page: u64,
-  filter: impl Fn(Resource<T::Config, T::Info>) -> F,
-) -> anyhow::Result<Vec<Resource<T::Config, T::Info>>>
-where
-  F: Future<Output = Option<Resource<T::Config, T::Info>>> + Send,
-{
-  let mut filters = Document::new();
-  query.add_filters(&mut filters);
-  let mut cursor = T::coll()
-    .find(known::<T>(filters))
-    .sort(doc! { "name": 1 })
-    .await
-    .with_context(|| {
-      format!("Failed to query db for {}s", T::resource_type())
-    })?;
-
-  let skip = page.saturating_mul(limit);
-  let mut skipped = 0;
-  let mut resources = Vec::new();
-
-  while let Some(resource) = cursor
-    .try_next()
-    .await
-    .context("Failed to pull next resource from db cursor")?
-  {
-    let Some(resource) = filter(resource).await else {
-      continue;
-    };
-    if skipped < skip {
-      skipped += 1;
-      continue;
-    }
-    resources.push(resource);
-    if limit != 0 && resources.len() as u64 >= limit {
-      break;
-    }
-  }
-
-  Ok(resources)
 }
 
 pub type IdResourceMap<T> = HashMap<

@@ -132,7 +132,7 @@ function ServerHeader({ id }: { id: string }) {
           </Group>
         )}
       </Stack>
-      <ResourceDescription type="Server" id={id} />
+      <ResourceDescription id={id} />
     </Stack>
   );
 }

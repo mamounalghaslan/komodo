@@ -334,10 +334,11 @@ pub struct CoreConfig {
   pub session_allow_cross_site: bool,
 
   /// The most login sessions Core holds in memory. The login steps
-  /// which take more than one request (2FA, passkeys) keep their state in a session for a few minutes. When
-  /// full, the sessions closest to expiry are dropped, and their
-  /// logins have to start over. Keep it well above the number of
-  /// logins in progress at once. Must be at least 1.
+  /// which take more than one request (2FA, passkeys) keep their
+  /// state in a session for a few minutes. When full, the sessions
+  /// closest to expiry are dropped, and their logins have to start
+  /// over. Keep it well above the number of logins in progress at
+  /// once. Must be at least 1.
   /// Default: 10000
   #[serde(default = "default_max_sessions")]
   pub max_sessions: usize,

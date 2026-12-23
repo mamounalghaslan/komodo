@@ -1124,11 +1124,12 @@ mod tests {
   #[ignore = "needs a throwaway MongoDB at KOMODO_TEST_MONGO_URI"]
   async fn templates_are_no_servers_on_mongodb() {
     use crate::{
-      api::write::WriteArgs, helpers::status::marked_status, resource,
+      api::write::{WriteArgs, server::create_server},
+      helpers::status::marked_status,
+      resource,
     };
     use komodo_client::{
-      api::write::{CreateServer, UpdateResourceMeta},
-      entities::user::system_user,
+      api::write::UpdateResourceMeta, entities::user::system_user,
     };
     use mogh_resolver::Resolve as _;
 
@@ -1182,12 +1183,13 @@ mod tests {
     let args = WriteArgs {
       user: system_user().to_owned(),
     };
-    let create = CreateServer {
-      name: String::from("blueprint"),
-      config: Default::default(),
-      public_key: None,
-    };
-    let e = marked_status(create.resolve(&args).await.unwrap_err());
+    let create = create_server(
+      "blueprint",
+      Default::default(),
+      None,
+      system_user(),
+    );
+    let e = marked_status(create.await.unwrap_err());
     assert_eq!(e.status, mogh_error::StatusCode::CONFLICT);
     let e = format!("{:#}", e.error);
     assert!(e.contains("server template"), "{e}");

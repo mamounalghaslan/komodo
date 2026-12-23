@@ -91,8 +91,7 @@ function NetworkInner({
   return (
     <ResourceSubPage
       entityTypeName="Network"
-      parentType="Server"
-      parentId={serverId}
+      serverId={serverId}
       name={networkName}
       icon={ICONS.Network}
       intent={intention}

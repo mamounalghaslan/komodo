@@ -399,23 +399,21 @@ export function useInvalidate() {
  * Kept as a literal (rather than derived from `RESOURCE_TARGETS`) to avoid
  * touching the circular `@/resources` import at module init.
  */
-const RESOURCE_WRITE_REGEX =
-  /^(Create|Update|Rename|Delete|Copy)(Server|Alerter)$/;
+const RESOURCE_WRITE_REGEX = /^(Create|Update|Rename|Delete)(Server|Alerter)$/;
 
-/** The param key each `Get<Resource>` read takes its id / name under. */
-const GET_RESOURCE_PARAM: { [key in UsableResource]: string } = {
-  Server: "server",
-  Alerter: "alerter",
+/** What the UI reads of each resource type. */
+const RESOURCE_READS: {
+  [key in UsableResource]: Types.ReadRequest["type"][];
+} = {
+  Server: ["GetServer", "ListServers"],
+  Alerter: ["ListAlerters", "ListFullAlerters"],
 };
 
-function invalidateResourceReads(qc: QueryClient, resource: string) {
+function invalidateResourceReads(qc: QueryClient, resource: UsableResource) {
   return Promise.all(
-    [
-      `Get${resource}`,
-      `List${resource}s`,
-      `ListFull${resource}s`,
-      `Get${resource}sSummary`,
-    ].map((key) => qc.invalidateQueries({ queryKey: [key] })),
+    RESOURCE_READS[resource].map((key) =>
+      qc.invalidateQueries({ queryKey: [key] }),
+    ),
   );
 }
 
@@ -446,7 +444,7 @@ function resyncAfterWrite(
   // rather than by a per-resource-type write.
   if (type === "UpdateResourceMeta") {
     const target = (variables as Types.UpdateResourceMeta | undefined)?.target;
-    if (target && target.type !== "System") {
+    if (target?.type === "Server" || target?.type === "Alerter") {
       invalidateResourceReads(qc, target.type);
     }
     return;
@@ -454,19 +452,15 @@ function resyncAfterWrite(
 
   const match = RESOURCE_WRITE_REGEX.exec(type);
   if (!match) return;
-  const [, operation, resource] = match;
+  const operation = match[1];
+  const resource = match[2] as UsableResource;
 
-  // `Update<Resource>` returns exactly the `Get<Resource>` response, so the
-  // fresh config can go straight into the cache. This makes the config page
+  // `UpdateServer` returns exactly the `GetServer` response, so the fresh
+  // config can go straight into the cache. This makes the config page
   // correct on the very next render after save, without waiting on a refetch.
-  // Only `Update` - `Rename` returns an Update, and `Delete` returns the
-  // resource it just removed.
-  if (operation === "Update") {
+  if (type === "UpdateServer") {
     const id = (variables as { id?: string } | undefined)?.id;
-    const param = GET_RESOURCE_PARAM[resource as UsableResource];
-    if (id && param) {
-      qc.setQueryData([`Get${resource}`, { [param]: id }], data);
-    }
+    if (id) qc.setQueryData(["GetServer", { server: id }], data);
   }
 
   // The toast of the delete's Update names it, when the lists no

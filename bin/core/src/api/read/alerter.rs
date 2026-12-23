@@ -4,20 +4,9 @@ use komodo_client::{
 };
 use mogh_resolver::Resolve;
 
-use crate::{resource, state::all_resources_cache};
+use crate::resource;
 
 use super::{ReadArgs, list_limit};
-
-impl Resolve<ReadArgs> for GetAlerter {
-  async fn resolve(
-    self,
-    _: &ReadArgs,
-  ) -> mogh_error::Result<Alerter> {
-    let mut alerter = resource::get::<Alerter>(&self.alerter).await?;
-    resource::secrets::open_or_redact::<Alerter>(&mut alerter);
-    Ok(alerter)
-  }
-}
 
 impl Resolve<ReadArgs> for ListAlerters {
   async fn resolve(
@@ -65,18 +54,5 @@ impl Resolve<ReadArgs> for ListFullAlerters {
     .await?;
     resource::secrets::open_or_redact_list::<Alerter>(&mut resources);
     Ok(resources)
-  }
-}
-
-impl Resolve<ReadArgs> for GetAlertersSummary {
-  async fn resolve(
-    self,
-    _: &ReadArgs,
-  ) -> mogh_error::Result<GetAlertersSummaryResponse> {
-    let total = all_resources_cache().load().alerters.len();
-    let res = GetAlertersSummaryResponse {
-      total: total as u32,
-    };
-    Ok(res)
   }
 }

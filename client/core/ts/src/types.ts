@@ -317,8 +317,6 @@ export interface Alert {
 
 export type GetAlertResponse = Alert;
 
-export type GetAlerterResponse = Alerter;
-
 /** Represents the output of some command being run */
 export interface Log {
 	/** A label for the log */
@@ -375,81 +373,6 @@ export interface MonitorSettings {
 }
 
 export type GetMonitorSettingsResponse = MonitorSettings;
-
-export enum Timelength {
-	/** `1-sec` */
-	OneSecond = "1-sec",
-	/** `2-sec` */
-	TwoSeconds = "2-sec",
-	/** `3-sec` */
-	ThreeSeconds = "3-sec",
-	/** `5-sec` */
-	FiveSeconds = "5-sec",
-	/** `10-sec` */
-	TenSeconds = "10-sec",
-	/** `15-sec` */
-	FifteenSeconds = "15-sec",
-	/** `30-sec` */
-	ThirtySeconds = "30-sec",
-	/** `1-min` */
-	OneMinute = "1-min",
-	/** `2-min` */
-	TwoMinutes = "2-min",
-	/** `3-min` */
-	ThreeMinutes = "3-min",
-	/** `5-min` */
-	FiveMinutes = "5-min",
-	/** `10-min` */
-	TenMinutes = "10-min",
-	/** `15-min` */
-	FifteenMinutes = "15-min",
-	/** `30-min` */
-	ThirtyMinutes = "30-min",
-	/** `1-hr` */
-	OneHour = "1-hr",
-	/** `2-hr` */
-	TwoHours = "2-hr",
-	/** `3-hr` */
-	ThreeHours = "3-hr",
-	/** `6-hr` */
-	SixHours = "6-hr",
-	/** `8-hr` */
-	EightHours = "8-hr",
-	/** `12-hr` */
-	TwelveHours = "12-hr",
-	/** `1-day` */
-	OneDay = "1-day",
-	/** `2-day` */
-	TwoDays = "2-day",
-	/** `3-day` */
-	ThreeDays = "3-day",
-	/** `1-wk` */
-	OneWeek = "1-wk",
-	/** `2-wk` */
-	TwoWeeks = "2-wk",
-	/** `30-day` */
-	ThirtyDays = "30-day",
-}
-
-/** Info about Periphery configuration */
-export interface PeripheryInformation {
-	/** The Periphery version. */
-	version: string;
-	/**
-	 * The public key of Periphery, as it reports it (its claim): the
-	 * X25519 key alone. The key it logged in with is the Server list
-	 * item's `public_key`.
-	 */
-	public_key: string;
-	/** The rate the system stats are being polled from the system */
-	stats_polling_rate: Timelength;
-	/** Whether Periphery is successfully connected to docker daemon. */
-	docker_connected: boolean;
-	/** The host public ip, if it can be resolved. */
-	public_ip?: string;
-}
-
-export type GetPeripheryInformationResponse = PeripheryInformation;
 
 /** Current pending actions on the server. */
 export interface ServerActionState {
@@ -637,6 +560,61 @@ export interface SingleGpuUsage {
 	temperature_c?: number;
 	/** Power draw in watts, if the GPU reports it. */
 	power_w?: number;
+}
+
+export enum Timelength {
+	/** `1-sec` */
+	OneSecond = "1-sec",
+	/** `2-sec` */
+	TwoSeconds = "2-sec",
+	/** `3-sec` */
+	ThreeSeconds = "3-sec",
+	/** `5-sec` */
+	FiveSeconds = "5-sec",
+	/** `10-sec` */
+	TenSeconds = "10-sec",
+	/** `15-sec` */
+	FifteenSeconds = "15-sec",
+	/** `30-sec` */
+	ThirtySeconds = "30-sec",
+	/** `1-min` */
+	OneMinute = "1-min",
+	/** `2-min` */
+	TwoMinutes = "2-min",
+	/** `3-min` */
+	ThreeMinutes = "3-min",
+	/** `5-min` */
+	FiveMinutes = "5-min",
+	/** `10-min` */
+	TenMinutes = "10-min",
+	/** `15-min` */
+	FifteenMinutes = "15-min",
+	/** `30-min` */
+	ThirtyMinutes = "30-min",
+	/** `1-hr` */
+	OneHour = "1-hr",
+	/** `2-hr` */
+	TwoHours = "2-hr",
+	/** `3-hr` */
+	ThreeHours = "3-hr",
+	/** `6-hr` */
+	SixHours = "6-hr",
+	/** `8-hr` */
+	EightHours = "8-hr",
+	/** `12-hr` */
+	TwelveHours = "12-hr",
+	/** `1-day` */
+	OneDay = "1-day",
+	/** `2-day` */
+	TwoDays = "2-day",
+	/** `3-day` */
+	ThreeDays = "3-day",
+	/** `1-wk` */
+	OneWeek = "1-wk",
+	/** `2-wk` */
+	TwoWeeks = "2-wk",
+	/** `30-day` */
+	ThirtyDays = "30-day",
 }
 
 /** Realtime system stats data. */
@@ -1905,8 +1883,6 @@ export type ListDiskScanSummariesResponse = DiskScanSummary[];
 
 export type ListFullAlertersResponse = Alerter[];
 
-export type ListFullServersResponse = Server[];
-
 /** individual image layer information in response to ImageHistory operation */
 export interface ImageHistoryResponseItem {
 	Id: string;
@@ -2433,26 +2409,6 @@ export interface CreateOnboardingKeyResponse {
 	created: OnboardingKey;
 }
 
-/** Create a server. Response: [Server]. */
-export interface CreateServer {
-	/** The name given to newly created server. */
-	name: string;
-	/** Optional partial config to initialize the server with. */
-	config?: _PartialServerConfig;
-	/**
-	 * Initial public key to assign to Server. A key another Server
-	 * has already is refused (`409`): a Periphery is the identity of
-	 * one Server. Without one, the key of the Server's first login is
-	 * pinned.
-	 * 
-	 * Given as Periphery logs it at startup, `<public key>` or
-	 * `<public key>.<fingerprint>`: with the fingerprint of its
-	 * post-quantum key, the Server's logins have to prove both from
-	 * the first one.
-	 */
-	public_key?: string;
-}
-
 /** Configuration for a Custom alerter endpoint. */
 export interface CustomAlerterEndpoint {
 	/** The http/s endpoint to send the POST to */
@@ -2505,24 +2461,6 @@ export interface GetAlert {
 	id: string;
 }
 
-/** Get a specific alerter. Response: [Alerter]. */
-export interface GetAlerter {
-	/** Id or name */
-	alerter: string;
-}
-
-/**
- * Gets a summary of data relating to all alerters.
- * Response: [GetAlertersSummaryResponse].
- */
-export interface GetAlertersSummary {
-}
-
-/** Response for [GetAlertersSummary]. */
-export interface GetAlertersSummaryResponse {
-	total: number;
-}
-
 /**
  * Get the container log's tail, split by stdout/stderr.
  * Response: [Log].
@@ -2542,29 +2480,6 @@ export interface GetContainerLog {
 	tail: U64;
 	/** Enable `--timestamps` */
 	timestamps?: boolean;
-}
-
-/**
- * Gets a summary of data relating to all containers.
- * Response: [GetContainersSummaryResponse].
- * 
- * Pre v2.3.0, called `GetDockerContainersSummary`
- */
-export interface GetContainersSummary {
-}
-
-/** Response for [GetContainersSummary] */
-export interface GetContainersSummaryResponse {
-	/** The total number of Containers */
-	total: number;
-	/** The number of Containers with Running state */
-	running: number;
-	/** The number of Containers with Stopped or Paused or Created state */
-	stopped: number;
-	/** The number of Containers with Restarting or Dead state */
-	unhealthy: number;
-	/** The number of Containers with Unknown state */
-	unknown: number;
 }
 
 /**
@@ -2685,16 +2600,6 @@ export interface GetHistoricalServerStatsResponse {
 export interface GetMonitorSettings {
 }
 
-/**
- * Get the Periphery information of the target server,
- * including the Periphery version and public key.
- * Response: [PeripheryInformation].
- */
-export interface GetPeripheryInformation {
-	/** Id or name */
-	server: string;
-}
-
 /** Get a specific server. Response: [Server]. */
 export interface GetServer {
 	/** Id or name */
@@ -2705,39 +2610,6 @@ export interface GetServer {
 export interface GetServerActionState {
 	/** Id or name */
 	server: string;
-}
-
-/** Get the state of the target server. Response: [GetServerStateResponse]. */
-export interface GetServerState {
-	/** Id or name */
-	server: string;
-}
-
-/** The response for [GetServerState]. */
-export interface GetServerStateResponse {
-	/** The server status. */
-	status: ServerState;
-}
-
-/**
- * Gets a summary of data relating to all servers.
- * Response: [GetServersSummaryResponse].
- */
-export interface GetServersSummary {
-}
-
-/** Response for [GetServersSummary]. */
-export interface GetServersSummaryResponse {
-	/** The total number of servers. */
-	total: I64;
-	/** The number of healthy (`status: OK`) servers. */
-	healthy: I64;
-	/** The number of servers with warnings (e.g., version mismatch). */
-	warning: I64;
-	/** The number of unhealthy servers. */
-	unhealthy: I64;
-	/** The number of disabled servers. */
-	disabled: I64;
 }
 
 /**
@@ -2803,8 +2675,6 @@ export interface GetVersionResponse {
  * 
  * The answer holds the container's environment, with the secrets in
  * it.
- * 
- * Pre v2.3.0, called `InspectDockerContainer`
  */
 export interface InspectContainer {
 	/** Id or name */
@@ -2813,11 +2683,7 @@ export interface InspectContainer {
 	container: string;
 }
 
-/**
- * Inspect a container image on the server. Response: [Image].
- * 
- * Pre v2.3.0, called `InspectDockerImage`
- */
+/** Inspect a container image on the server. Response: [Image]. */
 export interface InspectImage {
 	/** Id or name */
 	server: string;
@@ -2825,11 +2691,7 @@ export interface InspectImage {
 	image: string;
 }
 
-/**
- * Inspect a container network on the server. Response: [InspectNetworkResponse].
- * 
- * Pre v2.3.0, called `InspectDockerNetwork`
- */
+/** Inspect a container network on the server. Response: [InspectNetworkResponse]. */
 export interface InspectNetwork {
 	/** Id or name */
 	server: string;
@@ -2837,11 +2699,7 @@ export interface InspectNetwork {
 	network: string;
 }
 
-/**
- * Inspect a container volume on the server. Response: [Volume].
- * 
- * Pre v2.3.0, called `InspectDockerVolume`
- */
+/** Inspect a container volume on the server. Response: [Volume]. */
 export interface InspectVolume {
 	/** Id or name */
 	server: string;
@@ -2957,8 +2815,6 @@ export enum ContainerSortBy {
 /**
  * List all containers on the target servers.
  * Response: [ListAllContainersResponse].
- * 
- * Pre v2.3.0, called `ListAllDockerContainers`
  */
 export interface ListAllContainers {
 	/** Filter by server id or name. */
@@ -3012,8 +2868,6 @@ export interface ListAllVolumes {
 /**
  * List all containers on the target server.
  * Response: [ListContainersResponse].
- * 
- * Pre v2.3.0, called `ListDockerContainers`
  */
 export interface ListContainers {
 	/** Id or name */
@@ -3065,33 +2919,7 @@ export interface ListFullAlerters {
 	limit?: U64;
 }
 
-/** List servers matching optional query. Response: [ListFullServersResponse]. */
-export interface ListFullServers {
-	/** optional structured query to filter servers. */
-	query?: ServerQuery;
-	/**
-	 * Retrieve more results by incrementing the page.
-	 * `page: 0` is default.
-	 */
-	page?: U64;
-	/**
-	 * Set the limit for number of resources per-page.
-	 * If not provided, uses the Core config
-	 * `default_pagination_limit` (default: 50).
-	 * 
-	 * Passing `limit: 0` returns all results (unlimited).
-	 * 
-	 * Note: the page logic relies on this being consistent
-	 * across queries for more pages.
-	 */
-	limit?: U64;
-}
-
-/**
- * Get image history from the server. Response: [ListImageHistoryResponse].
- * 
- * Pre v2.3.0, called `ListDockerImageHistory`
- */
+/** Get image history from the server. Response: [ListImageHistoryResponse]. */
 export interface ListImageHistory {
 	/** Id or name */
 	server: string;
@@ -3102,8 +2930,6 @@ export interface ListImageHistory {
 /**
  * List the container images locally cached on the target server.
  * Response: [ListImagesResponse].
- * 
- * Pre v2.3.0, called `ListDockerImages`
  */
 export interface ListImages {
 	/** Id or name */
@@ -3196,11 +3022,7 @@ export interface ListLoginRecordsResponse {
 	next_page?: number;
 }
 
-/**
- * List the container networks on the server. Response: [ListNetworksResponse].
- * 
- * Pre v2.3.0, called `ListDockerNetworks`
- */
+/** List the container networks on the server. Response: [ListNetworksResponse]. */
 export interface ListNetworks {
 	/** Id or name */
 	server: string;
@@ -3359,8 +3181,6 @@ export interface ListUpdatesResponse {
 /**
  * List all container volumes on the target server.
  * Response: [ListVolumesResponse].
- * 
- * Pre v2.3.0, called `ListDockerVolumes`
  */
 export interface ListVolumes {
 	/** Id or name */
@@ -3376,6 +3196,24 @@ export interface NtfyAlerterEndpoint {
 	 * SMTP must be configured on the ntfy server.
 	 */
 	email?: string;
+}
+
+/** Info about Periphery configuration */
+export interface PeripheryInformation {
+	/** The Periphery version. */
+	version: string;
+	/**
+	 * The public key of Periphery, as it reports it (its claim): the
+	 * X25519 key alone. The key it logged in with is the Server list
+	 * item's `public_key`.
+	 */
+	public_key: string;
+	/** The rate the system stats are being polled from the system */
+	stats_polling_rate: Timelength;
+	/** Whether Periphery is successfully connected to docker daemon. */
+	docker_connected: boolean;
+	/** The host public ip, if it can be resolved. */
+	public_ip?: string;
 }
 
 /**
@@ -3868,14 +3706,9 @@ export enum IanaTimezone {
 export type ReadRequest = 
 	| { type: "GetVersion", params: GetVersion }
 	| { type: "GetCoreInfo", params: GetCoreInfo }
-	| { type: "GetServersSummary", params: GetServersSummary }
 	| { type: "GetServer", params: GetServer }
-	| { type: "GetServerState", params: GetServerState }
-	| { type: "GetPeripheryInformation", params: GetPeripheryInformation }
 	| { type: "GetServerActionState", params: GetServerActionState }
 	| { type: "ListServers", params: ListServers }
-	| { type: "ListFullServers", params: ListFullServers }
-	| { type: "GetContainersSummary", params: GetContainersSummary }
 	| { type: "ListAllContainers", params: ListAllContainers }
 	| { type: "ListContainers", params: ListContainers }
 	| { type: "InspectContainer", params: InspectContainer }
@@ -3894,8 +3727,6 @@ export type ReadRequest =
 	| { type: "GetSystemStats", params: GetSystemStats }
 	| { type: "GetHistoricalServerStats", params: GetHistoricalServerStats }
 	| { type: "ListSystemProcesses", params: ListSystemProcesses }
-	| { type: "GetAlertersSummary", params: GetAlertersSummary }
-	| { type: "GetAlerter", params: GetAlerter }
 	| { type: "ListAlerters", params: ListAlerters }
 	| { type: "ListFullAlerters", params: ListFullAlerters }
 	| { type: "GetUsername", params: GetUsername }
@@ -3912,7 +3743,6 @@ export type ReadRequest =
 
 export type WriteRequest = 
 	| { type: "UpdateResourceMeta", params: UpdateResourceMeta }
-	| { type: "CreateServer", params: CreateServer }
 	| { type: "DeleteServer", params: DeleteServer }
 	| { type: "UpdateServer", params: UpdateServer }
 	| { type: "RenameServer", params: RenameServer }

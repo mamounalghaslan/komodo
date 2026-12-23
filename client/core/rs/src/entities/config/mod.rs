@@ -1,5 +1,3 @@
-use std::sync::OnceLock;
-
 use serde::{Deserialize, Serialize};
 
 #[cfg(feature = "core")]
@@ -71,12 +69,6 @@ impl Default for DatabaseConfig {
   }
 }
 
-fn default_database_config() -> &'static DatabaseConfig {
-  static DEFAULT_DATABASE_CONFIG: OnceLock<DatabaseConfig> =
-    OnceLock::new();
-  DEFAULT_DATABASE_CONFIG.get_or_init(Default::default)
-}
-
 impl DatabaseConfig {
   pub fn sanitized(&self) -> DatabaseConfig {
     DatabaseConfig {
@@ -89,10 +81,6 @@ impl DatabaseConfig {
       app_name: self.app_name.clone(),
       db_name: self.db_name.clone(),
     }
-  }
-
-  pub fn is_default(&self) -> bool {
-    self == default_database_config()
   }
 }
 

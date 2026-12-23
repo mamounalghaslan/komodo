@@ -6,10 +6,7 @@ use komodo_client::{
   entities::{
     docker::{
       DockerLists,
-      container::{
-        Container, ContainerListItem, ContainerSortBy,
-        ContainerStateStatusEnum,
-      },
+      container::{Container, ContainerListItem, ContainerSortBy},
       image::{Image, ImageHistoryResponseItem, ServerImageListItem},
       network::Network,
       volume::{ServerVolumeListItem, Volume},
@@ -31,47 +28,6 @@ use crate::{
   resource,
   state::server_status_cache,
 };
-
-impl Resolve<ReadArgs> for GetContainersSummary {
-  async fn resolve(
-    self,
-    _: &ReadArgs,
-  ) -> mogh_error::Result<GetContainersSummaryResponse> {
-    let servers =
-      resource::list_all_resources::<Server>(None, None, None)
-        .await
-        .context("failed to get servers from db")?;
-
-    let mut res = GetContainersSummaryResponse::default();
-
-    for server in servers {
-      let cache = server_status_cache()
-        .get_or_insert_default(&server.id)
-        .await;
-
-      if let Some(docker) = &cache.docker {
-        for container in &docker.containers {
-          res.total += 1;
-          match container.state {
-            ContainerStateStatusEnum::Created
-            | ContainerStateStatusEnum::Paused
-            | ContainerStateStatusEnum::Exited => res.stopped += 1,
-            ContainerStateStatusEnum::Running
-              if container.is_unhealthy() =>
-            {
-              res.unhealthy += 1
-            }
-            ContainerStateStatusEnum::Running => res.running += 1,
-            ContainerStateStatusEnum::Empty => res.unknown += 1,
-            _ => res.unhealthy += 1,
-          }
-        }
-      }
-    }
-
-    Ok(res)
-  }
-}
 
 impl Resolve<ReadArgs> for ListAllContainers {
   async fn resolve(

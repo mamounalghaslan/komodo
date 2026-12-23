@@ -140,7 +140,7 @@ pub fn warning(
   }
   names.sort();
   Some(format!(
-    "Set in the environment, but of features which v3 doesn't have, so without effect: {}",
+    "Set in the environment, but no longer settings in v3, so without effect: {}",
     names.join(", ")
   ))
 }

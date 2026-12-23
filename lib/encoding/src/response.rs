@@ -22,10 +22,6 @@ pub enum Response<T> {
 }
 
 impl<T> Response<T> {
-  pub fn into_anyhow(self) -> AnyhowResult<Option<T>> {
-    self.into()
-  }
-
   pub fn map<R>(self, map: impl FnOnce(T) -> R) -> Response<R> {
     use Response::*;
     match self {

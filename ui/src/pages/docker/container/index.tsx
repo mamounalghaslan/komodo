@@ -67,8 +67,7 @@ function ContainerInner({
   return (
     <ResourceSubPage
       entityTypeName="Container"
-      parentType="Server"
-      parentId={serverId}
+      serverId={serverId}
       name={listContainer?.name}
       icon={ICONS.Container}
       intent={intention}

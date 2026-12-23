@@ -11,23 +11,6 @@ use super::KomodoReadRequest;
 
 //
 
-/// Get a specific alerter. Response: [Alerter].
-#[typeshare]
-#[derive(Serialize, Deserialize, Debug, Clone, Resolve)]
-#[empty_traits(KomodoReadRequest)]
-#[response(GetAlerterResponse)]
-#[error(mogh_error::Error)]
-pub struct GetAlerter {
-  /// Id or name
-  #[serde(alias = "id", alias = "name")]
-  pub alerter: String,
-}
-
-#[typeshare]
-pub type GetAlerterResponse = Alerter;
-
-//
-
 /// List alerters matching optional query. Response: [ListAlertersResponse].
 #[typeshare]
 #[derive(Serialize, Deserialize, Debug, Clone, Default, Resolve)]
@@ -99,21 +82,3 @@ pub struct ListFullAlerters {
 
 #[typeshare]
 pub type ListFullAlertersResponse = Vec<Alerter>;
-
-//
-
-/// Gets a summary of data relating to all alerters.
-/// Response: [GetAlertersSummaryResponse].
-#[typeshare]
-#[derive(Serialize, Deserialize, Debug, Clone, Resolve)]
-#[empty_traits(KomodoReadRequest)]
-#[response(GetAlertersSummaryResponse)]
-#[error(mogh_error::Error)]
-pub struct GetAlertersSummary {}
-
-/// Response for [GetAlertersSummary].
-#[typeshare]
-#[derive(Serialize, Deserialize, Debug, Clone)]
-pub struct GetAlertersSummaryResponse {
-  pub total: u32,
-}
