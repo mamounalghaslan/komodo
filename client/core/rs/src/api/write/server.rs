@@ -11,22 +11,9 @@ use super::KomodoWriteRequest;
 
 //
 
-#[cfg(feature = "utoipa")]
-#[utoipa::path(
-  post,
-  path = "/CreateServer",
-  description = "Create a server.",
-  request_body(content = CreateServer),
-  responses(
-    (status = 200, description = "The new server", body = crate::entities::server::ServerSchema),
-  ),
-)]
-pub fn create_server() {}
-
 /// Create a server. Response: [Server].
 #[typeshare]
 #[derive(Serialize, Deserialize, Debug, Clone, Resolve)]
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 #[empty_traits(KomodoWriteRequest)]
 #[response(Server)]
 #[error(mogh_error::Error)]
@@ -50,58 +37,10 @@ pub struct CreateServer {
 
 //
 
-#[cfg(feature = "utoipa")]
-#[utoipa::path(
-  post,
-  path = "/CopyServer",
-  description = "Copy a server.",
-  request_body(content = CopyServer),
-  responses(
-    (status = 200, description = "The new server", body = crate::entities::server::ServerSchema),
-  ),
-)]
-pub fn copy_server() {}
-
-/// Creates a new server with given `name` and the configuration
-/// of the server at the given `id`, `address` included. The Periphery
-/// public key is never copied.
-/// Response: [Server].
-#[typeshare]
-#[derive(Serialize, Deserialize, Debug, Clone, Resolve)]
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
-#[empty_traits(KomodoWriteRequest)]
-#[response(Server)]
-#[error(mogh_error::Error)]
-pub struct CopyServer {
-  /// The name of the new server.
-  pub name: String,
-  /// The id of the server to copy.
-  pub id: String,
-  /// Initial public key to assign to Server, as
-  /// [CreateServer]'s. A key another Server has already is refused
-  /// (`409`).
-  pub public_key: Option<String>,
-}
-
-//
-
-#[cfg(feature = "utoipa")]
-#[utoipa::path(
-  post,
-  path = "/DeleteServer",
-  description = "Delete a server.",
-  request_body(content = DeleteServer),
-  responses(
-    (status = 200, description = "The deleted server", body = crate::entities::server::ServerSchema),
-  ),
-)]
-pub fn delete_server() {}
-
 /// Deletes the server at the given id, and returns the deleted server.
 /// Response: [Server]
 #[typeshare]
 #[derive(Serialize, Deserialize, Debug, Clone, Resolve)]
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 #[empty_traits(KomodoWriteRequest)]
 #[response(Server)]
 #[error(mogh_error::Error)]
@@ -111,18 +50,6 @@ pub struct DeleteServer {
 }
 
 //
-
-#[cfg(feature = "utoipa")]
-#[utoipa::path(
-  post,
-  path = "/UpdateServer",
-  description = "Update a server.",
-  request_body(content = UpdateServer),
-  responses(
-    (status = 200, description = "The updated server", body = crate::entities::server::ServerSchema),
-  ),
-)]
-pub fn update_server() {}
 
 /// Update the server at the given id, and return the updated server.
 /// Response: [Server].
@@ -134,7 +61,6 @@ pub fn update_server() {}
 /// field changes occur from out of date local state.
 #[typeshare]
 #[derive(Serialize, Deserialize, Debug, Clone, Resolve)]
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 #[empty_traits(KomodoWriteRequest)]
 #[response(Server)]
 #[error(mogh_error::Error)]
@@ -147,23 +73,10 @@ pub struct UpdateServer {
 
 //
 
-#[cfg(feature = "utoipa")]
-#[utoipa::path(
-  post,
-  path = "/RenameServer",
-  description = "Rename a server.",
-  request_body(content = RenameServer),
-  responses(
-    (status = 200, description = "The update", body = Update),
-  ),
-)]
-pub fn rename_server() {}
-
 /// Rename an Server to the given name.
 /// Response: [Update].
 #[typeshare]
 #[derive(Serialize, Deserialize, Debug, Clone, Resolve)]
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 #[empty_traits(KomodoWriteRequest)]
 #[response(Update)]
 #[error(mogh_error::Error)]
@@ -175,18 +88,6 @@ pub struct RenameServer {
 }
 
 //
-
-#[cfg(feature = "utoipa")]
-#[utoipa::path(
-  post,
-  path = "/UpdateServerPublicKey",
-  description = "Updates the Server with an explicit Public Key.",
-  request_body(content = UpdateServerPublicKey),
-  responses(
-    (status = 200, description = "The update", body = Update),
-  ),
-)]
-pub fn update_server_public_key() {}
 
 /// Updates the Server with an explicit Public Key. A key another
 /// Server has already (as its key, or the next key of its rotation)
@@ -213,7 +114,6 @@ pub fn update_server_public_key() {}
 /// Response: [Update]
 #[typeshare]
 #[derive(Serialize, Deserialize, Debug, Clone, Resolve)]
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 #[empty_traits(KomodoWriteRequest)]
 #[response(Update)]
 #[error(mogh_error::Error)]
@@ -233,23 +133,10 @@ pub struct UpdateServerPublicKey {
 
 //
 
-#[cfg(feature = "utoipa")]
-#[utoipa::path(
-  post,
-  path = "/RotateServerKeys",
-  description = "Rotate server keys.",
-  request_body(content = RotateServerKeys),
-  responses(
-    (status = 200, description = "The update", body = Update),
-  ),
-)]
-pub fn rotate_server_keys() {}
-
 /// Rotates the private / public keys for the server.
 /// Response: [Update]
 #[typeshare]
 #[derive(Serialize, Deserialize, Debug, Clone, Resolve)]
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 #[empty_traits(KomodoWriteRequest)]
 #[response(Update)]
 #[error(mogh_error::Error)]

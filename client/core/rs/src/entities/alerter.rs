@@ -14,27 +14,14 @@ use super::{
   resource::{Resource, ResourceListItem, ResourceQuery},
 };
 
-#[cfg(feature = "utoipa")]
-super::resource::alias_schema!(
-  AlerterSchema, "Alerter", Alerter,
-  deps: [AlerterConfig, ()]
-);
-
 #[typeshare]
 pub type Alerter = Resource<AlerterConfig, ()>;
 
 #[typeshare]
 pub type AlerterListItem = ResourceListItem<AlerterListItemInfo>;
 
-#[cfg(feature = "utoipa")]
-super::resource::alias_schema!(
-  AlerterListItemSchema, "AlerterListItem", AlerterListItem,
-  deps: [AlerterListItemInfo]
-);
-
 #[typeshare]
 #[derive(Serialize, Deserialize, Debug, Clone)]
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 pub struct AlerterListItemInfo {
   /// Whether alerter is enabled for sending alerts
   pub enabled: bool,
@@ -47,7 +34,6 @@ pub type _PartialAlerterConfig = PartialAlerterConfig;
 
 #[typeshare]
 #[derive(Serialize, Deserialize, Debug, Clone, Builder, Partial)]
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 #[partial_derive(Serialize, Deserialize, Debug, Clone, Default)]
 #[diff_derive(Serialize, Deserialize, Debug, Clone, Default)]
 #[partial(skip_serializing_none, from, diff)]
@@ -69,7 +55,6 @@ pub struct AlerterConfig {
   #[serde(default)]
   #[builder(default)]
   #[typeshare(serialized_as = "Vec<AlertDataVariant>")]
-  #[cfg_attr(feature = "utoipa", schema(value_type = Vec<super::alert::AlertDataVariant>))]
   pub alert_types: Vec<ListedAlertType>,
 
   /// Only send alerts on specific resources.
@@ -111,17 +96,6 @@ impl Default for AlerterConfig {
   }
 }
 
-#[cfg(feature = "utoipa")]
-impl utoipa::PartialSchema for PartialAlerterConfig {
-  fn schema()
-  -> utoipa::openapi::RefOr<utoipa::openapi::schema::Schema> {
-    utoipa::schema!(#[inline] std::collections::HashMap<String, serde_json::Value>).into()
-  }
-}
-
-#[cfg(feature = "utoipa")]
-impl utoipa::ToSchema for PartialAlerterConfig {}
-
 // ENDPOINTS
 
 #[typeshare]
@@ -129,34 +103,16 @@ impl utoipa::ToSchema for PartialAlerterConfig {}
   Debug, Clone, PartialEq, Serialize, Deserialize, EnumDiscriminants,
 )]
 #[strum_discriminants(name(AlerterEndpointVariant))]
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
-#[cfg_attr(
-  not(feature = "utoipa"),
-  strum_discriminants(derive(
-    PartialOrd,
-    Ord,
-    Hash,
-    Serialize,
-    Deserialize,
-    Display,
-    EnumString,
-    AsRefStr
-  ))
-)]
-#[cfg_attr(
-  feature = "utoipa",
-  strum_discriminants(derive(
-    PartialOrd,
-    Ord,
-    Hash,
-    Serialize,
-    Deserialize,
-    Display,
-    EnumString,
-    AsRefStr,
-    utoipa::ToSchema
-  ))
-)]
+#[strum_discriminants(derive(
+  PartialOrd,
+  Ord,
+  Hash,
+  Serialize,
+  Deserialize,
+  Display,
+  EnumString,
+  AsRefStr
+))]
 #[serde(tag = "type", content = "params")]
 pub enum AlerterEndpoint {
   /// Send alert serialized to JSON to an http endpoint.
@@ -186,7 +142,6 @@ impl Default for AlerterEndpoint {
 #[derive(
   Debug, Clone, PartialEq, Serialize, Deserialize, Builder,
 )]
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 pub struct CustomAlerterEndpoint {
   /// The http/s endpoint to send the POST to
   #[serde(default = "default_custom_url")]
@@ -211,7 +166,6 @@ fn default_custom_url() -> String {
 #[derive(
   Debug, Clone, PartialEq, Serialize, Deserialize, Builder,
 )]
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 pub struct SlackAlerterEndpoint {
   /// The Slack app webhook url
   #[serde(default = "default_slack_url")]
@@ -238,7 +192,6 @@ fn default_slack_url() -> String {
 #[derive(
   Debug, Clone, PartialEq, Serialize, Deserialize, Builder,
 )]
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 pub struct DiscordAlerterEndpoint {
   /// The Discord webhook url
   #[serde(default = "default_discord_url")]
@@ -265,7 +218,6 @@ fn default_discord_url() -> String {
 #[derive(
   Debug, Clone, PartialEq, Serialize, Deserialize, Builder,
 )]
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 pub struct NtfyAlerterEndpoint {
   /// The ntfy topic URL
   #[serde(default = "default_ntfy_url")]
@@ -295,7 +247,6 @@ fn default_ntfy_url() -> String {
 #[derive(
   Debug, Clone, PartialEq, Serialize, Deserialize, Builder,
 )]
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 pub struct PushoverAlerterEndpoint {
   /// The pushover URL including application and user tokens in parameters.
   #[serde(default = "default_pushover_url")]
@@ -321,17 +272,10 @@ fn default_pushover_url() -> String {
 #[typeshare]
 pub type AlerterQuery = ResourceQuery<AlerterQuerySpecifics>;
 
-#[cfg(feature = "utoipa")]
-super::resource::alias_schema!(
-  AlerterQuerySchema, "AlerterQuery", AlerterQuery,
-  deps: [AlerterQuerySpecifics]
-);
-
 #[typeshare]
 #[derive(
   Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize,
 )]
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 pub enum AlerterSortBy {
   /// Sort by name. Default.
   #[default]
@@ -346,7 +290,6 @@ pub enum AlerterSortBy {
 #[derive(
   Serialize, Deserialize, Debug, Clone, Default, DefaultBuilder,
 )]
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 pub struct AlerterQuerySpecifics {
   /// Filter alerters by enabled.
   /// - `None`: Don't filter by enabled

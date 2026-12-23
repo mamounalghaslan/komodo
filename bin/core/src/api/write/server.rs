@@ -347,39 +347,6 @@ impl Resolve<WriteArgs> for CreateServer {
   }
 }
 
-/// The Periphery public key isn't copied: a Periphery is the identity
-/// of one Server.
-impl Resolve<WriteArgs> for CopyServer {
-  #[instrument(
-    "CopyServer",
-    skip_all,
-    fields(
-      operator = user.id,
-      server = self.name,
-      copy_server = self.id,
-    )
-  )]
-  async fn resolve(
-    self,
-    WriteArgs { user }: &WriteArgs,
-  ) -> mogh_error::Result<Server> {
-    let info = new_server_info(
-      self.public_key.as_deref(),
-      periphery_public_keys(),
-    )?;
-    let mut source = resource::get::<Server>(&self.id).await?;
-    resource::secrets::open_or_redact::<Server>(&mut source);
-
-    resource::create::<Server>(
-      &self.name,
-      source.config.into(),
-      info,
-      user,
-    )
-    .await
-  }
-}
-
 impl Resolve<WriteArgs> for DeleteServer {
   #[instrument(
     "DeleteServer",

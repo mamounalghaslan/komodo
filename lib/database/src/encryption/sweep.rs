@@ -43,10 +43,10 @@ pub struct SealedField {
   pub shape: Shape,
 }
 
-/// The fields Core encrypts: of users, the supporter key, and the alerters' endpoint urls. The old
-/// collections of removed features hold sealed values too: those are
-/// never read or written, and stay under the key they were sealed
-/// with.
+/// The fields Core encrypts: of users, and the alerters' endpoint
+/// urls. The old collections of removed features hold sealed values
+/// too: those are never read or written, and stay under the key they
+/// were sealed with.
 pub fn registry() -> Vec<SealedField> {
   vec![
     sealed(fields::USER_TOTP_SECRET, users),
@@ -58,9 +58,6 @@ pub fn registry() -> Vec<SealedField> {
       shape: Shape::JsonOrStr,
       ..sealed(fields::USER_PASSKEY, users)
     },
-    sealed(fields::SUPPORTER_KEY, |client| {
-      client.db.collection("SupporterKey")
-    }),
     sealed(fields::ALERTER_ENDPOINT_URL, |client| {
       client.alerters.clone_with_type()
     }),
@@ -871,7 +868,6 @@ mod tests {
         fields::USER_TOTP_SECRET,
         fields::USER_TOTP_RECOVERY_CODES,
         fields::USER_PASSKEY,
-        fields::SUPPORTER_KEY,
         fields::ALERTER_ENDPOINT_URL,
       ]
     );

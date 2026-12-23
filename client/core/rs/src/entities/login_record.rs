@@ -6,7 +6,6 @@ use super::{I64, MongoId};
 /// A record of a user logging in.
 #[typeshare]
 #[derive(Serialize, Deserialize, Debug, Clone, Default)]
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 #[cfg_attr(
   feature = "mongo",
   derive(mongo_indexed::derive::MongoIndexed)
@@ -46,7 +45,6 @@ pub struct LoginRecord {
 /// How a login authenticated the user.
 #[typeshare]
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 #[serde(tag = "type", content = "data")]
 pub enum LoginRecordKind {
   /// Username and password.
@@ -81,7 +79,6 @@ impl Default for LoginRecordKind {
 #[derive(
   Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq,
 )]
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 pub enum LoginSecondFactor {
   Passkey,
   Totp,

@@ -21,7 +21,6 @@ pub mod volume;
 #[derive(
   Debug, Clone, Default, PartialEq, Serialize, Deserialize,
 )]
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 pub struct DockerLists {
   pub containers: Vec<ContainerListItem>,
   pub networks: Vec<NetworkListItem>,
@@ -34,7 +33,6 @@ pub struct DockerLists {
 #[derive(
   Debug, Clone, Default, PartialEq, Serialize, Deserialize,
 )]
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 pub struct PortBinding {
   /// Host IP address that the container's port is mapped to.
   #[serde(rename = "HostIp")]
@@ -50,7 +48,6 @@ pub struct PortBinding {
 #[derive(
   Debug, Clone, Default, PartialEq, Serialize, Deserialize,
 )]
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 pub struct GraphDriverData {
   /// Name of the storage driver.
   #[serde(default, rename = "Name")]
@@ -65,7 +62,6 @@ pub struct GraphDriverData {
 #[derive(
   Debug, Clone, Default, PartialEq, Serialize, Deserialize,
 )]
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 pub struct ContainerConfig {
   /// The hostname to use for the container, as a valid RFC 1123 hostname.
   #[serde(rename = "Hostname")]
@@ -168,7 +164,6 @@ pub struct ContainerConfig {
 #[derive(
   Debug, Clone, Default, PartialEq, Serialize, Deserialize,
 )]
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 pub struct HealthConfig {
   /// The test to perform. Possible values are:  - `[]` inherit healthcheck from image or parent image - `[\"NONE\"]` disable healthcheck - `[\"CMD\", args...]` exec arguments directly - `[\"CMD-SHELL\", command]` run command with system's default shell
   #[serde(default, rename = "Test")]
@@ -200,7 +195,6 @@ pub struct HealthConfig {
 #[derive(
   Debug, Clone, Default, PartialEq, Serialize, Deserialize,
 )]
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 pub struct ObjectVersion {
   #[serde(rename = "Index")]
   pub index: Option<U64>,
@@ -210,7 +204,6 @@ pub struct ObjectVersion {
 #[derive(
   Debug, Clone, Default, PartialEq, Serialize, Deserialize,
 )]
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 pub struct Mount {
   /// Container path.
   #[serde(rename = "Target")]
@@ -259,7 +252,6 @@ pub struct Mount {
   Ord,
   Default,
 )]
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 pub enum MountType {
   #[default]
   #[serde(rename = "bind")]
@@ -281,7 +273,6 @@ pub enum MountType {
 #[derive(
   Debug, Clone, Default, PartialEq, Serialize, Deserialize,
 )]
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 pub struct MountBindOptions {
   /// A propagation mode with the value `[r]private`, `[r]shared`, or `[r]slave`.
   #[serde(default, rename = "Propagation")]
@@ -317,7 +308,6 @@ pub struct MountBindOptions {
   Ord,
   Default,
 )]
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 pub enum MountBindOptionsPropagationEnum {
   #[default]
   #[serde(rename = "")]
@@ -341,7 +331,6 @@ pub enum MountBindOptionsPropagationEnum {
 #[derive(
   Debug, Clone, Default, PartialEq, Serialize, Deserialize,
 )]
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 pub struct MountVolumeOptions {
   /// Populate volume with data from the target.
   #[serde(rename = "NoCopy")]
@@ -364,7 +353,6 @@ pub struct MountVolumeOptions {
 #[derive(
   Debug, Clone, Default, PartialEq, Serialize, Deserialize,
 )]
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 pub struct MountVolumeOptionsDriverConfig {
   /// Name of the driver to use to create the volume.
   #[serde(rename = "Name")]
@@ -380,7 +368,6 @@ pub struct MountVolumeOptionsDriverConfig {
 #[derive(
   Debug, Clone, Default, PartialEq, Serialize, Deserialize,
 )]
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 pub struct MountTmpfsOptions {
   /// The size for the tmpfs mount in bytes.
   #[serde(rename = "SizeBytes")]
@@ -395,7 +382,6 @@ pub struct MountTmpfsOptions {
 #[derive(
   Debug, Clone, Default, PartialEq, Serialize, Deserialize,
 )]
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 pub struct ResourcesUlimits {
   /// Name of ulimit
   #[serde(rename = "Name")]
@@ -415,7 +401,6 @@ pub struct ResourcesUlimits {
 #[derive(
   Debug, Clone, Default, PartialEq, Serialize, Deserialize,
 )]
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 pub struct Topology {
   #[serde(rename = "Segments")]
   #[serde(skip_serializing_if = "Option::is_none")]

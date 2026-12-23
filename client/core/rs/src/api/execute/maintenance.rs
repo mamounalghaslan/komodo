@@ -8,18 +8,6 @@ use super::KomodoExecuteRequest;
 
 //
 
-#[cfg(feature = "utoipa")]
-#[utoipa::path(
-  post,
-  path = "/BackupCoreDatabase",
-  description = "Backs up the Komodo Core database to compressed jsonl files.",
-  request_body(content = BackupCoreDatabase),
-  responses(
-    (status = 200, description = "The update", body = Update),
-  ),
-)]
-pub fn backup_core_database() {}
-
 /// Backs up the Komodo Core database to compressed jsonl files.
 /// Response: [Update].
 ///
@@ -32,7 +20,6 @@ pub fn backup_core_database() {}
 #[derive(
   Debug, Clone, PartialEq, Serialize, Deserialize, Resolve,
 )]
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 #[empty_traits(KomodoExecuteRequest)]
 #[response(Update)]
 #[error(mogh_error::Error)]
@@ -40,43 +27,18 @@ pub struct BackupCoreDatabase {}
 
 //
 
-#[cfg(feature = "utoipa")]
-#[utoipa::path(
-  post,
-  path = "/RotateAllServerKeys",
-  description = "Rotates all connected Server keys.",
-  request_body(content = RotateAllServerKeys),
-  responses(
-    (status = 200, description = "The update", body = Update),
-  ),
-)]
-pub fn rotate_all_server_keys() {}
-
 /// Rotates all connected Server keys.
 /// Response: [Update].
 #[typeshare]
 #[derive(
   Debug, Clone, PartialEq, Serialize, Deserialize, Resolve,
 )]
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 #[empty_traits(KomodoExecuteRequest)]
 #[response(Update)]
 #[error(mogh_error::Error)]
 pub struct RotateAllServerKeys {}
 
 //
-
-#[cfg(feature = "utoipa")]
-#[utoipa::path(
-  post,
-  path = "/RotateCoreKeys",
-  description = "Rotates the Core private key, in two phases: every reachable Server's Periphery first accepts the next Core public key, then Core switches to it. Fails before anything changes while a Server is NotOk, unless `force`; a Server which can't take the next key aborts the rotation, and Core keeps its key.",
-  request_body(content = RotateCoreKeys),
-  responses(
-    (status = 200, description = "The update", body = Update),
-  ),
-)]
-pub fn rotate_core_keys() {}
 
 /// Rotates the Core private key, in two phases: every
 /// reachable Server's Periphery first accepts Core's next public key
@@ -94,7 +56,6 @@ pub fn rotate_core_keys() {}
 #[derive(
   Debug, Clone, PartialEq, Serialize, Deserialize, Resolve,
 )]
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 #[empty_traits(KomodoExecuteRequest)]
 #[response(Update)]
 #[error(mogh_error::Error)]

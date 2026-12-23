@@ -29,28 +29,6 @@ impl Resolve<WriteArgs> for CreateAlerter {
   }
 }
 
-impl Resolve<WriteArgs> for CopyAlerter {
-  #[instrument(
-    "CopyAlerter",
-    skip_all,
-    fields(
-      operator = user.id,
-      alerter = self.name,
-      copy_alerter = self.id,
-    )
-  )]
-  async fn resolve(
-    self,
-    WriteArgs { user }: &WriteArgs,
-  ) -> mogh_error::Result<Alerter> {
-    let mut source = resource::get::<Alerter>(&self.id).await?;
-    resource::secrets::open_or_redact::<Alerter>(&mut source);
-    let Alerter { config, .. } = source;
-    resource::create::<Alerter>(&self.name, config.into(), None, user)
-      .await
-  }
-}
-
 impl Resolve<WriteArgs> for DeleteAlerter {
   #[instrument(
     "DeleteAlerter",

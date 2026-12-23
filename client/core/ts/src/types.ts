@@ -2567,36 +2567,6 @@ export interface ContainerStorageStats {
 	write_size_bytes?: U64;
 }
 
-/**
- * Creates a new alerter with given `name` and the configuration
- * of the alerter at the given `id`. Response: [Alerter].
- */
-export interface CopyAlerter {
-	/** The name of the new alerter. */
-	name: string;
-	/** The id of the alerter to copy. */
-	id: string;
-}
-
-/**
- * Creates a new server with given `name` and the configuration
- * of the server at the given `id`, `address` included. The Periphery
- * public key is never copied.
- * Response: [Server].
- */
-export interface CopyServer {
-	/** The name of the new server. */
-	name: string;
-	/** The id of the server to copy. */
-	id: string;
-	/**
-	 * Initial public key to assign to Server, as
-	 * [CreateServer]'s. A key another Server has already is refused
-	 * (`409`).
-	 */
-	public_key?: string;
-}
-
 /** Create an alerter. Response: [Alerter]. */
 export interface CreateAlerter {
 	/** The name given to newly created alerter. */
@@ -2868,8 +2838,6 @@ export interface GetCoreInfoResponse {
 	monitoring_interval: Timelength;
 	/** Whether UI write access should be disabled */
 	ui_write_disabled: boolean;
-	/** Whether confirm dialog should be disabled */
-	disable_confirm_dialog: boolean;
 	/** Whether to disable websocket automatic reconnect. */
 	disable_websocket_reconnect: boolean;
 	/** TZ identifier Core is using, if manually set. */
@@ -4218,14 +4186,12 @@ export type ReadRequest =
 export type WriteRequest = 
 	| { type: "UpdateResourceMeta", params: UpdateResourceMeta }
 	| { type: "CreateServer", params: CreateServer }
-	| { type: "CopyServer", params: CopyServer }
 	| { type: "DeleteServer", params: DeleteServer }
 	| { type: "UpdateServer", params: UpdateServer }
 	| { type: "RenameServer", params: RenameServer }
 	| { type: "UpdateServerPublicKey", params: UpdateServerPublicKey }
 	| { type: "RotateServerKeys", params: RotateServerKeys }
 	| { type: "CreateAlerter", params: CreateAlerter }
-	| { type: "CopyAlerter", params: CopyAlerter }
 	| { type: "DeleteAlerter", params: DeleteAlerter }
 	| { type: "UpdateAlerter", params: UpdateAlerter }
 	| { type: "RenameAlerter", params: RenameAlerter }

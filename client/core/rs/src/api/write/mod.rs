@@ -1,6 +1,3 @@
-#[cfg(feature = "utoipa")]
-pub mod openapi;
-
 mod alert;
 mod alerter;
 mod onboarding_key;

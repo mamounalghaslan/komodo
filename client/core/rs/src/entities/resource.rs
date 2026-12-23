@@ -13,59 +13,8 @@ use crate::{
 
 use super::ResourceTargetVariant;
 
-/// Generates a utoipa schema type for a type alias of a generic type,
-/// eg. `Server = Resource<ServerConfig, ServerInfo>`.
-///
-/// Utoipa's default handling resolves alias schema names at runtime using
-/// [`std::any::type_name`], which erases aliases and strips generics. All
-/// aliases of the same generic type therefore collapse into a single
-/// wrongly-named component (eg. `Resource`), with one arbitrary winner.
-/// The generated type pins the component name to the alias name, delegates
-/// the schema content to the alias itself (which composes generics
-/// correctly), and registers the generic argument schemas, which utoipa's
-/// derived `schemas()` skips.
-#[cfg(feature = "utoipa")]
-macro_rules! alias_schema {
-  ($name:ident, $alias_name:literal, $target:ty $(, deps: [$($dep:ty),* $(,)?])?) => {
-    #[doc = concat!("utoipa schema for [", $alias_name, "], with the correct component name and generics.")]
-    pub struct $name;
-
-    impl utoipa::PartialSchema for $name {
-      fn schema() -> utoipa::openapi::RefOr<utoipa::openapi::schema::Schema>
-      {
-        <$target as utoipa::PartialSchema>::schema()
-      }
-    }
-
-    impl utoipa::ToSchema for $name {
-      fn name() -> std::borrow::Cow<'static, str> {
-        std::borrow::Cow::Borrowed($alias_name)
-      }
-      fn schemas(
-        schemas: &mut Vec<(
-          String,
-          utoipa::openapi::RefOr<utoipa::openapi::schema::Schema>,
-        )>,
-      ) {
-        $($(
-          schemas.push((
-            <$dep as utoipa::ToSchema>::name().to_string(),
-            <$dep as utoipa::PartialSchema>::schema(),
-          ));
-          <$dep as utoipa::ToSchema>::schemas(schemas);
-        )*)?
-        <$target as utoipa::ToSchema>::schemas(schemas);
-      }
-    }
-  };
-}
-
-#[cfg(feature = "utoipa")]
-pub(crate) use alias_schema;
-
 #[typeshare]
 #[derive(Debug, Clone, Serialize, Deserialize, Builder)]
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 pub struct Resource<Config, Info: Default = ()>
 where
   Config: Default,
@@ -80,7 +29,6 @@ where
     with = "bson::serde_helpers::hex_string_as_object_id"
   )]
   #[builder(setter(skip))]
-  #[cfg_attr(feature = "utoipa", schema(value_type = crate::entities::MongoIdObj))]
   pub id: MongoId,
 
   /// The resource name.
@@ -123,7 +71,6 @@ impl<C: Default, I: Default> Default for Resource<C, I> {
 
 #[typeshare]
 #[derive(Serialize, Deserialize, Debug, Clone)]
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 pub struct ResourceListItem<Info> {
   /// The resource id
   pub id: String,
@@ -141,7 +88,6 @@ pub struct ResourceListItem<Info> {
 #[derive(
   Serialize, Deserialize, Debug, Clone, Default, DefaultBuilder,
 )]
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 pub struct ResourceQuery<T: Default> {
   /// List of search terms. Names must contain
   /// all terms to match.

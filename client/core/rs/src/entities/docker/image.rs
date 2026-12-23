@@ -11,7 +11,6 @@ use super::GraphDriverData;
 #[derive(
   Debug, Clone, Default, PartialEq, Serialize, Deserialize,
 )]
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 pub struct ImageListItem {
   /// ID is the content-addressable ID of an image.
   /// This identifier is a content-addressable digest calculated from the image's configuration (which includes the digests of layers used by the image).
@@ -44,7 +43,6 @@ pub struct ImageListItem {
 #[derive(
   Debug, Clone, Default, PartialEq, Serialize, Deserialize,
 )]
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 pub struct ServerImageListItem {
   pub server_id: String,
   pub server_name: String,
@@ -66,7 +64,6 @@ pub struct ServerImageListItem {
 #[derive(
   Debug, Clone, Default, PartialEq, Serialize, Deserialize,
 )]
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 pub struct Image {
   /// ID is the content-addressable ID of an image.  This identifier is a content-addressable digest calculated from the image's configuration (which includes the digests of layers used by the image).  Note that this digest differs from the `RepoDigests` below, which holds digests of image manifests that reference the image.
   #[serde(rename = "Id")]
@@ -138,7 +135,6 @@ pub struct Image {
 #[derive(
   Debug, Clone, Default, PartialEq, Serialize, Deserialize,
 )]
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 pub struct OciDescriptor {
   /// The media type of the object this schema refers to.
   #[serde(rename = "mediaType")]
@@ -177,7 +173,6 @@ pub struct OciDescriptor {
 #[derive(
   Debug, Clone, Default, PartialEq, Serialize, Deserialize,
 )]
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 pub struct OciPlatform {
   /// The CPU architecture, for example `amd64` or `ppc64`.
   #[serde(rename = "architecture")]
@@ -203,7 +198,6 @@ pub struct OciPlatform {
 #[derive(
   Debug, Clone, Default, PartialEq, Serialize, Deserialize,
 )]
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 pub struct ImageManifestSummary {
   /// ID is the content-addressable ID of an image and is the same as the digest of the image manifest.
   #[serde(rename = "ID")]
@@ -234,7 +228,6 @@ pub struct ImageManifestSummary {
 #[derive(
   Debug, Clone, Default, PartialEq, Serialize, Deserialize,
 )]
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 pub struct ImageManifestSummarySize {
   /// Total is the total size (in bytes) of all the locally present data (both distributable and non-distributable) that's related to this manifest and its children. This equal to the sum of [Content] size AND all the sizes in the [Size] struct present in the Kind-specific data struct. For example, for an image kind (Kind == \"image\") this would include the size of the image content and unpacked image snapshots ([Size.Content] + [ImageData.Size.Unpacked]).
   #[serde(rename = "Total")]
@@ -258,7 +251,6 @@ pub struct ImageManifestSummarySize {
   Ord,
   Default,
 )]
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 pub enum ImageManifestSummaryKindEnum {
   #[default]
   #[serde(rename = "")]
@@ -276,7 +268,6 @@ pub enum ImageManifestSummaryKindEnum {
 #[derive(
   Debug, Clone, Default, PartialEq, Serialize, Deserialize,
 )]
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 pub struct ImageManifestSummaryImageData {
   /// OCI platform of the image. This will be the platform specified in the manifest descriptor from the index/manifest list. If it's not available, it will be obtained from the image config.
   #[serde(rename = "Platform")]
@@ -294,7 +285,6 @@ pub struct ImageManifestSummaryImageData {
 #[derive(
   Debug, Clone, Default, PartialEq, Serialize, Deserialize,
 )]
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 pub struct ImageManifestSummaryImageDataSize {
   /// Unpacked is the size (in bytes) of the locally unpacked (uncompressed) image content that's directly usable by the containers running this image. It's independent of the distributable content - e.g. the image might still have an unpacked data that's still used by some container even when the distributable/compressed content is already gone.
   #[serde(rename = "Unpacked")]
@@ -306,7 +296,6 @@ pub struct ImageManifestSummaryImageDataSize {
 #[derive(
   Debug, Clone, Default, PartialEq, Serialize, Deserialize,
 )]
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 pub struct ImageManifestSummaryAttestationData {
   /// The digest of the image manifest that this attestation is for.
   #[serde(rename = "For")]
@@ -318,7 +307,6 @@ pub struct ImageManifestSummaryAttestationData {
 #[derive(
   Debug, Clone, Default, PartialEq, Serialize, Deserialize,
 )]
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 pub struct ImageConfig {
   /// The user that commands are run as inside the container.
   #[serde(rename = "User")]
@@ -377,7 +365,6 @@ pub struct ImageConfig {
 #[derive(
   Debug, Clone, Default, PartialEq, Serialize, Deserialize,
 )]
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 pub struct ImageInspectRootFs {
   #[serde(default, rename = "Type")]
   pub typ: String,
@@ -391,7 +378,6 @@ pub struct ImageInspectRootFs {
 #[derive(
   Debug, Clone, Default, PartialEq, Serialize, Deserialize,
 )]
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 pub struct ImageInspectMetadata {
   /// Date and time at which the image was last tagged in [RFC 3339](https://www.ietf.org/rfc/rfc3339.txt) format with nano-seconds.  This information is only available if the image was tagged locally, and omitted otherwise.
   #[serde(rename = "LastTagTime")]
@@ -403,7 +389,6 @@ pub struct ImageInspectMetadata {
 #[derive(
   Debug, Clone, Default, PartialEq, Serialize, Deserialize,
 )]
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 pub struct ImageHistoryResponseItem {
   #[serde(rename = "Id")]
   pub id: String,

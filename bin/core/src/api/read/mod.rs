@@ -209,7 +209,6 @@ impl Resolve<ReadArgs> for GetCoreInfo {
       title: config.title.clone(),
       monitoring_interval: config.monitoring_interval,
       ui_write_disabled: config.ui_write_disabled,
-      disable_confirm_dialog: config.disable_confirm_dialog,
       disable_websocket_reconnect: config.disable_websocket_reconnect,
       timezone: config.timezone.clone(),
       default_pagination_limit: config.default_pagination_limit,

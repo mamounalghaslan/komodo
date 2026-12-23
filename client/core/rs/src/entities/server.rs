@@ -18,27 +18,14 @@ use super::{
   resource::{AddFilters, Resource, ResourceListItem, ResourceQuery},
 };
 
-#[cfg(feature = "utoipa")]
-super::resource::alias_schema!(
-  ServerSchema, "Server", Server,
-  deps: [ServerConfig, ServerInfo]
-);
-
 #[typeshare]
 pub type Server = Resource<ServerConfig, ServerInfo>;
 
 #[typeshare]
 pub type ServerListItem = ResourceListItem<ServerListItemInfo>;
 
-#[cfg(feature = "utoipa")]
-super::resource::alias_schema!(
-  ServerListItemSchema, "ServerListItem", ServerListItem,
-  deps: [ServerListItemInfo]
-);
-
 #[typeshare]
 #[derive(Debug, Clone, Serialize, Deserialize)]
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 pub struct ServerListItemInfo {
   /// The server's state.
   pub state: ServerState,
@@ -81,7 +68,6 @@ pub struct ServerListItemInfo {
 
 #[typeshare]
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 pub struct ServerInfo {
   /// If a Periphery fails to authenticate to Core
   /// for a disconnected server with invalid Periphery public key,
@@ -129,7 +115,6 @@ pub type _PartialServerConfig = PartialServerConfig;
 /// Server configuration.
 #[typeshare]
 #[derive(Serialize, Deserialize, Debug, Clone, Builder, Partial)]
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 #[partial_derive(Serialize, Deserialize, Debug, Clone, Default)]
 #[diff_derive(Serialize, Deserialize, Debug, Clone, Default)]
 #[partial(skip_serializing_none, from, diff)]
@@ -256,21 +241,9 @@ impl Default for ServerConfig {
   }
 }
 
-#[cfg(feature = "utoipa")]
-impl utoipa::PartialSchema for PartialServerConfig {
-  fn schema()
-  -> utoipa::openapi::RefOr<utoipa::openapi::schema::Schema> {
-    utoipa::schema!(#[inline] std::collections::HashMap<String, serde_json::Value>).into()
-  }
-}
-
-#[cfg(feature = "utoipa")]
-impl utoipa::ToSchema for PartialServerConfig {}
-
 /// Info about Periphery configuration
 #[typeshare]
 #[derive(Serialize, Deserialize, Default, Debug, Clone)]
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 pub struct PeripheryInformation {
   /// The Periphery version.
   pub version: String,
@@ -289,7 +262,6 @@ pub struct PeripheryInformation {
 /// Current pending actions on the server.
 #[typeshare]
 #[derive(Debug, Clone, Copy, Default, Serialize, Deserialize)]
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 pub struct ServerActionState {
   /// Server currently scanning its disk.
   pub scanning_disk: bool,
@@ -312,7 +284,6 @@ pub struct ServerActionState {
   Serialize,
   Deserialize,
 )]
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 #[strum(serialize_all = "kebab-case")]
 pub enum ServerState {
   /// Server health check passing.
@@ -328,17 +299,10 @@ pub enum ServerState {
 #[typeshare]
 pub type ServerQuery = ResourceQuery<ServerQuerySpecifics>;
 
-#[cfg(feature = "utoipa")]
-super::resource::alias_schema!(
-  ServerQuerySchema, "ServerQuery", ServerQuery,
-  deps: [ServerQuerySpecifics]
-);
-
 #[typeshare]
 #[derive(
   Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize,
 )]
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 pub enum ServerSortBy {
   /// Sort by name. Default.
   #[default]
@@ -367,7 +331,6 @@ pub enum ServerSortBy {
 
 #[typeshare]
 #[derive(Serialize, Deserialize, Debug, Clone, Default)]
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 pub struct ServerQuerySpecifics {
   /// Query only for Servers matching these states.
   /// If empty, does not filter by state.

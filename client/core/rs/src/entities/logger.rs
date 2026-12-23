@@ -39,7 +39,6 @@ pub const LOG_APP: LogApp<'static> = LogApp {
     "mogh_pki",
     "mogh_server",
     "mogh_auth_server",
-    "mogh_supporter",
     // The server errors whose details are hidden from clients
     // (mogh_error's `hide_server_error_details`).
     "mogh_error",
@@ -83,7 +82,6 @@ mod tests {
       "mogh_pki",
       "mogh_server",
       "mogh_auth_server",
-      "mogh_supporter",
       "mogh_error",
       "mogh_request_ip",
     ] {

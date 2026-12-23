@@ -9,16 +9,10 @@ repository.workspace = true
 
 # See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
 
-# docs.rs builds the default features, without the Core / Periphery
-# config modules which the docs link to as the configuration reference.
-[package.metadata.docs.rs]
-features = ["core", "periphery"]
-
 [features]
 mongo = ["dep:mongo_indexed"]
-utoipa = ["dep:utoipa", "mogh_auth_client/utoipa", "mogh_error/utoipa"]
 svi = ["dep:svi"]
-core = ["mongo", "utoipa", "svi", "dep:mogh_server"]
+core = ["mongo", "svi", "dep:mogh_server"]
 periphery = ["dep:clap", "dep:tracing", "dep:mogh_pki", "mogh_pki/cli", "dep:mogh_request_ip", "svi", "dep:mogh_server"]
 
 [dependencies]
@@ -36,7 +30,6 @@ mogh_logger.workspace = true
 partial_derive2.workspace = true
 mogh_resolver.workspace = true
 # external
-utoipa = { workspace = true, optional = true }
 derive_builder.workspace = true
 serde_json.workspace = true
 typeshare.workspace = true

@@ -39,11 +39,6 @@ pub const USER_TOTP_RECOVERY_CODES: FieldId =
 pub const USER_PASSKEY: FieldId =
   FieldId::new("User", "passkey.passkey");
 
-/// The Mogh supporter key a super admin set in the UI: one
-/// document, holding the key's instance private key.
-pub const SUPPORTER_KEY: FieldId =
-  FieldId::new("SupporterKey", "key");
-
 pub const ALERTER_ENDPOINT_URL: FieldId =
   FieldId::new("Alerter", "config.endpoint.params.url");
 

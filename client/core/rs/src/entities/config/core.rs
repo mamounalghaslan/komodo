@@ -208,10 +208,6 @@ pub struct CoreConfig {
   #[serde(default)]
   pub ui_write_disabled: bool,
 
-  /// Disable the popup confirm dialogs. All buttons will just be double click.
-  #[serde(default)]
-  pub disable_confirm_dialog: bool,
-
   /// Disable the UI websocket from automatically reconnecting.
   #[serde(default)]
   pub disable_websocket_reconnect: bool,
@@ -395,15 +391,6 @@ pub struct CoreConfig {
   /// 'none'; base-uri 'self'; frame-ancestors 'self'; form-action
   /// 'self'`. With `default-src 'self'` alone (the example given
   /// before), the UI renders unstyled.
-  ///
-  /// The API docs page (`/docs`) is answered with this policy plus
-  /// the sources it loads (mogh_server's
-  /// `docs_content_security_policy`: `script-src 'self'
-  /// https://cdn.jsdelivr.net/npm/@scalar/; font-src 'self'
-  /// https://fonts.scalar.com`), the other pages with the policy as
-  /// it is. A policy setting `script-src` / `font-src` itself keeps
-  /// them on that page too, so it names those sources there for
-  /// `/docs` to work.
   #[serde(default)]
   pub content_security_policy: String,
 
@@ -631,7 +618,6 @@ impl Default for CoreConfig {
       timezone: Default::default(),
       default_pagination_limit: default_default_pagination_limit(),
       ui_write_disabled: Default::default(),
-      disable_confirm_dialog: Default::default(),
       disable_websocket_reconnect: Default::default(),
       first_server_address: Default::default(),
       first_server_name: Default::default(),
@@ -740,7 +726,6 @@ impl CoreConfig {
       unsafe_unsanitized_startup_config: config
         .unsafe_unsanitized_startup_config,
       ui_write_disabled: config.ui_write_disabled,
-      disable_confirm_dialog: config.disable_confirm_dialog,
       disable_websocket_reconnect: config.disable_websocket_reconnect,
       lock_login_credentials_for: config.lock_login_credentials_for,
       local_auth: config.local_auth,

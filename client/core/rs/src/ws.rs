@@ -5,7 +5,6 @@ use typeshare::typeshare;
 /// The first message a client sends on a websocket of Core.
 #[typeshare]
 #[derive(Debug, Clone, Serialize, Deserialize)]
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 #[serde(tag = "type", content = "params")]
 pub enum WsLoginMessage {
   /// The login token of the UI.

@@ -28,7 +28,6 @@ mod recovery;
 mod resource;
 mod startup;
 mod state;
-mod supporter;
 
 async fn app() -> anyhow::Result<()> {
   let config = core_config();
@@ -115,14 +114,6 @@ async fn app() -> anyhow::Result<()> {
     startup::upgrade_to_v3()
       .await
       .context("[FATAL] Failed to upgrade the database")?;
-    // The supporter key in use: the one a super admin stored from the
-    // UI, if any. Komodo's config sets none (supporter.rs gives no
-    // `supporter_config_key`), so there is nothing to fall back to.
-    // Logged, with what the badge shows. The stored branding is
-    // loaded with it.
-    mogh_supporter::server::init::<auth::KomodoAuthImpl>()
-      .await
-      .context("[FATAL] Failed to load the supporter key")?;
     // Run after db connection.
     startup::on_startup().await;
 

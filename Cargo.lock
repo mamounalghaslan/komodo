@@ -1295,7 +1295,6 @@ dependencies = [
  "mongo_indexed",
  "mongodb",
  "mungos",
- "regex",
  "rustls",
  "serde_json",
  "sha2 0.11.3",
@@ -2684,7 +2683,6 @@ dependencies = [
  "svi",
  "tracing",
  "typeshare-annotation",
- "utoipa",
 ]
 
 [[package]]
@@ -2721,7 +2719,6 @@ dependencies = [
  "mogh_resolver",
  "mogh_secret_file",
  "mogh_server",
- "mogh_supporter",
  "partial_derive2",
  "periphery_client",
  "reqwest",
@@ -2742,7 +2739,6 @@ dependencies = [
  "typeshare-annotation",
  "url",
  "urlencoding",
- "utoipa",
  "uuid",
  "zeroize",
 ]
@@ -3236,46 +3232,16 @@ dependencies = [
  "axum",
  "axum-server",
  "data-encoding",
- "flate2",
  "http-body",
  "hyper-util",
  "mogh_request_ip",
  "rustls",
- "serde",
- "serde_json",
  "sha2 0.11.3",
  "tokio",
  "tower-http 0.7.1",
  "tower-sessions",
  "tracing",
  "url",
-]
-
-[[package]]
-name = "mogh_supporter"
-version = "7.0.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "15ff3d3b195af64c7c85f2fe3d2e44755bf870f5a13c911018db336790d7f12f"
-dependencies = [
- "anyhow",
- "arc-swap",
- "axum",
- "data-encoding",
- "ed25519-dalek",
- "mogh_auth_server",
- "mogh_error",
- "mogh_pki",
- "mogh_request_ip",
- "mogh_resolver",
- "serde",
- "serde_json",
- "sha2 0.11.3",
- "strum",
- "thiserror 2.0.21",
- "tokio",
- "tracing",
- "typeshare-annotation",
- "zeroize",
 ]
 
 [[package]]

@@ -70,7 +70,6 @@ export type WriteResponses = {
 
   // ==== SERVER ====
   CreateServer: Types.Server;
-  CopyServer: Types.Server;
   DeleteServer: Types.Server;
   UpdateServer: Types.Server;
   RenameServer: Types.Update;
@@ -79,7 +78,6 @@ export type WriteResponses = {
 
   // ==== ALERTER ====
   CreateAlerter: Types.Alerter;
-  CopyAlerter: Types.Alerter;
   DeleteAlerter: Types.Alerter;
   UpdateAlerter: Types.Alerter;
   RenameAlerter: Types.Update;

@@ -241,7 +241,6 @@ mod tests {
     "KOMODO_DEFAULT_PAGINATION_LIMIT" = "25" => |c| c.default_pagination_limit == 25;
     "KOMODO_UI_WRITE_DISABLED" = "true" => |c| c.ui_write_disabled;
     "KOMODO_LOCK_LOGIN_CREDENTIALS_FOR" = "demo, admin" => |c| c.lock_login_credentials_for == ["demo", "admin"];
-    "KOMODO_DISABLE_CONFIRM_DIALOG" = "true" => |c| c.disable_confirm_dialog;
     "KOMODO_DISABLE_WEBSOCKET_RECONNECT" = "true" => |c| c.disable_websocket_reconnect;
     "KOMODO_LOCAL_AUTH" = "true" => |c| c.local_auth;
     "KOMODO_MIN_PASSWORD_LENGTH" = "12" => |c| c.min_password_length == 12;

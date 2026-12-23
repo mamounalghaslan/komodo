@@ -61,7 +61,6 @@ pub type _Serror = Serror;
 #[derive(
   Debug, Clone, Default, PartialEq, Serialize, Deserialize,
 )]
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 pub struct NoData {}
 
 pub trait MergePartial: Sized {
@@ -102,7 +101,6 @@ pub fn komodo_timestamp() -> i64 {
 
 #[typeshare]
 #[derive(Serialize, Deserialize, Debug, Clone)]
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 pub struct MongoIdObj {
   #[serde(rename = "$oid")]
   pub oid: String,
@@ -110,7 +108,6 @@ pub struct MongoIdObj {
 
 #[typeshare]
 #[derive(Debug, Clone, Serialize, Deserialize)]
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 pub struct __Serror {
   pub error: String,
   pub trace: Vec<String>,
@@ -118,7 +115,6 @@ pub struct __Serror {
 
 #[typeshare]
 #[derive(Serialize, Debug, Clone, Copy, Default, PartialEq)]
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 pub struct Version {
   pub major: i32,
   pub minor: i32,
@@ -238,7 +234,6 @@ impl Version {
 /// Represents a scheduled maintenance window
 #[typeshare]
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 pub struct MaintenanceWindow {
   /// Name for the maintenance window (required)
   pub name: String,
@@ -292,7 +287,6 @@ fn default_enabled() -> bool {
   Display,
   EnumString,
 )]
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 #[serde(rename_all = "snake_case")]
 #[strum(serialize_all = "snake_case")]
 pub enum Timelength {
@@ -427,7 +421,6 @@ impl TryInto<async_timing_util::Timelength> for Timelength {
   Serialize,
   Deserialize,
 )]
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 pub enum DayOfWeek {
   #[default]
   #[serde(alias = "monday", alias = "Mon", alias = "mon")]
@@ -508,7 +501,6 @@ pub enum DayOfWeek {
   Serialize,
   Deserialize,
 )]
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 pub enum MaintenanceScheduleType {
   /// Daily at the specified time
   #[default]
@@ -538,7 +530,6 @@ pub enum MaintenanceScheduleType {
   Serialize,
   Deserialize,
 )]
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 pub enum IanaTimezone {
   /// UTC−12:00
   #[serde(rename = "Etc/GMT+12")]
@@ -751,7 +742,6 @@ pub enum IanaTimezone {
   EnumString,
   AsRefStr,
 )]
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 pub enum Operation {
   // do nothing
   #[default]
@@ -805,7 +795,6 @@ pub enum Operation {
   Clone,
   Copy,
 )]
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 pub enum SearchCombinator {
   #[default]
   Or,
@@ -825,34 +814,16 @@ pub enum SearchCombinator {
   EnumDiscriminants,
 )]
 #[strum_discriminants(name(ResourceTargetVariant))]
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
-#[cfg_attr(
-  not(feature = "utoipa"),
-  strum_discriminants(derive(
-    PartialOrd,
-    Ord,
-    Hash,
-    Serialize,
-    Deserialize,
-    Display,
-    EnumString,
-    AsRefStr
-  ))
-)]
-#[cfg_attr(
-  feature = "utoipa",
-  strum_discriminants(derive(
-    PartialOrd,
-    Ord,
-    Hash,
-    Serialize,
-    Deserialize,
-    Display,
-    EnumString,
-    AsRefStr,
-    utoipa::ToSchema
-  ))
-)]
+#[strum_discriminants(derive(
+  PartialOrd,
+  Ord,
+  Hash,
+  Serialize,
+  Deserialize,
+  Display,
+  EnumString,
+  AsRefStr
+))]
 #[serde(tag = "type", content = "id")]
 pub enum ResourceTarget {
   System(String),

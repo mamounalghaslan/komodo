@@ -8,25 +8,12 @@ use super::KomodoWriteRequest;
 
 //
 
-#[cfg(feature = "utoipa")]
-#[utoipa::path(
-  post,
-  path = "/UpdateResourceMeta",
-  description = "Update a resource's common meta fields.",
-  request_body(content = UpdateResourceMeta),
-  responses(
-    (status = 200, description = "Resource meta updated.", body = UpdateResourceMetaResponse),
-  ),
-)]
-pub fn update_resource_meta() {}
-
 /// Update a resources common meta fields.
 /// - description
 ///
 /// Response: [NoData].
 #[typeshare]
 #[derive(Serialize, Deserialize, Debug, Clone, Resolve)]
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 #[empty_traits(KomodoWriteRequest)]
 #[response(UpdateResourceMetaResponse)]
 #[error(mogh_error::Error)]

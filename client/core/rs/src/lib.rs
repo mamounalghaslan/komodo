@@ -10,6 +10,3 @@ pub mod deserializers;
 pub mod entities;
 pub mod parsers;
 pub mod ws;
-
-#[cfg(feature = "utoipa")]
-pub mod openapi;

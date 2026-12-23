@@ -23,25 +23,12 @@ use super::KomodoReadRequest;
 
 //
 
-#[cfg(feature = "utoipa")]
-#[utoipa::path(
-  post,
-  path = "/GetContainersSummary",
-  description = "Gets a summary of data relating to all containers.",
-  request_body(content = GetContainersSummary),
-  responses(
-    (status = 200, description = "The containers summary", body = GetContainersSummaryResponse),
-  ),
-)]
-pub fn get_containers_summary() {}
-
 /// Gets a summary of data relating to all containers.
 /// Response: [GetContainersSummaryResponse].
 ///
 /// Pre v2.3.0, called `GetDockerContainersSummary`
 #[typeshare]
 #[derive(Serialize, Deserialize, Debug, Clone, Resolve)]
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 #[empty_traits(KomodoReadRequest)]
 #[response(GetContainersSummaryResponse)]
 #[error(mogh_error::Error)]
@@ -50,7 +37,6 @@ pub struct GetContainersSummary {}
 /// Response for [GetContainersSummary]
 #[typeshare]
 #[derive(Serialize, Deserialize, Debug, Clone, Default)]
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 pub struct GetContainersSummaryResponse {
   /// The total number of Containers
   pub total: u32,
@@ -66,25 +52,12 @@ pub struct GetContainersSummaryResponse {
 
 //
 
-#[cfg(feature = "utoipa")]
-#[utoipa::path(
-  post,
-  path = "/ListAllContainers",
-  description = "List all containers on the target servers.",
-  request_body(content = ListAllContainers),
-  responses(
-    (status = 200, description = "The list of containers", body = [ContainerListItem]),
-  ),
-)]
-pub fn list_all_containers() {}
-
 /// List all containers on the target servers.
 /// Response: [ListAllContainersResponse].
 ///
 /// Pre v2.3.0, called `ListAllDockerContainers`
 #[typeshare]
 #[derive(Serialize, Deserialize, Debug, Clone, Resolve)]
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 #[empty_traits(KomodoReadRequest)]
 #[response(ListAllContainersResponse)]
 #[error(mogh_error::Error)]
@@ -132,25 +105,12 @@ pub type ListAllContainersResponse = Vec<ContainerListItem>;
 
 //
 
-#[cfg(feature = "utoipa")]
-#[utoipa::path(
-  post,
-  path = "/ListContainers",
-  description = "List all containers on the target server.",
-  request_body(content = ListContainers),
-  responses(
-    (status = 200, description = "The list of containers", body = [ContainerListItem]),
-  ),
-)]
-pub fn list_containers() {}
-
 /// List all containers on the target server.
 /// Response: [ListContainersResponse].
 ///
 /// Pre v2.3.0, called `ListDockerContainers`
 #[typeshare]
 #[derive(Serialize, Deserialize, Debug, Clone, Resolve)]
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 #[empty_traits(KomodoReadRequest)]
 #[response(ListContainersResponse)]
 #[error(mogh_error::Error)]
@@ -165,18 +125,6 @@ pub type ListContainersResponse = Vec<ContainerListItem>;
 
 //
 
-#[cfg(feature = "utoipa")]
-#[utoipa::path(
-  post,
-  path = "/InspectContainer",
-  description = "Inspect a container on the server.",
-  request_body(content = InspectContainer),
-  responses(
-    (status = 200, description = "The container", body = InspectContainerResponse),
-  ),
-)]
-pub fn inspect_container() {}
-
 /// Inspect a container on the server. Response: [Container].
 ///
 /// The answer holds the container's environment, with the secrets in
@@ -185,7 +133,6 @@ pub fn inspect_container() {}
 /// Pre v2.3.0, called `InspectDockerContainer`
 #[typeshare]
 #[derive(Serialize, Deserialize, Debug, Clone, Resolve)]
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 #[empty_traits(KomodoReadRequest)]
 #[response(InspectContainerResponse)]
 #[error(mogh_error::Error)]
@@ -202,25 +149,12 @@ pub type InspectContainerResponse = Container;
 
 //
 
-#[cfg(feature = "utoipa")]
-#[utoipa::path(
-  post,
-  path = "/GetContainerLog",
-  description = "Get the container log's tail, split by stdout/stderr.",
-  request_body(content = GetContainerLog),
-  responses(
-    (status = 200, description = "The container log", body = GetContainerLogResponse),
-  ),
-)]
-pub fn get_container_log() {}
-
 /// Get the container log's tail, split by stdout/stderr.
 /// Response: [Log].
 ///
 /// Note. This call will hit the underlying server directly for most up to date log.
 #[typeshare]
 #[derive(Serialize, Deserialize, Debug, Clone, Resolve)]
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 #[empty_traits(KomodoReadRequest)]
 #[response(GetContainerLogResponse)]
 #[error(mogh_error::Error)]
@@ -249,18 +183,6 @@ pub type GetContainerLogResponse = Log;
 
 //
 
-#[cfg(feature = "utoipa")]
-#[utoipa::path(
-  post,
-  path = "/SearchContainerLog",
-  description = "Search the container log's tail using `grep`.",
-  request_body(content = SearchContainerLog),
-  responses(
-    (status = 200, description = "The search results", body = SearchContainerLogResponse),
-  ),
-)]
-pub fn search_container_log() {}
-
 /// Search the last 5000 lines of the container's log. The lines found
 /// go to stdout, those the container wrote to its stderr, too. What
 /// there is to say about the search goes to stderr, eg. that a term was
@@ -270,7 +192,6 @@ pub fn search_container_log() {}
 /// Note. This call will hit the underlying server directly for most up to date log.
 #[typeshare]
 #[derive(Serialize, Deserialize, Debug, Clone, Resolve)]
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 #[empty_traits(KomodoReadRequest)]
 #[response(SearchContainerLogResponse)]
 #[error(mogh_error::Error)]
@@ -303,24 +224,11 @@ pub type SearchContainerLogResponse = Log;
 
 //
 
-#[cfg(feature = "utoipa")]
-#[utoipa::path(
-  post,
-  path = "/ListNetworks",
-  description = "List the container networks on the server.",
-  request_body(content = ListNetworks),
-  responses(
-    (status = 200, description = "The list of networks", body = [NetworkListItem]),
-  ),
-)]
-pub fn list_networks() {}
-
 /// List the container networks on the server. Response: [ListNetworksResponse].
 ///
 /// Pre v2.3.0, called `ListDockerNetworks`
 #[typeshare]
 #[derive(Serialize, Deserialize, Debug, Clone, Resolve)]
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 #[empty_traits(KomodoReadRequest)]
 #[response(ListNetworksResponse)]
 #[error(mogh_error::Error)]
@@ -335,24 +243,11 @@ pub type ListNetworksResponse = Vec<NetworkListItem>;
 
 //
 
-#[cfg(feature = "utoipa")]
-#[utoipa::path(
-  post,
-  path = "/InspectNetwork",
-  description = "Inspect a container network on the server.",
-  request_body(content = InspectNetwork),
-  responses(
-    (status = 200, description = "The network", body = InspectNetworkResponse),
-  ),
-)]
-pub fn inspect_network() {}
-
 /// Inspect a container network on the server. Response: [InspectNetworkResponse].
 ///
 /// Pre v2.3.0, called `InspectDockerNetwork`
 #[typeshare]
 #[derive(Serialize, Deserialize, Debug, Clone, Resolve)]
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 #[empty_traits(KomodoReadRequest)]
 #[response(InspectNetworkResponse)]
 #[error(mogh_error::Error)]
@@ -369,25 +264,12 @@ pub type InspectNetworkResponse = Network;
 
 //
 
-#[cfg(feature = "utoipa")]
-#[utoipa::path(
-  post,
-  path = "/ListImages",
-  description = "List the container images locally cached on the target server.",
-  request_body(content = ListImages),
-  responses(
-    (status = 200, description = "The list of images", body = [ImageListItem]),
-  ),
-)]
-pub fn list_images() {}
-
 /// List the container images locally cached on the target server.
 /// Response: [ListImagesResponse].
 ///
 /// Pre v2.3.0, called `ListDockerImages`
 #[typeshare]
 #[derive(Serialize, Deserialize, Debug, Clone, Resolve)]
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 #[empty_traits(KomodoReadRequest)]
 #[response(ListImagesResponse)]
 #[error(mogh_error::Error)]
@@ -402,23 +284,10 @@ pub type ListImagesResponse = Vec<ImageListItem>;
 
 //
 
-#[cfg(feature = "utoipa")]
-#[utoipa::path(
-  post,
-  path = "/ListAllImages",
-  description = "List the container images of all servers.",
-  request_body(content = ListAllImages),
-  responses(
-    (status = 200, description = "The list of images", body = [ServerImageListItem]),
-  ),
-)]
-pub fn list_all_images() {}
-
 /// List the container images of all servers. A server which can't be
 /// reached is left out. Response: [ListAllImagesResponse].
 #[typeshare]
 #[derive(Serialize, Deserialize, Debug, Clone, Resolve)]
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 #[empty_traits(KomodoReadRequest)]
 #[response(ListAllImagesResponse)]
 #[error(mogh_error::Error)]
@@ -429,24 +298,11 @@ pub type ListAllImagesResponse = Vec<ServerImageListItem>;
 
 //
 
-#[cfg(feature = "utoipa")]
-#[utoipa::path(
-  post,
-  path = "/InspectImage",
-  description = "Inspect a container image on the server.",
-  request_body(content = InspectImage),
-  responses(
-    (status = 200, description = "The image", body = InspectImageResponse),
-  ),
-)]
-pub fn inspect_image() {}
-
 /// Inspect a container image on the server. Response: [Image].
 ///
 /// Pre v2.3.0, called `InspectDockerImage`
 #[typeshare]
 #[derive(Serialize, Deserialize, Debug, Clone, Resolve)]
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 #[empty_traits(KomodoReadRequest)]
 #[response(InspectImageResponse)]
 #[error(mogh_error::Error)]
@@ -463,24 +319,11 @@ pub type InspectImageResponse = Image;
 
 //
 
-#[cfg(feature = "utoipa")]
-#[utoipa::path(
-  post,
-  path = "/ListImageHistory",
-  description = "Get image history from the server.",
-  request_body(content = ListImageHistory),
-  responses(
-    (status = 200, description = "The image history", body = [ImageHistoryResponseItem]),
-  ),
-)]
-pub fn list_image_history() {}
-
 /// Get image history from the server. Response: [ListImageHistoryResponse].
 ///
 /// Pre v2.3.0, called `ListDockerImageHistory`
 #[typeshare]
 #[derive(Serialize, Deserialize, Debug, Clone, Resolve)]
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 #[empty_traits(KomodoReadRequest)]
 #[response(ListImageHistoryResponse)]
 #[error(mogh_error::Error)]
@@ -497,25 +340,12 @@ pub type ListImageHistoryResponse = Vec<ImageHistoryResponseItem>;
 
 //
 
-#[cfg(feature = "utoipa")]
-#[utoipa::path(
-  post,
-  path = "/ListVolumes",
-  description = "List all container volumes on the target server.",
-  request_body(content = ListVolumes),
-  responses(
-    (status = 200, description = "The list of volumes", body = [VolumeListItem]),
-  ),
-)]
-pub fn list_volumes() {}
-
 /// List all container volumes on the target server.
 /// Response: [ListVolumesResponse].
 ///
 /// Pre v2.3.0, called `ListDockerVolumes`
 #[typeshare]
 #[derive(Serialize, Deserialize, Debug, Clone, Resolve)]
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 #[empty_traits(KomodoReadRequest)]
 #[response(ListVolumesResponse)]
 #[error(mogh_error::Error)]
@@ -530,23 +360,10 @@ pub type ListVolumesResponse = Vec<VolumeListItem>;
 
 //
 
-#[cfg(feature = "utoipa")]
-#[utoipa::path(
-  post,
-  path = "/ListAllVolumes",
-  description = "List the volumes of all servers.",
-  request_body(content = ListAllVolumes),
-  responses(
-    (status = 200, description = "The list of volumes", body = [ServerVolumeListItem]),
-  ),
-)]
-pub fn list_all_volumes() {}
-
 /// List the volumes of all servers. A server which can't be
 /// reached is left out. Response: [ListAllVolumesResponse].
 #[typeshare]
 #[derive(Serialize, Deserialize, Debug, Clone, Resolve)]
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 #[empty_traits(KomodoReadRequest)]
 #[response(ListAllVolumesResponse)]
 #[error(mogh_error::Error)]
@@ -557,24 +374,11 @@ pub type ListAllVolumesResponse = Vec<ServerVolumeListItem>;
 
 //
 
-#[cfg(feature = "utoipa")]
-#[utoipa::path(
-  post,
-  path = "/InspectVolume",
-  description = "Inspect a container volume on the server.",
-  request_body(content = InspectVolume),
-  responses(
-    (status = 200, description = "The volume", body = InspectVolumeResponse),
-  ),
-)]
-pub fn inspect_volume() {}
-
 /// Inspect a container volume on the server. Response: [Volume].
 ///
 /// Pre v2.3.0, called `InspectDockerVolume`
 #[typeshare]
 #[derive(Serialize, Deserialize, Debug, Clone, Resolve)]
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 #[empty_traits(KomodoReadRequest)]
 #[response(InspectVolumeResponse)]
 #[error(mogh_error::Error)]

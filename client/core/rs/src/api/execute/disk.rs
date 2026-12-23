@@ -8,18 +8,6 @@ use super::KomodoExecuteRequest;
 
 //
 
-#[cfg(feature = "utoipa")]
-#[utoipa::path(
-  post,
-  path = "/ScanDisk",
-  description = "Find what Docker keeps on the disk of the target server without using it.",
-  request_body(content = ScanDisk),
-  responses(
-    (status = 200, description = "The update", body = Update),
-  ),
-)]
-pub fn scan_disk() {}
-
 /// Find what Docker keeps on the disk of the target server without
 /// using it. Deletes nothing. Response: [Update].
 ///
@@ -30,7 +18,6 @@ pub fn scan_disk() {}
 #[derive(
   Serialize, Deserialize, Debug, Clone, PartialEq, Resolve,
 )]
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 #[empty_traits(KomodoExecuteRequest)]
 #[response(Update)]
 #[error(mogh_error::Error)]
@@ -43,18 +30,6 @@ pub struct ScanDisk {
 
 //
 
-#[cfg(feature = "utoipa")]
-#[utoipa::path(
-  post,
-  path = "/CleanDisk",
-  description = "Delete unused Docker data which the latest scan of the target server found.",
-  request_body(content = CleanDisk),
-  responses(
-    (status = 200, description = "The update", body = Update),
-  ),
-)]
-pub fn clean_disk() {}
-
 /// Delete unused Docker data which the latest scan of the target
 /// server found. Response: [Update].
 ///
@@ -64,7 +39,6 @@ pub fn clean_disk() {}
 #[derive(
   Serialize, Deserialize, Debug, Clone, PartialEq, Resolve,
 )]
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 #[empty_traits(KomodoExecuteRequest)]
 #[response(Update)]
 #[error(mogh_error::Error)]
@@ -80,7 +54,6 @@ pub struct CleanDisk {
 /// Names an item of a scan.
 #[typeshare]
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 pub struct CleanDiskItem {
   pub kind: DiskItemKind,
   pub id: String,

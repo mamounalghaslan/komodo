@@ -8,18 +8,6 @@ use super::KomodoWriteRequest;
 
 //
 
-#[cfg(feature = "utoipa")]
-#[utoipa::path(
-  post,
-  path = "/CreateOnboardingKey",
-  description = "Create a Server onboarding key: it works once, for a day.",
-  request_body(content = CreateOnboardingKey),
-  responses(
-    (status = 200, description = "The create response", body = CreateOnboardingKeyResponse),
-  ),
-)]
-pub fn create_onboarding_key() {}
-
 /// Create a Server onboarding key. It adds one Server, and expires
 /// after a day.
 /// Response: [CreateOnboardingKeyResponse].
@@ -29,7 +17,6 @@ pub fn create_onboarding_key() {}
 /// as part of the onboarding flow.
 #[typeshare]
 #[derive(Serialize, Deserialize, Debug, Clone, Resolve)]
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 #[empty_traits(KomodoWriteRequest)]
 #[response(CreateOnboardingKeyResponse)]
 #[error(mogh_error::Error)]
@@ -41,7 +28,6 @@ pub struct CreateOnboardingKey {
 /// The response for [CreateOnboardingKey]
 #[typeshare]
 #[derive(Serialize, Deserialize, Debug, Clone)]
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 pub struct CreateOnboardingKeyResponse {
   /// The private key (PKCS#8), which the agent's config takes. It
   /// isn't stored: this is the only time it is told.

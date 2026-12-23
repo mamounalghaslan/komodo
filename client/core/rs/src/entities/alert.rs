@@ -11,7 +11,6 @@ use super::{_Serror, ResourceTarget};
 /// Representation of an alert in the system.
 #[typeshare]
 #[derive(Serialize, Deserialize, Debug, Clone, Default)]
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 #[cfg_attr(
   feature = "mongo",
   derive(mongo_indexed::derive::MongoIndexed)
@@ -56,20 +55,7 @@ pub struct Alert {
 #[typeshare]
 #[derive(Serialize, Deserialize, Debug, Clone, EnumDiscriminants)]
 #[strum_discriminants(name(AlertDataVariant))]
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
-#[cfg_attr(
-  not(feature = "utoipa"),
-  strum_discriminants(derive(Serialize, Deserialize, Hash))
-)]
-#[cfg_attr(
-  feature = "utoipa",
-  strum_discriminants(derive(
-    Serialize,
-    Deserialize,
-    Hash,
-    utoipa::ToSchema
-  ))
-)]
+#[strum_discriminants(derive(Serialize, Deserialize, Hash))]
 #[serde(tag = "type", content = "data")]
 pub enum AlertData {
   /// A null alert
@@ -145,7 +131,6 @@ pub enum AlertData {
     /// The region of the server
     region: Option<String>,
     /// The mount path of the disk
-    #[cfg_attr(feature = "utoipa", schema(value_type = String))]
     path: PathBuf,
     /// The used portion of the disk in GB
     used_gb: f64,
@@ -183,7 +168,6 @@ pub enum AlertData {
 /// saved back unchanged, and stays filtered: dropped, a list of only
 /// such kinds would be empty, which means every kind.
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 #[serde(untagged)]
 pub enum ListedAlertType {
   Kind(AlertDataVariant),
@@ -224,7 +208,6 @@ impl Default for AlertDataVariant {
   Display,
   EnumString,
 )]
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 #[serde(rename_all = "UPPERCASE")]
 #[strum(serialize_all = "UPPERCASE")]
 pub enum SeverityLevel {

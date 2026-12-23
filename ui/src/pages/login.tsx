@@ -13,8 +13,8 @@ export default function Login(props: {
       alreadyLoggedIn={alreadyLoggedIn}
       appName="KOMODO"
       iconLink="/mogh-512x512.png"
-      iconLinkAlt="moghtech"
-      exampleConfigLink="https://github.com/moghtech/komodo/blob/main/config/core.config.toml"
+      iconLinkAlt="Komodo"
+      exampleConfigLink="/login-config.txt"
       onLogin={userInvalidate}
     />
   );

@@ -1,14 +1,13 @@
 use axum::{Extension, Router, routing::get};
-use komodo_client::{entities::user::User, openapi::KomodoApi};
+use komodo_client::entities::user::User;
 use mogh_error::{
   HideServerErrorDetailsLayer, Json, ServerErrorDetail,
   hide_server_error_details,
 };
 use mogh_server::{
-  cors::cors_layer, openapi::serve_docs,
-  session::memory_session_layer, ui::serve_static_ui,
+  cors::cors_layer, session::memory_session_layer,
+  ui::serve_static_ui,
 };
-use utoipa::OpenApi as _;
 
 use crate::{
   auth::{self, KomodoAuthImpl},
@@ -24,18 +23,11 @@ pub(crate) mod ws;
 pub fn app() -> Router {
   let config = core_config();
   Router::new()
-    .merge(serve_docs("Komodo API Docs", &KomodoApi::openapi()))
     .route("/version", get(|| async { env!("CARGO_PKG_VERSION") }))
     .nest(
       "/auth",
       mogh_auth_server::api::router::<KomodoAuthImpl>()
         .layer(hide_auth_server_errors()),
-    )
-    // The supporter key (mogh_supporter): the badge's signed key for
-    // every user, and its management for super admins.
-    .nest(
-      "/supporter",
-      mogh_supporter::server::router::<KomodoAuthImpl>(),
     )
     .nest("/user", user_router())
     .nest("/read", read::router())
@@ -171,63 +163,6 @@ mod tests {
     let status = StatusCode::from_u16(res.status().as_u16()).unwrap();
     let body = res.text().await.unwrap();
     (status, serde_json::from_str(&body).unwrap(), body)
-  }
-
-  /// Core's app under a configured Content-Security-Policy, as
-  /// mogh_server serves it: the API docs page (`/docs`) is answered
-  /// with the sources it loads added (mogh_server 4.0's
-  /// `docs_content_security_policy`: before, every page had the
-  /// policy as configured, a blank `/docs` unless the operator added
-  /// the sources for every page), every other page with the policy
-  /// as configured.
-  #[tokio::test]
-  async fn the_docs_page_gets_the_sources_it_loads() {
-    let policy = "default-src 'self'; object-src 'none'";
-    let config = komodo_client::entities::config::core::CoreConfig {
-      content_security_policy: policy.to_string(),
-      ..Default::default()
-    };
-    let app = mogh_server::configure_app(super::app(), &&config)
-      .unwrap()
-      .into_make_service_with_connect_info::<std::net::SocketAddr>();
-    let listener =
-      tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let addr = listener.local_addr().unwrap();
-    let server =
-      tokio::spawn(async move { axum::serve(listener, app).await });
-    let policy_of = async |path: &str| {
-      let res = reqwest::Client::builder()
-        .no_proxy()
-        .build()
-        .unwrap()
-        .get(format!("http://{addr}{path}"))
-        .send()
-        .await
-        .unwrap();
-      assert!(res.status().is_success(), "{path}: {}", res.status());
-      res.headers()["content-security-policy"]
-        .to_str()
-        .unwrap()
-        .to_string()
-    };
-    let docs = policy_of("/docs").await;
-    assert_eq!(
-      docs,
-      mogh_server::docs_content_security_policy(policy)
-    );
-    assert!(docs.starts_with(policy), "{docs}");
-    assert!(
-      docs.contains(
-        "script-src 'self' https://cdn.jsdelivr.net/npm/@scalar/"
-      ),
-      "{docs}"
-    );
-    assert!(
-      docs.contains("font-src 'self' https://fonts.scalar.com"),
-      "{docs}"
-    );
-    assert_eq!(policy_of("/version").await, policy);
-    server.abort();
   }
 
   /// The login routes answer a server error with its top-level

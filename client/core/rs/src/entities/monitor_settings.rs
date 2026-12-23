@@ -10,7 +10,6 @@ use super::I64;
 /// document, or the part, is missing.
 #[typeshare]
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 pub struct MonitorSettings {
   /// The disk limits of every server whose rule is `Global`.
   #[serde(default)]
@@ -52,7 +51,6 @@ impl Default for MonitorSettings {
 /// The disk usage, in percent, from which a disk alert opens.
 #[typeshare]
 #[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq)]
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 pub struct DiskLimits {
   /// Usage percentage which opens a WARNING alert. Default: 75
   pub warning: f64,
@@ -99,7 +97,6 @@ impl DiskLimits {
 #[derive(
   Serialize, Deserialize, Debug, Clone, Default, PartialEq,
 )]
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 #[serde(tag = "type", content = "params")]
 pub enum DiskAlertRule {
   /// The limits of the [MonitorSettings].
@@ -126,7 +123,6 @@ pub fn disk_limits(
 /// When a fixed job runs.
 #[typeshare]
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 pub struct JobSettings {
   /// Whether the job runs.
   pub enabled: bool,
@@ -138,7 +134,6 @@ pub struct JobSettings {
 /// The fixed daily jobs.
 #[typeshare]
 #[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq)]
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 pub enum JobKind {
   RotateServerKeys,
   BackupDatabase,
@@ -147,7 +142,6 @@ pub enum JobKind {
 /// A job, with how it went and when it runs next.
 #[typeshare]
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 pub struct JobListItem {
   pub job: JobKind,
   pub enabled: bool,
@@ -162,7 +156,6 @@ pub struct JobListItem {
 /// A finished run of a job.
 #[typeshare]
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 pub struct JobRun {
   /// The Update with the logs of the run.
   pub update_id: String,

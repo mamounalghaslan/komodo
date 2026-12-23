@@ -6,23 +6,10 @@ use crate::{api::write::KomodoWriteRequest, entities::NoData};
 
 //
 
-#[cfg(feature = "utoipa")]
-#[utoipa::path(
-  post,
-  path = "/CloseAlert",
-  description = "Close the Alert at the given id.",
-  request_body(content = CloseAlert),
-  responses(
-    (status = 200, description = "Alert closed", body = NoData),
-  ),
-)]
-pub fn close_alert() {}
-
 /// Close the Alert at the given id.
 /// Response: [NoData]
 #[typeshare]
 #[derive(Debug, Clone, Serialize, Deserialize, Resolve)]
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 #[empty_traits(KomodoWriteRequest)]
 #[response(NoData)]
 #[error(mogh_error::Error)]

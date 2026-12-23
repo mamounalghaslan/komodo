@@ -15,7 +15,6 @@ use crate::entities::{I64, MongoId};
 #[derive(
   Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize,
 )]
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 pub enum DiskItemKind {
   /// A stopped container.
   Container,
@@ -42,7 +41,6 @@ pub enum DiskItemKind {
   Serialize,
   Deserialize,
 )]
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 pub enum ImageOrigin {
   /// Docker doesn't say (older versions, Podman). It may be the only
   /// copy.
@@ -57,7 +55,6 @@ pub enum ImageOrigin {
 /// One unused Docker object, or the whole build cache.
 #[typeshare]
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 pub struct DiskItem {
   pub kind: DiskItemKind,
   /// The container or image id, the volume name, or `build-cache`.
@@ -110,7 +107,6 @@ fn default_count() -> u32 {
 #[derive(
   Debug, Clone, Default, PartialEq, Serialize, Deserialize,
 )]
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 #[serde(default)]
 pub struct DockerDisk {
   pub mount: String,
@@ -123,7 +119,6 @@ pub struct DockerDisk {
 #[derive(
   Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize,
 )]
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 #[serde(default)]
 pub struct DiskKindTotal {
   pub count: u32,
@@ -134,7 +129,6 @@ pub struct DiskKindTotal {
 #[derive(
   Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize,
 )]
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 #[serde(default)]
 pub struct DiskTotals {
   pub containers: DiskKindTotal,
@@ -170,7 +164,6 @@ impl DiskTotals {
 #[derive(
   Debug, Clone, Default, PartialEq, Serialize, Deserialize,
 )]
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 #[cfg_attr(
   feature = "mongo",
   derive(mongo_indexed::derive::MongoIndexed)
@@ -224,7 +217,6 @@ pub struct DiskScan {
 /// How the disk scans of a server stand, without the items they found.
 #[typeshare]
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 pub struct DiskScanSummary {
   pub server_id: String,
   /// What can be freed now: [DiskTotals::bytes] of the latest good
@@ -238,7 +230,6 @@ pub struct DiskScanSummary {
 
 #[typeshare]
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 pub struct FailedDiskScan {
   /// Unix timestamp in milliseconds.
   pub started_at: I64,
@@ -248,7 +239,6 @@ pub struct FailedDiskScan {
 /// What one scan of the past found, for the chart of them.
 #[typeshare]
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 pub struct DiskScanPoint {
   #[serde(default)]
   pub run_id: String,

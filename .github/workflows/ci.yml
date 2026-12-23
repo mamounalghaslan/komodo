@@ -50,12 +50,6 @@ jobs:
       - name: Run tests
         run: cargo test --locked --verbose
 
-      # The client's `blocking` feature (its own request and poll
-      # paths, published on crates.io) is enabled by no workspace
-      # member, so the build above never compiles it.
-      - name: Check blocking client
-        run: cargo check --locked --verbose -p komodo_client --features blocking
-
   fmt:
     name: Format
     runs-on: ubuntu-latest

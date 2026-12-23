@@ -2,9 +2,6 @@ use mogh_resolver::{HasResponse, Resolve};
 use serde::{Deserialize, Serialize};
 use typeshare::typeshare;
 
-#[cfg(feature = "utoipa")]
-pub mod openapi;
-
 mod alert;
 mod alerter;
 mod disk;
@@ -29,23 +26,10 @@ pub trait KomodoReadRequest: HasResponse {}
 
 //
 
-#[cfg(feature = "utoipa")]
-#[utoipa::path(
-  post,
-  path = "/GetVersion",
-  description = "Get the version of the Komodo Core API.",
-  request_body(content = GetVersion),
-  responses(
-    (status = 200, description = "Komodo Core version", body = GetVersionResponse),
-  ),
-)]
-pub fn get_version() {}
-
 /// Get the version of the Komodo Core API.
 /// Response: [GetVersionResponse].
 #[typeshare]
 #[derive(Serialize, Deserialize, Debug, Clone, Resolve)]
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 #[empty_traits(KomodoReadRequest)]
 #[response(GetVersionResponse)]
 #[error(mogh_error::Error)]
@@ -54,7 +38,6 @@ pub struct GetVersion {}
 /// Response for [GetVersion].
 #[typeshare]
 #[derive(Serialize, Deserialize, Debug, Clone)]
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 pub struct GetVersionResponse {
   /// The version of the Komodo Core API.
   pub version: String,
@@ -62,23 +45,10 @@ pub struct GetVersionResponse {
 
 //
 
-#[cfg(feature = "utoipa")]
-#[utoipa::path(
-  post,
-  path = "/GetCoreInfo",
-  description = "Get information about the Komodo Core API configuration.",
-  request_body(content = GetCoreInfo),
-  responses(
-    (status = 200, description = "Komodo Core info", body = GetCoreInfoResponse),
-  ),
-)]
-pub fn get_core_info() {}
-
 /// Get information about the Komodo Core API configuration.
 /// Response: [GetCoreInfoResponse].
 #[typeshare]
 #[derive(Serialize, Deserialize, Debug, Clone, Resolve)]
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 #[empty_traits(KomodoReadRequest)]
 #[response(GetCoreInfoResponse)]
 #[error(mogh_error::Error)]
@@ -87,7 +57,6 @@ pub struct GetCoreInfo {}
 /// Response for [GetCoreInfo].
 #[typeshare]
 #[derive(Serialize, Deserialize, Debug, Clone)]
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 pub struct GetCoreInfoResponse {
   /// The title assigned to this core api.
   pub title: String,
@@ -95,8 +64,6 @@ pub struct GetCoreInfoResponse {
   pub monitoring_interval: Timelength,
   /// Whether UI write access should be disabled
   pub ui_write_disabled: bool,
-  /// Whether confirm dialog should be disabled
-  pub disable_confirm_dialog: bool,
   /// Whether to disable websocket automatic reconnect.
   pub disable_websocket_reconnect: bool,
   /// TZ identifier Core is using, if manually set.

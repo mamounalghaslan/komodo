@@ -48,7 +48,6 @@ pub enum WriteRequest {
 
   // ==== SERVER ====
   CreateServer(CreateServer),
-  CopyServer(CopyServer),
   DeleteServer(DeleteServer),
   UpdateServer(UpdateServer),
   RenameServer(RenameServer),
@@ -57,7 +56,6 @@ pub enum WriteRequest {
 
   // ==== ALERTER ====
   CreateAlerter(CreateAlerter),
-  CopyAlerter(CopyAlerter),
   DeleteAlerter(DeleteAlerter),
   UpdateAlerter(UpdateAlerter),
   RenameAlerter(RenameAlerter),

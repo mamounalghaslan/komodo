@@ -1,8 +1,5 @@
 use mogh_resolver::HasResponse;
 
-#[cfg(feature = "utoipa")]
-pub mod openapi;
-
 mod alerter;
 mod disk;
 mod maintenance;

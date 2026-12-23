@@ -181,12 +181,6 @@ default_pagination_limit = 50
 ## Default: false
 ui_write_disabled = false
 
-## Disables the confirm dialogs on all actions. All buttons will now be double-click.
-## Useful when only having http connection to core, as UI quick-copy button won't work.
-## Env: KOMODO_DISABLE_CONFIRM_DIALOG
-## Default: false
-disable_confirm_dialog = false
-
 ## Disables UI websocket automatic reconnection.
 ## You can still trigger a reconnect by clicking the connection indicator.
 ## Env: KOMODO_DISABLE_WEBSOCKET_RECONNECT

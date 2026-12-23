@@ -16,7 +16,6 @@ use super::{JsonValue, ResourceTargetVariant, known_resource_types};
 /// written field by field.
 #[typeshare]
 #[derive(Serialize, Deserialize, Debug, Clone, Default)]
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 #[cfg_attr(
   feature = "mongo",
   derive(mongo_indexed::derive::MongoIndexed)
@@ -125,34 +124,16 @@ impl User {
 #[typeshare]
 #[derive(Debug, Clone, Serialize, Deserialize, EnumDiscriminants)]
 #[strum_discriminants(name(UserConfigVariant))]
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
-#[cfg_attr(
-  not(feature = "utoipa"),
-  strum_discriminants(derive(
-    PartialOrd,
-    Ord,
-    Hash,
-    Serialize,
-    Deserialize,
-    Display,
-    EnumString,
-    AsRefStr
-  ))
-)]
-#[cfg_attr(
-  feature = "utoipa",
-  strum_discriminants(derive(
-    PartialOrd,
-    Ord,
-    Hash,
-    Serialize,
-    Deserialize,
-    Display,
-    EnumString,
-    AsRefStr,
-    utoipa::ToSchema
-  ))
-)]
+#[strum_discriminants(derive(
+  PartialOrd,
+  Ord,
+  Hash,
+  Serialize,
+  Deserialize,
+  Display,
+  EnumString,
+  AsRefStr
+))]
 #[serde(tag = "type", content = "data")]
 pub enum UserConfig {
   /// User that logs in with username / password
@@ -197,7 +178,6 @@ impl UserConfig {
 
 #[typeshare]
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 pub struct LinkedLoginsMap(HashMap<UserConfigVariant, UserConfig>);
 
 impl LinkedLoginsMap {
@@ -225,7 +205,6 @@ impl LinkedLoginsMap {
 
 #[typeshare]
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 pub struct UserTotpConfig {
   /// TOTP shared secret, encrypted at rest.
   pub secret: String,
@@ -252,7 +231,6 @@ impl UserTotpConfig {
 
 #[typeshare]
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 pub struct UserPasskeyConfig {
   /// Passkey config for 2fa. The exact schema is not public.
   /// Stored as an encrypted JSON string.
@@ -271,7 +249,6 @@ impl UserPasskeyConfig {
 /// before [UserSessions::valid_after].
 #[typeshare]
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 pub struct UserSessions {
   /// Login sessions issued before this time (unix seconds) are ended,
   /// except the [UserSessions::kept] one.
