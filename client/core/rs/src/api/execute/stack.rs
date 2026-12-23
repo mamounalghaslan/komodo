@@ -1,6 +1,4 @@
 use crate::entities::update::Update;
-use clap::ArgAction::SetTrue;
-use clap::Parser;
 use mogh_resolver::Resolve;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
@@ -23,7 +21,7 @@ pub fn deploy_stack() {}
 /// Deploys the target stack. `docker compose up`. Response: [Update]
 #[typeshare]
 #[derive(
-  Debug, Clone, PartialEq, Serialize, Deserialize, Resolve, Parser,
+  Debug, Clone, PartialEq, Serialize, Deserialize, Resolve,
 )]
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 #[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
@@ -41,19 +39,15 @@ pub struct DeployStack {
   pub services: Vec<String>,
   /// Override the default termination max time.
   /// Only used if the stack needs to be taken down first.
-  #[arg(long, short = 's')]
   pub stop_time: Option<i32>,
   /// Override the Stack's `auto_pull` for this run only.
   /// If null, the Stack config is used.
-  #[arg(long, short = 'p', num_args = 0..=1, default_missing_value = "true")]
   pub auto_pull: Option<bool>,
   /// Override the Stack's `force_recreate` for this run only.
   /// If null, the Stack config is used.
-  #[arg(long, short = 'f', num_args = 0..=1, default_missing_value = "true")]
   pub force_recreate: Option<bool>,
   /// Override the Stack's `destroy_before_deploy` for this run only.
   /// If null, the Stack config is used.
-  #[arg(long, short = 'd', num_args = 0..=1, default_missing_value = "true")]
   pub destroy_before_deploy: Option<bool>,
 }
 
@@ -74,7 +68,7 @@ pub fn batch_deploy_stack() {}
 /// Deploys multiple Stacks in parallel that match pattern. Response: [BatchExecutionResponse].
 #[typeshare]
 #[derive(
-  Serialize, Deserialize, Debug, Clone, PartialEq, Resolve, Parser,
+  Serialize, Deserialize, Debug, Clone, PartialEq, Resolve,
 )]
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 #[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
@@ -100,15 +94,12 @@ pub struct BatchDeployStack {
   pub tags: Vec<String>,
   /// Override the Stack's `auto_pull` for this run only.
   /// If null, the Stack config is used.
-  #[arg(long = "auto-pull", num_args = 0..=1, default_missing_value = "true")]
   pub auto_pull: Option<bool>,
   /// Override the Stack's `force_recreate` for this run only.
   /// If null, the Stack config is used.
-  #[arg(long = "force-recreate", num_args = 0..=1, default_missing_value = "true")]
   pub force_recreate: Option<bool>,
   /// Override the Stack's `destroy_before_deploy` for this run only.
   /// If null, the Stack config is used.
-  #[arg(long = "destroy-before-deploy", num_args = 0..=1, default_missing_value = "true")]
   pub destroy_before_deploy: Option<bool>,
 }
 
@@ -131,7 +122,7 @@ pub fn deploy_stack_if_changed() {}
 /// will `docker compose up`. Response: [Update]
 #[typeshare]
 #[derive(
-  Debug, Clone, PartialEq, Serialize, Deserialize, Resolve, Parser,
+  Debug, Clone, PartialEq, Serialize, Deserialize, Resolve,
 )]
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 #[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
@@ -146,15 +137,12 @@ pub struct DeployStackIfChanged {
   pub stop_time: Option<i32>,
   /// Override the Stack's `auto_pull` for this run only.
   /// If null, the Stack config is used.
-  #[arg(long = "auto-pull", num_args = 0..=1, default_missing_value = "true")]
   pub auto_pull: Option<bool>,
   /// Override the Stack's `force_recreate` for this run only.
   /// If null, the Stack config is used.
-  #[arg(long = "force-recreate", num_args = 0..=1, default_missing_value = "true")]
   pub force_recreate: Option<bool>,
   /// Override the Stack's `destroy_before_deploy` for this run only.
   /// If null, the Stack config is used.
-  #[arg(long = "destroy-before-deploy", num_args = 0..=1, default_missing_value = "true")]
   pub destroy_before_deploy: Option<bool>,
 }
 
@@ -175,7 +163,7 @@ pub fn batch_deploy_stack_if_changed() {}
 /// Deploys multiple Stacks if changed in parallel that match pattern. Response: [BatchExecutionResponse].
 #[typeshare]
 #[derive(
-  Serialize, Deserialize, Debug, Clone, PartialEq, Resolve, Parser,
+  Serialize, Deserialize, Debug, Clone, PartialEq, Resolve,
 )]
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 #[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
@@ -201,15 +189,12 @@ pub struct BatchDeployStackIfChanged {
   pub tags: Vec<String>,
   /// Override the Stack's `auto_pull` for this run only.
   /// If null, the Stack config is used.
-  #[arg(long = "auto-pull", num_args = 0..=1, default_missing_value = "true")]
   pub auto_pull: Option<bool>,
   /// Override the Stack's `force_recreate` for this run only.
   /// If null, the Stack config is used.
-  #[arg(long = "force-recreate", num_args = 0..=1, default_missing_value = "true")]
   pub force_recreate: Option<bool>,
   /// Override the Stack's `destroy_before_deploy` for this run only.
   /// If null, the Stack config is used.
-  #[arg(long = "destroy-before-deploy", num_args = 0..=1, default_missing_value = "true")]
   pub destroy_before_deploy: Option<bool>,
 }
 
@@ -263,7 +248,7 @@ pub fn cancel_stack_deploy() {}
 /// older one the cancel fails, and the deploy goes on.
 #[typeshare]
 #[derive(
-  Serialize, Deserialize, Debug, Clone, PartialEq, Resolve, Parser,
+  Serialize, Deserialize, Debug, Clone, PartialEq, Resolve,
 )]
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 #[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
@@ -295,7 +280,7 @@ pub fn pull_stack() {}
 /// are skipped rather than failing the pull.
 #[typeshare]
 #[derive(
-  Debug, Clone, PartialEq, Serialize, Deserialize, Resolve, Parser,
+  Debug, Clone, PartialEq, Serialize, Deserialize, Resolve,
 )]
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 #[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
@@ -328,7 +313,7 @@ pub fn batch_pull_stack() {}
 /// Pulls multiple Stacks in parallel that match pattern. Response: [BatchExecutionResponse].
 #[typeshare]
 #[derive(
-  Serialize, Deserialize, Debug, Clone, PartialEq, Resolve, Parser,
+  Serialize, Deserialize, Debug, Clone, PartialEq, Resolve,
 )]
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 #[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
@@ -371,7 +356,7 @@ pub fn start_stack() {}
 /// Starts the target stack. `docker compose start`. Response: [Update]
 #[typeshare]
 #[derive(
-  Debug, Clone, PartialEq, Serialize, Deserialize, Resolve, Parser,
+  Debug, Clone, PartialEq, Serialize, Deserialize, Resolve,
 )]
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 #[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
@@ -404,7 +389,7 @@ pub fn restart_stack() {}
 /// Restarts the target stack. `docker compose restart`. Response: [Update]
 #[typeshare]
 #[derive(
-  Debug, Clone, PartialEq, Serialize, Deserialize, Resolve, Parser,
+  Debug, Clone, PartialEq, Serialize, Deserialize, Resolve,
 )]
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 #[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
@@ -437,7 +422,7 @@ pub fn pause_stack() {}
 /// Pauses the target stack. `docker compose pause`. Response: [Update]
 #[typeshare]
 #[derive(
-  Debug, Clone, PartialEq, Serialize, Deserialize, Resolve, Parser,
+  Debug, Clone, PartialEq, Serialize, Deserialize, Resolve,
 )]
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 #[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
@@ -472,7 +457,7 @@ pub fn unpause_stack() {}
 /// Note. This is the only way to restart a paused container.
 #[typeshare]
 #[derive(
-  Debug, Clone, PartialEq, Serialize, Deserialize, Resolve, Parser,
+  Debug, Clone, PartialEq, Serialize, Deserialize, Resolve,
 )]
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 #[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
@@ -505,7 +490,7 @@ pub fn stop_stack() {}
 /// Stops the target stack. `docker compose stop`. Response: [Update]
 #[typeshare]
 #[derive(
-  Debug, Clone, PartialEq, Serialize, Deserialize, Resolve, Parser,
+  Debug, Clone, PartialEq, Serialize, Deserialize, Resolve,
 )]
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 #[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
@@ -540,7 +525,7 @@ pub fn destroy_stack() {}
 /// Destoys the target stack. `docker compose down`. Response: [Update]
 #[typeshare]
 #[derive(
-  Debug, Clone, PartialEq, Serialize, Deserialize, Resolve, Parser,
+  Debug, Clone, PartialEq, Serialize, Deserialize, Resolve,
 )]
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 #[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
@@ -556,10 +541,8 @@ pub struct DestroyStack {
   pub services: Vec<String>,
   /// Pass `--remove-orphans`
   #[serde(default)]
-  #[arg(long, short = 'r')]
   pub remove_orphans: bool,
   /// Override the default termination max time.
-  #[arg(long, short = 's')]
   pub stop_time: Option<i32>,
 }
 
@@ -581,9 +564,7 @@ pub fn run_stack_service() {}
 /// Requires Execute on the Stack and Terminal permission.
 /// Response: [Update]
 #[typeshare]
-#[derive(
-  Clone, PartialEq, Serialize, Deserialize, Resolve, Parser,
-)]
+#[derive(Clone, PartialEq, Serialize, Deserialize, Resolve)]
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 #[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
 #[empty_traits(KomodoExecuteRequest)]
@@ -595,109 +576,25 @@ pub struct RunStackService {
   /// Service to run
   pub service: String,
   /// Command and args to pass to the service container
-  #[arg(trailing_var_arg = true, num_args = 1.., allow_hyphen_values = true)]
   pub command: Option<Vec<String>>,
   /// Do not allocate TTY
-  #[arg(long = "no-tty", action = SetTrue)]
   pub no_tty: Option<bool>,
   /// Do not start linked services
-  #[arg(long = "no-deps", action = SetTrue)]
   pub no_deps: Option<bool>,
   /// Detach container on run
-  #[arg(long = "detach", action = SetTrue)]
   pub detach: Option<bool>,
   /// Map service ports to the host
-  #[arg(long = "service-ports", action = SetTrue)]
   pub service_ports: Option<bool>,
   /// Extra environment variables for the run
-  #[arg(
-    long = "env",
-    short = 'e',
-    value_name = "SOURCE|KEY=VALUE&...",
-    value_parser = RunEnvParser,
-    help = "Extra environment variables for the run: `-` reads KEY=VALUE lines \
-      (env file syntax) from stdin (typed hidden, or piped in), `file:/path/to/env` \
-      from a file. Inline as `KEY=VALUE&KEY2=VALUE2` only for values which are no \
-      secrets: the process list and the shell history show them"
-  )]
   pub env: Option<HashMap<String, String>>,
   /// Working directory inside the container
-  #[arg(long = "workdir")]
   pub workdir: Option<String>,
   /// User to run as inside the container
-  #[arg(long = "user")]
   pub user: Option<String>,
   /// Override the default entrypoint
-  #[arg(long = "entrypoint")]
   pub entrypoint: Option<String>,
   /// Pull the image before running
-  #[arg(long = "pull", action = SetTrue)]
   pub pull: Option<bool>,
-}
-
-/// The key under which the `--env` argument (km) keeps a source, `-`
-/// or `file:/path/to/env`, in `env`, until the caller replaced it
-/// with the entries it read there ([RunStackService::env_source]):
-/// the secret values are read like every other secret of km, never
-/// taken from its command line. No variable has an empty name, so a
-/// request sent with the source still in it is refused by Periphery
-/// rather than run with it.
-pub const RUN_ENV_SOURCE_KEY: &str = "";
-
-impl RunStackService {
-  /// Where `--env` said to read the run env from (`-` or
-  /// `file:/path/to/env`, see [RUN_ENV_SOURCE_KEY]). The caller reads
-  /// the KEY=VALUE lines there and sets `env` to them before sending
-  /// the request. None for an env given inline, or none.
-  pub fn env_source(&self) -> Option<&str> {
-    let env = self.env.as_ref()?;
-    if env.len() != 1 {
-      return None;
-    }
-    env.get(RUN_ENV_SOURCE_KEY).map(String::as_str)
-  }
-}
-
-/// The `--env` value parser: `-` and `file:/path/to/env` are kept as
-/// the source to read the env from ([RunStackService::env_source]),
-/// anything else is the inline form, `KEY=VALUE&KEY2=VALUE2`. An
-/// inline value which doesn't parse is an error which doesn't repeat
-/// it (clap's own would quote the value, which may hold a secret).
-#[derive(Clone)]
-struct RunEnvParser;
-
-impl clap::builder::TypedValueParser for RunEnvParser {
-  type Value = HashMap<String, String>;
-
-  fn parse_ref(
-    &self,
-    cmd: &clap::Command,
-    _: Option<&clap::Arg>,
-    value: &std::ffi::OsStr,
-  ) -> Result<Self::Value, clap::Error> {
-    let invalid = |problem: &str| {
-      clap::Error::raw(
-        clap::error::ErrorKind::InvalidValue,
-        format!(
-          "Invalid value for '--env' (left out here, it may hold a secret): {problem}\n"
-        ),
-      )
-      .with_cmd(cmd)
-    };
-    let value = value.to_str().ok_or_else(|| invalid("not UTF-8"))?;
-    if value == "-" || value.starts_with("file:") {
-      return Ok(HashMap::from([(
-        RUN_ENV_SOURCE_KEY.to_string(),
-        value.to_string(),
-      )]));
-    }
-    serde_qs::from_str(value).map_err(|_| {
-      invalid(
-        "expected `-` or `file:/path/to/env` to read KEY=VALUE lines, \
-        or KEY=VALUE pairs joined by '&'",
-      )
-    })
-  }
 }
 
 /// Shows the `env` keys only: the values may be secrets, and the
@@ -758,7 +655,7 @@ pub fn batch_destroy_stack() {}
 /// Destroys multiple Stacks in parallel that match pattern. Response: [BatchExecutionResponse].
 #[typeshare]
 #[derive(
-  Serialize, Deserialize, Debug, Clone, PartialEq, Resolve, Parser,
+  Serialize, Deserialize, Debug, Clone, PartialEq, Resolve,
 )]
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 #[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
@@ -808,61 +705,5 @@ mod tests {
       assert!(debug.contains("DB_PASSWORD"), "{debug}");
       assert!(!debug.contains("s3cret"), "{debug}");
     }
-  }
-
-  fn parse_env(
-    env: &str,
-  ) -> Result<Option<HashMap<String, String>>, clap::Error> {
-    #[derive(Parser)]
-    struct Cli {
-      #[command(flatten)]
-      run: RunStackService,
-    }
-    Cli::try_parse_from(["run", "app", "migrate", "--env", env])
-      .map(|cli| cli.run.env)
-  }
-
-  /// `--env` takes a source to read the env from (secret values),
-  /// or the values inline (no secrets).
-  #[test]
-  fn run_env_comes_from_a_source_or_inline() {
-    for source in ["-", "file:/run/secrets/env"] {
-      let env = parse_env(source).unwrap();
-      let run = RunStackService {
-        stack: String::from("app"),
-        service: String::from("migrate"),
-        command: None,
-        no_tty: None,
-        no_deps: None,
-        detach: None,
-        service_ports: None,
-        env,
-        workdir: None,
-        user: None,
-        entrypoint: None,
-        pull: None,
-      };
-      assert_eq!(run.env_source(), Some(source));
-    }
-    let inline = parse_env("LOG_LEVEL=debug&MODE=test").unwrap();
-    assert_eq!(
-      inline,
-      Some(HashMap::from([
-        (String::from("LOG_LEVEL"), String::from("debug")),
-        (String::from("MODE"), String::from("test")),
-      ]))
-    );
-  }
-
-  /// An inline value which doesn't parse isn't repeated in the
-  /// error (clap's own errors quote the value).
-  #[test]
-  fn invalid_run_env_is_not_echoed() {
-    let e = parse_env("DB_PASSWORD=hunter2&DB_PASSWORD[x]=1")
-      .unwrap_err()
-      .to_string();
-    assert!(e.contains("--env"), "{e}");
-    assert!(e.contains("file:"), "{e}");
-    assert!(!e.contains("hunter2"), "{e}");
   }
 }

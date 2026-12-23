@@ -438,7 +438,7 @@ pub async fn init(
   Ok(client.database(db_name))
 }
 
-/// km prints and Core logs the whole chain of an error, and the
+/// Core prints and logs the whole chain of an error, and the
 /// mongodb driver's message for a connection string which doesn't
 /// parse quotes parts of it: a password with an unencoded `?` ends up
 /// in the "invalid server address" or "invalid option" it makes of
@@ -675,8 +675,7 @@ const BCRYPT_COST: u32 = 10;
 /// The random characters of an api key and of its secret
 /// (`K_<random>_K`, `S_<random>_S`). Core's auth server makes the keys
 /// of its api with this length (KomodoAuthImpl's
-/// `api_key_secret_length`), and `km create api-key` the ones it
-/// writes to the database directly.
+/// `api_key_secret_length`).
 pub const API_KEY_SECRET_LENGTH: usize = 40;
 
 /// The bcrypt cost of the stored hash of an api key's secret, see
@@ -1021,7 +1020,7 @@ mod tests {
   }
 
   /// A uri which doesn't parse (a password with an unencoded `?`)
-  /// fails without any part of it in the error km prints and Core
+  /// fails without any part of it in the error Core prints and
   /// logs. The driver's own message quoted them up to mongodb
   /// 3.10.1; 3.10.2 follows the driver spec on credential
   /// disclosure and leaves them out, so this holds whatever the
@@ -1071,7 +1070,7 @@ mod tests {
   }
 
   /// A connection to MongoDB over TLS offers the post-quantum key
-  /// exchange first, like the other TLS connections of Core and km:
+  /// exchange first, like the other TLS connections of Core:
   /// traffic recorded today stays closed to a quantum computer.
   /// The driver picks its TLS provider by its own crate features,
   /// whatever the process installs as the default one, so this reads

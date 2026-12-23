@@ -165,7 +165,7 @@ impl KomodoClient {
   /// Initializes KomodoClient authenticating as the user owning the
   /// signing key `private_key`: an Ed25519 key in pkcs8 (pem or
   /// base64 der), the `private_key` the auth api's `CreateSigningKey`
-  /// (or `km create signing-key`) returned, or one of a pair generated
+  /// returned, or one of a pair generated
   /// elsewhere whose public key was given to it. `file:/path/to/key`
   /// reads it from a file. Like [Self::new] it doesn't contact Core.
   ///

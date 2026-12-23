@@ -1,4 +1,3 @@
-use clap::Parser;
 use mogh_resolver::Resolve;
 use serde::{Deserialize, Serialize};
 use typeshare::typeshare;
@@ -31,7 +30,7 @@ pub fn deploy() {}
 /// where params are determined by the deployment's configuration.
 #[typeshare]
 #[derive(
-  Serialize, Deserialize, Debug, Clone, PartialEq, Resolve, Parser,
+  Serialize, Deserialize, Debug, Clone, PartialEq, Resolve,
 )]
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 #[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
@@ -66,7 +65,7 @@ pub fn batch_deploy() {}
 /// Deploys multiple Deployments in parallel that match pattern. Response: [BatchExecutionResponse].
 #[typeshare]
 #[derive(
-  Serialize, Deserialize, Debug, Clone, PartialEq, Resolve, Parser,
+  Serialize, Deserialize, Debug, Clone, PartialEq, Resolve,
 )]
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 #[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
@@ -124,7 +123,7 @@ pub fn cancel_deploy() {}
 /// older one the cancel fails, and the deploy goes on.
 #[typeshare]
 #[derive(
-  Serialize, Deserialize, Debug, Clone, PartialEq, Resolve, Parser,
+  Serialize, Deserialize, Debug, Clone, PartialEq, Resolve,
 )]
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 #[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
@@ -153,7 +152,7 @@ pub fn pull_deployment() {}
 /// Pulls the image for the target deployment. Response: [Update]
 #[typeshare]
 #[derive(
-  Serialize, Deserialize, Debug, Clone, PartialEq, Resolve, Parser,
+  Serialize, Deserialize, Debug, Clone, PartialEq, Resolve,
 )]
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 #[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
@@ -184,7 +183,7 @@ pub fn start_deployment() {}
 /// 1. Runs `docker start ${container_name}`.
 #[typeshare]
 #[derive(
-  Serialize, Deserialize, Debug, Clone, PartialEq, Resolve, Parser,
+  Serialize, Deserialize, Debug, Clone, PartialEq, Resolve,
 )]
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 #[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
@@ -215,7 +214,7 @@ pub fn restart_deployment() {}
 /// 1. Runs `docker restart ${container_name}`.
 #[typeshare]
 #[derive(
-  Serialize, Deserialize, Debug, Clone, PartialEq, Resolve, Parser,
+  Serialize, Deserialize, Debug, Clone, PartialEq, Resolve,
 )]
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 #[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
@@ -246,7 +245,7 @@ pub fn pause_deployment() {}
 /// 1. Runs `docker pause ${container_name}`.
 #[typeshare]
 #[derive(
-  Serialize, Deserialize, Debug, Clone, PartialEq, Resolve, Parser,
+  Serialize, Deserialize, Debug, Clone, PartialEq, Resolve,
 )]
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 #[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
@@ -280,7 +279,7 @@ pub fn unpause_deployment() {}
 /// Note. This is the only way to restart a paused container.
 #[typeshare]
 #[derive(
-  Serialize, Deserialize, Debug, Clone, PartialEq, Resolve, Parser,
+  Serialize, Deserialize, Debug, Clone, PartialEq, Resolve,
 )]
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 #[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
@@ -311,7 +310,7 @@ pub fn stop_deployment() {}
 /// 1. Runs `docker stop ${container_name}`.
 #[typeshare]
 #[derive(
-  Serialize, Deserialize, Debug, Clone, PartialEq, Resolve, Parser,
+  Serialize, Deserialize, Debug, Clone, PartialEq, Resolve,
 )]
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 #[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
@@ -349,7 +348,7 @@ pub fn destroy_deployment() {}
 /// 1. The container is stopped and removed using `docker container rm ${container_name}`.
 #[typeshare]
 #[derive(
-  Serialize, Deserialize, Debug, Clone, PartialEq, Resolve, Parser,
+  Serialize, Deserialize, Debug, Clone, PartialEq, Resolve,
 )]
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 #[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
@@ -382,7 +381,7 @@ pub fn batch_destroy_deployment() {}
 /// Destroys multiple Deployments in parallel that match pattern. Response: [BatchExecutionResponse].
 #[typeshare]
 #[derive(
-  Serialize, Deserialize, Debug, Clone, PartialEq, Resolve, Parser,
+  Serialize, Deserialize, Debug, Clone, PartialEq, Resolve,
 )]
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 #[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]

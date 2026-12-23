@@ -111,8 +111,7 @@ fn is_backup_folder_name(name: &str) -> bool {
 }
 
 /// The name of the dated folder of a backup made `at`: its wall clock
-/// time in `timezone` (the zone `km` runs in, which the caller
-/// resolves), in the [BACKUP_FOLDER_FORMAT].
+/// time in `timezone` (which the caller resolves), in the [BACKUP_FOLDER_FORMAT].
 pub fn backup_folder_name(
   at: jiff::Timestamp,
   timezone: &jiff::tz::TimeZone,

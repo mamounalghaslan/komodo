@@ -27,7 +27,6 @@ RUN bash ./debian-deps.sh && rm ./debian-deps.sh
 COPY ./config/core.config.toml /config/.default.config.toml
 COPY --from=ui-builder /builder/ui/dist /app/ui
 COPY --from=binaries /core /usr/local/bin/core
-COPY --from=binaries /km /usr/local/bin/km
 # Actions run on this Deno. Pinned, so a Deno release doesn't change it in a Komodo patch build.
 COPY --from=denoland/deno:bin-2.9.8 /deno /usr/local/bin/deno
 
@@ -47,10 +46,6 @@ ENV SSL_CERT_DIR="/usr/local/share/ca-certificates"
 
 # Hint at the port
 EXPOSE 9120
-
-ENV KOMODO_CLI_CONFIG_PATHS="/config"
-# This ensures any `komodo.cli.*` takes precedence over the Core `/config/*config.*`
-ENV KOMODO_CLI_CONFIG_KEYWORDS="*config.*,*komodo.cli*.*"
 
 ENTRYPOINT [ "entrypoint.sh" ]
 CMD [ "core" ]

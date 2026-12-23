@@ -8,8 +8,7 @@
 // loads this file directly.
 
 /** The environment the Rust client reads for a signing key
- * (`KomodoClient::new_from_env`). `km` has its own variables, which the
- * dialog names beside the snippet. `privateKey` is missing when the
+ * (`KomodoClient::new_from_env`). `privateKey` is missing when the
  * user brought their own pair: the snippet then reads the key file. */
 export function signingKeySnippet({
   address,

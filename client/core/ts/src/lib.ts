@@ -157,7 +157,7 @@ const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
  * - `api-key`: an api key, sent as `X-API-KEY` / `X-API-SECRET`.
  * - `signing-key`: the private key of one of the user's signing keys:
  *   an Ed25519 key as pkcs8 (pem, or base64 der), the `private_key`
- *   the profile page, `km create signing-key` or the auth api's
+ *   the profile page or the auth api's
  *   `CreateSigningKey` returned, or one of a pair generated elsewhere
  *   whose public key was given to it. A `file:` spec isn't read: pass
  *   the file's contents. Every request is signed with it right before

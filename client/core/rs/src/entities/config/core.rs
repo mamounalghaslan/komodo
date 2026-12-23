@@ -141,7 +141,7 @@ pub struct CoreConfig {
   /// To load from file, use `private_key = "file:/path/to/private.key"`.
   ///
   /// A key given inline must be PKCS#8 (pem, or base64 der as
-  /// `km key gen` prints it) or exactly 32 raw bytes: a shorter value
+  /// `periphery key gen` prints it) or exactly 32 raw bytes: a shorter value
   /// would make a guessable key, and stops Core at startup.
   ///
   /// If a file is specified and does not exist, will try to generate one at the path
@@ -164,7 +164,7 @@ pub struct CoreConfig {
   /// webhook secrets, and alerter endpoints.
   ///
   /// A 32 byte key, base64 encoded. Generate one with
-  /// `km encryption-key generate`, or `openssl rand -base64 32`.
+  /// `openssl rand -base64 32`.
   /// To load from file, use `encryption_key = "file:/path/to/encryption.key"`.
   ///
   /// If a file is specified and does not exist, will generate one at the path
@@ -289,7 +289,7 @@ pub struct CoreConfig {
   /// post-quantum key), the key is enrolled from the start, see
   /// `signed_request_post_quantum_signatures`. The
   /// private key stays with the automation, which signs its requests
-  /// with it (eg. `km` with `KOMODO_CLI_SIGNING_KEY`). The key is
+  /// with it (eg. a script using the Rust client). The key is
   /// created with the user, with `init_admin_signing_key_name`,
   /// `init_admin_signing_key_expires` and
   /// `init_admin_signing_key_cidr_whitelist`: a key setting Core
@@ -420,7 +420,7 @@ pub struct CoreConfig {
   /// post-quantum (ML-DSA-65) signature. A key is enrolled once Core
   /// stores the fingerprint of its post-quantum key: registered as
   /// `<public key>.<fingerprint>`, or by its first request signed
-  /// with both keys (`km` and the clients sign with both).
+  /// with both keys (the clients sign with both).
   /// - `optional`: the Ed25519 signature alone is taken from every
   ///   key, also an enrolled one.
   /// - `enrolled`: an enrolled key has to sign with both keys.
@@ -690,15 +690,15 @@ pub struct CoreConfig {
   // = Backups =
   // ===========
   /// The folder the database backups are written to, one dated folder
-  /// per backup. `km` took them before Core did, so its variable
-  /// (KOMODO_CLI_BACKUPS_FOLDER) is still read.
+  /// per backup. The older variable KOMODO_CLI_BACKUPS_FOLDER is
+  /// still read.
   /// Default: `/backups`
   #[serde(default = "default_backups_folder")]
   pub backups_folder: PathBuf,
 
   /// How many backups to keep, or 0 to disable pruning: the newest
   /// `max_backups` complete ones, and the newest `max_backups` failed
-  /// ones. `km`'s variable (KOMODO_CLI_MAX_BACKUPS) is still read.
+  /// ones. The older variable KOMODO_CLI_MAX_BACKUPS is still read.
   /// Default: 14
   #[serde(default = "default_max_backups")]
   pub max_backups: u16,

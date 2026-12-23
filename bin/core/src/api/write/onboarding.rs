@@ -25,7 +25,7 @@ use crate::{
 /// The refusal of a chosen onboarding private key mogh_pki doesn't
 /// take as a key given inline (see [onboarding_key_pair]), naming the
 /// forms it takes and never the value.
-const INVALID_CHOSEN_KEY: &str = "Invalid onboarding private key: give it as PKCS#8 (PEM or base64 DER, as 'km key gen' or 'openssl genpkey -algorithm X25519' write it) or exactly 32 raw bytes, or leave it empty to have one generated";
+const INVALID_CHOSEN_KEY: &str = "Invalid onboarding private key: give it as PKCS#8 (PEM or base64 DER, as 'periphery key gen' or 'openssl genpkey -algorithm X25519' write it) or exactly 32 raw bytes, or leave it empty to have one generated";
 
 /// The onboarding key pair of a create ([onboarding_key_pair]).
 #[derive(Debug)]
@@ -44,8 +44,8 @@ struct OnboardingKeyPair {
 
 /// The onboarding key pair of a create.
 ///
-/// A chosen private key (`chosen`, given in the UI or with
-/// `km create onboarding-key -k`) is parsed as mogh_pki parses a key
+/// A chosen private key (`chosen`, given in the UI or over
+/// the api) is parsed as mogh_pki parses a key
 /// given inline ([EncodedKeyPair::from_inline_key]): PKCS#8 (PEM, or
 /// base64 DER) or exactly 32 raw bytes, used as given. mogh_pki's
 /// lenient parse ([EncodedKeyPair::from_private_key]) also takes a
@@ -60,7 +60,7 @@ struct OnboardingKeyPair {
 /// reason, never the value. An empty one is no choice: a key is
 /// generated.
 ///
-/// The generated key is one as `km key gen` makes it (PKCS#8, base64
+/// The generated key is one as `periphery key gen` makes it (PKCS#8, base64
 /// DER), which carries a post-quantum key: its fingerprint is stored
 /// with the public key, so somebody who broke the X25519 key alone
 /// can't onboard with it. A Periphery before v2.4 can't read such a
@@ -347,7 +347,7 @@ mod tests {
       assert!(message.contains(INVALID_CHOSEN_KEY), "{message}");
       assert!(!message.contains(weak), "{message}");
     }
-    // PKCS#8, as `km key gen` writes it: its own public key, and
+    // PKCS#8, as `periphery key gen` writes it: its own public key, and
     // the fingerprint of the post-quantum key it carries.
     let generated = EncodedKeyPair::generate(mutual).unwrap();
     let hybrid = generated.hybrid_public_key(mutual).unwrap();

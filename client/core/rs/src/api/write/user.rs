@@ -81,8 +81,8 @@ pub type SetLastSeenUpdateResponse = NoData;
 )]
 pub fn end_user_sessions() {}
 
-/// End all of a user's login sessions (the login tokens of the UI
-/// and `km`), logging them out everywhere. Ending your own sessions
+/// End all of a user's login sessions (the login tokens of the UI),
+/// logging them out everywhere. Ending your own sessions
 /// ends the one making the request too. Api keys are separate
 /// credentials, they keep working.
 ///

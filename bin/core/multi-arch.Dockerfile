@@ -28,11 +28,6 @@ COPY --from=x86_64 /core /app/core/linux/amd64
 COPY --from=aarch64 /core /app/core/linux/arm64
 RUN mv /app/core/${TARGETPLATFORM} /usr/local/bin/core && rm -r /app/core
 
-# Same for km
-COPY --from=x86_64 /km /app/km/linux/amd64
-COPY --from=aarch64 /km /app/km/linux/arm64
-RUN mv /app/km/${TARGETPLATFORM} /usr/local/bin/km && rm -r /app/km
-
 # Copy default config / static ui / deno binary
 COPY ./config/core.config.toml /config/.default.config.toml
 COPY --from=ui /ui /app/ui
@@ -55,10 +50,6 @@ ENV SSL_CERT_DIR="/usr/local/share/ca-certificates"
 
 # Hint at the port
 EXPOSE 9120
-
-ENV KOMODO_CLI_CONFIG_PATHS="/config"
-# This ensures any `komodo.cli.*` takes precedence over the Core `/config/*config.*`
-ENV KOMODO_CLI_CONFIG_KEYWORDS="*config.*,*komodo.cli*.*"
 
 ENTRYPOINT [ "entrypoint.sh" ]
 CMD [ "core" ]

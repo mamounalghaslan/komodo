@@ -1,4 +1,4 @@
-## Builds the Komodo Core, Periphery, and Util binaries
+## Builds the Komodo Core and Periphery binaries
 ## for a specific architecture. Requires OpenSSL 3 or later.
 
 ## Uses chef for dependency caching to help speed up back-to-back builds.
@@ -29,7 +29,6 @@ RUN cargo set-version -p komodo_core ${VERSION}${IMAGE_TAG:+-${IMAGE_TAG}}
 RUN \
   cargo build --release --bin core && \
   cargo build --release --bin periphery && \
-  cargo build --release --bin km && \
   cargo strip
 
 # Copy just the binaries to scratch image
@@ -37,7 +36,6 @@ FROM scratch
 
 COPY --from=builder /builder/target/release/core /core
 COPY --from=builder /builder/target/release/periphery /periphery
-COPY --from=builder /builder/target/release/km /km
 
 LABEL org.opencontainers.image.source="https://github.com/moghtech/komodo"
 LABEL org.opencontainers.image.description="Komodo Binaries"

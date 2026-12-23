@@ -19,7 +19,7 @@ export default function Settings() {
   const user = useUser().data;
   const admin = !!user?.admin;
   // Login providers and trusted issuers are managed by super admins,
-  // who may lack admin (eg. created with the CLI).
+  // who may lack admin (eg. changed in the database).
   const loginAccess = admin || !!user?.super_admin;
   // The supporter key is managed by super admins.
   const superAdmin = !!user?.super_admin;

@@ -1,4 +1,3 @@
-use clap::Parser;
 use mogh_resolver::Resolve;
 use serde::{Deserialize, Serialize};
 use typeshare::typeshare;
@@ -28,7 +27,7 @@ pub fn start_container() {}
 /// 1. Runs `docker start ${container_name}`.
 #[typeshare]
 #[derive(
-  Serialize, Deserialize, Debug, Clone, PartialEq, Resolve, Parser,
+  Serialize, Deserialize, Debug, Clone, PartialEq, Resolve,
 )]
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 #[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
@@ -61,7 +60,7 @@ pub fn restart_container() {}
 /// 1. Runs `docker restart ${container_name}`.
 #[typeshare]
 #[derive(
-  Serialize, Deserialize, Debug, Clone, PartialEq, Resolve, Parser,
+  Serialize, Deserialize, Debug, Clone, PartialEq, Resolve,
 )]
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 #[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
@@ -94,7 +93,7 @@ pub fn pause_container() {}
 /// 1. Runs `docker pause ${container_name}`.
 #[typeshare]
 #[derive(
-  Serialize, Deserialize, Debug, Clone, PartialEq, Resolve, Parser,
+  Serialize, Deserialize, Debug, Clone, PartialEq, Resolve,
 )]
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 #[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
@@ -129,7 +128,7 @@ pub fn unpause_container() {}
 /// Note. This is the only way to restart a paused container.
 #[typeshare]
 #[derive(
-  Serialize, Deserialize, Debug, Clone, PartialEq, Resolve, Parser,
+  Serialize, Deserialize, Debug, Clone, PartialEq, Resolve,
 )]
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 #[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
@@ -162,7 +161,7 @@ pub fn stop_container() {}
 /// 1. Runs `docker stop ${container_name}`.
 #[typeshare]
 #[derive(
-  Serialize, Deserialize, Debug, Clone, PartialEq, Resolve, Parser,
+  Serialize, Deserialize, Debug, Clone, PartialEq, Resolve,
 )]
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 #[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
@@ -200,7 +199,7 @@ pub fn destroy_container() {}
 /// 1. The container is stopped and removed using `docker container rm ${container_name}`.
 #[typeshare]
 #[derive(
-  Serialize, Deserialize, Debug, Clone, PartialEq, Resolve, Parser,
+  Serialize, Deserialize, Debug, Clone, PartialEq, Resolve,
 )]
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 #[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
@@ -235,7 +234,7 @@ pub fn start_all_containers() {}
 /// Starts all containers on the target server. Response: [Update]
 #[typeshare]
 #[derive(
-  Serialize, Deserialize, Debug, Clone, PartialEq, Resolve, Parser,
+  Serialize, Deserialize, Debug, Clone, PartialEq, Resolve,
 )]
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 #[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
@@ -264,7 +263,7 @@ pub fn restart_all_containers() {}
 /// Restarts all containers on the target server. Response: [Update]
 #[typeshare]
 #[derive(
-  Serialize, Deserialize, Debug, Clone, PartialEq, Resolve, Parser,
+  Serialize, Deserialize, Debug, Clone, PartialEq, Resolve,
 )]
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 #[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
@@ -293,7 +292,7 @@ pub fn pause_all_containers() {}
 /// Pauses all containers on the target server. Response: [Update]
 #[typeshare]
 #[derive(
-  Serialize, Deserialize, Debug, Clone, PartialEq, Resolve, Parser,
+  Serialize, Deserialize, Debug, Clone, PartialEq, Resolve,
 )]
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 #[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
@@ -322,7 +321,7 @@ pub fn unpause_all_containers() {}
 /// Unpauses all containers on the target server. Response: [Update]
 #[typeshare]
 #[derive(
-  Serialize, Deserialize, Debug, Clone, PartialEq, Resolve, Parser,
+  Serialize, Deserialize, Debug, Clone, PartialEq, Resolve,
 )]
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 #[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
@@ -351,7 +350,7 @@ pub fn stop_all_containers() {}
 /// Stops all containers on the target server. Response: [Update]
 #[typeshare]
 #[derive(
-  Serialize, Deserialize, Debug, Clone, PartialEq, Resolve, Parser,
+  Serialize, Deserialize, Debug, Clone, PartialEq, Resolve,
 )]
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 #[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
@@ -382,7 +381,7 @@ pub fn prune_containers() {}
 /// 1. Runs `docker container prune -f`.
 #[typeshare]
 #[derive(
-  Serialize, Deserialize, Debug, Clone, PartialEq, Resolve, Parser,
+  Serialize, Deserialize, Debug, Clone, PartialEq, Resolve,
 )]
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 #[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
@@ -414,7 +413,7 @@ pub fn delete_network() {}
 /// Response: [Update]
 #[typeshare]
 #[derive(
-  Serialize, Deserialize, Debug, Clone, PartialEq, Resolve, Parser,
+  Serialize, Deserialize, Debug, Clone, PartialEq, Resolve,
 )]
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 #[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
@@ -447,7 +446,7 @@ pub fn prune_networks() {}
 /// 1. Runs `docker network prune -f`.
 #[typeshare]
 #[derive(
-  Serialize, Deserialize, Debug, Clone, PartialEq, Resolve, Parser,
+  Serialize, Deserialize, Debug, Clone, PartialEq, Resolve,
 )]
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 #[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
@@ -477,7 +476,7 @@ pub fn delete_image() {}
 /// Response: [Update]
 #[typeshare]
 #[derive(
-  Serialize, Deserialize, Debug, Clone, PartialEq, Resolve, Parser,
+  Serialize, Deserialize, Debug, Clone, PartialEq, Resolve,
 )]
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 #[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
@@ -510,7 +509,7 @@ pub fn prune_images() {}
 /// 1. Runs `docker image prune -a -f`.
 #[typeshare]
 #[derive(
-  Serialize, Deserialize, Debug, Clone, PartialEq, Resolve, Parser,
+  Serialize, Deserialize, Debug, Clone, PartialEq, Resolve,
 )]
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 #[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
@@ -540,7 +539,7 @@ pub fn delete_volume() {}
 /// Response: [Update]
 #[typeshare]
 #[derive(
-  Serialize, Deserialize, Debug, Clone, PartialEq, Resolve, Parser,
+  Serialize, Deserialize, Debug, Clone, PartialEq, Resolve,
 )]
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 #[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
@@ -573,7 +572,7 @@ pub fn prune_volumes() {}
 /// 1. Runs `docker volume prune -a -f`.
 #[typeshare]
 #[derive(
-  Serialize, Deserialize, Debug, Clone, PartialEq, Resolve, Parser,
+  Serialize, Deserialize, Debug, Clone, PartialEq, Resolve,
 )]
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 #[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
@@ -604,7 +603,7 @@ pub fn prune_docker_builders() {}
 /// 1. Runs `docker builder prune -a -f`.
 #[typeshare]
 #[derive(
-  Serialize, Deserialize, Debug, Clone, PartialEq, Resolve, Parser,
+  Serialize, Deserialize, Debug, Clone, PartialEq, Resolve,
 )]
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 #[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
@@ -635,7 +634,7 @@ pub fn prune_buildx() {}
 /// 1. Runs `docker buildx prune -a -f`.
 #[typeshare]
 #[derive(
-  Serialize, Deserialize, Debug, Clone, PartialEq, Resolve, Parser,
+  Serialize, Deserialize, Debug, Clone, PartialEq, Resolve,
 )]
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 #[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
@@ -666,7 +665,7 @@ pub fn prune_system() {}
 /// 1. Runs `docker system prune -a -f --volumes`.
 #[typeshare]
 #[derive(
-  Serialize, Deserialize, Debug, Clone, PartialEq, Resolve, Parser,
+  Serialize, Deserialize, Debug, Clone, PartialEq, Resolve,
 )]
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 #[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]

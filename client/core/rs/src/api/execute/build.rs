@@ -1,4 +1,3 @@
-use clap::Parser;
 use mogh_resolver::Resolve;
 use serde::{Deserialize, Serialize};
 use typeshare::typeshare;
@@ -36,7 +35,7 @@ pub fn run_build() {}
 /// 6. Deploy any Deployments with *Redeploy on Build* enabled.
 #[typeshare]
 #[derive(
-  Debug, Clone, PartialEq, Serialize, Deserialize, Resolve, Parser,
+  Debug, Clone, PartialEq, Serialize, Deserialize, Resolve,
 )]
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 #[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
@@ -65,7 +64,7 @@ pub fn batch_run_build() {}
 /// Runs multiple builds in parallel that match pattern. Response: [BatchExecutionResponse].
 #[typeshare]
 #[derive(
-  Debug, Clone, PartialEq, Serialize, Deserialize, Resolve, Parser,
+  Debug, Clone, PartialEq, Serialize, Deserialize, Resolve,
 )]
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 #[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
@@ -110,7 +109,7 @@ pub fn cancel_build() {}
 /// Response: [Update]
 #[typeshare]
 #[derive(
-  Serialize, Deserialize, Debug, Clone, PartialEq, Resolve, Parser,
+  Serialize, Deserialize, Debug, Clone, PartialEq, Resolve,
 )]
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 #[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]

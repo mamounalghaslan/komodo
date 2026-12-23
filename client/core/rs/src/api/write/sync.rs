@@ -1,4 +1,3 @@
-use clap::Parser;
 use mogh_resolver::Resolve;
 use serde::{Deserialize, Serialize};
 use typeshare::typeshare;
@@ -239,7 +238,7 @@ pub fn commit_sync() {}
 /// Note. Will fail if the Sync is not `managed`.
 #[typeshare]
 #[derive(
-  Debug, Clone, PartialEq, Serialize, Deserialize, Resolve, Parser,
+  Debug, Clone, PartialEq, Serialize, Deserialize, Resolve,
 )]
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 #[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]

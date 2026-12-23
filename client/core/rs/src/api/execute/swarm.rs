@@ -1,4 +1,3 @@
-use clap::Parser;
 use mogh_resolver::Resolve;
 use serde::{Deserialize, Serialize};
 use typeshare::typeshare;
@@ -32,7 +31,7 @@ pub fn remove_swarm_nodes() {}
 /// https://docs.docker.com/reference/cli/docker/node/rm/
 #[typeshare]
 #[derive(
-  Serialize, Deserialize, Debug, Clone, PartialEq, Resolve, Parser,
+  Serialize, Deserialize, Debug, Clone, PartialEq, Resolve,
 )]
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 #[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
@@ -46,7 +45,6 @@ pub struct RemoveSwarmNodes {
   pub nodes: Vec<String>,
   /// Force remove a node from the swarm
   #[serde(default)]
-  #[arg(long, short, default_value_t = false)]
   pub force: bool,
 }
 
@@ -67,7 +65,7 @@ pub fn update_swarm_node() {}
 /// https://docs.docker.com/reference/cli/docker/node/update/
 #[typeshare]
 #[derive(
-  Serialize, Deserialize, Debug, Clone, PartialEq, Resolve, Parser,
+  Serialize, Deserialize, Debug, Clone, PartialEq, Resolve,
 )]
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 #[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
@@ -80,16 +78,12 @@ pub struct UpdateSwarmNode {
   /// Node hostname or id
   pub node: String,
   /// Update the node's availability: 'active', 'pause', or 'drain'
-  #[arg(long, short = 'a')]
   pub availability: Option<NodeSpecAvailabilityEnum>,
   /// Add labels to node (`key=value`).
-  #[arg(long, short = 'l')]
   pub label_add: Option<Vec<String>>,
-  /// Add labels to node (`key=value`). (alias: `lr`)
-  #[arg(long, alias = "lr")]
+  /// Add labels to node (`key=value`).
   pub label_rm: Option<Vec<String>>,
   /// Update the node's role: 'worker' or 'manager'
-  #[arg(long, short = 'r')]
   pub role: Option<NodeSpecRoleEnum>,
 }
 
@@ -114,7 +108,7 @@ pub fn remove_swarm_stacks() {}
 /// https://docs.docker.com/reference/cli/docker/stack/rm/
 #[typeshare]
 #[derive(
-  Serialize, Deserialize, Debug, Clone, PartialEq, Resolve, Parser,
+  Serialize, Deserialize, Debug, Clone, PartialEq, Resolve,
 )]
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 #[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
@@ -128,7 +122,6 @@ pub struct RemoveSwarmStacks {
   pub stacks: Vec<String>,
   /// Do not wait for stack removal
   #[serde(default = "default_detach")]
-  #[arg(long, short, default_value_t = default_detach())]
   pub detach: bool,
 }
 
@@ -157,7 +150,7 @@ pub fn remove_swarm_services() {}
 /// https://docs.docker.com/reference/cli/docker/service/rm/
 #[typeshare]
 #[derive(
-  Serialize, Deserialize, Debug, Clone, PartialEq, Resolve, Parser,
+  Serialize, Deserialize, Debug, Clone, PartialEq, Resolve,
 )]
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 #[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
@@ -192,7 +185,7 @@ pub fn create_swarm_config() {}
 /// https://docs.docker.com/reference/cli/docker/config/create/
 #[typeshare]
 #[derive(
-  Serialize, Deserialize, Debug, Clone, PartialEq, Resolve, Parser,
+  Serialize, Deserialize, Debug, Clone, PartialEq, Resolve,
 )]
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 #[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
@@ -211,7 +204,6 @@ pub struct CreateSwarmConfig {
   #[serde(default)]
   pub labels: Vec<String>,
   /// Optional custom template driver
-  #[arg(long, short = 't')]
   pub template_driver: Option<String>,
 }
 
@@ -244,7 +236,7 @@ pub fn rotate_swarm_config() {}
 /// 5. `Update` services to use actual (not `tmp`) config again.
 #[typeshare]
 #[derive(
-  Serialize, Deserialize, Debug, Clone, PartialEq, Resolve, Parser,
+  Serialize, Deserialize, Debug, Clone, PartialEq, Resolve,
 )]
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 #[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
@@ -280,7 +272,7 @@ pub fn remove_swarm_configs() {}
 /// https://docs.docker.com/reference/cli/docker/config/rm/
 #[typeshare]
 #[derive(
-  Serialize, Deserialize, Debug, Clone, PartialEq, Resolve, Parser,
+  Serialize, Deserialize, Debug, Clone, PartialEq, Resolve,
 )]
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 #[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
@@ -314,9 +306,7 @@ pub fn create_swarm_secret() {}
 ///
 /// https://docs.docker.com/reference/cli/docker/secret/create/
 #[typeshare]
-#[derive(
-  Serialize, Deserialize, Clone, PartialEq, Resolve, Parser,
-)]
+#[derive(Serialize, Deserialize, Clone, PartialEq, Resolve)]
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 #[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
 #[empty_traits(KomodoExecuteRequest)]
@@ -330,20 +320,13 @@ pub struct CreateSwarmSecret {
   /// The data to store in the secret, exactly as given: nothing is
   /// trimmed or added, eg. no trailing newline. Must be empty with a
   /// `driver`, and cannot be empty without one.
-  #[arg(
-    default_value = "-",
-    help = SWARM_SECRET_DATA_HELP,
-    long_help = SWARM_SECRET_DATA_HELP
-  )]
   pub data: String,
   /// Optional custom secret driver, which provides the value.
-  #[arg(long, short = 'd')]
   pub driver: Option<String>,
   /// Docker labels to give the secret
   #[serde(default)]
   pub labels: Vec<String>,
   /// Optional custom template driver
-  #[arg(long, short = 't')]
   pub template_driver: Option<String>,
 }
 
@@ -375,9 +358,7 @@ pub fn rotate_swarm_secret() {}
 /// 4. `Remove` and `create` the actual secret. This is now possible because services are using the tmp secret.
 /// 5. `Update` services to use actual (not `tmp`) secret again.
 #[typeshare]
-#[derive(
-  Serialize, Deserialize, Clone, PartialEq, Resolve, Parser,
-)]
+#[derive(Serialize, Deserialize, Clone, PartialEq, Resolve)]
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 #[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
 #[empty_traits(KomodoExecuteRequest)]
@@ -391,23 +372,11 @@ pub struct RotateSwarmSecret {
   /// The new secret data, stored exactly as given: nothing is trimmed
   /// or added, eg. no trailing newline. Must be empty for a secret
   /// with a driver, and cannot be empty otherwise.
-  #[arg(
-    default_value = "-",
-    help = SWARM_SECRET_DATA_HELP,
-    long_help = SWARM_SECRET_DATA_HELP
-  )]
   pub data: String,
 }
 
-/// The `km` help of the swarm secret `data` argument, which isn't
-/// the data itself: the process list and shell history would show it.
-const SWARM_SECRET_DATA_HELP: &str = "Where to read the secret data \
-  from: `-` (the default) to type it (hidden, twice) or pipe it in, or \
-  `file:/path/to/data`. One trailing line ending is dropped. Empty (`\"\"`) \
-  for a secret with a driver";
-
 /// Shows the size of the `data` only: it is the secret, and the
-/// request is recorded in tracing spans and logs, and printed by `km`.
+/// request is recorded in tracing spans and logs.
 impl std::fmt::Debug for CreateSwarmSecret {
   fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
     let CreateSwarmSecret {
@@ -477,7 +446,7 @@ pub fn remove_swarm_secrets() {}
 /// https://docs.docker.com/reference/cli/docker/secret/rm/
 #[typeshare]
 #[derive(
-  Serialize, Deserialize, Debug, Clone, PartialEq, Resolve, Parser,
+  Serialize, Deserialize, Debug, Clone, PartialEq, Resolve,
 )]
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 #[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]

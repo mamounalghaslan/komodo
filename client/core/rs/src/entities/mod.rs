@@ -5,7 +5,6 @@ use std::{
 
 use anyhow::{Context, anyhow};
 use async_timing_util::unix_timestamp_ms;
-use clap::{Parser, ValueEnum};
 use mogh_error::{AddStatusCodeError, Serror};
 use rand::RngExt as _;
 use reqwest::StatusCode;
@@ -109,7 +108,7 @@ pub type _Serror = Serror;
 /// Represents an empty json object: `{}`
 #[typeshare]
 #[derive(
-  Debug, Clone, Default, PartialEq, Serialize, Deserialize, Parser,
+  Debug, Clone, Default, PartialEq, Serialize, Deserialize,
 )]
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 #[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
@@ -474,7 +473,7 @@ impl Version {
 
 #[typeshare]
 #[derive(
-  Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, Parser,
+  Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize,
 )]
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 pub struct EnvironmentVar {
@@ -1636,8 +1635,7 @@ pub enum TerminationSignal {
     Deserialize,
     Display,
     EnumString,
-    AsRefStr,
-    ValueEnum,
+    AsRefStr
   ))
 )]
 #[cfg_attr(
@@ -1651,8 +1649,7 @@ pub enum TerminationSignal {
     Display,
     EnumString,
     AsRefStr,
-    ValueEnum,
-    utoipa::ToSchema,
+    utoipa::ToSchema
   ))
 )]
 #[cfg_attr(

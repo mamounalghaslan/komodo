@@ -24,6 +24,57 @@ use super::{
   folders::{BackupFolder, backup_folders},
 };
 
+/// Restores a backup into `db`, which has to be empty: a restore
+/// upserts by `_id`, so into a database with data it would leave the
+/// newer documents mixed in with the old ones. The backup is the one
+/// in `folder` (relative to `backups_folder`, or absolute), or the
+/// newest complete one.
+pub async fn restore_into_empty(
+  db: &Database,
+  backups_folder: &Path,
+  folder: Option<&Path>,
+) -> anyhow::Result<()> {
+  refuse_non_empty(db).await?;
+  let picked = pick_restore_folder(backups_folder, folder).await?;
+  if !picked.complete {
+    let why = if picked.failed() {
+      "is a failed backup: it was stopped part way, so it holds only some of the collections"
+    } else {
+      "isn't marked complete: it was made before v2.4, which didn't mark backups complete"
+    };
+    warn!("{:?} {why}", picked.path);
+  }
+  restore(db, backups_folder, &picked.path).await
+}
+
+async fn refuse_non_empty(db: &Database) -> anyhow::Result<()> {
+  let collections = db
+    .list_collection_names()
+    .await
+    .context("Failed to list collections on target db")?;
+  for collection in collections {
+    // The database's own, not data of Komodo's.
+    if collection.starts_with("system.") {
+      continue;
+    }
+    let document = db
+      .collection::<Document>(&collection)
+      .find_one(Document::new())
+      .await
+      .with_context(|| {
+        format!("Failed to read {collection} on target db")
+      })?;
+    if document.is_some() {
+      return Err(anyhow!(
+        "Database '{}' is not empty: '{collection}' holds documents. \
+        A restore only writes into an empty database, give it a new name",
+        db.name()
+      ));
+    }
+  }
+  Ok(())
+}
+
 /// The backup folder a restore reads, the one place it is picked:
 /// `restore_folder` when given (relative to `backups_folder`, or
 /// absolute), complete or not, otherwise the newest complete backup
@@ -32,9 +83,8 @@ use super::{
 /// latest", it restored a partial database.
 ///
 /// An incomplete folder given on purpose is restored all the same
-/// ([BackupFolder::complete] false): the caller tells the operator
-/// before the restore starts, while it can still be called off.
-pub async fn pick_restore_folder(
+/// ([BackupFolder::complete] false), with a warning.
+async fn pick_restore_folder(
   backups_folder: &Path,
   restore_folder: Option<&Path>,
 ) -> anyhow::Result<BackupFolder> {
@@ -48,10 +98,9 @@ pub async fn pick_restore_folder(
   Ok(BackupFolder::read(path).await)
 }
 
-/// Restores the backup in `restore_folder`, the dated folder
-/// [pick_restore_folder] picked (its `path`), and the Stats kept next
-/// to the dated folders in `backups_folder`.
-pub async fn restore(
+/// Restores the backup in `restore_folder`, the folder
+/// [pick_restore_folder] picked (its `path`), and its Stats.
+async fn restore(
   db: &Database,
   backups_folder: &Path,
   restore_folder: &Path,
@@ -185,7 +234,7 @@ async fn latest_restore_folder(
 
 /// Why no backup in `backups_folder` is restored by default, given
 /// its dated `folders` (oldest first, none complete), and which one
-/// to pass with `--restore-folder`: the newest made before v2.4
+/// to pass with `--folder`: the newest made before v2.4
 /// (neither marker: it finished as far as anyone can tell) when there
 /// is one, even when failed backups (the STARTED marker alone, only
 /// some of the collections) are newer, as after a run of failed
@@ -220,13 +269,13 @@ fn no_complete_backup(
     };
     return anyhow!(
       "No backup in {backups_folder:?} is marked complete.{newer_failed} The newest backup made before v2.4, \
-      which didn't mark backups complete, is '{unmarked}'. Pass `--restore-folder {unmarked}` to restore it"
+      which didn't mark backups complete, is '{unmarked}'. Pass `--folder {unmarked}` to restore it"
     );
   }
   let failed = name(newest);
   anyhow!(
     "No backup in {backups_folder:?} is complete: the newest, '{failed}', failed or was stopped part way, \
-    so it holds only some of the collections. Pass `--restore-folder {failed}` to restore it anyway"
+    so it holds only some of the collections. Pass `--folder {failed}` to restore it anyway"
   )
 }
 
@@ -254,10 +303,17 @@ async fn get_restore_files(
   let mut restore_files: Vec<(String, PathBuf)> = Vec::new();
 
   // Stats are backed up outside the dated folders, and only
-  // exist if the source database had a Stats collection.
+  // exist if the source database had a Stats collection. A folder
+  // holding its own copy is restored with that one only.
   let stats_path: PathBuf =
     backups_folder.join("Stats.gz").components().collect();
-  if tokio::fs::try_exists(&stats_path).await.unwrap_or(false) {
+  if tokio::fs::try_exists(restore_folder.join("Stats.gz"))
+    .await
+    .unwrap_or(false)
+  {
+    // Read with the folder's other files below.
+  } else if tokio::fs::try_exists(&stats_path).await.unwrap_or(false)
+  {
     restore_files.push((String::from("Stats"), stats_path));
   } else {
     info!(
@@ -343,8 +399,7 @@ mod tests {
     // Only backups before the marker: restore says to pick one.
     let e = pick_restore_folder(&dir, None).await.unwrap_err();
     assert!(
-      e.to_string()
-        .contains("`--restore-folder 2026-10-02_01-00-00`"),
+      e.to_string().contains("`--folder 2026-10-02_01-00-00`"),
       "{e}"
     );
 
@@ -390,7 +445,7 @@ mod tests {
       "{message}"
     );
     assert!(
-      message.contains("`--restore-folder 2026-11-18_01-00-00`"),
+      message.contains("`--folder 2026-11-18_01-00-00`"),
       "{message}"
     );
     assert!(!message.contains("before v2.4"), "{message}");
@@ -402,7 +457,7 @@ mod tests {
     let e = pick_restore_folder(&dir, None).await.unwrap_err();
     let message = e.to_string();
     assert!(
-      message.contains("`--restore-folder 2026-11-11_01-00-00`"),
+      message.contains("`--folder 2026-11-11_01-00-00`"),
       "{message}"
     );
     assert!(message.contains("before v2.4"), "{message}");
@@ -412,10 +467,7 @@ mod tests {
       ),
       "{message}"
     );
-    assert!(
-      !message.contains("--restore-folder 2026-11-18"),
-      "{message}"
-    );
+    assert!(!message.contains("--folder 2026-11-18"), "{message}");
     let _ = std::fs::remove_dir_all(&dir);
   }
 
@@ -464,6 +516,28 @@ mod tests {
     // One which doesn't exist is no complete backup either (the
     // restore then fails to read it).
     assert!(!pick(Path::new("2026-10-03_01-00-00")).await.complete);
+    let _ = std::fs::remove_dir_all(&dir);
+  }
+
+  /// The shared Stats file, unless the folder has its own: then only
+  /// that one, or the two would be restored over each other.
+  #[tokio::test]
+  async fn a_folders_own_stats_win_over_the_shared_ones() {
+    let dir = temp_dir("stats");
+    let folder = dir.join("before-upgrade");
+    std::fs::create_dir_all(&folder).unwrap();
+    std::fs::write(dir.join("Stats.gz"), "shared").unwrap();
+    let stats = async || {
+      get_restore_files(&dir, &folder)
+        .await
+        .unwrap()
+        .into_iter()
+        .map(|(_, path)| path)
+        .collect::<Vec<_>>()
+    };
+    assert_eq!(stats().await, [dir.join("Stats.gz")]);
+    std::fs::write(folder.join("Stats.gz"), "own").unwrap();
+    assert_eq!(stats().await, [folder.join("Stats.gz")]);
     let _ = std::fs::remove_dir_all(&dir);
   }
 }

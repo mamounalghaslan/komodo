@@ -1,5 +1,3 @@
-use anyhow::Context;
-use clap::Parser;
 use mogh_resolver::Resolve;
 use serde::{Deserialize, Serialize};
 use typeshare::typeshare;
@@ -25,7 +23,7 @@ pub fn run_action() {}
 /// Runs the target Action. Response: [Update]
 #[typeshare]
 #[derive(
-  Debug, Clone, PartialEq, Serialize, Deserialize, Resolve, Parser,
+  Debug, Clone, PartialEq, Serialize, Deserialize, Resolve,
 )]
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 #[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
@@ -37,16 +35,9 @@ pub struct RunAction {
   pub action: String,
 
   /// Custom arguments which are merged on top of the default arguments.
-  /// CLI Format: `"VAR1=val1&VAR2=val2"`
-  ///
   /// Webhook-triggered actions use this to pass WEBHOOK_BRANCH and WEBHOOK_BODY.
-  #[clap(value_parser = args_parser)]
   #[cfg_attr(feature = "utoipa", schema(value_type = Option<std::collections::HashMap<String, serde_json::Value>>))]
   pub args: Option<JsonObject>,
-}
-
-fn args_parser(args: &str) -> anyhow::Result<JsonObject> {
-  serde_qs::from_str(args).context("Failed to parse args")
 }
 
 //
@@ -66,7 +57,7 @@ pub fn batch_run_action() {}
 /// Runs multiple Actions in parallel that match pattern. Response: [BatchExecutionResponse]
 #[typeshare]
 #[derive(
-  Debug, Clone, PartialEq, Serialize, Deserialize, Resolve, Parser,
+  Debug, Clone, PartialEq, Serialize, Deserialize, Resolve,
 )]
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 #[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
@@ -109,7 +100,7 @@ pub fn cancel_action() {}
 /// Cancels the target action run. Response: [Update]
 #[typeshare]
 #[derive(
-  Debug, Clone, PartialEq, Serialize, Deserialize, Resolve, Parser,
+  Debug, Clone, PartialEq, Serialize, Deserialize, Resolve,
 )]
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 #[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]

@@ -9,11 +9,11 @@ repository.workspace = true
 
 # See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
 
-# docs.rs builds the default features, without the Core / Periphery / km
+# docs.rs builds the default features, without the Core / Periphery
 # config modules which the docs link to as the configuration reference.
 # Not `all-features`, which would turn on `blocking`.
 [package.metadata.docs.rs]
-features = ["core", "periphery", "cli"]
+features = ["core", "periphery"]
 
 [features]
 blocking = ["reqwest/blocking", "mogh_auth_client/blocking"]
@@ -21,9 +21,8 @@ mongo = ["dep:mongo_indexed"]
 utoipa = ["dep:utoipa", "mogh_auth_client/utoipa", "mogh_error/utoipa"]
 schemars = ["dep:schemars"]
 svi = ["dep:svi"]
-cli = ["mogh_pki/cli"]
 core = ["mongo", "utoipa", "svi", "dep:mogh_server"]
-periphery = ["cli", "dep:mogh_request_ip", "svi", "dep:mogh_server"]
+periphery = ["dep:clap", "mogh_pki/cli", "dep:mogh_request_ip", "svi", "dep:mogh_server"]
 
 [dependencies]
 # mogh
@@ -63,6 +62,6 @@ tokio.workspace = true
 strum.workspace = true
 regex.workspace = true
 bson.workspace = true
-clap.workspace = true
+clap = { workspace = true, optional = true }
 envy.workspace = true
 rand.workspace = true

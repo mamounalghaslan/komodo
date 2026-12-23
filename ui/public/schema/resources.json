@@ -1988,7 +1988,7 @@
           ]
         },
         {
-          "description": "Deploy the target stack. (alias: `stack`, `st`)",
+          "description": "Deploy the target stack.",
           "type": "object",
           "properties": {
             "type": {
@@ -2229,7 +2229,7 @@
           ]
         },
         {
-          "description": "Deploy the target deployment. (alias: `dp`)",
+          "description": "Deploy the target deployment.",
           "type": "object",
           "properties": {
             "type": {
@@ -2406,7 +2406,7 @@
           ]
         },
         {
-          "description": "Run the target build. (alias: `build`, `bd`)",
+          "description": "Run the target build.",
           "type": "object",
           "properties": {
             "type": {
@@ -2568,7 +2568,7 @@
           ]
         },
         {
-          "description": "Run the target procedure. (alias: `procedure`, `pr`)",
+          "description": "Run the target procedure.",
           "type": "object",
           "properties": {
             "type": {
@@ -2617,7 +2617,7 @@
           ]
         },
         {
-          "description": "Run the target action. (alias: `action`, `ac`)",
+          "description": "Run the target action.",
           "type": "object",
           "properties": {
             "type": {
@@ -2666,7 +2666,7 @@
           ]
         },
         {
-          "description": "Execute a Resource Sync. (alias: `sync`)",
+          "description": "Execute a Resource Sync.",
           "type": "object",
           "properties": {
             "type": {
@@ -2683,7 +2683,7 @@
           ]
         },
         {
-          "description": "Commit a Resource Sync. (alias: `commit`)",
+          "description": "Commit a Resource Sync.",
           "type": "object",
           "properties": {
             "type": {
@@ -4279,7 +4279,7 @@
           "type": "string"
         },
         "args": {
-          "description": "Custom arguments which are merged on top of the default arguments.\nCLI Format: `\"VAR1=val1&VAR2=val2\"`\n\nWebhook-triggered actions use this to pass WEBHOOK_BRANCH and WEBHOOK_BODY.",
+          "description": "Custom arguments which are merged on top of the default arguments.\nWebhook-triggered actions use this to pass WEBHOOK_BRANCH and WEBHOOK_BODY.",
           "type": [
             "object",
             "null"
@@ -4411,7 +4411,7 @@
       ]
     },
     "SendAlert": {
-      "description": "Send a custom alert message to configured Alerters. Response: [Update].\nAlias: `alert`",
+      "description": "Send a custom alert message to configured Alerters. Response: [Update].",
       "type": "object",
       "properties": {
         "level": {
@@ -4881,7 +4881,7 @@
           }
         },
         "label_rm": {
-          "description": "Add labels to node (`key=value`). (alias: `lr`)",
+          "description": "Add labels to node (`key=value`).",
           "type": [
             "array",
             "null"
@@ -5147,11 +5147,11 @@
       "type": "object"
     },
     "BackupCoreDatabase": {
-      "description": "**Admin only.** Backs up the Komodo Core database to compressed jsonl files.\nResponse: [Update]. Aliases: `backup-database`, `backup-db`, `backup`.\n\nMount a folder to `/backups`, and Core will use it to create\ntimestamped database dumps, which can be restored using\nthe Komodo CLI.\n\nhttps://komo.do/docs/setup/backup",
+      "description": "**Admin only.** Backs up the Komodo Core database to compressed jsonl files.\nResponse: [Update].\n\nMount a folder to `/backups`, and Core will use it to create\ntimestamped database dumps, which can be restored with\n`core restore` on the Core server.\n\nhttps://komo.do/docs/setup/backup",
       "type": "object"
     },
     "GlobalAutoUpdate": {
-      "description": "**Admin only.** Trigger a global poll for image updates on Stacks and Deployments\nwith `poll_for_updates` or `auto_update` enabled.\nResponse: [Update]. Alias: `auto-update`.\n\n1. Run CheckStackForUpdate / CheckDeploymentForUpdate any Stacks / Deployments with `poll_for_updates` or `auto_update` enabled.\n   This will pick up any available updates.\n2. Redeploy Stacks / Deployments that have updates found and 'auto_update' enabled.\n     - Skip this using 'skip_auto_update', preferring to only alert even for 'auto_update' resources.",
+      "description": "**Admin only.** Trigger a global poll for image updates on Stacks and Deployments\nwith `poll_for_updates` or `auto_update` enabled.\nResponse: [Update].\n\n1. Run CheckStackForUpdate / CheckDeploymentForUpdate any Stacks / Deployments with `poll_for_updates` or `auto_update` enabled.\n   This will pick up any available updates.\n2. Redeploy Stacks / Deployments that have updates found and 'auto_update' enabled.\n     - Skip this using 'skip_auto_update', preferring to only alert even for 'auto_update' resources.",
       "type": "object",
       "properties": {
         "skip_auto_update": {
@@ -5162,7 +5162,7 @@
       }
     },
     "RotateAllServerKeys": {
-      "description": "**Admin only.** Rotates all connected Server keys.\nResponse: [Update]. Alias: `rotate-keys`.",
+      "description": "**Admin only.** Rotates all connected Server keys.\nResponse: [Update].",
       "type": "object"
     },
     "RotateCoreKeys": {
@@ -5170,7 +5170,7 @@
       "type": "object",
       "properties": {
         "force": {
-          "description": "Force the rotation to proceed even if a Server is `NotOk`.\nThe Core Public Key in Periphery config may have to be updated manually.\n(alias: `f`)",
+          "description": "Force the rotation to proceed even if a Server is `NotOk`.\nThe Core Public Key in Periphery config may have to be updated manually.",
           "type": "boolean",
           "default": false
         }

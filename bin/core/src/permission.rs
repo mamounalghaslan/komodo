@@ -540,7 +540,7 @@ pub async fn list_resource_ids_for_user<T: KomodoResource>(
 
 /// Whether the Update is of a `SendAlert` the user ran. It is the
 /// only execution on `System` open to non admins, who can follow its
-/// Update (eg. `km execute send-alert` polls it). The other Updates
+/// Update (a client polls it). The other Updates
 /// of `System` stay admin only.
 pub fn is_own_send_alert(
   target: &ResourceTarget,

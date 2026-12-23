@@ -108,7 +108,7 @@ trusted_proxies = []
 ## KOMODO_PRIVATE_KEY_FILE=/path/to/file is the same as KOMODO_PRIVATE_KEY=file:/path/to/file.
 ## RotateCoreKeys writes beside the file (`.next`, `.old`), so its directory must be
 ## writable for a rotation (a read-only mounted secret loads, but can't be rotated).
-## A key given inline must be PKCS#8, PEM or base64 DER as `km key gen` /
+## A key given inline must be PKCS#8, PEM or base64 DER as `periphery key gen` /
 ## `openssl genpkey -algorithm X25519` write it, or exactly 32 raw bytes: a shorter value
 ## would make a guessable key, and stops Core. A key file holds PEM or base64 DER, or
 ## exactly 32 raw bytes (one trailing line break allowed). A KOMODO_PRIVATE_KEY_FILE
@@ -126,7 +126,7 @@ private_key = "file:/config/keys/core.key"
 ## Resource Syncs, and the environments, secret args and file
 ## contents written in the UI.
 ## A 32 byte key, base64 encoded. Generate one with
-## `km encryption-key generate` or `openssl rand -base64 32`.
+## `openssl rand -base64 32`.
 ## If using `file:/path/to/file` and the file doesn't exist yet,
 ## Core will generate and write a new key to the path.
 ## This is refused if the database already holds values encrypted with another key.
@@ -276,9 +276,11 @@ internet_interface = ""
 ## The password will be hashed and stored in the db for login comparison.
 ##
 ## NOTE:
-## To recover a login, run `km` with the database config (eg. `docker exec -it komodo-core-1 km ...` in the Core container):
-## `km set user <username> password` sets a new password (asked for, hidden), `km set user <username> clear2fa`
-## removes the user's 2FA methods, and `km set user <username> super-admin` makes them a super admin.
+## To recover a login, run Core's program on its server (eg. `docker exec -it komodo-core-1 core ...`):
+## `core set-password <username>` sets a new password (asked for twice, hidden; `--stdin` reads it from a pipe),
+## `core clear-2fa <username>` switches off the two-factor login, and `core disable-user <username>` stops an account
+## from logging in.
+## A backup is restored with `core restore --into <new database name>`, see `core restore --help`.
 ##
 ## Env: KOMODO_LOCAL_AUTH
 ## Default: false
@@ -307,7 +309,7 @@ init_admin_password = "changeme"
 ## Also create a signing key for the first admin user: its public key, an Ed25519
 ## key as PEM or base64 SPKI (`openssl genpkey -algorithm ed25519 -out komodo.key`,
 ## then `openssl pkey -in komodo.key -pubout`). The automation holding the private key
-## (eg. `km` with KOMODO_CLI_SIGNING_KEY) then has a credential before anyone logs in.
+## (eg. a script using the Rust client) then has a credential before anyone logs in.
 ## As `<public key>.<fingerprint>` it is created enrolled for post-quantum signatures.
 ## The key is created with the user: a key setting Core refuses creates neither,
 ## with the reason in the log. Needs `init_admin_username`.

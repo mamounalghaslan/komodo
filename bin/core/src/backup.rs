@@ -1,7 +1,6 @@
 //! The backup of Core's database, which the BackupCoreDatabase
 //! execution takes (nightly, as the 'Backup Core Database'
-//! procedure): the same files in the same folder as `km database
-//! backup` writes, so either restores the other's.
+//! procedure). `core restore` reads it back.
 
 use std::{fmt::Write as _, path::Path};
 

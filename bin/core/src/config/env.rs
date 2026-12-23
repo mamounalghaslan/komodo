@@ -45,7 +45,7 @@ pub(super) const ALIASES: [(&str, &str); 14] = [
   ("KOMODO_MONGO_PASSWORD", "KOMODO_DATABASE_PASSWORD"),
   ("KOMODO_MONGO_APP_NAME", "KOMODO_DATABASE_APP_NAME"),
   ("KOMODO_MONGO_DB_NAME", "KOMODO_DATABASE_DB_NAME"),
-  // The backup was `km`'s to take, under its own variables.
+  // The older names of the backup settings.
   ("KOMODO_CLI_BACKUPS_FOLDER", "KOMODO_BACKUPS_FOLDER"),
   ("KOMODO_CLI_MAX_BACKUPS", "KOMODO_MAX_BACKUPS"),
 ];
@@ -172,7 +172,7 @@ pub(super) fn refuse_short_raw_key_file(
         "{name} names the key file {path:?}, which holds a raw private key shorter than 32 bytes. \
         A private key must be pkcs8 encoded (pem, or base64 der) or exactly 32 raw bytes: a shorter raw \
         value would be used as the key itself, which anybody can find from the public key. Before v2.4 the \
-        variable held the key, trimmed and zero padded. Generate a key (`km key gen`) and write it to the file."
+        variable held the key, trimmed and zero padded. Generate a key (`periphery key gen`) and write it to the file."
       ));
     }
   }
@@ -472,8 +472,8 @@ mod tests {
     );
   }
 
-  /// The backup settings were `km`'s, which took the nightly backup:
-  /// an install which set them keeps its folder and its count.
+  /// The backup settings had other names before Core took the
+  /// backup: an install which set them keeps its folder and count.
   #[test]
   fn old_cli_backup_variables_still_work() {
     let config = load(&[
@@ -594,7 +594,7 @@ mod tests {
         assert!(e.contains(variable), "{e}");
         assert!(e.contains(&path), "{e}");
         assert!(e.contains("shorter than 32 bytes"), "{e}");
-        assert!(e.contains("km key gen"), "{e}");
+        assert!(e.contains("periphery key gen"), "{e}");
         assert!(!e.contains("hunter2"), "{e}");
         assert!(!e.contains(&raw[..31]), "{e}");
       }

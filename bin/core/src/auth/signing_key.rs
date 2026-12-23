@@ -270,8 +270,8 @@ pub async fn insert_signing_key(
 /// The public key a signing key is stored under (base64 spki der),
 /// from the one a request names it by: as listed, or pem, alone or
 /// followed by the fingerprint of its post-quantum key
-/// (`<public key>.<fingerprint>`, as `km create signing-key` prints
-/// it), as the auth server's `DeleteSigningKey` takes it. The
+/// (`<public key>.<fingerprint>`, as the api returns it), as the
+/// auth server's `DeleteSigningKey` takes it. The
 /// fingerprint isn't compared: the key is found by its Ed25519 public
 /// key. One which doesn't read as an Ed25519 key is looked up as
 /// given.

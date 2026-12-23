@@ -1100,7 +1100,7 @@ mod tests {
       open_texts(&keys, &stored, &id.to_hex()).unwrap(),
       texts
     );
-    // The same through the document itself (`km database copy` moves
+    // The same through the document itself (a backup writes
     // documents as they are; other tools may print them).
     let line = serde_json::to_string(&update).unwrap();
     let restored = serde_json::from_str::<Document>(&line).unwrap();

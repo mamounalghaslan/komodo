@@ -1536,8 +1536,8 @@ impl AuthImpl for KomodoAuthImpl {
     })
   }
 
-  /// The keys of the api are made like the ones `km create api-key`
-  /// writes to the database directly ([database::API_KEY_SECRET_LENGTH]).
+  /// The length of the keys of the api
+  /// ([database::API_KEY_SECRET_LENGTH]).
   fn api_key_secret_length(&self) -> usize {
     database::API_KEY_SECRET_LENGTH
   }
@@ -2296,7 +2296,8 @@ mod tests {
     }
   }
 
-  /// An api key made with Core's parameters (the ones km mints with)
+  /// An api key made with Core's parameters (see
+  /// [database::API_KEY_SECRET_LENGTH])
   /// and stored as Core stores one authenticates through the auth
   /// server's verification, another secret doesn't (counted).
   /// Disabled (`UpdateApiKey`), the key is refused whatever the

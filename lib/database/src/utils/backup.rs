@@ -13,9 +13,7 @@ use tokio::io::{AsyncWriteExt, BufWriter};
 use tokio_util::codec::{FramedWrite, LinesCodec};
 use tracing::{error, info, warn};
 
-use super::folders::{
-  backup_folder_name, mark_complete, mark_started,
-};
+use super::folders::{mark_complete, mark_started};
 
 /// The backups are a full dump of the database. Secrets stay
 /// ciphertext, but everything else is readable as is (user documents
@@ -23,21 +21,6 @@ use super::folders::{
 /// only readable by the user running the backup.
 const BACKUP_DIR_MODE: u32 = 0o700;
 const BACKUP_FILE_MODE: u32 = 0o600;
-
-/// Backs up every collection of `db` into a new dated folder of
-/// `backups_folder`, named for the time now in `timezone`
-/// ([backup_folder_name]). Its Stats go to `Stats.gz` beside the
-/// dated folders, each backup replacing the one before.
-pub async fn backup(
-  db: &Database,
-  backups_folder: &Path,
-  timezone: &jiff::tz::TimeZone,
-) -> anyhow::Result<()> {
-  let folder = backups_folder
-    .join(backup_folder_name(jiff::Timestamp::now(), timezone));
-  backup_to(db, &folder, &backups_folder.join("Stats.gz")).await?;
-  Ok(())
-}
 
 /// Backs up every collection of `db` into `folder`, but for Stats,
 /// which goes to `stats_file`. Returns the number of documents backed

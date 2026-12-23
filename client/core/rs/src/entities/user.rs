@@ -344,8 +344,7 @@ impl UserPasskeyConfig {
   }
 }
 
-/// Ends a user's login sessions (the login tokens of the UI and
-/// `km`) issued before [UserSessions::valid_after]. Api keys are
+/// Ends a user's login sessions (the login tokens of the UI) issued before [UserSessions::valid_after]. Api keys are
 /// separate credentials, these don't end them.
 #[typeshare]
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]

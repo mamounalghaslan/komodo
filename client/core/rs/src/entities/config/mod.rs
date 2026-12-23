@@ -5,114 +5,10 @@ use typeshare::typeshare;
 
 use super::{default_git_https, default_git_provider};
 
-#[cfg(feature = "cli")]
-pub mod cli;
 #[cfg(feature = "core")]
 pub mod core;
 #[cfg(feature = "periphery")]
 pub mod periphery;
-
-// km reads its environment with envy into its own `Env`
-// ([cli::Env]): its overrides apply after the profile is merged in,
-// outside of mogh_config's loader, which Core and Periphery read
-// their environment with (as a config source, see their `config`
-// modules). These helpers are km's.
-
-#[cfg(feature = "cli")]
-fn default_merge_nested_config() -> bool {
-  true
-}
-
-#[cfg(feature = "cli")]
-fn default_extend_config_arrays() -> bool {
-  true
-}
-
-/// Deserializes a list from the environment (`A,B,C`) with the
-/// entries trimmed, and empty ones dropped. envy splits the value
-/// on commas and takes the entries as written: with
-/// `KOMODO_CLI_CONFIG_KEYWORDS=a, b`, the second entry would be
-/// " b", which matches no file.
-#[cfg(feature = "cli")]
-fn env_list<'de, D, T>(deserializer: D) -> Result<Vec<T>, D::Error>
-where
-  D: serde::Deserializer<'de>,
-  T: std::str::FromStr,
-  T::Err: std::fmt::Display,
-{
-  parse_env_list(Vec::<String>::deserialize(deserializer)?)
-}
-
-#[cfg(feature = "cli")]
-fn parse_env_list<T, E>(list: Vec<String>) -> Result<Vec<T>, E>
-where
-  T: std::str::FromStr,
-  T::Err: std::fmt::Display,
-  E: serde::de::Error,
-{
-  list
-    .iter()
-    .map(|entry| entry.trim())
-    .filter(|entry| !entry.is_empty())
-    .map(|entry| entry.parse().map_err(E::custom))
-    .collect()
-}
-
-/// The environment variables, as `(name, value)`.
-#[cfg(feature = "cli")]
-pub type EnvVars = Vec<(String, String)>;
-
-/// An old variable name dropped by [drop_shadowed_env_aliases].
-#[cfg(feature = "cli")]
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct ShadowedEnvAlias {
-  /// The current name, which is set too.
-  pub current: String,
-  /// The old name, as set.
-  pub old: String,
-}
-
-/// The environment variables, without the old names (aliases) of
-/// variables which are set by their current name as well. serde
-/// can't take a field given twice ("duplicate field"), so setting
-/// both would keep km from starting: the current name wins (as in
-/// Core and Periphery, whose environment source does the same).
-/// `aliases`: `(current, old)` names, lowercase.
-///
-/// Returns the variables, and the dropped ones to warn about.
-#[cfg(feature = "cli")]
-pub fn drop_shadowed_env_aliases(
-  vars: impl IntoIterator<Item = (String, String)>,
-  aliases: &[(&str, &str)],
-) -> (EnvVars, Vec<ShadowedEnvAlias>) {
-  let vars = vars.into_iter().collect::<Vec<_>>();
-  // envy matches the names case insensitively.
-  let is_set = |name: &str| {
-    vars.iter().any(|(var, _)| var.eq_ignore_ascii_case(name))
-  };
-  let shadowed = aliases
-    .iter()
-    .filter(|(current, old)| is_set(current) && is_set(old))
-    .collect::<Vec<_>>();
-  let mut dropped = Vec::new();
-  let vars = vars
-    .into_iter()
-    .filter(|(var, _)| {
-      let Some((current, _)) = shadowed
-        .iter()
-        .find(|(_, old)| var.eq_ignore_ascii_case(old))
-      else {
-        return true;
-      };
-      dropped.push(ShadowedEnvAlias {
-        current: current.to_uppercase(),
-        old: var.clone(),
-      });
-      false
-    })
-    .collect();
-  (vars, dropped)
-}
 
 /// Provide database connection information.
 /// Komodo uses the MongoDB api driver for database communication,
@@ -287,54 +183,5 @@ pub fn empty_or_redacted(src: &str) -> String {
     String::new()
   } else {
     String::from("##############")
-  }
-}
-
-#[cfg(all(test, feature = "cli"))]
-mod tests {
-  use super::*;
-
-  #[test]
-  fn shadowed_env_aliases_are_dropped() {
-    let aliases =
-      [("app_paths", "app_path"), ("app_db_uri", "app_mongo_uri")];
-    let vars = |vars: &[(&str, &str)]| {
-      vars
-        .iter()
-        .map(|(var, value)| (var.to_string(), value.to_string()))
-        .collect::<Vec<_>>()
-    };
-    // Only the old name: kept.
-    let (kept, dropped) = drop_shadowed_env_aliases(
-      vars(&[("APP_PATH", "/a")]),
-      &aliases,
-    );
-    assert_eq!(kept, vars(&[("APP_PATH", "/a")]));
-    assert!(dropped.is_empty());
-    // Both, in any case: the current name wins.
-    let (kept, dropped) = drop_shadowed_env_aliases(
-      vars(&[
-        ("APP_PATH", "/a"),
-        ("app_paths", "/b"),
-        ("APP_MONGO_URI", "mongodb://a"),
-        ("OTHER", "x"),
-      ]),
-      &aliases,
-    );
-    assert_eq!(
-      kept,
-      vars(&[
-        ("app_paths", "/b"),
-        ("APP_MONGO_URI", "mongodb://a"),
-        ("OTHER", "x")
-      ])
-    );
-    assert_eq!(
-      dropped,
-      [ShadowedEnvAlias {
-        current: String::from("APP_PATHS"),
-        old: String::from("APP_PATH")
-      }]
-    );
   }
 }

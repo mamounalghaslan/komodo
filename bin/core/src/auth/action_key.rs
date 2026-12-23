@@ -126,7 +126,7 @@ pub fn is_running(key: &str) -> bool {
 /// request is on the public listener.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum ApiListener {
-  /// The listener at `bind_ip` / `port`, which users, the UI, `km`
+  /// The listener at `bind_ip` / `port`, which users, the UI, clients
   /// and proxies reach: every credential but a running Action's.
   #[default]
   Public,

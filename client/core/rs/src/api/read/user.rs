@@ -1,4 +1,3 @@
-use clap::ValueEnum;
 use mogh_resolver::Resolve;
 use serde::{Deserialize, Serialize};
 use strum::Display;
@@ -249,17 +248,9 @@ pub type ListUsersResponse = Vec<User>;
 
 #[typeshare]
 #[derive(
-  Debug,
-  Clone,
-  Copy,
-  Default,
-  Serialize,
-  Deserialize,
-  ValueEnum,
-  Display,
+  Debug, Clone, Copy, Default, Serialize, Deserialize, Display,
 )]
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
-// Only strum serializes lowercase for clap compat.
 #[strum(serialize_all = "lowercase")]
 pub enum ServiceUserQueryBehavior {
   /// Include service users in results. Default.

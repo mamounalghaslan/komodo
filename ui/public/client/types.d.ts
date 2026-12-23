@@ -953,7 +953,7 @@ export type Execution =
     type: "None";
     params: NoData;
 }
-/** Deploy the target stack. (alias: `stack`, `st`) */
+/** Deploy the target stack. */
  | {
     type: "DeployStack";
     params: DeployStack;
@@ -1000,7 +1000,7 @@ export type Execution =
     type: "RunStackService";
     params: RunStackService;
 }
-/** Deploy the target deployment. (alias: `dp`) */
+/** Deploy the target deployment. */
  | {
     type: "Deploy";
     params: Deploy;
@@ -1035,7 +1035,7 @@ export type Execution =
     type: "BatchDestroyDeployment";
     params: BatchDestroyDeployment;
 }
-/** Run the target build. (alias: `build`, `bd`) */
+/** Run the target build. */
  | {
     type: "RunBuild";
     params: RunBuild;
@@ -1069,7 +1069,7 @@ export type Execution =
     type: "CancelRepoBuild";
     params: CancelRepoBuild;
 }
-/** Run the target procedure. (alias: `procedure`, `pr`) */
+/** Run the target procedure. */
  | {
     type: "RunProcedure";
     params: RunProcedure;
@@ -1080,7 +1080,7 @@ export type Execution =
     type: "CancelProcedure";
     params: CancelProcedure;
 }
-/** Run the target action. (alias: `action`, `ac`) */
+/** Run the target action. */
  | {
     type: "RunAction";
     params: RunAction;
@@ -1091,12 +1091,12 @@ export type Execution =
     type: "CancelAction";
     params: CancelAction;
 }
-/** Execute a Resource Sync. (alias: `sync`) */
+/** Execute a Resource Sync. */
  | {
     type: "RunSync";
     params: RunSync;
 }
-/** Commit a Resource Sync. (alias: `commit`) */
+/** Commit a Resource Sync. */
  | {
     type: "CommitSync";
     params: CommitSync;
@@ -1457,8 +1457,7 @@ export interface UserPasskeyConfig {
     created_at: I64;
 }
 /**
- * Ends a user's login sessions (the login tokens of the UI and
- * `km`) issued before [UserSessions::valid_after]. Api keys are
+ * Ends a user's login sessions (the login tokens of the UI) issued before [UserSessions::valid_after]. Api keys are
  * separate credentials, these don't end them.
  */
 export interface UserSessions {
@@ -1585,7 +1584,7 @@ export interface OnboardingKey {
     /**
      * The fingerprint of the post-quantum (ML-DSA-65) key of the
      * private key, when it has one: a key Komodo generated from v2.4
-     * on, or a chosen PKCS#8 key which carries one (`km key gen`).
+     * on, or a chosen PKCS#8 key which carries one (`periphery key gen`).
      * A login with the onboarding key has to prove it too, which
      * takes Periphery v2.4 or newer. Empty for a key without one:
      * the X25519 key alone is accepted.
@@ -6585,11 +6584,11 @@ export interface AwsBuilderConfig {
 }
 /**
  * **Admin only.** Backs up the Komodo Core database to compressed jsonl files.
- * Response: [Update]. Aliases: `backup-database`, `backup-db`, `backup`.
+ * Response: [Update].
  *
  * Mount a folder to `/backups`, and Core will use it to create
- * timestamped database dumps, which can be restored using
- * the Komodo CLI.
+ * timestamped database dumps, which can be restored with
+ * `core restore` on the Core server.
  *
  * https://komo.do/docs/setup/backup
  */
@@ -7691,7 +7690,7 @@ export interface CreateOnboardingKey {
     /**
      * Optionally specify an existing private key, otherwise
      * generate fresh key (also when empty). It must be PKCS#8 (PEM
-     * or base64 DER, as `km key gen` writes it) or exactly 32 raw
+     * or base64 DER, as `periphery key gen` writes it) or exactly 32 raw
      * bytes, else the request is refused (400): a shorter value would
      * be a key anyone can guess. This key is not stored directly,
      * only the public key.
@@ -8281,8 +8280,8 @@ export interface DockerLists {
     projects: ComposeProject[];
 }
 /**
- * End all of a user's login sessions (the login tokens of the UI
- * and `km`), logging them out everywhere. Ending your own sessions
+ * End all of a user's login sessions (the login tokens of the UI),
+ * logging them out everywhere. Ending your own sessions
  * ends the one making the request too. Api keys are separate
  * credentials, they keep working.
  *
@@ -9273,7 +9272,7 @@ export interface GetVersionResponse {
 /**
  * **Admin only.** Trigger a global poll for image updates on Stacks and Deployments
  * with `poll_for_updates` or `auto_update` enabled.
- * Response: [Update]. Alias: `auto-update`.
+ * Response: [Update].
  *
  * 1. Run CheckStackForUpdate / CheckDeploymentForUpdate any Stacks / Deployments with `poll_for_updates` or `auto_update` enabled.
  * This will pick up any available updates.
@@ -11495,7 +11494,7 @@ export interface RestartStack {
 }
 /**
  * **Admin only.** Rotates all connected Server keys.
- * Response: [Update]. Alias: `rotate-keys`.
+ * Response: [Update].
  */
 export interface RotateAllServerKeys {
 }
@@ -11517,7 +11516,6 @@ export interface RotateCoreKeys {
     /**
      * Force the rotation to proceed even if a Server is `NotOk`.
      * The Core Public Key in Periphery config may have to be updated manually.
-     * (alias: `f`)
      */
     force?: boolean;
 }
@@ -11605,8 +11603,6 @@ export interface RunAction {
     action: string;
     /**
      * Custom arguments which are merged on top of the default arguments.
-     * CLI Format: `"VAR1=val1&VAR2=val2"`
-     *
      * Webhook-triggered actions use this to pass WEBHOOK_BRANCH and WEBHOOK_BODY.
      */
     args?: JsonObject;
@@ -11793,10 +11789,7 @@ export interface SearchSwarmServiceLog {
     /** Enable `--details` */
     details?: boolean;
 }
-/**
- * Send a custom alert message to configured Alerters. Response: [Update].
- * Alias: `alert`
- */
+/** Send a custom alert message to configured Alerters. Response: [Update]. */
 export interface SendAlert {
     /** The alert level. */
     level?: SeverityLevel;
@@ -12489,7 +12482,7 @@ export interface UpdateSwarmNode {
     availability?: NodeSpecAvailabilityEnum;
     /** Add labels to node (`key=value`). */
     label_add?: string[];
-    /** Add labels to node (`key=value`). (alias: `lr`) */
+    /** Add labels to node (`key=value`). */
     label_rm?: string[];
     /** Update the node's role: 'worker' or 'manager' */
     role?: NodeSpecRoleEnum;

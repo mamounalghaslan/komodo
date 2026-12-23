@@ -1,4 +1,3 @@
-use clap::Parser;
 use mogh_resolver::Resolve;
 use serde::{Deserialize, Serialize};
 use typeshare::typeshare;
@@ -25,7 +24,7 @@ pub fn clear_repo_cache() {}
 /// Response: [Update]
 #[typeshare]
 #[derive(
-  Debug, Clone, PartialEq, Serialize, Deserialize, Resolve, Parser,
+  Debug, Clone, PartialEq, Serialize, Deserialize, Resolve,
 )]
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 #[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
@@ -49,16 +48,16 @@ pub struct ClearRepoCache {}
 pub fn backup_core_database() {}
 
 /// **Admin only.** Backs up the Komodo Core database to compressed jsonl files.
-/// Response: [Update]. Aliases: `backup-database`, `backup-db`, `backup`.
+/// Response: [Update].
 ///
 /// Mount a folder to `/backups`, and Core will use it to create
-/// timestamped database dumps, which can be restored using
-/// the Komodo CLI.
+/// timestamped database dumps, which can be restored with
+/// `core restore` on the Core server.
 ///
 /// https://komo.do/docs/setup/backup
 #[typeshare]
 #[derive(
-  Debug, Clone, PartialEq, Serialize, Deserialize, Resolve, Parser,
+  Debug, Clone, PartialEq, Serialize, Deserialize, Resolve,
 )]
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 #[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
@@ -83,7 +82,7 @@ pub fn global_auto_update() {}
 
 /// **Admin only.** Trigger a global poll for image updates on Stacks and Deployments
 /// with `poll_for_updates` or `auto_update` enabled.
-/// Response: [Update]. Alias: `auto-update`.
+/// Response: [Update].
 ///
 /// 1. Run CheckStackForUpdate / CheckDeploymentForUpdate any Stacks / Deployments with `poll_for_updates` or `auto_update` enabled.
 ///    This will pick up any available updates.
@@ -91,7 +90,7 @@ pub fn global_auto_update() {}
 ///      - Skip this using 'skip_auto_update', preferring to only alert even for 'auto_update' resources.
 #[typeshare]
 #[derive(
-  Debug, Clone, PartialEq, Serialize, Deserialize, Resolve, Parser,
+  Debug, Clone, PartialEq, Serialize, Deserialize, Resolve,
 )]
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 #[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
@@ -103,7 +102,6 @@ pub struct GlobalAutoUpdate {
   /// redeployed immediately if updates are found.
   /// With this enabled, convert this into an UpdateAvailable alert.
   #[serde(default)]
-  #[arg(long, short = 's', default_value_t = false)]
   pub skip_auto_update: bool,
 }
 
@@ -122,10 +120,10 @@ pub struct GlobalAutoUpdate {
 pub fn rotate_all_server_keys() {}
 
 /// **Admin only.** Rotates all connected Server keys.
-/// Response: [Update]. Alias: `rotate-keys`.
+/// Response: [Update].
 #[typeshare]
 #[derive(
-  Debug, Clone, PartialEq, Serialize, Deserialize, Resolve, Parser,
+  Debug, Clone, PartialEq, Serialize, Deserialize, Resolve,
 )]
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 #[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
@@ -162,7 +160,7 @@ pub fn rotate_core_keys() {}
 /// named in the Update, their Peripheries need the new key by hand.
 #[typeshare]
 #[derive(
-  Debug, Clone, PartialEq, Serialize, Deserialize, Resolve, Parser,
+  Debug, Clone, PartialEq, Serialize, Deserialize, Resolve,
 )]
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 #[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
@@ -172,9 +170,7 @@ pub fn rotate_core_keys() {}
 pub struct RotateCoreKeys {
   /// Force the rotation to proceed even if a Server is `NotOk`.
   /// The Core Public Key in Periphery config may have to be updated manually.
-  /// (alias: `f`)
   #[serde(default)]
-  #[clap(long, short, alias = "f", default_value_t = false)]
   pub force: bool,
 }
 
@@ -207,7 +203,7 @@ pub fn rotate_encryption_key() {}
 /// `encryption_key` to the new one, then restart Core.
 #[typeshare]
 #[derive(
-  Debug, Clone, PartialEq, Serialize, Deserialize, Resolve, Parser,
+  Debug, Clone, PartialEq, Serialize, Deserialize, Resolve,
 )]
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 #[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]

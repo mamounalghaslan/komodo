@@ -248,7 +248,7 @@ pub fn managed_declarations(
 /// an empty file, a file renamed or moved away from the resource
 /// path, an empty directory, or UI contents left empty. RunSync then
 /// runs no deletes and logs this, and the pending view shows it as
-/// its error. A webhook, schedule, Procedure, Action or `km` run goes
+/// its error. A webhook, schedule, Procedure or Action run goes
 /// through the same RunSync.
 pub fn empty_delete_refusal(
   config: &ResourceSyncConfig,
@@ -325,7 +325,7 @@ mod tests {
 
   /// A Sync which deletes refuses its delete pass over files which
   /// declare nothing it manages, unless it allows that: the same
-  /// RunSync of a webhook, schedule, Procedure or `km`.
+  /// RunSync of a webhook, schedule or Procedure.
   #[test]
   fn files_declaring_nothing_refuse_the_delete_pass() {
     let config = |configure: fn(&mut ResourceSyncConfig)| {

@@ -84,7 +84,7 @@ fn user_router() -> Router {
 ///
 /// `/auth/manage` is authenticated, and like the other authenticated
 /// apis keeps the details (mogh_error's default, not changed process
-/// wide), which the UI and `km` show. Authenticating a request
+/// wide), which the UI and the clients show. Authenticating a request
 /// carries none itself ([crate::auth::authentication_failed]).
 ///
 /// `/auth/token` (token exchange) answers with RFC 6749 errors,

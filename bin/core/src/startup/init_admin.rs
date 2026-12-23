@@ -2,7 +2,7 @@
 //! key, with the key's name, expiry and source ip whitelist) has Core
 //! create a signing key with the init admin user
 //! ([super::ensure_init_admin]), so an automation holds a credential
-//! before anyone logs in: `km` (`KOMODO_CLI_SIGNING_KEY`) or a script
+//! before anyone logs in: a script
 //! signs with the private key it generated itself.
 //!
 //! The key is validated as `CreateSigningKey` validates one, before

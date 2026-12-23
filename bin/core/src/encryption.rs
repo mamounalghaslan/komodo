@@ -292,8 +292,7 @@ pub async fn init() -> anyhow::Result<()> {
       "The database holds values encrypted with unknown key id(s): {}. \
       The configured 'encryption_key' has id {current_id}, the previous keys \
       ('last_encryption_key', and the key file's '.old' key): {previous}. \
-      Configure the matching key as 'encryption_key' or 'last_encryption_key'. \
-      Use 'km encryption-key id <key>' to see the id of a key.",
+      Configure the matching key as 'encryption_key' or 'last_encryption_key'.",
       unknown.join(", ")
     ));
   }

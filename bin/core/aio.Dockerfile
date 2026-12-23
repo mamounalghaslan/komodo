@@ -10,7 +10,6 @@ COPY ./lib ./lib
 COPY ./client/core/rs ./client/core/rs
 COPY ./client/periphery ./client/periphery
 COPY ./bin/core ./bin/core
-COPY ./bin/cli ./bin/cli
 COPY ./xtask ./xtask
 
 # Set Version
@@ -20,7 +19,6 @@ RUN cargo set-version -p komodo_core ${VERSION}${IMAGE_TAG:+-${IMAGE_TAG}}
 
 # Compile app
 RUN cargo build -p komodo_core --release && \
-  cargo build -p komodo_cli --release && \
   cargo strip
 
 # Build UI
@@ -48,7 +46,6 @@ WORKDIR /app
 COPY ./config/core.config.toml /config/.default.config.toml
 COPY --from=ui-builder /builder/ui/dist /app/ui
 COPY --from=core-builder /builder/target/release/core /usr/local/bin/core
-COPY --from=core-builder /builder/target/release/km /usr/local/bin/km
 # Actions run on this Deno. Pinned, so a Deno release doesn't change it in a Komodo patch build.
 COPY --from=denoland/deno:bin-2.9.8 /deno /usr/local/bin/deno
 
@@ -68,10 +65,6 @@ ENV SSL_CERT_DIR="/usr/local/share/ca-certificates"
 
 # Hint at the port
 EXPOSE 9120
-
-ENV KOMODO_CLI_CONFIG_PATHS="/config"
-# This ensures any `komodo.cli.*` takes precedence over the Core `/config/*config.*`
-ENV KOMODO_CLI_CONFIG_KEYWORDS="*config.*,*komodo.cli*.*"
 
 ENTRYPOINT [ "entrypoint.sh" ]
 CMD [ "core" ]

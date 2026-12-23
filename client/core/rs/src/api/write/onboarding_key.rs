@@ -41,7 +41,7 @@ pub struct CreateOnboardingKey {
   pub expires: I64,
   /// Optionally specify an existing private key, otherwise
   /// generate fresh key (also when empty). It must be PKCS#8 (PEM
-  /// or base64 DER, as `km key gen` writes it) or exactly 32 raw
+  /// or base64 DER, as `periphery key gen` writes it) or exactly 32 raw
   /// bytes, else the request is refused (400): a shorter value would
   /// be a key anyone can guess. This key is not stored directly,
   /// only the public key.

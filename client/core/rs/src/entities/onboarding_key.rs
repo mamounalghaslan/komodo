@@ -23,7 +23,7 @@ pub struct OnboardingKey {
 
   /// The fingerprint of the post-quantum (ML-DSA-65) key of the
   /// private key, when it has one: a key Komodo generated from v2.4
-  /// on, or a chosen PKCS#8 key which carries one (`km key gen`).
+  /// on, or a chosen PKCS#8 key which carries one (`periphery key gen`).
   /// A login with the onboarding key has to prove it too, which
   /// takes Periphery v2.4 or newer. Empty for a key without one:
   /// the X25519 key alone is accepted.

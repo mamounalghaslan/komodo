@@ -1,4 +1,3 @@
-use clap::{Parser, Subcommand};
 use mogh_resolver::HasResponse;
 use serde::{Deserialize, Serialize};
 use strum::{AsRefStr, Display, EnumDiscriminants, EnumString};
@@ -41,13 +40,7 @@ pub trait KomodoExecuteRequest: HasResponse {}
 /// A wrapper for all Komodo exections.
 #[typeshare]
 #[derive(
-  Debug,
-  Clone,
-  PartialEq,
-  Serialize,
-  Deserialize,
-  EnumDiscriminants,
-  Subcommand,
+  Debug, Clone, PartialEq, Serialize, Deserialize, EnumDiscriminants,
 )]
 #[strum_discriminants(name(ExecutionVariant))]
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
@@ -85,8 +78,7 @@ pub enum Execution {
   None(NoData),
 
   // STACK
-  /// Deploy the target stack. (alias: `stack`, `st`)
-  #[clap(alias = "stack", alias = "st")]
+  /// Deploy the target stack.
   DeployStack(DeployStack),
   BatchDeployStack(BatchDeployStack),
   DeployStackIfChanged(DeployStackIfChanged),
@@ -104,8 +96,7 @@ pub enum Execution {
   RunStackService(RunStackService),
 
   // DEPLOYMENT
-  /// Deploy the target deployment. (alias: `dp`)
-  #[clap(alias = "dp")]
+  /// Deploy the target deployment.
   Deploy(Deploy),
   BatchDeploy(BatchDeploy),
   CancelDeploy(CancelDeploy),
@@ -119,15 +110,13 @@ pub enum Execution {
   BatchDestroyDeployment(BatchDestroyDeployment),
 
   // BUILD
-  /// Run the target build. (alias: `build`, `bd`)
-  #[clap(alias = "build", alias = "bd")]
+  /// Run the target build.
   RunBuild(RunBuild),
   BatchRunBuild(BatchRunBuild),
   CancelBuild(CancelBuild),
 
   // REPO
   /// Clone the target repo
-  #[clap(alias = "clone")]
   CloneRepo(CloneRepo),
   BatchCloneRepo(BatchCloneRepo),
   PullRepo(PullRepo),
@@ -137,30 +126,25 @@ pub enum Execution {
   CancelRepoBuild(CancelRepoBuild),
 
   // PROCEDURE
-  /// Run the target procedure. (alias: `procedure`, `pr`)
-  #[clap(alias = "procedure", alias = "pr")]
+  /// Run the target procedure.
   RunProcedure(RunProcedure),
   BatchRunProcedure(BatchRunProcedure),
   CancelProcedure(CancelProcedure),
 
   // ACTION
-  /// Run the target action. (alias: `action`, `ac`)
-  #[clap(alias = "action", alias = "ac")]
+  /// Run the target action.
   RunAction(RunAction),
   BatchRunAction(BatchRunAction),
   CancelAction(CancelAction),
 
   // SYNC
-  /// Execute a Resource Sync. (alias: `sync`)
-  #[clap(alias = "sync")]
+  /// Execute a Resource Sync.
   RunSync(RunSync),
-  /// Commit a Resource Sync. (alias: `commit`)
-  #[clap(alias = "commit")]
+  /// Commit a Resource Sync.
   CommitSync(CommitSync), // This is a special case, its actually a write operation.
 
   // ALERTER
   TestAlerter(TestAlerter),
-  #[clap(alias = "alert")]
   SendAlert(SendAlert),
 
   // SERVER
@@ -200,15 +184,8 @@ pub enum Execution {
 
   // MAINTENANCE
   ClearRepoCache(ClearRepoCache),
-  #[clap(
-    alias = "backup-database",
-    alias = "backup-db",
-    alias = "backup"
-  )]
   BackupCoreDatabase(BackupCoreDatabase),
-  #[clap(alias = "auto-update")]
   GlobalAutoUpdate(GlobalAutoUpdate),
-  #[clap(alias = "rotate-keys")]
   RotateAllServerKeys(RotateAllServerKeys),
   RotateCoreKeys(RotateCoreKeys),
   RotateEncryptionKey(RotateEncryptionKey),
@@ -219,7 +196,7 @@ pub enum Execution {
 
 /// Sleeps for the specified time.
 #[typeshare]
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Parser)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 #[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
 pub struct Sleep {

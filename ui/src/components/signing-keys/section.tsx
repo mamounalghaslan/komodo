@@ -65,7 +65,7 @@ const PUBLIC_KEY_COLUMN: CredentialKeyColumn<SigningKeyRow> = {
 };
 
 /** The user's signing keys: Ed25519 key pairs whose private key
- * signs each request (`km`, the Rust and TypeScript clients), with the
+ * signs each request (the Rust and TypeScript clients), with the
  * post-quantum (ML-DSA-65) key derived from it too, where Core only
  * keeps the public key and, once the key is enrolled, the fingerprint
  * of its post-quantum key. Managed like the api keys next to it. */
@@ -102,8 +102,8 @@ export default function SigningKeysSection({
       icon={<ICONS.SigningKey size="1.2rem" />}
       description={
         <Text c="dimmed" size="sm">
-          A signing key is an Ed25519 key pair. Clients (<code>km</code>, the
-          Rust and TypeScript clients) sign each request with the private key
+          A signing key is an Ed25519 key pair. Clients (the Rust
+          and TypeScript clients) sign each request with the private key
           and the post-quantum key derived from it, which are never sent; Komodo
           keeps only the public key.
         </Text>

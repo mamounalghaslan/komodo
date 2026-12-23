@@ -4,6 +4,7 @@
 extern crate tracing;
 
 use anyhow::{Context as _, anyhow};
+use clap::Parser as _;
 use komodo_client::entities::logger::LOG_APP;
 use mogh_server::axum_server::Handle;
 use tracing::Instrument;
@@ -23,6 +24,7 @@ mod monitor;
 mod network;
 mod periphery;
 mod permission;
+mod recovery;
 mod resource;
 mod schedule;
 mod stack;
@@ -217,14 +219,23 @@ async fn app() -> anyhow::Result<()> {
 
 fn main() -> anyhow::Result<()> {
   dotenvy::dotenv().ok();
+  // Before the config, so `--help` works without one.
+  let cli = recovery::Cli::parse();
   // The config loads with blocking I/O (a `cicada:` source fetches it
   // with a blocking http client), which must not run on the async
   // runtime: loaded here, before it starts.
   let _ = core_config();
-  tokio::runtime::Builder::new_multi_thread()
+  let runtime = tokio::runtime::Builder::new_multi_thread()
     .enable_all()
-    .build()?
-    .block_on(run())
+    .build()?;
+  match cli.command {
+    None => runtime.block_on(run()),
+    Some(command) => runtime.block_on(async {
+      let res = recovery::run(command).await;
+      flush_traces().await;
+      res
+    }),
+  }
 }
 
 /// Resolves a Core key rotation (RotateCoreKeys) a restart

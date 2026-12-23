@@ -92,7 +92,6 @@ pub struct CliArgs {
   pub log_level: Option<tracing::Level>,
 }
 
-#[cfg(feature = "cli")]
 #[derive(Debug, Clone, clap::Subcommand)]
 pub enum Command {
   /// Core - Periphery private / public key utilities. (alias: `k`)

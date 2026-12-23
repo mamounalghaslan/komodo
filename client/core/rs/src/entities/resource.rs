@@ -1,7 +1,6 @@
 use std::str::FromStr;
 
 use bson::{Document, doc, oid::ObjectId};
-use clap::ValueEnum;
 use derive_builder::Builder;
 use derive_default_builder::DefaultBuilder;
 use serde::{Deserialize, Serialize};
@@ -192,17 +191,9 @@ pub struct ResourceQuery<T: Default> {
 
 #[typeshare]
 #[derive(
-  Debug,
-  Clone,
-  Copy,
-  Default,
-  Serialize,
-  Deserialize,
-  ValueEnum,
-  Display,
+  Debug, Clone, Copy, Default, Serialize, Deserialize, Display,
 )]
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
-// Only strum serializes lowercase for clap compat.
 #[strum(serialize_all = "lowercase")]
 pub enum TemplatesQueryBehavior {
   /// Include templates in results. Default.

@@ -1,5 +1,5 @@
-//! Ending users' login sessions (the login tokens of the UI and
-//! `km`). A session issued before the user's
+//! Ending users' login sessions (the login tokens of the UI). A
+//! session issued before the user's
 //! [UserSessions::valid_after] is refused, except the
 //! [UserSessions::kept] one.
 //!
@@ -13,7 +13,8 @@
 //!   is the next second.
 //! - `EndUserSessions` ends all of a user's sessions (log out
 //!   everywhere), the user's own or, for an admin, another user's.
-//! - The `km` password and 2FA resets end all of the user's sessions.
+//! - `core set-password` and `core clear-2fa` end all of the user's
+//!   sessions.
 //!
 //! Api keys are separate credentials, none of this ends them.
 //!
@@ -201,7 +202,7 @@ mod tests {
     // A login after the change works.
     let later = Session::new("later-token", now + 1, u64::MAX);
     assert!(check(&user, Some(&later)).is_ok());
-    // Without a kept token (eg. km's reset) every session ends.
+    // Without a kept token (a recovery command) every session ends.
     let set = end_other_sessions_set(None);
     assert_eq!(set.get_str("sessions.kept").unwrap(), "");
   }
