@@ -342,6 +342,10 @@ pub struct ServerActionState {
   pub stopping_containers: u32,
   /// Server currently destroying containers.
   pub destroying_containers: u32,
+  /// Server currently scanning its disk.
+  pub scanning_disk: bool,
+  /// Server currently deleting what a disk scan found.
+  pub cleaning_disk: bool,
 }
 
 #[typeshare]

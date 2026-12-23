@@ -55,6 +55,7 @@ mod alerter;
 mod build;
 mod builder;
 mod deployment;
+mod disk;
 mod docker;
 mod onboarding_key;
 mod permission;
@@ -211,6 +212,7 @@ enum ReadRequest {
   #[serde(alias = "ListDockerImages")]
   #[strum_discriminants(serde(alias = "ListDockerImages"))]
   ListImages(ListImages),
+  ListAllImages(ListAllImages),
   #[serde(alias = "InspectDockerImage")]
   #[strum_discriminants(serde(alias = "InspectDockerImage"))]
   InspectImage(InspectImage),
@@ -220,6 +222,7 @@ enum ReadRequest {
   #[serde(alias = "ListDockerVolumes")]
   #[strum_discriminants(serde(alias = "ListDockerVolumes"))]
   ListVolumes(ListVolumes),
+  ListAllVolumes(ListAllVolumes),
   #[serde(alias = "InspectDockerVolume")]
   #[strum_discriminants(serde(alias = "InspectDockerVolume"))]
   InspectVolume(InspectVolume),
@@ -345,6 +348,10 @@ enum ReadRequest {
   // ==== ALERT ====
   ListAlerts(ListAlerts),
   GetAlert(GetAlert),
+
+  // ==== DISK ====
+  ListLatestDiskScans(ListLatestDiskScans),
+  ListDiskScanHistory(ListDiskScanHistory),
 
   // ==== SETTINGS ====
   GetMonitorSettings(GetMonitorSettings),

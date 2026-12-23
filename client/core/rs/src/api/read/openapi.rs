@@ -140,9 +140,11 @@ use crate::api::read;
     read::list_networks,
     read::inspect_network,
     read::list_images,
+    read::list_all_images,
     read::inspect_image,
     read::list_image_history,
     read::list_volumes,
+    read::list_all_volumes,
     read::inspect_volume,
     // toml
     read::export_all_resources_to_toml,
@@ -158,6 +160,9 @@ use crate::api::read;
     // alert
     read::list_alerts,
     read::get_alert,
+    // disk
+    read::list_latest_disk_scans,
+    read::list_disk_scan_history,
     // settings
     read::get_monitor_settings,
     read::list_jobs,

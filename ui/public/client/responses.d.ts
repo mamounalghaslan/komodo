@@ -47,9 +47,11 @@ export type ReadResponses = {
     ListNetworks: Types.ListNetworksResponse;
     InspectNetwork: Types.InspectNetworkResponse;
     ListImages: Types.ListImagesResponse;
+    ListAllImages: Types.ListAllImagesResponse;
     InspectImage: Types.InspectImageResponse;
     ListImageHistory: Types.ListImageHistoryResponse;
     ListVolumes: Types.ListVolumesResponse;
+    ListAllVolumes: Types.ListAllVolumesResponse;
     InspectVolume: Types.InspectVolumeResponse;
     GetSystemInformation: Types.GetSystemInformationResponse;
     GetSystemStats: Types.GetSystemStatsResponse;
@@ -139,6 +141,8 @@ export type ReadResponses = {
     ListUpdates: Types.ListUpdatesResponse;
     ListAlerts: Types.ListAlertsResponse;
     GetAlert: Types.GetAlertResponse;
+    ListLatestDiskScans: Types.ListLatestDiskScansResponse;
+    ListDiskScanHistory: Types.ListDiskScanHistoryResponse;
     GetMonitorSettings: Types.GetMonitorSettingsResponse;
     ListJobs: Types.ListJobsResponse;
     GetVariable: Types.GetVariableResponse;
@@ -339,6 +343,8 @@ export type ExecuteResponses = {
     PruneDockerBuilders: Types.Update;
     PruneBuildx: Types.Update;
     PruneSystem: Types.Update;
+    ScanDisk: Types.Update;
+    CleanDisk: Types.Update;
     RemoveSwarmNodes: Types.Update;
     UpdateSwarmNode: Types.Update;
     RemoveSwarmStacks: Types.Update;

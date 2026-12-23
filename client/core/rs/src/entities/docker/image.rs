@@ -37,6 +37,30 @@ pub struct ImageListItem {
   pub in_use: bool,
 }
 
+/// An image in the list of all servers: an [ImageListItem], with where
+/// it is and what uses it.
+// Its fields are repeated, as typeshare can't flatten.
+#[typeshare]
+#[derive(
+  Debug, Clone, Default, PartialEq, Serialize, Deserialize,
+)]
+#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
+pub struct ServerImageListItem {
+  pub server_id: String,
+  pub server_name: String,
+  /// The names of the containers created from it, stopped ones too.
+  pub used_by: Vec<String>,
+  pub id: String,
+  pub parent_id: String,
+  pub name: String,
+  pub tags: Vec<String>,
+  pub digests: Vec<String>,
+  /// Unix timestamp in seconds, as in [ImageListItem].
+  pub created: I64,
+  pub size: I64,
+  pub in_use: bool,
+}
+
 /// Information about an image in the local image cache.
 #[typeshare]
 #[derive(

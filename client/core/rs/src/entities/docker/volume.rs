@@ -25,6 +25,28 @@ pub struct VolumeListItem {
   pub in_use: bool,
 }
 
+/// A volume in the list of all servers: a [VolumeListItem], with where
+/// it is and what uses it.
+// Its fields are repeated, as typeshare can't flatten.
+#[typeshare]
+#[derive(
+  Debug, Clone, Default, PartialEq, Serialize, Deserialize,
+)]
+#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
+pub struct ServerVolumeListItem {
+  pub server_id: String,
+  pub server_name: String,
+  /// The names of the containers which have it, stopped ones too.
+  pub used_by: Vec<String>,
+  pub name: String,
+  pub driver: String,
+  pub mountpoint: String,
+  pub created: Option<String>,
+  pub scope: VolumeScopeEnum,
+  pub size: Option<I64>,
+  pub in_use: bool,
+}
+
 #[typeshare]
 #[derive(
   Debug, Clone, Default, PartialEq, Serialize, Deserialize,

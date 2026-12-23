@@ -10,6 +10,7 @@ use komodo_client::entities::{
   builder::Builder,
   config::DatabaseConfig,
   deployment::Deployment,
+  disk_scan::DiskScan,
   login_provider::LoginProvider,
   login_record::LoginRecord,
   monitor_settings::MonitorSettings,
@@ -69,6 +70,7 @@ pub struct Client {
   pub updates: Collection<Update>,
   pub alerts: Collection<Alert>,
   pub stats: Collection<SystemStatsRecord>,
+  pub disk_scans: Collection<DiskScan>,
   pub login_providers: Collection<LoginProvider>,
   pub trusted_issuers: Collection<TrustedIssuerRecord>,
   pub login_records: Collection<LoginRecord>,
@@ -120,6 +122,7 @@ impl Client {
       updates,
       alerts,
       stats,
+      disk_scans,
       login_providers,
       trusted_issuers,
       login_records,
@@ -145,6 +148,7 @@ impl Client {
       indexed_collection(&db),
       indexed_collection(&db),
       registry_accounts_collection(&db),
+      indexed_collection(&db),
       indexed_collection(&db),
       indexed_collection(&db),
       indexed_collection(&db),
@@ -177,6 +181,7 @@ impl Client {
       updates,
       alerts,
       stats,
+      disk_scans,
       login_providers,
       trusted_issuers,
       login_records,
@@ -771,7 +776,7 @@ mod tests {
   /// the Core tests on index use).
   #[test]
   fn declared_indexes_are_stable() {
-    let expected: [(&str, Vec<String>, &[&str]); 17] = [
+    let expected: [(&str, Vec<String>, &[&str]); 18] = [
       (
         "User",
         specs(declared_indexes::<User>()),
@@ -853,6 +858,11 @@ mod tests {
         "Stats",
         specs(declared_indexes::<SystemStatsRecord>()),
         &["ts_1", "sid_1_ts_-1"],
+      ),
+      (
+        "DiskScan",
+        specs(declared_indexes::<DiskScan>()),
+        &["server_id_1_started_at_-1"],
       ),
       (
         "LoginProvider",

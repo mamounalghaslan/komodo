@@ -1,0 +1,756 @@
+//! Scans and cleanups through `/execute`, against a real MongoDB and
+//! a stand-in for the agent at the other end of its connection.
+
+use std::{
+  collections::VecDeque,
+  sync::{Arc, Mutex},
+  time::Duration,
+};
+
+use database::mungos::mongodb::bson::{doc, oid::ObjectId};
+use encoding::{
+  CastBytes as _, Decode as _, Encode as _, EncodedChannel,
+  EncodedJsonMessage, EncodedResponse, Response, WithChannel,
+};
+use komodo_client::{
+  api::{execute, read},
+  entities::{
+    Operation,
+    server::{Server, ServerConfig},
+    update::UpdateStatus,
+    user::{User, system_user},
+  },
+};
+use mogh_error::StatusCode;
+use mogh_resolver::Resolve;
+use periphery_client::transport::{
+  ResponseMessage, TransportMessage,
+};
+use serde_json::{Value, json};
+
+use crate::{
+  api::{
+    execute::{ExecuteRequest, ExecutionResult, inner_handler},
+    read::ReadArgs,
+  },
+  connection::{PeripheryConnection, PeripheryConnectionArgs},
+  helpers::{
+    status::marked_status, update::poll_update_until_complete,
+  },
+  state::{db_client, init_test_db_client},
+};
+
+use super::*;
+
+const RUN: &str = "0b6c7c0e-3f0b-4a51-9a4e-6d3f6f9f2f10";
+
+/// What the stand-in does with the next scan or cleanup.
+enum Answer {
+  Ok(Value),
+  Err(&'static str),
+  /// Sends a ping, and ends the connection.
+  Drop,
+}
+
+#[derive(Default)]
+struct Agent {
+  answers: Mutex<VecDeque<Answer>>,
+  /// The scans and cleanups it was asked for.
+  asked: Mutex<Vec<Value>>,
+  /// While set, no answer is given.
+  hold: Mutex<bool>,
+}
+
+impl Agent {
+  fn will(&self, answer: Answer) {
+    self.answers.lock().unwrap().push_back(answer);
+  }
+
+  fn asked(&self) -> Vec<Value> {
+    self.asked.lock().unwrap().clone()
+  }
+
+  /// Connects as the agent of the server.
+  async fn connect(server: &Server) -> Arc<Agent> {
+    let agent = Arc::new(Agent::default());
+    let (connection, mut receiver) = periphery_connections()
+      .insert(
+        server.id.clone(),
+        PeripheryConnectionArgs::from_server(server),
+      )
+      .await;
+    connection.set_connected(true);
+    let answering = agent.clone();
+    tokio::spawn(async move {
+      while let Ok(message) = receiver.recv().await {
+        receiver.clear_buffer();
+        let TransportMessage::Request(message) =
+          message.decode().unwrap()
+        else {
+          panic!("expected a request");
+        };
+        let WithChannel { channel, data } =
+          EncodedChannel::<Vec<u8>>::from_vec(message.into_vec())
+            .decode()
+            .unwrap();
+        let request: Value = serde_json::from_slice(&data).unwrap();
+        tokio::spawn(answering.clone().answer(
+          connection.clone(),
+          channel,
+          request,
+        ));
+      }
+    });
+    agent
+  }
+
+  async fn answer(
+    self: Arc<Self>,
+    connection: Arc<PeripheryConnection>,
+    channel: uuid::Uuid,
+    request: Value,
+  ) {
+    let send =
+      async |response: EncodedResponse<EncodedJsonMessage>| {
+        let message = ResponseMessage::new(channel, response)
+          .encode()
+          .decode()
+          .unwrap();
+        connection.handle_incoming_message(message).await;
+      };
+    // The refresh of the server after a cleanup.
+    if !["ScanDisk", "CleanDisk"]
+      .contains(&request["type"].as_str().unwrap())
+    {
+      return send((&anyhow!("not in this test")).encode()).await;
+    }
+    self.asked.lock().unwrap().push(request);
+    while *self.hold.lock().unwrap() {
+      send(Response::Pending.encode()).await;
+      tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    let answer = self.answers.lock().unwrap().pop_front();
+    match answer.expect("not expected to be asked") {
+      Answer::Ok(value) => {
+        let json = EncodedJsonMessage::from_vec(
+          value.to_string().into_bytes(),
+        );
+        send(Response::Ok(json).encode()).await
+      }
+      Answer::Err(error) => send((&anyhow!(error)).encode()).await,
+      Answer::Drop => {
+        send(Response::Pending.encode()).await;
+        connection.set_connected(false);
+      }
+    }
+  }
+}
+
+async fn init(name: &str) {
+  crate::encryption::init_test_keys();
+  init_test_db_client(name).await;
+}
+
+async fn server(name: &str) -> Server {
+  let server = Server {
+    id: ObjectId::new().to_hex(),
+    name: name.to_string(),
+    config: ServerConfig {
+      enabled: true,
+      ..Default::default()
+    },
+    ..Default::default()
+  };
+  db_client().servers.insert_one(&server).await.unwrap();
+  server
+}
+
+fn admin() -> User {
+  system_user().to_owned()
+}
+
+/// The finished Update, or the error the caller of `/execute` gets.
+async fn run(
+  request: ExecuteRequest,
+) -> Result<Update, mogh_error::Error> {
+  let update = start(request).await?;
+  Ok(poll_update_until_complete(&update.id).await.unwrap())
+}
+
+async fn start(
+  request: ExecuteRequest,
+) -> Result<Update, mogh_error::Error> {
+  match inner_handler(request, admin()).await {
+    Ok(ExecutionResult::Single(update)) => Ok(*update),
+    Ok(ExecutionResult::Batch(_)) => panic!("no batch"),
+    Err(e) => Err(marked_status(e.into())),
+  }
+}
+
+fn scan_request(server: &Server) -> ExecuteRequest {
+  ExecuteRequest::ScanDisk(execute::ScanDisk {
+    server: server.id.clone(),
+    run_id: RUN.to_string(),
+  })
+}
+
+fn clean_request(
+  server: &Server,
+  scan_id: &str,
+  items: &[(DiskItemKind, &str)],
+) -> ExecuteRequest {
+  ExecuteRequest::CleanDisk(execute::CleanDisk {
+    server: server.id.clone(),
+    scan_id: scan_id.to_string(),
+    items: items
+      .iter()
+      .map(|(kind, id)| CleanDiskItem {
+        kind: *kind,
+        id: id.to_string(),
+      })
+      .collect(),
+  })
+}
+
+/// A container and the image it blocks, a volume and the build cache.
+fn found() -> Value {
+  json!({
+    "disk": { "mount": "/", "used_bytes": 60, "total_bytes": 100 },
+    "items": [
+      { "kind": "Container", "id": "c1", "name": "old-web", "bytes": 5 },
+      {
+        "kind": "Image", "id": "i1", "name": "app:1",
+        "tags": ["app:1", "app:latest"], "bytes": 3_000_000,
+        "created_at": 7, "blocked_by": ["c1"],
+      },
+      {
+        "kind": "Volume", "id": "data", "name": "data",
+        "bytes": 2_500_000_000i64, "created_at": 8,
+      },
+      { "kind": "BuildCache", "id": "build-cache", "count": 40, "bytes": 1000 },
+    ],
+    "notes": ["Images are left out, because of a pod"],
+  })
+}
+
+const FOUND_BYTES: i64 = 5 + 3_000_000 + 2_500_000_000 + 1000;
+
+async fn latest() -> Vec<DiskScan> {
+  read::ListLatestDiskScans {}
+    .resolve(&ReadArgs { user: admin() })
+    .await
+    .unwrap_or_else(|e| panic!("{:#}", e.error))
+}
+
+async fn history(
+  server: Option<&Server>,
+) -> Vec<komodo_client::entities::disk_scan::DiskScanPoint> {
+  read::ListDiskScanHistory {
+    server: server.map(|server| server.id.clone()),
+  }
+  .resolve(&ReadArgs { user: admin() })
+  .await
+  .unwrap_or_else(|e| panic!("{:#}", e.error))
+}
+
+async fn stored_scans() -> u64 {
+  db_client()
+    .disk_scans
+    .count_documents(doc! {})
+    .await
+    .unwrap()
+}
+
+async fn stored_updates() -> u64 {
+  db_client().updates.count_documents(doc! {}).await.unwrap()
+}
+
+/// What the logs say, without the markup of the errors.
+fn text(update: &Update) -> String {
+  update.logs.iter().map(Log::combined).collect()
+}
+
+/// A server with one good scan of [found].
+async fn scanned_server(
+  name: &str,
+) -> (Server, Arc<Agent>, DiskScan) {
+  init(name).await;
+  let server = server("web-1").await;
+  let agent = Agent::connect(&server).await;
+  agent.will(Answer::Ok(found()));
+  let update = run(scan_request(&server)).await.unwrap();
+  assert!(update.success, "{}", text(&update));
+  let scan = latest().await.remove(0);
+  (server, agent, scan)
+}
+
+#[tokio::test]
+#[ignore = "needs a throwaway MongoDB at KOMODO_TEST_MONGO_URI"]
+async fn a_failed_scan_keeps_the_last_good_one() {
+  let (server, agent, good) = scanned_server("disk_failed").await;
+  assert_eq!(good.run_id, RUN);
+  assert_eq!(good.server_name, "web-1");
+  assert_eq!(good.totals.bytes, FOUND_BYTES);
+  assert_eq!(good.totals.build_cache.count, 40);
+  assert_eq!(good.disk.as_ref().unwrap().total_bytes, 100);
+  assert_eq!(good.notes.len(), 1);
+  assert!(good.finished_at.unwrap() >= good.started_at);
+
+  agent.will(Answer::Err("Docker isn't running"));
+  let update = run(scan_request(&server)).await.unwrap();
+  assert!(!update.success);
+  assert_eq!(update.operation, Operation::ScanDisk);
+  assert!(text(&update).contains("Docker isn't running"));
+
+  assert_eq!(latest().await, [good]);
+  assert_eq!(history(None).await.len(), 1);
+  let failed = db_client()
+    .disk_scans
+    .find_one(doc! { "error": { "$ne": null } })
+    .await
+    .unwrap()
+    .unwrap();
+  assert_eq!(failed.error.as_deref(), Some("Docker isn't running"));
+  assert_eq!(failed.totals, DiskTotals::default());
+
+  // One which can't be reached: failed and stored too.
+  periphery_connections().remove(&server.id).await;
+  let update = run(scan_request(&server)).await.unwrap();
+  assert!(!update.success);
+  assert_eq!(stored_scans().await, 3);
+  assert_eq!(latest().await.len(), 1);
+}
+
+#[tokio::test]
+#[ignore = "needs a throwaway MongoDB at KOMODO_TEST_MONGO_URI"]
+async fn scans_are_never_overwritten() {
+  let (server, agent, first) =
+    scanned_server("disk_overwritten").await;
+  for _ in 0..2 {
+    agent.will(Answer::Ok(json!({ "items": [] })));
+    let update = run(scan_request(&server)).await.unwrap();
+    assert!(update.success, "{}", text(&update));
+  }
+  assert_eq!(stored_scans().await, 3);
+  let bytes = |points: Vec<_>| {
+    points
+      .into_iter()
+      .map(
+        |point: komodo_client::entities::disk_scan::DiskScanPoint| {
+          point.bytes
+        },
+      )
+      .collect::<Vec<_>>()
+  };
+  assert_eq!(bytes(history(None).await), [FOUND_BYTES, 0, 0]);
+  assert_eq!(bytes(history(Some(&server)).await).len(), 3);
+  let latest = latest().await;
+  assert_eq!(latest.len(), 1);
+  assert_ne!(latest[0].id, first.id);
+  assert_eq!(latest[0].items, []);
+}
+
+#[tokio::test]
+#[ignore = "needs a throwaway MongoDB at KOMODO_TEST_MONGO_URI"]
+async fn cleaned_items_leave_the_current_numbers_but_not_the_history()
+{
+  let (server, agent, scan) = scanned_server("disk_cleaned").await;
+  // Not in the order of the request.
+  agent.will(Answer::Ok(json!({
+    "results": [
+      { "kind": "Container", "id": "c1", "outcome": "Deleted" },
+      { "kind": "Volume", "id": "data", "outcome": "AlreadyGone" },
+    ],
+    "free_before": 1_000_000_000,
+    "free_after": 3_500_000_000i64,
+  })));
+  let update = run(clean_request(
+    &server,
+    &scan.id,
+    &[
+      (DiskItemKind::Volume, "data"),
+      (DiskItemKind::Container, "c1"),
+    ],
+  ))
+  .await
+  .unwrap();
+  let log = text(&update);
+  assert!(update.success, "{log}");
+  assert_eq!(update.operation, Operation::CleanDisk);
+  assert!(log.contains("Container old-web (5 B): deleted"), "{log}");
+  assert!(
+    log.contains("Volume data (2.5 GB): was already gone"),
+    "{log}"
+  );
+
+  let now = latest().await.remove(0);
+  assert_eq!(now.id, scan.id);
+  assert_eq!(
+    now.items.iter().map(|item| &item.id).collect::<Vec<_>>(),
+    ["i1", "build-cache"]
+  );
+  assert_eq!(now.totals.bytes, 3_001_000);
+  assert_eq!(now.totals.volumes.count, 0);
+  // Its container is gone.
+  assert_eq!(now.items[0].blocked_by, Vec::<String>::new());
+
+  assert_eq!(history(None).await[0].bytes, FOUND_BYTES);
+  let stored = store::latest_good(&server.id).await.unwrap().unwrap();
+  assert_eq!(stored.totals.bytes, FOUND_BYTES);
+  assert_eq!(stored.items.len(), 4);
+  for item in &stored.items {
+    let deleted = ["c1", "data"].contains(&item.id.as_str());
+    assert_eq!(item.deleted_at.is_some(), deleted, "{}", item.id);
+    assert_eq!(
+      item.update_id,
+      deleted.then(|| update.id.clone()),
+      "{}",
+      item.id
+    );
+  }
+  assert_eq!(stored_scans().await, 1);
+}
+
+#[tokio::test]
+#[ignore = "needs a throwaway MongoDB at KOMODO_TEST_MONGO_URI"]
+async fn items_not_in_the_scan_are_refused() {
+  use DiskItemKind::*;
+  let (server, agent, old) = scanned_server("disk_refused").await;
+  agent.will(Answer::Ok(found()));
+  run(scan_request(&server)).await.unwrap();
+  let scan = latest().await.remove(0);
+  agent.will(Answer::Ok(json!({
+    "results": [{ "kind": "Container", "id": "c1", "outcome": "Deleted" }],
+  })));
+  run(clean_request(&server, &scan.id, &[(Container, "c1")]))
+    .await
+    .unwrap();
+  // One which failed since isn't a good one.
+  agent.will(Answer::Err("Docker isn't running"));
+  run(scan_request(&server)).await.unwrap();
+  let failed = db_client()
+    .disk_scans
+    .find_one(doc! { "error": { "$ne": null } })
+    .await
+    .unwrap()
+    .unwrap();
+  let other = self::server("web-2").await;
+  Agent::connect(&other).await;
+
+  let asked = agent.asked().len();
+  let updates = stored_updates().await;
+  for (server, scan_id, items) in [
+    // Not found by the scan, also not under another kind.
+    (&server, &scan.id, vec![(Image, "i1"), (Image, "i2")]),
+    (&server, &scan.id, vec![(CiCache, "data")]),
+    // Deleted already.
+    (&server, &scan.id, vec![(Container, "c1")]),
+    (&server, &scan.id, vec![]),
+    // Not the latest good scan of the server.
+    (&server, &old.id, vec![(Image, "i1")]),
+    (&server, &failed.id, vec![(Image, "i1")]),
+    (&server, &String::from("nonsense"), vec![(Image, "i1")]),
+    (&other, &scan.id, vec![(Image, "i1")]),
+  ] {
+    let e = run(clean_request(server, scan_id, &items))
+      .await
+      .err()
+      .unwrap_or_else(|| panic!("accepted {items:?}"));
+    assert_eq!(e.status, StatusCode::BAD_REQUEST, "{:#}", e.error);
+  }
+  assert_eq!(agent.asked().len(), asked);
+  assert_eq!(stored_updates().await, updates);
+
+  let bad_run = ExecuteRequest::ScanDisk(execute::ScanDisk {
+    server: server.id.clone(),
+    run_id: String::from("mine"),
+  });
+  let e = run(bad_run).await.err().unwrap();
+  assert_eq!(e.status, StatusCode::BAD_REQUEST);
+}
+
+/// The agent decides by the tags and the creation time whether an
+/// item is still the one of the scan.
+#[tokio::test]
+#[ignore = "needs a throwaway MongoDB at KOMODO_TEST_MONGO_URI"]
+async fn the_agent_gets_the_items_as_the_scan_stored_them() {
+  let (server, agent, scan) = scanned_server("disk_as_stored").await;
+  agent.will(Answer::Ok(json!({ "results": [] })));
+  let image = (DiskItemKind::Image, "i1");
+  // Selected twice, sent once.
+  run(clean_request(&server, &scan.id, &[image, image]))
+    .await
+    .unwrap();
+  assert_eq!(
+    agent.asked()[1],
+    json!({
+      "type": "CleanDisk",
+      "params": { "items": [{
+        "kind": "Image",
+        "id": "i1",
+        "created_at": 7,
+        "tags": ["app:1", "app:latest"],
+      }] },
+    })
+  );
+}
+
+#[tokio::test]
+#[ignore = "needs a throwaway MongoDB at KOMODO_TEST_MONGO_URI"]
+async fn a_second_scan_is_refused_while_one_runs() {
+  let (server, agent, scan) = scanned_server("disk_second").await;
+  let busy = async || {
+    read::GetServerActionState {
+      server: server.id.clone(),
+    }
+    .resolve(&ReadArgs { user: admin() })
+    .await
+    .unwrap_or_else(|e| panic!("{:#}", e.error))
+  };
+  *agent.hold.lock().unwrap() = true;
+  let running = start(scan_request(&server)).await.unwrap();
+  while agent.asked().len() < 2 {
+    tokio::time::sleep(Duration::from_millis(10)).await;
+  }
+  assert!(busy().await.scanning_disk);
+
+  let updates = stored_updates().await;
+  for request in [
+    scan_request(&server),
+    clean_request(&server, &scan.id, &[(DiskItemKind::Image, "i1")]),
+  ] {
+    let e = run(request).await.err().unwrap();
+    assert_eq!(e.status, StatusCode::CONFLICT, "{:#}", e.error);
+    assert!(
+      e.error.to_string().contains("A disk scan is running"),
+      "{:#}",
+      e.error
+    );
+  }
+  assert_eq!(stored_updates().await, updates);
+  assert_eq!(agent.asked().len(), 2);
+
+  agent.will(Answer::Ok(found()));
+  *agent.hold.lock().unwrap() = false;
+  let update = poll_update_until_complete(&running.id).await.unwrap();
+  assert!(update.success);
+  assert!(!busy().await.scanning_disk);
+  // Free for the next one.
+  agent.will(Answer::Ok(found()));
+  assert!(run(scan_request(&server)).await.unwrap().success);
+}
+
+#[tokio::test]
+#[ignore = "needs a throwaway MongoDB at KOMODO_TEST_MONGO_URI"]
+async fn deleted_servers_leave_the_latest_scans() {
+  let (server, ..) = scanned_server("disk_deleted_server").await;
+  db_client()
+    .servers
+    .delete_one(doc! { "name": &server.name })
+    .await
+    .unwrap();
+  assert_eq!(latest().await, []);
+  // What was found once stays true.
+  assert_eq!(history(None).await.len(), 1);
+}
+
+#[tokio::test]
+#[ignore = "needs a throwaway MongoDB at KOMODO_TEST_MONGO_URI"]
+async fn renamed_servers_show_their_new_name() {
+  let (server, ..) = scanned_server("disk_renamed_server").await;
+  db_client()
+    .servers
+    .update_one(
+      doc! { "name": &server.name },
+      doc! { "$set": { "name": "web-9" } },
+    )
+    .await
+    .unwrap();
+  assert_eq!(latest().await[0].server_name, "web-9");
+}
+
+#[tokio::test]
+#[ignore = "needs a throwaway MongoDB at KOMODO_TEST_MONGO_URI"]
+async fn a_skipped_item_fails_the_update() {
+  use DiskItemKind::*;
+  let (server, agent, scan) = scanned_server("disk_skipped").await;
+  agent.will(Answer::Ok(json!({
+    "results": [
+      {
+        "kind": "Container", "id": "c1",
+        "outcome": { "InUse": { "by": "old-web" } },
+      },
+      {
+        "kind": "Image", "id": "i1",
+        "outcome": { "InUse": { "by": "new-web" } },
+        "removed_tags": ["app:1"],
+      },
+      { "kind": "Volume", "id": "data", "outcome": "Deleted" },
+    ],
+    "free_before": 1_000_000_000,
+    "free_after": 3_500_000_000i64,
+  })));
+  let update = run(clean_request(
+    &server,
+    &scan.id,
+    &[
+      (Container, "c1"),
+      (Image, "i1"),
+      (Volume, "data"),
+      (BuildCache, "build-cache"),
+    ],
+  ))
+  .await
+  .unwrap();
+  assert!(!update.success);
+  assert_eq!(update.logs.len(), 1);
+  assert_eq!(
+    update.logs[0].stdout.lines().collect::<Vec<_>>(),
+    [
+      "Container old-web (5 B): kept, it was started again",
+      "Image app:1, app:latest (3.0 MB): kept, the container new-web uses it. These tags of it were removed: app:1",
+      "Volume data (2.5 GB): deleted",
+      "Build cache (1.0 kB): unknown, the agent didn't report it. It may be deleted",
+      "Free space before: 1.0 GB, after: 3.5 GB",
+    ]
+  );
+  assert_eq!(
+    update.logs[0].stderr,
+    "Not deleted, or not known to be: 3 of 4"
+  );
+  // The others can be selected again.
+  let left = latest().await.remove(0).items;
+  assert_eq!(left.len(), 3);
+}
+
+/// The agent goes on deleting without Core.
+#[tokio::test]
+#[ignore = "needs a throwaway MongoDB at KOMODO_TEST_MONGO_URI"]
+async fn a_lost_connection_leaves_the_cleanup_unknown() {
+  let (server, agent, scan) = scanned_server("disk_lost").await;
+  let request =
+    clean_request(&server, &scan.id, &[(DiskItemKind::Image, "i1")]);
+  agent.will(Answer::Drop);
+  let update = run(request.clone()).await.unwrap();
+  let log = text(&update);
+  assert!(!update.success);
+  assert_eq!(update.status, UpdateStatus::Complete);
+  assert!(
+    log.contains(
+      "Items may have been deleted: a new scan shows what is left"
+    ),
+    "{log}"
+  );
+  assert!(log.contains("Image app:1, app:latest (3.0 MB): unknown"));
+  assert_eq!(latest().await, [scan]);
+
+  // The agent is still gone: this time nothing was asked of it.
+  let asked = agent.asked().len();
+  let update = run(request).await.unwrap();
+  let log = text(&update);
+  assert!(!update.success);
+  assert!(log.contains("Nothing was deleted"), "{log}");
+  assert!(!log.contains("may have been"), "{log}");
+  assert_eq!(agent.asked().len(), asked);
+}
+
+#[tokio::test]
+#[ignore = "needs a throwaway MongoDB at KOMODO_TEST_MONGO_URI"]
+async fn an_old_agent_gets_a_clear_message() {
+  let (server, agent, scan) = scanned_server("disk_old_agent").await;
+  // As 2.4.0 answers.
+  agent.will(Answer::Err(
+    "Periphery v2.4.0 doesn't know the ScanDisk request: upgrade Periphery to the version of Core",
+  ));
+  let update = run(scan_request(&server)).await.unwrap();
+  assert!(!update.success);
+  let message = "Update this server's agent to scan its disk.";
+  assert!(text(&update).contains(message), "{}", text(&update));
+  assert!(!text(&update).contains("Periphery"), "{}", text(&update));
+  let failed = db_client()
+    .disk_scans
+    .find_one(doc! { "error": message })
+    .await
+    .unwrap();
+  assert!(failed.is_some());
+
+  agent.will(Answer::Err(
+    "Periphery v2.4.0 doesn't know the CleanDisk request: upgrade Periphery to the version of Core",
+  ));
+  let update = run(clean_request(
+    &server,
+    &scan.id,
+    &[(DiskItemKind::Image, "i1")],
+  ))
+  .await
+  .unwrap();
+  assert!(!update.success);
+  assert_eq!(
+    update.logs[0].stderr,
+    "Update this server's agent to clean up its disk."
+  );
+}
+
+/// MongoDB stores no document over 16 MB.
+#[tokio::test]
+#[ignore = "needs a throwaway MongoDB at KOMODO_TEST_MONGO_URI"]
+async fn a_scan_which_cannot_be_stored_fails_its_update() {
+  let (server, agent, good) = scanned_server("disk_too_large").await;
+  agent.will(Answer::Ok(json!({
+    "items": [{ "kind": "Volume", "id": "a".repeat(17_000_000) }],
+  })));
+  let update = run(scan_request(&server)).await.unwrap();
+  let log = text(&update);
+  assert!(!update.success);
+  assert!(log.contains("Failed to store the scan"), "{log}");
+  assert_eq!(latest().await, [good]);
+}
+
+/// Fields added later are missing in the scans stored before.
+#[tokio::test]
+#[ignore = "needs a throwaway MongoDB at KOMODO_TEST_MONGO_URI"]
+async fn a_scan_document_without_new_fields_loads() {
+  use database::bson::Document;
+  init("disk_old_document").await;
+  let server = server("web-1").await;
+  db_client()
+    .disk_scans
+    .clone_with_type::<Document>()
+    .insert_one(doc! {
+      "server_id": &server.id,
+      "started_at": 5i64,
+      "items": [{ "kind": "Volume", "id": "data" }],
+      "removed_later": true,
+    })
+    .await
+    .unwrap();
+  let scan = latest().await.remove(0);
+  assert_eq!(scan.items.len(), 1);
+  assert_eq!(scan.totals.volumes.count, 1);
+  assert_eq!(scan.disk, None);
+  assert_eq!(scan.notes, Vec::<String>::new());
+  assert_eq!(history(None).await[0].bytes, 0);
+}
+
+#[test]
+fn sizes_are_readable() {
+  for (bytes, text) in [
+    (0, "0 B"),
+    (999, "999 B"),
+    (1000, "1.0 kB"),
+    (999_960, "1.0 MB"),
+    (2_500_000_000, "2.5 GB"),
+    (3_200_000_000_000, "3.2 TB"),
+  ] {
+    assert_eq!(format_bytes(bytes), text);
+  }
+}
+
+/// The scans of a server are found by the index, not by reading all.
+#[test]
+fn the_latest_scan_is_read_by_the_index() {
+  assert!(crate::helpers::index_use::serves::<DiskScan>(
+    &doc! { "server_id": "s", "error": null },
+    &doc! { "started_at": -1 }
+  ));
+}

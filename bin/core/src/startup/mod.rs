@@ -213,7 +213,7 @@ async fn in_progress_update_cleanup() {
   let log = Log::error(
     "Komodo shutdown",
     String::from(
-      "Komodo shutdown during execution. If this is a build, the builder may not have been terminated.",
+      "Komodo shutdown during execution. If this is a build, the builder may not have been terminated. If this is a disk cleanup, items may have been deleted: a new scan shows what is left.",
     ),
   );
   let log = match to_document(&log)

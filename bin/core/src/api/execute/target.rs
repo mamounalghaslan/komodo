@@ -166,6 +166,8 @@ pub async fn check_execution_target(
       (PruneDockerBuilders, Server, server),
       (PruneBuildx, Server, server),
       (PruneSystem, Server, server),
+      (ScanDisk, Server, server),
+      (CleanDisk, Server, server),
       // Deployment
       (Deploy, Deployment, deployment),
       (CancelDeploy, Deployment, deployment),

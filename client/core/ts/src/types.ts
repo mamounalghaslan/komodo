@@ -442,6 +442,8 @@ export enum Operation {
 	PruneDockerBuilders = "PruneDockerBuilders",
 	PruneBuildx = "PruneBuildx",
 	PruneSystem = "PruneSystem",
+	ScanDisk = "ScanDisk",
+	CleanDisk = "CleanDisk",
 	CreateStack = "CreateStack",
 	UpdateStack = "UpdateStack",
 	RenameStack = "RenameStack",
@@ -2679,6 +2681,10 @@ export interface ServerActionState {
 	stopping_containers: number;
 	/** Server currently destroying containers. */
 	destroying_containers: number;
+	/** Server currently scanning its disk. */
+	scanning_disk: boolean;
+	/** Server currently deleting what a disk scan found. */
+	cleaning_disk: boolean;
 }
 
 export type GetServerActionStateResponse = ServerActionState;
@@ -5583,6 +5589,28 @@ export interface ContainerListItem {
 export type ListAllContainersResponse = ContainerListItem[];
 
 /**
+ * An image in the list of all servers: an [ImageListItem], with where
+ * it is and what uses it.
+ */
+export interface ServerImageListItem {
+	server_id: string;
+	server_name: string;
+	/** The names of the containers created from it, stopped ones too. */
+	used_by: string[];
+	id: string;
+	parent_id: string;
+	name: string;
+	tags: string[];
+	digests: string[];
+	/** Unix timestamp in seconds, as in [ImageListItem]. */
+	created: I64;
+	size: I64;
+	in_use: boolean;
+}
+
+export type ListAllImagesResponse = ServerImageListItem[];
+
+/**
  * Combined state options for
  * both Server and Swarm based Stacks.
  */
@@ -5647,6 +5675,26 @@ export interface StackService {
 }
 
 export type ListAllStackServicesResponse = StackService[];
+
+/**
+ * A volume in the list of all servers: a [VolumeListItem], with where
+ * it is and what uses it.
+ */
+export interface ServerVolumeListItem {
+	server_id: string;
+	server_name: string;
+	/** The names of the containers which have it, stopped ones too. */
+	used_by: string[];
+	name: string;
+	driver: string;
+	mountpoint: string;
+	created?: string;
+	scope: VolumeScopeEnum;
+	size?: I64;
+	in_use: boolean;
+}
+
+export type ListAllVolumesResponse = ServerVolumeListItem[];
 
 /** An api key used to authenticate requests via request headers. */
 export interface ApiKey {
@@ -5720,6 +5768,18 @@ export type ListComposeProjectsResponse = ComposeProject[];
 export type ListContainersResponse = ContainerListItem[];
 
 export type ListDeploymentsResponse = DeploymentListItem[];
+
+/** What one scan of the past found, for the chart of them. */
+export interface DiskScanPoint {
+	run_id?: string;
+	server_id: string;
+	/** Unix timestamp in milliseconds. */
+	started_at: I64;
+	/** [DiskTotals::bytes], as measured. */
+	bytes: I64;
+}
+
+export type ListDiskScanHistoryResponse = DiskScanPoint[];
 
 export type ListFullActionsResponse = Action[];
 
@@ -5848,6 +5908,131 @@ export interface JobListItem {
 }
 
 export type ListJobsResponse = JobListItem[];
+
+/** The disk which holds Docker's data. */
+export interface DockerDisk {
+	mount: string;
+	used_bytes: I64;
+	total_bytes: I64;
+}
+
+/** How many items of a kind there are, and what deleting them frees. */
+export interface DiskKindTotal {
+	count: number;
+	bytes: I64;
+}
+
+export interface DiskTotals {
+	containers: DiskKindTotal;
+	images: DiskKindTotal;
+	volumes: DiskKindTotal;
+	build_cache: DiskKindTotal;
+	ci_cache: DiskKindTotal;
+	/** Of all kinds together. */
+	bytes: I64;
+}
+
+/** The kinds of unused Docker data. */
+export enum DiskItemKind {
+	/** A stopped container. */
+	Container = "Container",
+	/** An image which no running container uses. */
+	Image = "Image",
+	/** A volume which no container refers to. */
+	Volume = "Volume",
+	/** Docker's own build cache, all of it as one item. */
+	BuildCache = "BuildCache",
+	/** A cache volume of GitLab Runner which no container refers to. */
+	CiCache = "CiCache",
+}
+
+/** Where an image came from, as far as Docker tells. */
+export enum ImageOrigin {
+	/**
+	 * Docker doesn't say (older versions, Podman). It may be the only
+	 * copy.
+	 */
+	Unknown = "Unknown",
+	/** Built on the server. It may be the only copy. */
+	Built = "Built",
+	/** Pulled from [DiskItem::registry]. */
+	Pulled = "Pulled",
+}
+
+/** One unused Docker object, or the whole build cache. */
+export interface DiskItem {
+	kind: DiskItemKind;
+	/** The container or image id, the volume name, or `build-cache`. */
+	id: string;
+	name?: string;
+	/** All tags of an image. */
+	tags?: string[];
+	/** How many objects this is: 1, except for the build cache. */
+	count: number;
+	/** What deleting it frees, in bytes. */
+	bytes?: I64;
+	/** The compose project it belongs to. */
+	project?: string;
+	/** Unix timestamp in milliseconds. */
+	created_at?: I64;
+	/**
+	 * Unix timestamp in milliseconds. None when Docker doesn't record
+	 * it.
+	 */
+	last_used_at?: I64;
+	/**
+	 * The ids of the stopped containers which use the image. Docker
+	 * keeps it until they are gone.
+	 */
+	blocked_by?: string[];
+	/** Where an image came from. */
+	origin?: ImageOrigin;
+	/** The registry a pulled image came from, eg. `docker.io`. */
+	registry?: string;
+	/** When a cleanup deleted it, Unix timestamp in milliseconds. */
+	deleted_at?: I64;
+	/** The Update of the cleanup which deleted it. */
+	update_id?: string;
+}
+
+/** One scan of one server. */
+export interface DiskScan {
+	/**
+	 * The Mongo ID of the scan.
+	 * This field is de/serialized from/to JSON as
+	 * `{ "_id": { "$oid": "..." }, ...(rest of serialized DiskScan) }`
+	 */
+	_id?: MongoId;
+	/** The same for all servers scanned by one click. */
+	run_id?: string;
+	server_id: string;
+	/** The server's name at the time of the scan. */
+	server_name?: string;
+	/** Unix timestamp in milliseconds. */
+	started_at: I64;
+	/** Unix timestamp in milliseconds. */
+	finished_at?: I64;
+	/** Why the scan failed. It then has no totals and items. */
+	error?: string;
+	/**
+	 * The disk which holds Docker's data. None when the agent can't
+	 * tell which one it is.
+	 */
+	disk?: DockerDisk;
+	/**
+	 * What the scan found, stored as it was measured: a cleanup
+	 * doesn't change it.
+	 */
+	totals?: DiskTotals;
+	items?: DiskItem[];
+	/**
+	 * What was left out of the items and why, each a sentence for the
+	 * admin.
+	 */
+	notes?: string[];
+}
+
+export type ListLatestDiskScansResponse = DiskScan[];
 
 export interface NetworkListItem {
 	name?: string;
@@ -7373,6 +7558,28 @@ export interface CheckStackForUpdate {
 	skip_cache_refresh?: boolean;
 }
 
+/** Names an item of a scan. */
+export interface CleanDiskItem {
+	kind: DiskItemKind;
+	id: string;
+}
+
+/**
+ * Delete unused Docker data which the latest scan of the target
+ * server found. Response: [Update].
+ * 
+ * An item which is used again, or changed since the scan, is kept.
+ * The update then counts as failed, and says which.
+ */
+export interface CleanDisk {
+	/** Id or name */
+	server: string;
+	/** The id of the server's latest good scan. */
+	scan_id: string;
+	/** The items of that scan to delete. */
+	items: CleanDiskItem[];
+}
+
 /**
  * **Admin only.** Clears all repos from the Core repo cache.
  * Response: [Update]
@@ -8602,76 +8809,6 @@ export interface DestroyStack {
 export interface DiscordAlerterEndpoint {
 	/** The Discord webhook url */
 	url: string;
-}
-
-/** The kinds of unused Docker data. */
-export enum DiskItemKind {
-	/** A stopped container. */
-	Container = "Container",
-	/** An image which no running container uses. */
-	Image = "Image",
-	/** A volume which no container refers to. */
-	Volume = "Volume",
-	/** Docker's own build cache, all of it as one item. */
-	BuildCache = "BuildCache",
-	/** A cache volume of GitLab Runner which no container refers to. */
-	CiCache = "CiCache",
-}
-
-/** Where an image came from, as far as Docker tells. */
-export enum ImageOrigin {
-	/**
-	 * Docker doesn't say (older versions, Podman). It may be the only
-	 * copy.
-	 */
-	Unknown = "Unknown",
-	/** Built on the server. It may be the only copy. */
-	Built = "Built",
-	/** Pulled from [DiskItem::registry]. */
-	Pulled = "Pulled",
-}
-
-/** One unused Docker object, or the whole build cache. */
-export interface DiskItem {
-	kind: DiskItemKind;
-	/** The container or image id, the volume name, or `build-cache`. */
-	id: string;
-	name?: string;
-	/** All tags of an image. */
-	tags?: string[];
-	/** How many objects this is: 1, except for the build cache. */
-	count: number;
-	/** What deleting it frees, in bytes. */
-	bytes?: I64;
-	/** The compose project it belongs to. */
-	project?: string;
-	/** Unix timestamp in milliseconds. */
-	created_at?: I64;
-	/**
-	 * Unix timestamp in milliseconds. None when Docker doesn't record
-	 * it.
-	 */
-	last_used_at?: I64;
-	/**
-	 * The ids of the stopped containers which use the image. Docker
-	 * keeps it until they are gone.
-	 */
-	blocked_by?: string[];
-	/** Where an image came from. */
-	origin?: ImageOrigin;
-	/** The registry a pulled image came from, eg. `docker.io`. */
-	registry?: string;
-	/** When a cleanup deleted it, Unix timestamp in milliseconds. */
-	deleted_at?: I64;
-	/** The Update of the cleanup which deleted it. */
-	update_id?: string;
-}
-
-/** The disk which holds Docker's data. */
-export interface DockerDisk {
-	mount: string;
-	used_bytes: I64;
-	total_bytes: I64;
 }
 
 /** Standard docker lists available from a Server. */
@@ -10342,6 +10479,13 @@ export interface ListAllContainers {
 }
 
 /**
+ * List the container images of all servers. A server which can't be
+ * reached is left out. Response: [ListAllImagesResponse].
+ */
+export interface ListAllImages {
+}
+
+/**
  * List all stack services part of the target stacks.
  * Response: [ListStackServicesResponse].
  */
@@ -10373,6 +10517,13 @@ export interface ListAllStackServices {
 	 * across queries for more pages.
 	 */
 	limit?: U64;
+}
+
+/**
+ * List the volumes of all servers. A server which can't be
+ * reached is left out. Response: [ListAllVolumesResponse].
+ */
+export interface ListAllVolumes {
 }
 
 /**
@@ -10586,6 +10737,15 @@ export interface ListDeployments {
 	sort_by?: DeploymentSortBy;
 	/** Reverse the sort direction. */
 	sort_desc?: boolean;
+}
+
+/**
+ * List what every good disk scan found, oldest first, as it was
+ * measured. Response: [ListDiskScanHistoryResponse].
+ */
+export interface ListDiskScanHistory {
+	/** Id or name. All servers when not given, deleted ones included. */
+	server?: string;
 }
 
 /** List actions matching optional query. Response: [ListFullActionsResponse]. */
@@ -10947,6 +11107,17 @@ export interface ListImages {
  * Response: [ListJobsResponse].
  */
 export interface ListJobs {
+}
+
+/**
+ * List the latest good disk scan of each server, under the server's
+ * current name. A server which has none is left out.
+ * Response: [ListLatestDiskScansResponse].
+ * 
+ * Shows what is there now: the items deleted by a cleanup since are
+ * left out, of the totals too.
+ */
+export interface ListLatestDiskScans {
 }
 
 /**
@@ -12349,6 +12520,21 @@ export interface RunSync {
 	resources?: string[];
 }
 
+/**
+ * Find what Docker keeps on the disk of the target server without
+ * using it. Deletes nothing. Response: [Update].
+ * 
+ * The result is stored as a
+ * [DiskScan][crate::entities::disk_scan::DiskScan]. Refused while
+ * another scan or cleanup runs on the server.
+ */
+export interface ScanDisk {
+	/** Id or name */
+	server: string;
+	/** A UUID, the same for all servers scanned together. */
+	run_id: string;
+}
+
 export enum SearchCombinator {
 	Or = "Or",
 	And = "And",
@@ -13430,6 +13616,8 @@ export type ExecuteRequest =
 	| { type: "PruneDockerBuilders", params: PruneDockerBuilders }
 	| { type: "PruneBuildx", params: PruneBuildx }
 	| { type: "PruneSystem", params: PruneSystem }
+	| { type: "ScanDisk", params: ScanDisk }
+	| { type: "CleanDisk", params: CleanDisk }
 	| { type: "RemoveSwarmNodes", params: RemoveSwarmNodes }
 	| { type: "UpdateSwarmNode", params: UpdateSwarmNode }
 	| { type: "RemoveSwarmStacks", params: RemoveSwarmStacks }
@@ -13586,9 +13774,11 @@ export type ReadRequest =
 	| { type: "ListNetworks", params: ListNetworks }
 	| { type: "InspectNetwork", params: InspectNetwork }
 	| { type: "ListImages", params: ListImages }
+	| { type: "ListAllImages", params: ListAllImages }
 	| { type: "InspectImage", params: InspectImage }
 	| { type: "ListImageHistory", params: ListImageHistory }
 	| { type: "ListVolumes", params: ListVolumes }
+	| { type: "ListAllVolumes", params: ListAllVolumes }
 	| { type: "InspectVolume", params: InspectVolume }
 	| { type: "GetSystemInformation", params: GetSystemInformation }
 	| { type: "GetSystemStats", params: GetSystemStats }
@@ -13678,6 +13868,8 @@ export type ReadRequest =
 	| { type: "ListUpdates", params: ListUpdates }
 	| { type: "ListAlerts", params: ListAlerts }
 	| { type: "GetAlert", params: GetAlert }
+	| { type: "ListLatestDiskScans", params: ListLatestDiskScans }
+	| { type: "ListDiskScanHistory", params: ListDiskScanHistory }
 	| { type: "GetMonitorSettings", params: GetMonitorSettings }
 	| { type: "ListJobs", params: ListJobs }
 	| { type: "GetVariable", params: GetVariable }

@@ -47,6 +47,7 @@ mod action;
 mod alerter;
 mod build;
 mod deployment;
+mod disk;
 mod maintenance;
 mod procedure;
 mod repo;
@@ -183,6 +184,10 @@ pub enum ExecuteRequest {
   PruneDockerBuilders(PruneDockerBuilders),
   PruneBuildx(PruneBuildx),
   PruneSystem(PruneSystem),
+
+  // ==== DISK ====
+  ScanDisk(ScanDisk),
+  CleanDisk(CleanDisk),
 
   // ==== SWARM ====
   RemoveSwarmNodes(RemoveSwarmNodes),
@@ -463,14 +468,25 @@ where
 /// inside the resolver only fails the Update the caller already has,
 /// so its status never reaches the caller. The resolvers keep their
 /// own checks. Covers SendAlert without an Alerter to send to (`403` /
-/// `400`) and the executions which don't exist in Swarm mode (`400`).
+/// `400`), the executions which don't exist in Swarm mode (`400`), and
+/// a disk scan or cleanup of a busy Server (`409`) or of items which
+/// can't be deleted (`400`).
 pub async fn validate_request(
   request: &ExecuteRequest,
   user: &User,
 ) -> anyhow::Result<()> {
-  if let ExecuteRequest::SendAlert(request) = request {
-    alerter::send_alert_targets(request, user).await?;
-    return Ok(());
+  match request {
+    ExecuteRequest::SendAlert(request) => {
+      alerter::send_alert_targets(request, user).await?;
+      return Ok(());
+    }
+    ExecuteRequest::ScanDisk(request) => {
+      return disk::validate_scan(request).await;
+    }
+    ExecuteRequest::CleanDisk(request) => {
+      return disk::validate_cleanup(request).await;
+    }
+    _ => {}
   }
   let Some((target, refusal)) = swarm_mode_refusal(request) else {
     return Ok(());

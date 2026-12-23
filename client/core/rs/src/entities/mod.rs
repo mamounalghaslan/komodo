@@ -1423,6 +1423,8 @@ pub enum Operation {
   PruneDockerBuilders,
   PruneBuildx,
   PruneSystem,
+  ScanDisk,
+  CleanDisk,
 
   // Stack
   CreateStack,

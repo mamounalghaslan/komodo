@@ -923,6 +923,8 @@ var Operation;
   Operation2["PruneDockerBuilders"] = "PruneDockerBuilders";
   Operation2["PruneBuildx"] = "PruneBuildx";
   Operation2["PruneSystem"] = "PruneSystem";
+  Operation2["ScanDisk"] = "ScanDisk";
+  Operation2["CleanDisk"] = "CleanDisk";
   Operation2["CreateStack"] = "CreateStack";
   Operation2["UpdateStack"] = "UpdateStack";
   Operation2["RenameStack"] = "RenameStack";
@@ -1444,6 +1446,20 @@ var JobKind;
   JobKind2["RotateServerKeys"] = "RotateServerKeys";
   JobKind2["BackupDatabase"] = "BackupDatabase";
 })(JobKind || (JobKind = {}));
+var DiskItemKind;
+(function(DiskItemKind2) {
+  DiskItemKind2["Container"] = "Container";
+  DiskItemKind2["Image"] = "Image";
+  DiskItemKind2["Volume"] = "Volume";
+  DiskItemKind2["BuildCache"] = "BuildCache";
+  DiskItemKind2["CiCache"] = "CiCache";
+})(DiskItemKind || (DiskItemKind = {}));
+var ImageOrigin;
+(function(ImageOrigin2) {
+  ImageOrigin2["Unknown"] = "Unknown";
+  ImageOrigin2["Built"] = "Built";
+  ImageOrigin2["Pulled"] = "Pulled";
+})(ImageOrigin || (ImageOrigin = {}));
 var ProcedureState;
 (function(ProcedureState2) {
   ProcedureState2["Running"] = "Running";
@@ -1499,20 +1515,6 @@ var ContainerTerminalMode;
   ContainerTerminalMode2["Exec"] = "exec";
   ContainerTerminalMode2["Attach"] = "attach";
 })(ContainerTerminalMode || (ContainerTerminalMode = {}));
-var DiskItemKind;
-(function(DiskItemKind2) {
-  DiskItemKind2["Container"] = "Container";
-  DiskItemKind2["Image"] = "Image";
-  DiskItemKind2["Volume"] = "Volume";
-  DiskItemKind2["BuildCache"] = "BuildCache";
-  DiskItemKind2["CiCache"] = "CiCache";
-})(DiskItemKind || (DiskItemKind = {}));
-var ImageOrigin;
-(function(ImageOrigin2) {
-  ImageOrigin2["Unknown"] = "Unknown";
-  ImageOrigin2["Built"] = "Built";
-  ImageOrigin2["Pulled"] = "Pulled";
-})(ImageOrigin || (ImageOrigin = {}));
 var ActionSortBy;
 (function(ActionSortBy2) {
   ActionSortBy2["Name"] = "Name";

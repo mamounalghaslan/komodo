@@ -9,9 +9,12 @@ use crate::entities::{
       Container, ContainerListItem, ContainerSortBy,
       ContainerStateStatusEnum,
     },
-    image::{Image, ImageHistoryResponseItem, ImageListItem},
+    image::{
+      Image, ImageHistoryResponseItem, ImageListItem,
+      ServerImageListItem,
+    },
     network::{Network, NetworkListItem},
-    volume::{Volume, VolumeListItem},
+    volume::{ServerVolumeListItem, Volume, VolumeListItem},
   },
   stack::ComposeProject,
   update::Log,
@@ -480,6 +483,33 @@ pub type ListImagesResponse = Vec<ImageListItem>;
 #[cfg(feature = "utoipa")]
 #[utoipa::path(
   post,
+  path = "/ListAllImages",
+  description = "List the container images of all servers.",
+  request_body(content = ListAllImages),
+  responses(
+    (status = 200, description = "The list of images", body = [ServerImageListItem]),
+  ),
+)]
+pub fn list_all_images() {}
+
+/// List the container images of all servers. A server which can't be
+/// reached is left out. Response: [ListAllImagesResponse].
+#[typeshare]
+#[derive(Serialize, Deserialize, Debug, Clone, Resolve)]
+#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
+#[empty_traits(KomodoReadRequest)]
+#[response(ListAllImagesResponse)]
+#[error(mogh_error::Error)]
+pub struct ListAllImages {}
+
+#[typeshare]
+pub type ListAllImagesResponse = Vec<ServerImageListItem>;
+
+//
+
+#[cfg(feature = "utoipa")]
+#[utoipa::path(
+  post,
   path = "/InspectImage",
   description = "Inspect a container image on the server.",
   request_body(content = InspectImage),
@@ -585,6 +615,33 @@ pub struct ListVolumes {
 
 #[typeshare]
 pub type ListVolumesResponse = Vec<VolumeListItem>;
+
+//
+
+#[cfg(feature = "utoipa")]
+#[utoipa::path(
+  post,
+  path = "/ListAllVolumes",
+  description = "List the volumes of all servers.",
+  request_body(content = ListAllVolumes),
+  responses(
+    (status = 200, description = "The list of volumes", body = [ServerVolumeListItem]),
+  ),
+)]
+pub fn list_all_volumes() {}
+
+/// List the volumes of all servers. A server which can't be
+/// reached is left out. Response: [ListAllVolumesResponse].
+#[typeshare]
+#[derive(Serialize, Deserialize, Debug, Clone, Resolve)]
+#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
+#[empty_traits(KomodoReadRequest)]
+#[response(ListAllVolumesResponse)]
+#[error(mogh_error::Error)]
+pub struct ListAllVolumes {}
+
+#[typeshare]
+pub type ListAllVolumesResponse = Vec<ServerVolumeListItem>;
 
 //
 

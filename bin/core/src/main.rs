@@ -18,6 +18,7 @@ mod backup;
 mod cloud;
 mod config;
 mod connection;
+mod disk;
 mod encryption;
 mod helpers;
 mod jobs;

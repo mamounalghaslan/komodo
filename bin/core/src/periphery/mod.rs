@@ -419,6 +419,62 @@ mod tests {
     }
   }
 
+  /// A disk scan or cleanup can take longer than half an hour. The
+  /// request waits as long as the agent pings, and ends soon after it
+  /// stops.
+  #[tokio::test(start_paused = true)]
+  async fn a_request_waits_as_long_as_the_agent_pings() {
+    use encoding::{
+      CastBytes as _, Encode as _, EncodedJsonMessage, Response,
+    };
+
+    let _own = own_periphery_connections::take();
+    let id = format!("server-{}", Uuid::new_v4());
+    let (connection, _receiver) = periphery_connections()
+      .insert(
+        id.clone(),
+        PeripheryConnectionArgs::from_server(&inbound_server(
+          &id, "key",
+        )),
+      )
+      .await;
+    connection.set_connected(true);
+    let send = async |channel, response: Response<&[u8]>| {
+      let response = response
+        .map(|json| EncodedJsonMessage::from_vec(json.to_vec()))
+        .encode();
+      connection
+        .responses
+        .get(&channel)
+        .await
+        .unwrap()
+        .try_send(response)
+        .unwrap();
+    };
+    for answered in [true, false] {
+      let channel = Uuid::new_v4();
+      let client = PeripheryClient { id: id.clone() };
+      let started = tokio::time::Instant::now();
+      let request = tokio::spawn(async move {
+        client.request_on(channel, api::GetHealth {}).await
+      });
+      // As often as the agent does it.
+      while started.elapsed() < Duration::from_secs(60 * 60) {
+        tokio::time::sleep(Duration::from_secs(4)).await;
+        send(channel, Response::Pending).await;
+      }
+      if answered {
+        send(channel, Response::Ok(b"{}")).await;
+        request.await.unwrap().unwrap();
+      } else {
+        let stopped = tokio::time::Instant::now();
+        let e = request.await.unwrap().unwrap_err();
+        assert!(format!("{e:#}").contains("Timed out"), "{e:#}");
+        assert!(stopped.elapsed() <= Duration::from_secs(10));
+      }
+    }
+  }
+
   /// O-K-1c: other requests which come while the Periphery logs in
   /// again, after a request ended the stale connection of its Server,
   /// wait for that login until the deadline of that request: they

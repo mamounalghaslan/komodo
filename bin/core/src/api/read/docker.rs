@@ -8,18 +8,20 @@ use komodo_client::{
     ResourceTarget,
     deployment::Deployment,
     docker::{
+      DockerLists,
       container::{
         Container, ContainerListItem, ContainerSortBy,
         ContainerStateStatusEnum,
       },
-      image::{Image, ImageHistoryResponseItem},
+      image::{Image, ImageHistoryResponseItem, ServerImageListItem},
       network::Network,
-      volume::Volume,
+      volume::{ServerVolumeListItem, Volume},
     },
     permission::PermissionLevel,
     server::{Server, ServerQuery},
     stack::{Stack, StackServiceNames, StackState},
     update::Log,
+    user::User,
   },
 };
 use mogh_resolver::Resolve;
@@ -520,6 +522,82 @@ impl Resolve<ReadArgs> for ListImages {
   }
 }
 
+/// The names of the `containers` which use something, stopped ones
+/// too.
+fn used_by(
+  containers: &[ContainerListItem],
+  uses: impl Fn(&ContainerListItem) -> bool,
+) -> Vec<String> {
+  containers
+    .iter()
+    .filter(|container| uses(container))
+    .map(|container| container.name.clone())
+    .collect()
+}
+
+/// What `items` makes of the Docker lists of each Server the user can
+/// read. A Server which can't be reached has none.
+async fn from_all_servers<T>(
+  user: &User,
+  items: impl Fn(&Server, &DockerLists) -> Vec<T>,
+) -> anyhow::Result<Vec<T>> {
+  let servers = resource::list_full_for_user::<Server>(
+    Default::default(),
+    None,
+    None,
+    user,
+    PermissionLevel::Read.into(),
+    &[],
+  )
+  .await
+  .context("failed to get servers from db")?;
+  let mut all = Vec::new();
+  for server in servers {
+    let cache = server_status_cache()
+      .get_or_insert_default(&server.id)
+      .await;
+    if let Some(docker) = &cache.docker {
+      all.extend(items(&server, docker));
+    }
+  }
+  Ok(all)
+}
+
+impl Resolve<ReadArgs> for ListAllImages {
+  async fn resolve(
+    self,
+    ReadArgs { user }: &ReadArgs,
+  ) -> mogh_error::Result<ListAllImagesResponse> {
+    Ok(from_all_servers(user, server_images).await?)
+  }
+}
+
+fn server_images(
+  server: &Server,
+  docker: &DockerLists,
+) -> Vec<ServerImageListItem> {
+  docker
+    .images
+    .iter()
+    .cloned()
+    .map(|image| ServerImageListItem {
+      server_id: server.id.clone(),
+      server_name: server.name.clone(),
+      used_by: used_by(&docker.containers, |container| {
+        container.image_id.as_ref() == Some(&image.id)
+      }),
+      id: image.id,
+      parent_id: image.parent_id,
+      name: image.name,
+      tags: image.tags,
+      digests: image.digests,
+      created: image.created,
+      size: image.size,
+      in_use: image.in_use,
+    })
+    .collect()
+}
+
 impl Resolve<ReadArgs> for InspectImage {
   async fn resolve(
     self,
@@ -594,6 +672,40 @@ impl Resolve<ReadArgs> for ListVolumes {
   }
 }
 
+impl Resolve<ReadArgs> for ListAllVolumes {
+  async fn resolve(
+    self,
+    ReadArgs { user }: &ReadArgs,
+  ) -> mogh_error::Result<ListAllVolumesResponse> {
+    Ok(from_all_servers(user, server_volumes).await?)
+  }
+}
+
+fn server_volumes(
+  server: &Server,
+  docker: &DockerLists,
+) -> Vec<ServerVolumeListItem> {
+  docker
+    .volumes
+    .iter()
+    .cloned()
+    .map(|volume| ServerVolumeListItem {
+      server_id: server.id.clone(),
+      server_name: server.name.clone(),
+      used_by: used_by(&docker.containers, |container| {
+        container.volumes.contains(&volume.name)
+      }),
+      name: volume.name,
+      driver: volume.driver,
+      mountpoint: volume.mountpoint,
+      created: volume.created,
+      scope: volume.scope,
+      size: volume.size,
+      in_use: volume.in_use,
+    })
+    .collect()
+}
+
 impl Resolve<ReadArgs> for InspectVolume {
   async fn resolve(
     self,
@@ -627,6 +739,54 @@ mod tests {
   use crate::state::{CachedStackStatus, History};
 
   use super::*;
+
+  /// By the image's id, not its name: a container keeps using the
+  /// image it was made from when the tag moves on.
+  #[test]
+  fn images_and_volumes_name_what_uses_them() {
+    use komodo_client::entities::docker::{
+      image::ImageListItem, volume::VolumeListItem,
+    };
+    let server = Server {
+      id: String::from("s"),
+      name: String::from("web-1"),
+      ..Default::default()
+    };
+    let container = |name: &str, image: &str| ContainerListItem {
+      name: name.to_string(),
+      image: Some(String::from("app:1")),
+      image_id: Some(image.to_string()),
+      volumes: vec![String::from("data")],
+      ..Default::default()
+    };
+    let image = |id: &str| ImageListItem {
+      id: id.to_string(),
+      name: String::from("app:1"),
+      size: 5,
+      ..Default::default()
+    };
+    let volume = |name: &str| VolumeListItem {
+      name: name.to_string(),
+      ..Default::default()
+    };
+    let docker = DockerLists {
+      containers: vec![container("a", "old"), container("b", "new")],
+      images: vec![image("old"), image("unused")],
+      volumes: vec![volume("data"), volume("other")],
+      ..Default::default()
+    };
+    let images = server_images(&server, &docker);
+    assert_eq!(images[0].used_by, ["a"]);
+    assert_eq!(images[1].used_by, Vec::<String>::new());
+    assert_eq!(
+      (images[0].server_id.as_str(), images[0].server_name.as_str()),
+      ("s", "web-1")
+    );
+    assert_eq!((images[0].id.as_str(), images[0].size), ("old", 5));
+    let volumes = server_volumes(&server, &docker);
+    assert_eq!(volumes[0].used_by, ["a", "b"]);
+    assert_eq!(volumes[1].used_by, Vec::<String>::new());
+  }
 
   /// A Stack whose files declare `proxy` with `container_name:
   /// traefik`, which a deploy recorded when `deployed_traefik`. Its

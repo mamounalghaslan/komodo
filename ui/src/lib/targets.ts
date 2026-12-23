@@ -119,6 +119,8 @@ export const OPERATION_TARGETS = {
   PruneDockerBuilders: "Server",
   PruneBuildx: "Server",
   PruneSystem: "Server",
+  ScanDisk: "Server",
+  CleanDisk: "Server",
   // Stack
   CreateStack: "Stack",
   UpdateStack: "Stack",

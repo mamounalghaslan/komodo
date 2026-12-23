@@ -38,6 +38,9 @@ use crate::api::execute;
     execute::prune_docker_builders,
     execute::prune_buildx,
     execute::prune_system,
+    // disk
+    execute::scan_disk,
+    execute::clean_disk,
     // stack
     execute::deploy_stack,
     execute::batch_deploy_stack,
