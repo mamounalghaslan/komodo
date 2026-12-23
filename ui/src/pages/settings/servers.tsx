@@ -1,20 +1,16 @@
-import { useUpdateDetails } from "@/components/updates/details";
 import {
   readQueryOptions,
-  requestErrorMessage,
   sendRead,
   useCanManage,
-  useExecute,
   useIsAuthenticated,
   useRead,
   useWrite,
-  waitForUpdate,
 } from "@/lib/hooks";
 import { ICONS } from "@/lib/icons";
 import { rotatedServers } from "@/lib/key-rotation";
+import { useRunAndReport } from "@/lib/run-and-report";
 import ResourceLink from "@/resources/link";
 import { Group, Stack, Switch, Table, Text } from "@mantine/core";
-import { notifications } from "@mantine/notifications";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Types } from "komodo_client";
 import { ConfirmModal, CopyText, fmtDateWithMinutes } from "mogh_ui";
@@ -184,29 +180,18 @@ function CoreKey({ servers }: { servers: Types.ServerListItem[] }) {
 
 function RotateCoreKey({ servers }: { servers: Types.ServerListItem[] }) {
   const canManage = useCanManage();
-  const { open: openUpdate } = useUpdateDetails();
-  const { mutateAsync } = useExecute("RotateCoreKeys");
+  const { run, running } = useRunAndReport("RotateCoreKeys");
   // Core refuses to go on without them, unless told to.
   const offline = servers.filter(
     ({ info }) => info.state === Types.ServerState.NotOk,
   );
-  const rotate = async () => {
-    const started = await mutateAsync({ force: offline.length > 0 });
-    // The dialog closes: the result comes as a notification.
-    waitForUpdate(started).then(
-      (update) => {
-        if (!update.success && update._id?.$oid) openUpdate(update._id.$oid);
-      },
-      (e) =>
-        notifications.show({ message: requestErrorMessage(e), color: "red" }),
-    );
-  };
   return (
     <ConfirmModal
       icon={<ICONS.RotateKey size="1rem" />}
       title="Rotate Komodo's own key"
-      onConfirm={rotate}
-      disabled={!canManage}
+      // Closes once Core accepted it, and stays open when it refused.
+      onConfirm={() => run({ force: offline.length > 0 })}
+      disabled={!canManage || running}
       targetProps={{ size: "xs" }}
       confirmButtonContent="Rotate"
       topAdditonal={

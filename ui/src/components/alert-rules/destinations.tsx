@@ -1,15 +1,8 @@
 import { serverFilter, withDiskAlerts } from "@/lib/alert-destination";
-import {
-  requestErrorMessage,
-  useCanManage,
-  useExecute,
-  useRead,
-  useWrite,
-  waitForUpdate,
-} from "@/lib/hooks";
+import { useCanManage, useRead, useWrite } from "@/lib/hooks";
 import { DISK_ALERT } from "@/lib/alert-kinds";
 import { ICONS } from "@/lib/icons";
-import { useUpdateDetails } from "@/components/updates/details";
+import { useRunAndReport } from "@/lib/run-and-report";
 import {
   ActionIcon,
   Badge,
@@ -19,7 +12,6 @@ import {
   Switch,
   Text,
 } from "@mantine/core";
-import { notifications } from "@mantine/notifications";
 import { Types } from "komodo_client";
 import { Section } from "mogh_ui";
 import { useState } from "react";
@@ -67,7 +59,11 @@ export default function AlertDestinations() {
       {editing !== undefined && (
         <DestinationModal
           alerter={editing ?? undefined}
-          taken={alerters?.map(({ name }) => name) ?? []}
+          taken={
+            alerters
+              ?.filter(({ _id }) => _id?.$oid !== editing?._id?.$oid)
+              .map(({ name }) => name) ?? []
+          }
           close={() => setEditing(undefined)}
         />
       )}
@@ -147,26 +143,13 @@ function Summary({ config }: { config: Partial<Types.AlerterConfig> }) {
 }
 
 function TestButton({ id }: { id: string }) {
-  const { open: openUpdate } = useUpdateDetails();
-  const { mutateAsync } = useExecute("TestAlerter");
-  const [testing, setTesting] = useState(false);
-  const test = async () => {
-    setTesting(true);
-    try {
-      const started = await mutateAsync({ alerter: id }).catch(() => undefined);
-      // Shown as failed already.
-      if (!started) return;
-      const update = await waitForUpdate(started);
-      // Its log says why. That it worked is notified like any Update.
-      if (!update.success && update._id?.$oid) openUpdate(update._id.$oid);
-    } catch (e) {
-      notifications.show({ message: requestErrorMessage(e), color: "red" });
-    } finally {
-      setTesting(false);
-    }
-  };
+  const { run, running } = useRunAndReport("TestAlerter");
   return (
-    <Button size="xs" onClick={test} loading={testing}>
+    <Button
+      size="xs"
+      onClick={() => run({ alerter: id }).catch(() => {})}
+      loading={running}
+    >
       Send a test
     </Button>
   );

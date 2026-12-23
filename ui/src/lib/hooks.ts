@@ -535,11 +535,11 @@ function resyncAfterWrite(
   variables: unknown,
 ): Promise<unknown> | undefined {
   // Both answer with the settings as they are now. The jobs show the
-  // time and whether they are on as well.
+  // time and whether they are on as well, and are waited for: the form
+  // closes once the write resolves.
   if (type === "UpdateDiskLimits" || type === "UpdateJob") {
     qc.setQueryData(["GetMonitorSettings", {}], data);
-    qc.invalidateQueries({ queryKey: ["ListJobs"] });
-    return;
+    return qc.invalidateQueries({ queryKey: ["ListJobs"] });
   }
 
   // The file editors clear their draft once the write resolves, and then
@@ -582,7 +582,10 @@ function resyncAfterWrite(
   // longer do.
   if (operation === "Delete") rememberDeletedResource(data);
 
-  invalidateResourceReads(qc, resource);
+  const resync = invalidateResourceReads(qc, resource);
+  // An update is waited for: until the lists are loaded again, they
+  // show what was before it.
+  if (operation === "Update") return resync;
 }
 
 /**

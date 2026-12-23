@@ -103,11 +103,11 @@ export function UpdateDetailsContent({
   const close = __close ?? _close;
   // Each message about this Update invalidates it (lib/socket.tsx).
   const { data: update } = useRead("GetUpdate", { id });
-  // Only the list has the name of a target older versions managed.
+  // Only the list has the name of a target which is gone.
   const targetName = useRead(
     "ListUpdates",
     { query: { _id: { $oid: id } } },
-    { enabled: !!update && !["System", "Server"].includes(update.target.type) },
+    { enabled: !!update && update.target.type !== "System" },
   ).data?.updates[0]?.target_name;
 
   if (!update) {

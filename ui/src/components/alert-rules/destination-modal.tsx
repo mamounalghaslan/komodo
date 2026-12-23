@@ -51,7 +51,7 @@ export default function DestinationModal({
 }: {
   /** The one to change. */
   alerter?: Types.Alerter;
-  /** The names in use. */
+  /** The names of the others. */
   taken: string[];
   close: () => void;
 }) {
@@ -61,6 +61,8 @@ export default function DestinationModal({
   const savedFilter = serverFilter(config);
 
   const [name, setName] = useState(alerter?.name ?? "");
+  // Changes before the dialog closes when only the renaming worked.
+  const [savedName, setSavedName] = useState(alerter?.name);
   const [type, setType] = useState<EndpointType>(saved?.type ?? "Slack");
   const [url, setUrl] = useState(saved?.params.url ?? "");
   const [email, setEmail] = useState(
@@ -98,7 +100,7 @@ export default function DestinationModal({
   const newName = name.trim();
   const problem = !newName
     ? "Give it a name."
-    : newName !== alerter?.name && taken.includes(newName)
+    : taken.includes(newName)
       ? "This name is in use."
       : !url.trim()
         ? "Enter the web address to send to."
@@ -133,7 +135,10 @@ export default function DestinationModal({
         });
       }
       // First: the name is what Core may refuse.
-      if (newName !== alerter?.name) await rename({ id, name: newName });
+      if (newName !== savedName) {
+        await rename({ id, name: newName });
+        setSavedName(newName);
+      }
       await update({ id, config: change });
     });
     setSaving(false);

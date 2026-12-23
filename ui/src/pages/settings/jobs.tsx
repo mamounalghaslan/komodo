@@ -2,12 +2,11 @@ import { useUpdateDetails } from "@/components/updates/details";
 import {
   requestErrorMessage,
   useCanManage,
-  useExecute,
   useRead,
   useWrite,
-  waitForUpdate,
 } from "@/lib/hooks";
 import { ICONS } from "@/lib/icons";
+import { useRunAndReport } from "@/lib/run-and-report";
 import {
   ActionIcon,
   Button,
@@ -19,7 +18,6 @@ import {
   TextInput,
   UnstyledButton,
 } from "@mantine/core";
-import { notifications } from "@mantine/notifications";
 import { Types } from "komodo_client";
 import { fmtDateWithMinutes, StatusBadge } from "mogh_ui";
 import { useState } from "react";
@@ -226,25 +224,9 @@ function JobTime({ job, name }: { job: Types.JobListItem; name: string }) {
 }
 
 function RunButton({ job }: { job: Types.JobKind }) {
-  const { open: openUpdate } = useUpdateDetails();
-  const { mutateAsync } = useExecute(JOBS[job].execution);
-  const [running, setRunning] = useState(false);
-  const run = async () => {
-    setRunning(true);
-    try {
-      const started = await mutateAsync({}).catch(() => undefined);
-      // Shown as failed already.
-      if (!started) return;
-      const update = await waitForUpdate(started);
-      if (!update.success && update._id?.$oid) openUpdate(update._id.$oid);
-    } catch (e) {
-      notifications.show({ message: requestErrorMessage(e), color: "red" });
-    } finally {
-      setRunning(false);
-    }
-  };
+  const { run, running } = useRunAndReport(JOBS[job].execution);
   return (
-    <Button size="xs" onClick={run} loading={running}>
+    <Button size="xs" onClick={() => run({}).catch(() => {})} loading={running}>
       Run now
     </Button>
   );

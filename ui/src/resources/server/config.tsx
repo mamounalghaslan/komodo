@@ -7,6 +7,8 @@ import {
 } from "@/lib/hooks";
 import {
   DiskRuleModeControl,
+  draftLimits,
+  LimitsDraft,
   Percent,
   ruleOfMode,
 } from "@/components/disk-rule";
@@ -273,14 +275,29 @@ function DiskRule({
 }) {
   const global = useRead("GetMonitorSettings", {}).data?.disk;
   const limits = rule.type === "Custom" ? rule.params : global;
-  const edit = (change: Partial<Types.DiskLimits>) =>
-    limits && onChange({ type: "Custom", params: { ...limits, ...change } });
+  // Own limits as they are typed: an emptied input stays empty. Only
+  // while they are what the config has, which "Reset" changes too.
+  const [draft, setDraft] = useState<LimitsDraft>();
+  const typed = draft && draftLimits(draft);
+  const own =
+    draft &&
+    rule.type === "Custom" &&
+    typed?.warning === rule.params.warning &&
+    typed.critical === rule.params.critical
+      ? draft
+      : limits;
+  const edit = (change: Partial<LimitsDraft>) => {
+    if (!own) return;
+    const draft = { ...own, ...change };
+    setDraft(draft);
+    onChange({ type: "Custom", params: draftLimits(draft) });
+  };
   return (
     <ConfigItem
       label="Disk rule"
       description="This server follows the global rule on the Alerts page until you change it here."
     >
-      {limits && (
+      {limits && own && (
         <Group align="end">
           <DiskRuleModeControl
             value={rule.type}
@@ -291,14 +308,14 @@ function DiskRule({
             <>
               <Percent
                 label="Warn above"
-                value={limits.warning}
-                onChange={(warning) => edit({ warning: Number(warning) })}
+                value={own.warning}
+                onChange={(warning) => edit({ warning })}
                 disabled={disabled || rule.type === "Global"}
               />
               <Percent
                 label="Critical above"
-                value={limits.critical}
-                onChange={(critical) => edit({ critical: Number(critical) })}
+                value={own.critical}
+                onChange={(critical) => edit({ critical })}
                 disabled={disabled || rule.type === "Global"}
               />
             </>
