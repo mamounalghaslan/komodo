@@ -164,18 +164,38 @@ async fn restore(
   };
   // Read before the restore: should `keys_from` be the database
   // restored into, it is empty now, not after.
-  let keys = match server_keys(&named(keys_from)).await {
-    Ok(keys) => keys,
-    Err(e) => {
-      warn!(
-        "Failed to read the server keys of database '{keys_from}' | {e:#}"
-      );
-      HashMap::new()
-    }
-  };
+  let (keys, warning) = current_keys(&named(keys_from)).await;
+  if let Some(warning) = warning {
+    warn!("{warning}");
+  }
   let db = database::init(&named(into)).await?;
   utils::restore_into_empty(&db, backups_folder, folder).await?;
   set_server_keys(&db, &keys).await
+}
+
+/// The current server keys of `database`, and what to warn about
+/// when there are none to take.
+async fn current_keys(
+  database: &DatabaseConfig,
+) -> (HashMap<String, Document>, Option<String>) {
+  match server_keys(database).await {
+    Ok((0, keys)) => (
+      keys,
+      // A mistyped name reads as an empty database.
+      Some(format!(
+        "Database '{}' holds no servers to take keys from",
+        database.db_name
+      )),
+    ),
+    Ok((_, keys)) => (keys, None),
+    Err(e) => (
+      HashMap::new(),
+      Some(format!(
+        "Failed to read the server keys of database '{}' | {e:#}",
+        database.db_name
+      )),
+    ),
+  }
 }
 
 /// What Core knows of a server's key, in `info`. Keys rotate daily,
@@ -187,10 +207,11 @@ const KEY_FIELDS: [&str; 4] = [
   "pending_public_key_post_quantum",
 ];
 
-/// The key fields of every server, as a `$set`, by the server's id.
+/// The number of servers, and the key fields of each one which has a
+/// key, as a `$set`, by the server's id.
 async fn server_keys(
   database: &DatabaseConfig,
-) -> anyhow::Result<HashMap<String, Document>> {
+) -> anyhow::Result<(usize, HashMap<String, Document>)> {
   let db = database::init(database).await?;
   let mut servers = db
     .collection::<Document>("Server")
@@ -198,14 +219,20 @@ async fn server_keys(
     .await
     .context("Failed to query servers")?;
   let mut keys = HashMap::new();
+  let mut count = 0;
   while let Some(server) =
     servers.try_next().await.context("Failed to read servers")?
   {
+    count += 1;
     let (Some(id), Ok(info)) =
       (server.get("_id"), server.get_document("info"))
     else {
       continue;
     };
+    // Without a current key, the backup's is the better one to keep.
+    if info.get_str("public_key").unwrap_or_default().is_empty() {
+      continue;
+    }
     let set = KEY_FIELDS
       .iter()
       .map(|field| {
@@ -215,7 +242,7 @@ async fn server_keys(
       .collect::<Document>();
     keys.insert(id.to_string(), set);
   }
-  Ok(keys)
+  Ok((count, keys))
 }
 
 async fn set_server_keys(
@@ -272,22 +299,48 @@ async fn clear_2fa(
     .await
 }
 
+/// Stops the account from logging in. Refused for the last one which
+/// can as an admin: no command enables one again.
 async fn disable_user(
   database: &DatabaseConfig,
   username: &str,
 ) -> anyhow::Result<()> {
-  let res = database::Client::new(database)
+  // Untyped, so it works on databases Core hasn't migrated yet.
+  let users = database::Client::new(database)
     .await?
     .users
+    .clone_with_type::<Document>();
+  let user = users
+    .find_one(doc! { "username": username })
+    .await
+    .context("Failed to query database for user")?
+    .context("No user found with given username")?;
+  let id = user.get("_id").context("User without an _id")?;
+  let is = |field: &str| user.get_bool(field).unwrap_or_default();
+  if is("enabled")
+    && (is("admin") || is("super_admin"))
+    && users
+      .find_one(doc! {
+        "_id": { "$ne": id },
+        "enabled": true,
+        "$or": [{ "admin": true }, { "super_admin": true }],
+      })
+      .await
+      .context("Failed to query database for other admins")?
+      .is_none()
+  {
+    return Err(anyhow!(
+      "'{username}' is the last account that can log in as admin: \
+      disabling it would lock everybody out"
+    ));
+  }
+  users
     .update_one(
-      doc! { "username": username },
+      doc! { "_id": id },
       doc! { "$set": { "enabled": false } },
     )
     .await
     .context("Failed to disable the user on database")?;
-  if res.matched_count == 0 {
-    return Err(anyhow!("No user found with given username"));
-  }
   Ok(())
 }
 
@@ -502,7 +555,7 @@ mod tests {
     let dir = TestDir::new("every");
     back_up(&source, &dir.0).await;
 
-    restore(
+    let by_hand = restore(
       &config(&source),
       &dir.0,
       target.name(),
@@ -511,9 +564,10 @@ mod tests {
     )
     .await
     .unwrap();
+    // These servers never had a key.
+    assert_eq!(by_hand, ["s0", "s1", "s2"]);
     let restored = contents(&target).await;
     assert_eq!(restored.len(), 3);
-    // The servers gain the (empty) key fields of the source.
     for ((name, restored), (_, documents)) in
       restored.iter().zip(contents(&source).await)
     {
@@ -539,7 +593,7 @@ mod tests {
         "pending_public_key_post_quantum": format!("{key}-pending-pq"),
       }
     };
-    for name in ["kept", "removed"] {
+    for name in ["emptied", "kept", "removed", "unset"] {
       insert(
         &source,
         "Server",
@@ -554,6 +608,21 @@ mod tests {
       .update_one(
         doc! { "name": "kept" },
         doc! { "$set": { "info": info("new") } },
+      )
+      .await
+      .unwrap();
+    // No current key to take: the backup's stays.
+    servers
+      .update_one(
+        doc! { "name": "emptied" },
+        doc! { "$set": { "info.public_key": "" } },
+      )
+      .await
+      .unwrap();
+    servers
+      .update_one(
+        doc! { "name": "unset" },
+        doc! { "$unset": { "info": "" } },
       )
       .await
       .unwrap();
@@ -572,14 +641,25 @@ mod tests {
     )
     .await
     .unwrap();
-    assert_eq!(by_hand, ["removed"]);
-    let restored = target
-      .collection::<Document>("Server")
-      .find_one(doc! { "name": "kept" })
-      .await
-      .unwrap()
-      .unwrap();
-    assert_eq!(restored.get_document("info").unwrap(), &info("new"));
+    assert_eq!(by_hand, ["emptied", "removed", "unset"]);
+    for (name, key) in [
+      ("kept", "new"),
+      ("emptied", "old"),
+      ("unset", "old"),
+      ("removed", "old"),
+    ] {
+      let restored = target
+        .collection::<Document>("Server")
+        .find_one(doc! { "name": name })
+        .await
+        .unwrap()
+        .unwrap();
+      assert_eq!(
+        restored.get_document("info").unwrap(),
+        &info(key),
+        "{name}"
+      );
+    }
     assert_eq!(contents(&source).await, before);
 
     // Without a database to take them from, every server.
@@ -592,11 +672,76 @@ mod tests {
     )
     .await
     .unwrap();
-    assert_eq!(by_hand, ["kept", "removed"]);
+    assert_eq!(by_hand, ["emptied", "kept", "removed", "unset"]);
 
     for db in [source, target, lost] {
       db.drop().await.unwrap();
     }
+  }
+
+  /// A mistyped `--keys-from` is an empty database, not an error:
+  /// it has to be said, as does a database which can't be read.
+  #[tokio::test]
+  #[ignore = "needs a throwaway MongoDB at KOMODO_TEST_MONGO_URI"]
+  async fn a_keys_database_without_servers_is_warned_about() {
+    let db = live_database("keys_typo").await;
+    let (keys, warning) = current_keys(&config(&db)).await;
+    assert!(keys.is_empty());
+    let warning = warning.unwrap();
+    assert!(warning.contains("holds no servers"), "{warning}");
+    assert!(warning.contains(db.name()), "{warning}");
+
+    let unreadable = DatabaseConfig {
+      uri: String::from("not a uri"),
+      ..config(&db)
+    };
+    let (keys, warning) = current_keys(&unreadable).await;
+    assert!(keys.is_empty());
+    let warning = warning.unwrap();
+    assert!(warning.contains("Failed to read"), "{warning}");
+
+    insert(&db, "Server", doc! { "name": "s" }).await;
+    assert_eq!(current_keys(&config(&db)).await.1, None);
+    db.drop().await.unwrap();
+  }
+
+  #[tokio::test]
+  #[ignore = "needs a throwaway MongoDB at KOMODO_TEST_MONGO_URI"]
+  async fn the_last_admin_is_not_disabled() {
+    let db = live_database("last_admin").await;
+    for (username, enabled, admin, super_admin) in [
+      ("boss", true, false, true),
+      ("admin", true, true, false),
+      ("off", false, true, true),
+      ("user", true, false, false),
+    ] {
+      insert(
+        &db,
+        "User",
+        doc! {
+          "username": username,
+          "enabled": enabled,
+          "admin": admin,
+          "super_admin": super_admin,
+        },
+      )
+      .await;
+    }
+    let config = config(&db);
+    // Neither needs another admin: no admin, and disabled already.
+    disable_user(&config, "user").await.unwrap();
+    disable_user(&config, "off").await.unwrap();
+    disable_user(&config, "boss").await.unwrap();
+    let e = disable_user(&config, "admin").await.unwrap_err();
+    assert!(e.to_string().contains("the last account"), "{e}");
+    let admin = db
+      .collection::<Document>("User")
+      .find_one(doc! { "username": "admin" })
+      .await
+      .unwrap()
+      .unwrap();
+    assert!(admin.get_bool("enabled").unwrap());
+    db.drop().await.unwrap();
   }
 
   #[tokio::test]

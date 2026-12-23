@@ -353,6 +353,16 @@ async fn get_restore_files(
     }
   }
 
+  // The shared Stats alone, or nothing, is not the backup asked for.
+  if restore_files
+    .iter()
+    .all(|(collection, _)| collection == "Stats")
+  {
+    return Err(anyhow!(
+      "{restore_folder:?} holds no backup: there are no collection files in it"
+    ));
+  }
+
   Ok(restore_files)
 }
 
@@ -535,9 +545,34 @@ mod tests {
         .map(|(_, path)| path)
         .collect::<Vec<_>>()
     };
-    assert_eq!(stats().await, [dir.join("Stats.gz")]);
+    std::fs::write(folder.join("User.gz"), "users").unwrap();
+    let mut files = stats().await;
+    files.sort();
+    assert_eq!(files, [dir.join("Stats.gz"), folder.join("User.gz")]);
     std::fs::write(folder.join("Stats.gz"), "own").unwrap();
-    assert_eq!(stats().await, [folder.join("Stats.gz")]);
+    let mut files = stats().await;
+    files.sort();
+    assert_eq!(
+      files,
+      [folder.join("Stats.gz"), folder.join("User.gz")]
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+  }
+
+  /// An empty or wrong `--folder` is no backup: restoring the shared
+  /// Stats alone, or nothing, is no success.
+  #[tokio::test]
+  async fn a_folder_without_collections_is_refused() {
+    let dir = temp_dir("no-collections");
+    std::fs::write(dir.join("Stats.gz"), "shared").unwrap();
+    std::fs::create_dir_all(dir.join("empty")).unwrap();
+    // The backups folder itself holds the shared Stats only.
+    for folder in [dir.join("empty"), dir.clone()] {
+      let e = get_restore_files(&dir, &folder).await.unwrap_err();
+      let message = e.to_string();
+      assert!(message.contains("holds no backup"), "{message}");
+      assert!(message.contains(&format!("{folder:?}")), "{message}");
+    }
     let _ = std::fs::remove_dir_all(&dir);
   }
 }
