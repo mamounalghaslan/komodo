@@ -239,9 +239,14 @@ impl super::KomodoResource for ResourceSync {
     resource: &Resource<Self::Config, Self::Info>,
     _update: &mut Update,
   ) -> anyhow::Result<()> {
-    db_client().alerts
+    db_client()
+      .alerts
       .update_many(
-        doc! { "target.type": "ResourceSync", "target.id": &resource.id },
+        doc! {
+          "target.type": "ResourceSync",
+          "target.id": &resource.id,
+          "resolved": false,
+        },
         doc! { "$set": {
           "resolved": true,
           "resolved_ts": komodo_timestamp()

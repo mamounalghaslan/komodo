@@ -671,8 +671,8 @@ pub struct CoreConfig {
   #[serde(default = "default_prune_days")]
   pub keep_stats_for_days: u64,
 
-  /// Number of days to keep alerts, or 0 to disable pruning.
-  /// Alerts older than this number of days are deleted on a daily cycle
+  /// Number of days to keep alerts once resolved, or 0 to disable pruning.
+  /// Alerts resolved longer ago than this are deleted on a daily cycle
   /// Default: 14
   #[serde(default = "default_prune_days")]
   pub keep_alerts_for_days: u64,

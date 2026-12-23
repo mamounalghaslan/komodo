@@ -30,8 +30,7 @@ use crate::{
   periphery::PeripheryClient,
   resource,
   state::{
-    CachedRepoStatus, deployment_status_cache, periphery_connections,
-    repo_status_cache,
+    CachedRepoStatus, periphery_connections, repo_status_cache,
   },
 };
 
@@ -269,7 +268,6 @@ fn refresh_server_cache_with(
         None,
         None,
         None,
-        0,
       )
       .await;
       periphery_connections().remove(&server.id).await;
@@ -288,7 +286,6 @@ fn refresh_server_cache_with(
           None,
           None,
           Serror::from(&e),
-          0,
         )
         .await;
         return true;
@@ -319,7 +316,6 @@ fn refresh_server_cache_with(
           None,
           None,
           Serror::from(&e),
-          0,
         )
         .await;
         return true;
@@ -333,7 +329,7 @@ fn refresh_server_cache_with(
       });
     }
 
-    let docker_unknown = update_hosted_status(
+    update_hosted_status(
       resources.stacks,
       resources.deployments,
       docker.as_ref(),
@@ -357,7 +353,6 @@ fn refresh_server_cache_with(
       system_stats.map(|stats| filter_volumes(server, stats)),
       docker,
       docker_error,
-      docker_unknown,
     )
     .await;
 
@@ -370,25 +365,19 @@ fn refresh_server_cache_with(
 /// Writes the status of a reached Server's Stacks and Deployments
 /// from its Docker lists. Without them (Periphery couldn't list the
 /// containers, or has no Docker) what runs isn't known: they are
-/// Unknown, which state change alerts skip and deletes don't take
-/// for "nothing to tear down", rather than the Down / NotDeployed an
-/// empty list gives. Returns how many it left Unknown so, which the
-/// ServerDockerUnavailable alert is about
-/// ([CachedServerStatus::docker_unknown]).
-///
-/// [CachedServerStatus::docker_unknown]: crate::state::CachedServerStatus::docker_unknown
+/// Unknown, which deletes don't take for "nothing to tear down",
+/// rather than the Down / NotDeployed an empty list gives.
 async fn update_hosted_status(
   stacks: Vec<Stack>,
   deployments: Vec<Deployment>,
   docker: Option<&DockerLists>,
-) -> usize {
+) {
   let Some(docker) = docker else {
-    let unknown = stacks.len() + deployments.len();
     tokio::join!(
       insert_stacks_status_unknown(stacks),
       insert_deployments_status_unknown(deployments),
     );
-    return unknown;
+    return;
   };
   tokio::join!(
     resources::update_server_stack_cache(
@@ -402,7 +391,6 @@ async fn update_hosted_status(
       &docker.images,
     ),
   );
-  0
 }
 
 /// How often the commit of a Repo's clone is read again when Komodo
@@ -508,13 +496,13 @@ mod tests {
     deployment::DeploymentState, stack::StackState,
   };
 
-  use crate::state::stack_status_cache;
+  use crate::state::{deployment_status_cache, stack_status_cache};
 
   use super::*;
 
   async fn hosted_states(
     docker: Option<&DockerLists>,
-  ) -> (StackState, DeploymentState, usize) {
+  ) -> (StackState, DeploymentState) {
     let stack = Stack {
       id: ObjectId::new().to_hex(),
       ..Default::default()
@@ -525,9 +513,7 @@ mod tests {
     };
     let (stack_id, deployment_id) =
       (stack.id.clone(), deployment.id.clone());
-    let unknown =
-      update_hosted_status(vec![stack], vec![deployment], docker)
-        .await;
+    update_hosted_status(vec![stack], vec![deployment], docker).await;
     let stack = stack_status_cache().get(&stack_id).await.unwrap();
     let deployment =
       deployment_status_cache().get(&deployment_id).await.unwrap();
@@ -536,28 +522,22 @@ mod tests {
       deployment.curr.state,
       deployment.curr.lifecycle_state
     );
-    (stack.curr.state, deployment.curr.state, unknown)
+    (stack.curr.state, deployment.curr.state)
   }
 
   /// No Docker lists (Periphery failed to list the containers) is
   /// not "no containers": the hosted Stacks / Deployments are
-  /// Unknown, not Down / NotDeployed, and counted for the
-  /// ServerDockerUnavailable alert.
+  /// Unknown, not Down / NotDeployed.
   #[tokio::test]
   async fn missing_docker_lists_leave_hosted_resources_unknown() {
     assert_eq!(
       hosted_states(None).await,
-      (StackState::Unknown, DeploymentState::Unknown, 2)
+      (StackState::Unknown, DeploymentState::Unknown)
     );
     // An answered empty list is the truth: nothing runs.
     assert_eq!(
       hosted_states(Some(&DockerLists::default())).await,
-      (StackState::Down, DeploymentState::NotDeployed, 0)
-    );
-    // Nothing hosted: nothing left Unknown.
-    assert_eq!(
-      update_hosted_status(Vec::new(), Vec::new(), None).await,
-      0
+      (StackState::Down, DeploymentState::NotDeployed)
     );
   }
 

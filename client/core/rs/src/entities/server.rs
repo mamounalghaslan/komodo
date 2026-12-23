@@ -1,5 +1,3 @@
-use std::{collections::HashMap, path::PathBuf};
-
 use derive_builder::Builder;
 use partial_derive2::Partial;
 use serde::{Deserialize, Serialize};
@@ -16,7 +14,7 @@ use crate::{
 };
 
 use super::{
-  alert::SeverityLevel,
+  monitor_settings::DiskAlertRule,
   resource::{AddFilters, Resource, ResourceListItem, ResourceQuery},
 };
 
@@ -51,8 +49,8 @@ pub struct ServerListItemInfo {
   pub err: Option<_Serror>,
   /// System stats, if available
   pub stats: Option<MinimalSystemStats>,
-  /// The server alerting thresholds
-  pub alerting_thresholds: ServerAlertingThresholds,
+  /// The disk limits the server follows.
+  pub disk_alerts: DiskAlertRule,
   /// The server's number of physical cores.
   pub core_count: Option<u32>,
   /// The server's number of logical cores.
@@ -66,17 +64,6 @@ pub struct ServerListItemInfo {
   pub external_address: Option<String>,
   /// Host public ip, if it could be resolved.
   pub public_ip: Option<String>,
-  /// Whether server is configured to send disconnected alerts
-  /// (also Docker unavailable).
-  pub send_unreachable_alerts: bool,
-  /// Whether server is configured to send cpu alerts.
-  pub send_cpu_alerts: bool,
-  /// Whether server is configured to send mem alerts.
-  pub send_mem_alerts: bool,
-  /// Whether server is configured to send disk alerts.
-  pub send_disk_alerts: bool,
-  /// Whether server is configured to send version mismatch alerts.
-  pub send_version_mismatch_alerts: bool,
   /// The Komodo Periphery version.
   pub version: Option<String>,
   /// The Periphery public key the Server's connection logged in
@@ -91,7 +78,6 @@ pub struct ServerListItemInfo {
   /// it will be stored here to accept the connection later on. In
   /// the form of `public_key`: what the Periphery proved to hold.
   pub attempted_public_key: Option<String>,
-  /// Whether server is configured to send unreachable alerts.
   /// Whether terminals are disabled for this Server.
   pub terminals_disabled: bool,
   /// Whether container terminals are disabled for this Server.
@@ -210,7 +196,7 @@ pub struct ServerConfig {
   #[builder(default)]
   pub ignore_mounts: Vec<String>,
 
-  /// Whether to trigger 'docker image prune -a -f' every 24 hours.
+  /// Not used: nothing is deleted without a request.
   /// default: true
   #[serde(default = "default_auto_prune")]
   #[builder(default = "default_auto_prune()")]
@@ -233,74 +219,11 @@ pub struct ServerConfig {
   #[partial_default(default_stats_monitoring())]
   pub stats_monitoring: bool,
 
-  /// Whether to send alerts about the servers reachability: the
-  /// Periphery can't be reached (ServerUnreachable), or it answers but
-  /// Docker on it doesn't list the containers of the Stacks /
-  /// Deployments on it (ServerDockerUnavailable).
-  #[serde(default = "default_send_alerts")]
-  #[builder(default = "default_send_alerts()")]
-  #[partial_default(default_send_alerts())]
-  pub send_unreachable_alerts: bool,
-
-  /// Whether to send alerts about the servers CPU status
-  #[serde(default = "default_send_alerts")]
-  #[builder(default = "default_send_alerts()")]
-  #[partial_default(default_send_alerts())]
-  pub send_cpu_alerts: bool,
-
-  /// Whether to send alerts about the servers MEM status
-  #[serde(default = "default_send_alerts")]
-  #[builder(default = "default_send_alerts()")]
-  #[partial_default(default_send_alerts())]
-  pub send_mem_alerts: bool,
-
-  /// Whether to send alerts about the servers DISK status
-  #[serde(default = "default_send_alerts")]
-  #[builder(default = "default_send_alerts()")]
-  #[partial_default(default_send_alerts())]
-  pub send_disk_alerts: bool,
-
-  /// Whether to send alerts about the servers version mismatch with core
-  #[serde(default = "default_send_alerts")]
-  #[builder(default = "default_send_alerts()")]
-  #[partial_default(default_send_alerts())]
-  pub send_version_mismatch_alerts: bool,
-
-  /// The percentage threshhold which triggers WARNING state for CPU.
-  #[serde(default = "default_cpu_warning")]
-  #[builder(default = "default_cpu_warning()")]
-  #[partial_default(default_cpu_warning())]
-  pub cpu_warning: f32,
-
-  /// The percentage threshhold which triggers CRITICAL state for CPU.
-  #[serde(default = "default_cpu_critical")]
-  #[builder(default = "default_cpu_critical()")]
-  #[partial_default(default_cpu_critical())]
-  pub cpu_critical: f32,
-
-  /// The percentage threshhold which triggers WARNING state for MEM.
-  #[serde(default = "default_mem_warning")]
-  #[builder(default = "default_mem_warning()")]
-  #[partial_default(default_mem_warning())]
-  pub mem_warning: f64,
-
-  /// The percentage threshhold which triggers CRITICAL state for MEM.
-  #[serde(default = "default_mem_critical")]
-  #[builder(default = "default_mem_critical()")]
-  #[partial_default(default_mem_critical())]
-  pub mem_critical: f64,
-
-  /// The percentage threshhold which triggers WARNING state for DISK.
-  #[serde(default = "default_disk_warning")]
-  #[builder(default = "default_disk_warning()")]
-  #[partial_default(default_disk_warning())]
-  pub disk_warning: f64,
-
-  /// The percentage threshhold which triggers CRITICAL state for DISK.
-  #[serde(default = "default_disk_critical")]
-  #[builder(default = "default_disk_critical()")]
-  #[partial_default(default_disk_critical())]
-  pub disk_critical: f64,
+  /// The disk usage which opens an alert: the limits every server
+  /// follows (`Global`), limits of its own (`Custom`), or none (`Off`).
+  #[serde(default)]
+  #[builder(default)]
+  pub disk_alerts: DiskAlertRule,
 
   /// Scheduled maintenance windows during which alerts will be suppressed.
   #[serde(default)]
@@ -335,34 +258,6 @@ fn default_auto_prune() -> bool {
   true
 }
 
-fn default_send_alerts() -> bool {
-  true
-}
-
-fn default_cpu_warning() -> f32 {
-  90.0
-}
-
-fn default_cpu_critical() -> f32 {
-  99.0
-}
-
-fn default_mem_warning() -> f64 {
-  75.0
-}
-
-fn default_mem_critical() -> f64 {
-  95.0
-}
-
-fn default_disk_warning() -> f64 {
-  75.0
-}
-
-fn default_disk_critical() -> f64 {
-  95.0
-}
-
 impl Default for ServerConfig {
   fn default() -> Self {
     Self {
@@ -375,18 +270,8 @@ impl Default for ServerConfig {
       stats_monitoring: default_stats_monitoring(),
       auto_prune: default_auto_prune(),
       links: Default::default(),
-      send_unreachable_alerts: default_send_alerts(),
-      send_cpu_alerts: default_send_alerts(),
-      send_mem_alerts: default_send_alerts(),
-      send_disk_alerts: default_send_alerts(),
-      send_version_mismatch_alerts: default_send_alerts(),
       region: Default::default(),
-      cpu_warning: default_cpu_warning(),
-      cpu_critical: default_cpu_critical(),
-      mem_warning: default_mem_warning(),
-      mem_critical: default_mem_critical(),
-      disk_warning: default_disk_warning(),
-      disk_critical: default_disk_critical(),
+      disk_alerts: Default::default(),
       maintenance_windows: Default::default(),
     }
   }
@@ -402,70 +287,6 @@ impl utoipa::PartialSchema for PartialServerConfig {
 
 #[cfg(feature = "utoipa")]
 impl utoipa::ToSchema for PartialServerConfig {}
-
-/// Just the server alerting thresholds
-#[typeshare]
-#[derive(Serialize, Deserialize, Debug, Clone)]
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
-pub struct ServerAlertingThresholds {
-  /// The percentage threshhold which triggers WARNING state for CPU.
-  #[serde(default = "default_cpu_warning")]
-  pub cpu_warning: f32,
-
-  /// The percentage threshhold which triggers CRITICAL state for CPU.
-  #[serde(default = "default_cpu_critical")]
-  pub cpu_critical: f32,
-
-  /// The percentage threshhold which triggers WARNING state for MEM.
-  #[serde(default = "default_mem_warning")]
-  pub mem_warning: f64,
-
-  /// The percentage threshhold which triggers CRITICAL state for MEM.
-  #[serde(default = "default_mem_critical")]
-  pub mem_critical: f64,
-
-  /// The percentage threshhold which triggers WARNING state for DISK.
-  #[serde(default = "default_disk_warning")]
-  pub disk_warning: f64,
-
-  /// The percentage threshhold which triggers CRITICAL state for DISK.
-  #[serde(default = "default_disk_critical")]
-  pub disk_critical: f64,
-}
-
-impl From<&ServerConfig> for ServerAlertingThresholds {
-  fn from(config: &ServerConfig) -> Self {
-    ServerAlertingThresholds {
-      cpu_warning: config.cpu_warning,
-      cpu_critical: config.cpu_critical,
-      mem_warning: config.mem_warning,
-      mem_critical: config.mem_critical,
-      disk_warning: config.disk_warning,
-      disk_critical: config.disk_critical,
-    }
-  }
-}
-
-/// The health of a part of the server.
-#[typeshare]
-#[derive(Serialize, Deserialize, Default, Debug, Clone)]
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
-pub struct ServerHealthState {
-  pub level: SeverityLevel,
-  /// Whether the health is good enough to close an open alert.
-  pub should_close_alert: bool,
-}
-
-/// Summary of the health of the server.
-#[typeshare]
-#[derive(Serialize, Deserialize, Default, Debug, Clone)]
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
-pub struct ServerHealth {
-  pub cpu: ServerHealthState,
-  pub mem: ServerHealthState,
-  #[cfg_attr(feature = "utoipa", schema(value_type = HashMap<String, ServerHealthState>))]
-  pub disks: HashMap<PathBuf, ServerHealthState>,
-}
 
 /// Info about Periphery configuration
 #[typeshare]

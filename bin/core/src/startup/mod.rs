@@ -144,7 +144,6 @@ pub async fn on_startup() {
 
   // Run legacy database fixes
   tokio::join!(
-    clean_up_server_templates(),
     v2_init_missing_resource_info(),
     dangling_references::clean_up_dangling_references(),
     remove_legacy_passkeys(),
@@ -317,9 +316,10 @@ async fn open_alert_cleanup() {
 }
 
 /// The resource of an open alert of a kind the monitoring derives
-/// again (the Server / Swarm / Stack / Deployment states, the pending
-/// updates of a Resource Sync): the startup cleanup resolves it when
-/// that resource is gone, as nothing would resolve it then. None for
+/// again (the disks of a Server, the pending updates of a Resource
+/// Sync) or used to (the other Server / Swarm / Stack / Deployment
+/// states): the startup cleanup resolves it when that resource is
+/// gone, as nothing would resolve it then. None for
 /// every other open alert, which is left open: eg. a failed AWS
 /// builder termination, kept open until an admin closes it, as the
 /// instance may still run (and be billed).
@@ -850,66 +850,6 @@ async fn clear_failed_deploy_projects(
     .await
     .context("Failed to update the Stacks")?;
   Ok(res.modified_count)
-}
-
-/// v1.17.5 removes the ServerTemplate resource.
-/// References to this resource type need to be cleaned up
-/// to avoid type errors reading from the database.
-async fn clean_up_server_templates() {
-  let db = db_client();
-  tokio::join!(
-    async {
-      if let Err(e) = db
-        .permissions
-        .delete_many(doc! {
-          "resource_target.type": "ServerTemplate",
-        })
-        .await
-      {
-        error!(
-          "Failed to clean up server template permissions on database | {e:#}"
-        );
-      }
-    },
-    async {
-      if let Err(e) = db
-        .updates
-        .delete_many(doc! { "target.type": "ServerTemplate" })
-        .await
-      {
-        error!(
-          "Failed to clean up server template updates on database | {e:#}"
-        );
-      }
-    },
-    async {
-      if let Err(e) = db.users
-        .update_many(
-          Document::new(),
-          doc! { "$unset": { "recents.ServerTemplate": 1, "all.ServerTemplate": 1 } }
-        )
-        .await
-      {
-        error!(
-          "Failed to clean up server template user references on database | {e:#}"
-        );
-      }
-    },
-    async {
-      if let Err(e) = db
-        .user_groups
-        .update_many(
-          Document::new(),
-          doc! { "$unset": { "all.ServerTemplate": 1 } },
-        )
-        .await
-      {
-        error!(
-          "Failed to clean up server template user group references on database | {e:#}"
-        );
-      }
-    },
-  );
 }
 
 /// v2 adds ServerInfo to ServerSchema and DeploymentInfo to DeploymentSchema.

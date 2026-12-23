@@ -33,6 +33,7 @@ mod repo;
 mod resource;
 mod server;
 mod service_user;
+mod settings;
 mod stack;
 mod swarm;
 mod sync;
@@ -252,6 +253,9 @@ pub enum WriteRequest {
 
   // ==== ALERT ====
   CloseAlert(CloseAlert),
+
+  // ==== SETTINGS ====
+  UpdateDiskLimits(UpdateDiskLimits),
 }
 
 pub fn router() -> Router {

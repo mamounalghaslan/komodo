@@ -8,6 +8,7 @@ use database::mungos::mongodb::{
 use indexmap::IndexSet;
 use komodo_client::entities::{
   Operation, ResourceTarget, ResourceTargetVariant, komodo_timestamp,
+  monitor_settings::DiskAlertRule,
   optional_string,
   permission::{PermissionLevel, SpecificPermission},
   resource::Resource,
@@ -23,7 +24,11 @@ use periphery_client::api;
 
 use crate::{
   config::core_config,
-  helpers::{periphery_client, status::conflict},
+  helpers::{
+    maintenance::validate_maintenance_windows,
+    periphery_client,
+    status::{bad_request, conflict},
+  },
   monitor::{forget_server, refresh_server_cache},
   state::{
     action_states, db_client, periphery_connections,
@@ -118,7 +123,7 @@ impl super::KomodoResource for Server {
         state: status.as_ref().map(|s| s.state).unwrap_or_default(),
         err: status.as_ref().and_then(|s| s.err.clone()),
         stats: system_stats.map(Into::into),
-        alerting_thresholds: (&server.config).into(),
+        disk_alerts: server.config.disk_alerts,
         core_count: system_info.and_then(|i| i.core_count),
         logical_core_count: system_info
           .and_then(|i| i.logical_core_count),
@@ -127,15 +132,6 @@ impl super::KomodoResource for Server {
         external_address: optional_string(
           server.config.external_address,
         ),
-        send_unreachable_alerts: server
-          .config
-          .send_unreachable_alerts,
-        send_cpu_alerts: server.config.send_cpu_alerts,
-        send_mem_alerts: server.config.send_mem_alerts,
-        send_disk_alerts: server.config.send_disk_alerts,
-        send_version_mismatch_alerts: server
-          .config
-          .send_version_mismatch_alerts,
         version,
         public_key,
         attempted_public_key: optional_string(
@@ -173,12 +169,7 @@ impl super::KomodoResource for Server {
     config: &mut Self::PartialConfig,
     _user: &User,
   ) -> anyhow::Result<()> {
-    if let Some(windows) = &config.maintenance_windows {
-      crate::helpers::maintenance::validate_maintenance_windows(
-        windows,
-      )?;
-    }
-    Ok(())
+    validate_alert_config(config)
   }
 
   /// A Periphery key another Server has is refused
@@ -216,12 +207,7 @@ impl super::KomodoResource for Server {
     config: &mut Self::PartialConfig,
     _user: &User,
   ) -> anyhow::Result<()> {
-    if let Some(windows) = &config.maintenance_windows {
-      crate::helpers::maintenance::validate_maintenance_windows(
-        windows,
-      )?;
-    }
-    Ok(())
+    validate_alert_config(config)
   }
 
   async fn post_update(
@@ -325,7 +311,13 @@ impl super::KomodoResource for Server {
 
     db.alerts
       .update_many(
-        doc! { "target.type": "Server", "target.id": &id },
+        // Not the resolved ones: they are kept from when they were
+        // resolved.
+        doc! {
+          "target.type": "Server",
+          "target.id": &id,
+          "resolved": false,
+        },
         doc! { "$set": {
           "resolved": true,
           "resolved_ts": komodo_timestamp()
@@ -364,6 +356,20 @@ impl super::KomodoResource for Server {
     );
     Ok(())
   }
+}
+
+/// Refuses a disk rule or maintenance windows which can't be used,
+/// on create and update.
+fn validate_alert_config(
+  config: &PartialServerConfig,
+) -> anyhow::Result<()> {
+  if let Some(windows) = &config.maintenance_windows {
+    validate_maintenance_windows(windows)?;
+  }
+  if let Some(DiskAlertRule::Custom(limits)) = &config.disk_alerts {
+    limits.validate().map_err(bad_request)?;
+  }
+  Ok(())
 }
 
 /// The Periphery public key shown for a Server: the one its
@@ -1188,6 +1194,82 @@ mod tests {
   use std::sync::Mutex;
 
   use super::*;
+
+  /// The alert settings of 2.4 are gone from the type, not from the
+  /// stored documents.
+  #[test]
+  fn a_2_4_server_document_still_loads() {
+    use database::bson::from_document;
+    let server = from_document::<Server>(doc! {
+      "_id": ObjectId::new(),
+      "name": "web-1",
+      "description": "",
+      "template": false,
+      "tags": [],
+      "info": { "attempted_public_key": "", "public_key": "key" },
+      "config": {
+        "address": "https://10.0.0.5:8120",
+        "enabled": true,
+        "auto_prune": true,
+        "stats_monitoring": true,
+        "send_unreachable_alerts": true,
+        "send_cpu_alerts": true,
+        "send_mem_alerts": false,
+        "send_disk_alerts": false,
+        "send_version_mismatch_alerts": true,
+        "cpu_warning": 90.0,
+        "cpu_critical": 99.0,
+        "mem_warning": 75.0,
+        "mem_critical": 95.0,
+        "disk_warning": 80.0,
+        "disk_critical": 90.0,
+        "ignore_mounts": ["/boot"],
+        "maintenance_windows": [],
+      },
+      "base_permission": "None",
+    })
+    .unwrap();
+    assert_eq!(server.config.address, "https://10.0.0.5:8120");
+    assert_eq!(server.config.ignore_mounts, ["/boot"]);
+    assert_eq!(server.config.disk_alerts, DiskAlertRule::Global);
+  }
+
+  /// Also those of a server's own rule, with a `400`.
+  #[test]
+  fn invalid_limits_are_refused() {
+    let validate = |rule| {
+      validate_alert_config(&PartialServerConfig {
+        disk_alerts: Some(rule),
+        ..Default::default()
+      })
+      .map_err(|e| {
+        crate::helpers::status::marked_status(e.into()).status
+      })
+    };
+    let custom = |warning, critical| {
+      DiskAlertRule::Custom(
+        komodo_client::entities::monitor_settings::DiskLimits {
+          warning,
+          critical,
+        },
+      )
+    };
+    for rule in [
+      DiskAlertRule::Global,
+      DiskAlertRule::Off,
+      custom(90.0, 97.0),
+    ] {
+      assert_eq!(validate(rule), Ok(()));
+    }
+    for (warning, critical) in
+      [(95.0, 75.0), (0.0, 95.0), (75.0, 101.0), (f64::NAN, 95.0)]
+    {
+      assert_eq!(
+        validate(custom(warning, critical)),
+        Err(mogh_error::StatusCode::BAD_REQUEST)
+      );
+    }
+  }
 
   /// The fingerprint of a post-quantum key (of no real one: 32
   /// times `byte`).

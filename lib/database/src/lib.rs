@@ -12,6 +12,7 @@ use komodo_client::entities::{
   deployment::Deployment,
   login_provider::LoginProvider,
   login_record::LoginRecord,
+  monitor_settings::MonitorSettings,
   onboarding_key::OnboardingKey,
   permission::Permission,
   procedure::Procedure,
@@ -50,6 +51,9 @@ pub use mungos::mongodb::bson;
 pub mod encryption;
 pub mod utils;
 
+/// The `_id` of the one document of [Client::settings].
+pub const MONITOR_SETTINGS_ID: &str = "settings";
+
 #[derive(Debug)]
 pub struct Client {
   pub users: Collection<User>,
@@ -68,6 +72,8 @@ pub struct Client {
   pub login_providers: Collection<LoginProvider>,
   pub trusted_issuers: Collection<TrustedIssuerRecord>,
   pub login_records: Collection<LoginRecord>,
+  /// Holds one document, with the `_id` [MONITOR_SETTINGS_ID].
+  pub settings: Collection<MonitorSettings>,
   // RESOURCES
   pub swarms: Collection<Swarm>,
   pub servers: Collection<Server>,
@@ -183,6 +189,8 @@ impl Client {
       actions,
       resource_syncs,
       stacks,
+      // Read by its `_id` only, so it needs no index of its own.
+      settings: db.collection("MonitorSettings"),
       db,
     })
   }

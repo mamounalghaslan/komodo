@@ -46,6 +46,8 @@ pub mod logger;
 pub mod login_provider;
 /// Subtypes of [LoginRecord][login_record::LoginRecord].
 pub mod login_record;
+/// Subtypes of [MonitorSettings][monitor_settings::MonitorSettings].
+pub mod monitor_settings;
 /// Subtypes of [CreationKey][creation_key::CreationKey]
 pub mod onboarding_key;
 /// Subtypes of [Permission][permission::Permission].
@@ -1530,6 +1532,8 @@ pub enum Operation {
   RotateAllServerKeys,
   RotateCoreKeys,
   RotateEncryptionKey,
+  /// The disk limits or a daily job changed.
+  UpdateMonitorSettings,
 
   // Variable
   CreateVariable,

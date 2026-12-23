@@ -4,7 +4,7 @@ import { StatBar } from "mogh_ui";
 import { usagePercent } from "@/lib/stats";
 import { Group, Stack } from "@mantine/core";
 import { Types } from "komodo_client";
-import { useFullServer } from "@/resources/server";
+import { useServerThresholds } from "@/resources/server/hooks";
 import { ServerLoadAverage } from "./load-average";
 import ServerNetworkUsage from "./network-usage";
 import { Clock } from "lucide-react";
@@ -19,7 +19,8 @@ export default function ServerCurrentStats({
   id: string;
   stats: Types.SystemStats | undefined;
 }) {
-  const server = useFullServer(id);
+  const { cpuWarning, cpuCritical, diskWarning, diskCritical } =
+    useServerThresholds(id);
   const usedDisk = stats?.disks.reduce((acc, curr) => acc + curr.used_gb, 0);
   const totalDisk = stats?.disks.reduce((acc, curr) => acc + curr.total_gb, 0);
   return (
@@ -31,8 +32,8 @@ export default function ServerCurrentStats({
             title="CPU Usage"
             icon={<ICONS.Cpu size="1.3rem" />}
             percentage={stats?.cpu_perc}
-            warning={server?.config?.cpu_warning}
-            critical={server?.config?.cpu_critical}
+            warning={cpuWarning}
+            critical={cpuCritical}
             flex="1"
           />
           <ServerRamUsage id={id} stats={stats} />
@@ -47,8 +48,8 @@ export default function ServerCurrentStats({
                   {
                     id,
                     stats,
-                    diskWarning: server?.config?.disk_warning,
-                    diskCritical: server?.config?.disk_critical,
+                    diskWarning,
+                    diskCritical,
                   },
                 ]}
               />
@@ -62,8 +63,8 @@ export default function ServerCurrentStats({
               )
             }
             percentage={usagePercent(usedDisk, totalDisk)}
-            warning={server?.config?.disk_warning}
-            critical={server?.config?.disk_critical}
+            warning={diskWarning}
+            critical={diskCritical}
           />
           <ServerNetworkUsage stats={stats} />
         </Stack>

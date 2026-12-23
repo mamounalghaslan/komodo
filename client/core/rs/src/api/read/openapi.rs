@@ -158,6 +158,8 @@ use crate::api::read;
     // alert
     read::list_alerts,
     read::get_alert,
+    // settings
+    read::get_monitor_settings,
     // user
     read::list_api_keys,
     read::list_api_keys_for_service_user,

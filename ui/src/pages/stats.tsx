@@ -11,6 +11,7 @@ import { ICONS } from "@/lib/icons";
 import ResourceMultiSelector from "@/resources/multi-selector";
 import {
   serverThresholds,
+  useGlobalDiskLimits,
   useStatsGranularity,
 } from "@/resources/server/hooks";
 import StatsServerTable from "@/resources/server/table/stats";
@@ -246,12 +247,13 @@ function CurrentStatsSummary({ servers }: { servers: Types.ServerListItem[] }) {
     0,
   );
 
+  const diskLimits = useGlobalDiskLimits();
   // Each disk / GPU, by server.
   const deviceGroups = servers.map((server) => ({
     id: server.id,
     name: server.name,
     stats: server.info.stats,
-    ...serverThresholds(server),
+    ...serverThresholds(server, diskLimits),
   }));
 
   return (

@@ -63,6 +63,7 @@ mod provider;
 mod repo;
 mod schedule;
 mod server;
+mod settings;
 mod stack;
 mod swarm;
 mod sync;
@@ -344,6 +345,9 @@ enum ReadRequest {
   // ==== ALERT ====
   ListAlerts(ListAlerts),
   GetAlert(GetAlert),
+
+  // ==== SETTINGS ====
+  GetMonitorSettings(GetMonitorSettings),
 
   // ==== VARIABLE ====
   GetVariable(GetVariable),

@@ -244,24 +244,6 @@ pub fn monitoring_interval() -> async_timing_util::Timelength {
   })
 }
 
-/// How long a container must be continuously unhealthy before
-/// a ContainerUnhealthy / StackUnhealthy alert is opened, in ms.
-pub fn unhealthy_alert_dwell_ms() -> i64 {
-  static DWELL_MS: OnceLock<i64> = OnceLock::new();
-  *DWELL_MS.get_or_init(|| {
-    let dwell: async_timing_util::Timelength = core_config()
-      .unhealthy_alert_dwell
-      .try_into()
-      .unwrap_or_else(|_| {
-        error!(
-          "Invalid 'unhealthy_alert_dwell', using default 1-min"
-        );
-        async_timing_util::Timelength::OneMinute
-      });
-    async_timing_util::get_timelength_in_ms(dwell) as i64
-  })
-}
-
 /// The example `webhook_secret` values of the bundled config files.
 /// Anyone can sign webhooks with them.
 const EXAMPLE_WEBHOOK_SECRETS: [&str; 2] =

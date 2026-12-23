@@ -756,7 +756,6 @@ mod tests {
               state,
               ..Default::default()
             },
-            prev: None,
           }
           .into(),
         )
@@ -827,7 +826,6 @@ mod tests {
             ],
             ..Default::default()
           },
-          prev: None,
         }
         .into(),
       )

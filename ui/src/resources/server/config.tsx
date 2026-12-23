@@ -197,100 +197,10 @@ export default function ServerConfig({
               },
             },
           },
-          {
-            label: "Pruning",
-            labelHidden: true,
-            fields: {
-              auto_prune: {
-                label: "Auto Prune Images",
-                description:
-                  "Whether to prune unused images every day at UTC 00:00",
-              },
-            },
-          },
           // Its header shows them, but the config had no editor.
           linksGroup<Types.ServerConfig>(disabled),
         ],
         alerts: [
-          {
-            label: "Unreachable",
-            labelHidden: true,
-            fields: {
-              send_unreachable_alerts: {
-                description:
-                  "Send an alert if the Periphery agent cannot be reached, or Docker on it doesn't list the containers of its Stacks and Deployments.",
-              },
-            },
-          },
-          {
-            label: "Version",
-            labelHidden: true,
-            fields: {
-              send_version_mismatch_alerts: {
-                label: "Send Version Mismatch Alerts",
-                description:
-                  "Send an alert if the Periphery version differs from the Core version.",
-              },
-            },
-          },
-          {
-            label: "CPU",
-            labelHidden: true,
-            fields: {
-              send_cpu_alerts: {
-                label: "Send CPU Alerts",
-                description:
-                  "Send an alert if the CPU usage is above the configured thresholds.",
-              },
-              cpu_warning: {
-                description:
-                  "Send a 'Warning' alert if the CPU usage in % is above these thresholds",
-              },
-              cpu_critical: {
-                description:
-                  "Send a 'Critical' alert if the CPU usage in % is above these thresholds",
-              },
-            },
-          },
-          {
-            label: "Memory",
-            labelHidden: true,
-            fields: {
-              send_mem_alerts: {
-                label: "Send Memory Alerts",
-                description:
-                  "Send an alert if the memory usage is above the configured thresholds.",
-              },
-              mem_warning: {
-                label: "Memory Warning",
-                description:
-                  "Send a 'Warning' alert if the memory usage in % is above these thresholds",
-              },
-              mem_critical: {
-                label: "Memory Critical",
-                description:
-                  "Send a 'Critical' alert if the memory usage in % is above these thresholds",
-              },
-            },
-          },
-          {
-            label: "Disk",
-            labelHidden: true,
-            fields: {
-              send_disk_alerts: {
-                description:
-                  "Send an alert if the Disk Usage (for any mounted disk) is above the configured thresholds.",
-              },
-              disk_warning: {
-                description:
-                  "Send a 'Warning' alert if the disk usage in % is above these thresholds",
-              },
-              disk_critical: {
-                description:
-                  "Send a 'Critical' alert if the disk usage in % is above these thresholds",
-              },
-            },
-          },
           {
             label: "Maintenance",
             description: (

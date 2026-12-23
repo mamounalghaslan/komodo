@@ -13,7 +13,7 @@ use komodo_client::entities::{
   },
   procedure::ProcedureState,
   repo::RepoState,
-  server::{PeripheryInformation, ServerHealth, ServerState},
+  server::{PeripheryInformation, ServerState},
   stack::{StackService, StackState},
   stats::{SystemInformation, SystemStats},
   swarm::SwarmState,
@@ -141,17 +141,14 @@ pub fn action_states() -> &'static ActionStates {
   ACTION_STATES.get_or_init(ActionStates::default)
 }
 
+/// What the Stack / Deployment status caches hold.
 #[derive(Default, Debug)]
-pub struct History<Curr: Default, Prev> {
+pub struct History<Curr: Default> {
   pub curr: Curr,
-  /// For the Stack / Deployment status caches,
-  /// this is the previous lifecycle state.
-  pub prev: Option<Prev>,
 }
 
 #[derive(Default, Clone, Debug)]
 pub struct CachedSwarmStatus {
-  pub id: String,
   pub state: SwarmState,
   pub inspect: Option<SwarmInspectInfo>,
   pub lists: Option<SwarmLists>,
@@ -172,20 +169,12 @@ pub fn swarm_status_cache() -> &'static SwarmStatusCache {
 pub struct CachedServerStatus {
   pub id: String,
   pub state: ServerState,
-  pub health: Option<ServerHealth>,
   pub periphery_info: Option<PeripheryInformation>,
   pub system_info: Option<SystemInformation>,
   pub system_stats: Option<SystemStats>,
   pub docker: Option<DockerLists>,
   /// Store the error in reaching periphery
   pub err: Option<mogh_error::Serror>,
-  /// How many Stacks and Deployments on the Server (not in Swarm mode)
-  /// the status refresh left Unknown because Periphery answered
-  /// without Docker lists (its Docker didn't list the containers, or
-  /// it has no Docker client). 0 otherwise. The
-  /// ServerDockerUnavailable alert is about them: a Server with none
-  /// opens no alert.
-  pub docker_unknown: usize,
 }
 
 pub type ServerStatusCache =
@@ -211,7 +200,7 @@ pub struct CachedStackStatus {
 }
 
 pub type StackStatusCache =
-  CloneCache<String, Arc<History<CachedStackStatus, StackState>>>;
+  CloneCache<String, Arc<History<CachedStackStatus>>>;
 
 pub fn stack_status_cache() -> &'static StackStatusCache {
   static STACK_STATUS_CACHE: OnceLock<StackStatusCache> =
@@ -234,10 +223,8 @@ pub struct CachedDeploymentStatus {
 }
 
 /// Cache of ids to status
-pub type DeploymentStatusCache = CloneCache<
-  String,
-  Arc<History<CachedDeploymentStatus, DeploymentState>>,
->;
+pub type DeploymentStatusCache =
+  CloneCache<String, Arc<History<CachedDeploymentStatus>>>;
 
 /// Cache of ids to status
 pub fn deployment_status_cache() -> &'static DeploymentStatusCache {

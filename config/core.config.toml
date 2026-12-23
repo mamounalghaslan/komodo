@@ -978,8 +978,8 @@ unsafe_unsanitized_startup_config = false
 ## Default: 14
 keep_stats_for_days = 14
 
-## The number of days to keep alerts around, or 0 to disable pruning. 
-## Alerts older that are than this number of days are deleted on a daily cycle.
+## The number of days to keep alerts around once resolved, or 0 to disable pruning.
+## Alerts resolved longer ago than this number of days are deleted on a daily cycle.
 ## Env: KOMODO_KEEP_ALERTS_FOR_DAYS
 ## Default: 14
 keep_alerts_for_days = 14

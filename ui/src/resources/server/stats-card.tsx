@@ -14,7 +14,7 @@ import {
 } from "@mantine/core";
 import { ColorIntention, hexColorByIntention } from "mogh_ui";
 import { LucideIcon } from "lucide-react";
-import { serverThresholds } from "./hooks";
+import { useServerThresholds } from "./hooks";
 
 export interface ServerStatsCardProps {
   id: string;
@@ -33,7 +33,7 @@ export default function ServerStatsCard({ id }: ServerStatsCardProps) {
     memCritical,
     diskWarning,
     diskCritical,
-  } = serverThresholds(server);
+  } = useServerThresholds(id);
 
   const intention = (percentage: number, type: StatItemType) => {
     // No thresholds: a busy GPU is a GPU in use.

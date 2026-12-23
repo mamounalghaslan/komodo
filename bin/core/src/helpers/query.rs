@@ -1,12 +1,15 @@
 use std::{collections::HashMap, str::FromStr, time::Duration};
 
 use anyhow::Context;
-use database::mungos::{
-  find::find_collect,
-  mongodb::{
-    bson::{Bson, Document, doc, oid::ObjectId},
-    error::ErrorKind,
-    options::FindOptions,
+use database::{
+  MONITOR_SETTINGS_ID,
+  mungos::{
+    find::find_collect,
+    mongodb::{
+      bson::{Bson, Document, doc, oid::ObjectId},
+      error::ErrorKind,
+      options::FindOptions,
+    },
   },
 };
 use komodo_client::{
@@ -18,6 +21,7 @@ use komodo_client::{
     build::Build,
     builder::Builder,
     deployment::{Deployment, DeploymentState},
+    monitor_settings::MonitorSettings,
     permission::{PermissionLevel, PermissionLevelAndSpecifics},
     procedure::{Procedure, ProcedureState},
     repo::Repo,
@@ -300,6 +304,18 @@ fn update_text_refused(field: &str) -> anyhow::Error {
 }
 
 // user: Id or username
+/// The disk limits and job settings, the defaults while nothing was
+/// changed.
+pub async fn get_monitor_settings() -> anyhow::Result<MonitorSettings>
+{
+  let settings = db_client()
+    .settings
+    .find_one(doc! { "_id": MONITOR_SETTINGS_ID })
+    .await
+    .context("Failed to query db for the monitor settings")?;
+  Ok(settings.unwrap_or_default())
+}
+
 pub async fn get_user(user: &str) -> anyhow::Result<User> {
   find_user(user).await?.with_not_found_context(|| {
     format!("No user found matching '{user}'")
@@ -1399,7 +1415,6 @@ mod tests {
             state: StackState::Running,
             ..Default::default()
           },
-          prev: None,
         }
         .into(),
       )

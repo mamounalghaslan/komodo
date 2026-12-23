@@ -106,6 +106,8 @@ use crate::api::write;
     write::batch_delete_all_terminals,
     // alert
     write::close_alert,
+    // settings
+    write::update_disk_limits,
     // tags
     write::create_tag,
     write::delete_tag,

@@ -114,7 +114,6 @@ async fn refresh_swarm_cache_with(
       .insert(
         swarm.id.clone(),
         CachedSwarmStatus {
-          id: swarm.id.clone(),
           state: SwarmState::Unknown,
           inspect: None,
           lists: None,
@@ -150,7 +149,6 @@ async fn refresh_swarm_cache_with(
         .insert(
           swarm.id.clone(),
           CachedSwarmStatus {
-            id: swarm.id.clone(),
             state: SwarmState::Unknown,
             inspect: None,
             lists: None,
@@ -187,7 +185,6 @@ async fn refresh_swarm_cache_with(
     .insert(
       swarm.id.clone(),
       CachedSwarmStatus {
-        id: swarm.id.clone(),
         state,
         inspect,
         lists: Some(lists),

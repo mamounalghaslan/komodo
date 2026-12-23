@@ -183,6 +183,9 @@ export type ReadResponses = {
   ListAlerts: Types.ListAlertsResponse;
   GetAlert: Types.GetAlertResponse;
 
+  // ==== SETTINGS ====
+  GetMonitorSettings: Types.GetMonitorSettingsResponse;
+
   // ==== VARIABLE ====
   GetVariable: Types.GetVariableResponse;
   ListVariables: Types.ListVariablesResponse;
@@ -360,6 +363,9 @@ export type WriteResponses = {
 
   // ==== ALERT ====
   CloseAlert: Types.NoData;
+
+  // ==== SETTINGS ====
+  UpdateDiskLimits: Types.MonitorSettings;
 };
 
 export type ExecuteResponses = {

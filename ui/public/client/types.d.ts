@@ -533,6 +533,8 @@ export declare enum Operation {
     RotateAllServerKeys = "RotateAllServerKeys",
     RotateCoreKeys = "RotateCoreKeys",
     RotateEncryptionKey = "RotateEncryptionKey",
+    /** The disk limits or a daily job changed. */
+    UpdateMonitorSettings = "UpdateMonitorSettings",
     CreateVariable = "CreateVariable",
     UpdateVariableValue = "UpdateVariableValue",
     /**
@@ -2398,6 +2400,39 @@ export interface ContainerStats {
 export type GetDeploymentStatsResponse = ContainerStats;
 export type GetGitProviderAccountResponse = GitProviderAccount;
 export type GetImageRegistryAccountResponse = ImageRegistryAccount;
+/** The disk usage, in percent, from which a disk alert opens. */
+export interface DiskLimits {
+    /** Usage percentage which opens a WARNING alert. Default: 75 */
+    warning: number;
+    /** Usage percentage which makes it CRITICAL. Default: 95 */
+    critical: number;
+}
+/** When a fixed job runs. */
+export interface JobSettings {
+    /** Whether the job runs. */
+    enabled: boolean;
+    /**
+     * The time of day it runs at, as `HH:MM` (24 h), in the time zone
+     * of Komodo Core.
+     */
+    time: string;
+}
+/**
+ * The settings of the monitor itself: the disk limits every server
+ * follows unless it has a rule of its own, and the fixed daily jobs.
+ *
+ * Stored as a single document. Each part has its default when the
+ * document, or the part, is missing.
+ */
+export interface MonitorSettings {
+    /** The disk limits of every server whose rule is `Global`. */
+    disk?: DiskLimits;
+    /** Rotates the keys of the servers. Default: on, at `06:00`. */
+    rotate_server_keys: JobSettings;
+    /** Backs up the database. Default: on, at `01:00`. */
+    backup_database: JobSettings;
+}
+export type GetMonitorSettingsResponse = MonitorSettings;
 export declare enum Timelength {
     /** `1-sec` */
     OneSecond = "1-sec",
@@ -2822,6 +2857,23 @@ export interface ServerResourceCounts {
  * order.
  */
 export type GetServerResourceCountsResponse = ServerResourceCounts[];
+/** Which disk limits a server follows. */
+export type DiskAlertRule = 
+/** The limits of the [MonitorSettings]. */
+{
+    type: "Global";
+    params?: undefined;
+}
+/** Limits of its own. */
+ | {
+    type: "Custom";
+    params: DiskLimits;
+}
+/** No disk alerts. */
+ | {
+    type: "Off";
+    params?: undefined;
+};
 /** Server configuration. */
 export interface ServerConfig {
     /**
@@ -2862,7 +2914,7 @@ export interface ServerConfig {
      */
     ignore_mounts?: string[];
     /**
-     * Whether to trigger 'docker image prune -a -f' every 24 hours.
+     * Not used: nothing is deleted without a request.
      * default: true
      */
     auto_prune: boolean;
@@ -2874,32 +2926,10 @@ export interface ServerConfig {
      */
     stats_monitoring: boolean;
     /**
-     * Whether to send alerts about the servers reachability: the
-     * Periphery can't be reached (ServerUnreachable), or it answers but
-     * Docker on it doesn't list the containers of the Stacks /
-     * Deployments on it (ServerDockerUnavailable).
+     * The disk usage which opens an alert: the limits every server
+     * follows (`Global`), limits of its own (`Custom`), or none (`Off`).
      */
-    send_unreachable_alerts: boolean;
-    /** Whether to send alerts about the servers CPU status */
-    send_cpu_alerts: boolean;
-    /** Whether to send alerts about the servers MEM status */
-    send_mem_alerts: boolean;
-    /** Whether to send alerts about the servers DISK status */
-    send_disk_alerts: boolean;
-    /** Whether to send alerts about the servers version mismatch with core */
-    send_version_mismatch_alerts: boolean;
-    /** The percentage threshhold which triggers WARNING state for CPU. */
-    cpu_warning: number;
-    /** The percentage threshhold which triggers CRITICAL state for CPU. */
-    cpu_critical: number;
-    /** The percentage threshhold which triggers WARNING state for MEM. */
-    mem_warning: number;
-    /** The percentage threshhold which triggers CRITICAL state for MEM. */
-    mem_critical: number;
-    /** The percentage threshhold which triggers WARNING state for DISK. */
-    disk_warning: number;
-    /** The percentage threshhold which triggers CRITICAL state for DISK. */
-    disk_critical: number;
+    disk_alerts?: DiskAlertRule;
     /** Scheduled maintenance windows during which alerts will be suppressed. */
     maintenance_windows?: MaintenanceWindow[];
 }
@@ -5956,21 +5986,6 @@ export interface MinimalSystemStats {
     /** Unix timestamp in milliseconds when disk list was last refreshed */
     refresh_list_ts: I64;
 }
-/** Just the server alerting thresholds */
-export interface ServerAlertingThresholds {
-    /** The percentage threshhold which triggers WARNING state for CPU. */
-    cpu_warning: number;
-    /** The percentage threshhold which triggers CRITICAL state for CPU. */
-    cpu_critical: number;
-    /** The percentage threshhold which triggers WARNING state for MEM. */
-    mem_warning: number;
-    /** The percentage threshhold which triggers CRITICAL state for MEM. */
-    mem_critical: number;
-    /** The percentage threshhold which triggers WARNING state for DISK. */
-    disk_warning: number;
-    /** The percentage threshhold which triggers CRITICAL state for DISK. */
-    disk_critical: number;
-}
 export interface ServerListItemInfo {
     /** The server's state. */
     state: ServerState;
@@ -5983,8 +5998,8 @@ export interface ServerListItemInfo {
     err?: _Serror;
     /** System stats, if available */
     stats?: MinimalSystemStats;
-    /** The server alerting thresholds */
-    alerting_thresholds: ServerAlertingThresholds;
+    /** The disk limits the server follows. */
+    disk_alerts: DiskAlertRule;
     /** The server's number of physical cores. */
     core_count?: number;
     /** The server's number of logical cores. */
@@ -6000,19 +6015,6 @@ export interface ServerListItemInfo {
     external_address?: string;
     /** Host public ip, if it could be resolved. */
     public_ip?: string;
-    /**
-     * Whether server is configured to send disconnected alerts
-     * (also Docker unavailable).
-     */
-    send_unreachable_alerts: boolean;
-    /** Whether server is configured to send cpu alerts. */
-    send_cpu_alerts: boolean;
-    /** Whether server is configured to send mem alerts. */
-    send_mem_alerts: boolean;
-    /** Whether server is configured to send disk alerts. */
-    send_disk_alerts: boolean;
-    /** Whether server is configured to send version mismatch alerts. */
-    send_version_mismatch_alerts: boolean;
     /** The Komodo Periphery version. */
     version?: string;
     /**
@@ -6031,10 +6033,7 @@ export interface ServerListItemInfo {
      * the form of `public_key`: what the Periphery proved to hold.
      */
     attempted_public_key?: string;
-    /**
-     * Whether server is configured to send unreachable alerts.
-     * Whether terminals are disabled for this Server.
-     */
+    /** Whether terminals are disabled for this Server. */
     terminals_disabled: boolean;
     /** Whether container terminals are disabled for this Server. */
     container_terminals_disabled: boolean;
@@ -8885,6 +8884,13 @@ export interface GetHistoricalServerStatsResponse {
  */
 export interface GetImageRegistryAccount {
     id: string;
+}
+/**
+ * Get the disk limits every server follows, and the settings of the
+ * daily jobs. The defaults while nothing was changed.
+ * Response: [GetMonitorSettingsResponse].
+ */
+export interface GetMonitorSettings {
 }
 /**
  * Get the Periphery information of the target server,
@@ -11818,18 +11824,6 @@ export interface ServerBuilderConfig {
      */
     server_ids?: string[];
 }
-/** The health of a part of the server. */
-export interface ServerHealthState {
-    level: SeverityLevel;
-    /** Whether the health is good enough to close an open alert. */
-    should_close_alert: boolean;
-}
-/** Summary of the health of the server. */
-export interface ServerHealth {
-    cpu: ServerHealthState;
-    mem: ServerHealthState;
-    disks: Record<string, ServerHealthState>;
-}
 /**
  * **Admin only.** Set `everyone` property of User Group.
  * Response: [UserGroup]
@@ -12174,6 +12168,21 @@ export interface UpdateDeployment {
     id: string;
     /** The partial config update. */
     config: _PartialDeploymentConfig;
+}
+/**
+ * **Admin only.** Set the disk limits of every server without a rule
+ * of its own. They apply from the next poll of the servers, also to
+ * the open alerts.
+ * Response: [MonitorSettings]
+ */
+export interface UpdateDiskLimits {
+    /**
+     * Usage percentage which opens a WARNING alert: above 0, and below
+     * `critical`.
+     */
+    warning: number;
+    /** Usage percentage which makes it CRITICAL: at most 100. */
+    critical: number;
 }
 /**
  * **Admin only.** Update a git provider account.
@@ -13371,6 +13380,9 @@ export type ReadRequest = {
     type: "GetAlert";
     params: GetAlert;
 } | {
+    type: "GetMonitorSettings";
+    params: GetMonitorSettings;
+} | {
     type: "GetVariable";
     params: GetVariable;
 } | {
@@ -13805,6 +13817,9 @@ export type WriteRequest = {
 } | {
     type: "CloseAlert";
     params: CloseAlert;
+} | {
+    type: "UpdateDiskLimits";
+    params: UpdateDiskLimits;
 };
 export type WsLoginMessage = {
     type: "Jwt";

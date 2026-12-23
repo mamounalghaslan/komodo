@@ -187,7 +187,11 @@ impl super::KomodoResource for Swarm {
     // never be resolved by the monitor once it is deleted.
     db.alerts
       .update_many(
-        doc! { "target.type": "Swarm", "target.id": &id },
+        doc! {
+          "target.type": "Swarm",
+          "target.id": &id,
+          "resolved": false,
+        },
         doc! { "$set": {
           "resolved": true,
           "resolved_ts": komodo_timestamp()

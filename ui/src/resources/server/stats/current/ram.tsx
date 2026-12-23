@@ -2,7 +2,7 @@ import { ICONS } from "@/lib/icons";
 import { StatBar } from "mogh_ui";
 import { usagePercent } from "@/lib/stats";
 import { Types } from "komodo_client";
-import { useFullServer } from "@/resources/server";
+import { useServerThresholds } from "@/resources/server/hooks";
 import { Group, Text } from "@mantine/core";
 
 export function ServerRamUsage({
@@ -12,7 +12,7 @@ export function ServerRamUsage({
   id: string;
   stats: Types.SystemStats | undefined;
 }) {
-  const server = useFullServer(id);
+  const { memWarning, memCritical } = useServerThresholds(id);
   const usedRam = stats?.mem_used_gb;
   const totalRam = stats?.mem_total_gb;
   const zfsArc = stats?.mem_zfs_arc_gb ?? 0;
@@ -43,8 +43,8 @@ export function ServerRamUsage({
         )
       }
       percentage={usagePercent(usedRam, totalRam)}
-      warning={server?.config?.mem_warning}
-      critical={server?.config?.mem_critical}
+      warning={memWarning}
+      critical={memCritical}
       flex="1"
     />
   );
