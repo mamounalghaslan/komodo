@@ -10,21 +10,24 @@ use komodo_client::{
   entities::{
     disk_scan::{DiskItem, DiskItemKind, DiskScan, DiskTotals},
     komodo_timestamp,
-    server::Server,
+    server::{Server, ServerActionState},
     update::{Log, Update},
   },
 };
+use mogh_resolver::HasResponse;
 use periphery_client::api::disk::{
   CleanDisk, CleanDiskResponse, CleanItem, CleanOutcome, CleanResult,
   ScanDisk, ScanDiskResponse,
 };
+use serde::{Serialize, de::DeserializeOwned};
 
 use crate::{
   helpers::{
+    action_state::OwnedUpdateGuard,
     periphery_client,
     status::{bad_request, conflict},
   },
-  periphery::PeripheryClient,
+  resource::periphery_before_v2_4,
   state::{action_states, periphery_connections},
 };
 
@@ -36,44 +39,111 @@ mod tests;
 const SCAN_STAGE: &str = "Scan Disk";
 const CLEAN_STAGE: &str = "Clean Disk";
 
-/// Refuses (`409`) while a scan, a cleanup or anything else which
-/// takes the server for itself runs on it.
-pub async fn check_idle(server: &Server) -> anyhow::Result<()> {
+/// The server is kept for a scan or cleanup until this is dropped.
+pub type Reservation = OwnedUpdateGuard<ServerActionState>;
+
+/// Keeps the server for a scan. Refuses (`409`) while a scan, a
+/// cleanup or anything else which takes the server for itself runs
+/// on it.
+pub async fn reserve_for_scan(
+  server: &Server,
+) -> anyhow::Result<Reservation> {
+  reserve(server, |state| &mut state.scanning_disk).await
+}
+
+/// [reserve_for_scan], for a cleanup.
+pub async fn reserve_for_cleanup(
+  server: &Server,
+) -> anyhow::Result<Reservation> {
+  reserve(server, |state| &mut state.cleaning_disk).await
+}
+
+/// Container operations may run meanwhile, and keep their counts.
+async fn reserve(
+  server: &Server,
+  flag: fn(&mut ServerActionState) -> &mut bool,
+) -> anyhow::Result<Reservation> {
   let state = action_states()
     .server
     .get_or_insert_default(&server.id)
     .await;
-  if !state.busy()? {
-    return Ok(());
-  }
+  let reserved = state.clone().update_owned(
+    move |state| *flag(state) = true,
+    move |state| *flag(state) = false,
+  );
   let state = state.get()?;
-  let running = if state.scanning_disk {
-    "A disk scan"
+  reserved.map_err(|_| {
+    conflict(format!(
+      "{} is already running on {}. Try again when it is done.",
+      disk_work(&state).unwrap_or("Another operation"),
+      server.name
+    ))
+  })
+}
+
+/// What runs on the server's disk, as the start of a sentence.
+fn disk_work(state: &ServerActionState) -> Option<&'static str> {
+  if state.scanning_disk {
+    Some("A disk scan")
   } else if state.cleaning_disk {
-    "A disk cleanup"
+    Some("A disk cleanup")
   } else {
-    "Another operation"
-  };
-  Err(conflict(format!(
-    "{running} is running on {}. Try again when it is done.",
-    server.name
-  )))
+    None
+  }
 }
 
-/// The server's agent, once it is connected: until then nothing was
-/// asked of it.
-async fn connected_agent(
+/// The scan or cleanup which runs on the server ("A disk scan"), if
+/// any.
+pub async fn running_on(
+  server_id: &String,
+) -> anyhow::Result<Option<&'static str>> {
+  match action_states().server.get(server_id).await {
+    Some(state) => Ok(disk_work(&state.get()?)),
+    None => Ok(None),
+  }
+}
+
+/// Why there is no answer of the agent.
+enum NoAnswer {
+  /// It is from before 3.0, and can't do this.
+  OldAgent,
+  /// Nothing was asked of it.
+  NotAsked(anyhow::Error),
+  /// It was asked, and may have done it. Also when the agent answered
+  /// with an error: it does so too when its real answer got lost.
+  Unknown(anyhow::Error),
+}
+
+/// Sends the request to the server's agent. There is no time limit
+/// here: the agent has its own, and a request ends when the agent
+/// stops sending its pings.
+async fn ask_agent<R>(
   server: &Server,
-) -> anyhow::Result<PeripheryClient> {
-  let agent = periphery_client(server).await?;
-  periphery_connections().connected(&server.id).await?;
-  Ok(agent)
-}
-
-/// Whether an agent from before 3.0 answered, which can't do this.
-fn is_unknown_request(error: &anyhow::Error, request: &str) -> bool {
-  format!("{error:#}")
-    .contains(&format!("doesn't know the {request} request"))
+  request: R,
+) -> Result<R::Response, NoAnswer>
+where
+  R: std::fmt::Debug + Serialize + HasResponse,
+  R::Response: DeserializeOwned,
+{
+  let connect = async {
+    let agent = periphery_client(server).await?;
+    periphery_connections().connected(&server.id).await?;
+    anyhow::Ok(agent)
+  };
+  let agent = connect.await.map_err(NoAnswer::NotAsked)?;
+  // Those don't answer a request they don't know. Later ones do.
+  if periphery_before_v2_4(server).await.is_some() {
+    return Err(NoAnswer::OldAgent);
+  }
+  agent.request(request).await.map_err(|e| {
+    let unknown =
+      format!("doesn't know the {} request", R::req_type());
+    if format!("{e:#}").contains(&unknown) {
+      NoAnswer::OldAgent
+    } else {
+      NoAnswer::Unknown(e)
+    }
+  })
 }
 
 // SCAN
@@ -85,19 +155,13 @@ pub async fn scan(
   update: &mut Update,
 ) {
   let started_at = komodo_timestamp();
-  // No time limit here: the agent has one, and a request ends when the
-  // agent stops sending its pings.
-  let res = async {
-    connected_agent(server).await?.request(ScanDisk {}).await
-  }
-  .await
-  .map_err(|e| {
-    if is_unknown_request(&e, "ScanDisk") {
-      anyhow!("Update this server's agent to scan its disk.")
-    } else {
-      e
-    }
-  });
+  let res =
+    ask_agent(server, ScanDisk {}).await.map_err(|e| match e {
+      NoAnswer::OldAgent => {
+        anyhow!("Update this server's agent to scan its disk.")
+      }
+      NoAnswer::NotAsked(e) | NoAnswer::Unknown(e) => e,
+    });
   let mut scan = DiskScan {
     run_id,
     server_id: server.id.clone(),
@@ -214,14 +278,6 @@ pub async fn clean(
   selected: &[usize],
   update: &mut Update,
 ) {
-  let agent = match connected_agent(server).await {
-    Ok(agent) => agent,
-    Err(e) => {
-      let e = e.context("Nothing was deleted");
-      update.push_error_log(CLEAN_STAGE, format_serror(&e.into()));
-      return;
-    }
-  };
   // What the scan stored, not what the request says: the agent
   // compares it with what is there now.
   let items = selected
@@ -234,18 +290,21 @@ pub async fn clean(
       tags: item.tags.clone(),
     })
     .collect();
-  let res = match agent.request(CleanDisk { items }).await {
+  let res = match ask_agent(server, CleanDisk { items }).await {
     Ok(res) => res,
-    Err(e) if is_unknown_request(&e, "CleanDisk") => {
+    Err(NoAnswer::OldAgent) => {
       update.push_error_log(
         CLEAN_STAGE,
         "Update this server's agent to clean up its disk.",
       );
       return;
     }
-    // Also when the agent itself answered with an error: it does so
-    // too when its real answer got lost.
-    Err(e) => {
+    Err(NoAnswer::NotAsked(e)) => {
+      let e = e.context("Nothing was deleted");
+      update.push_error_log(CLEAN_STAGE, format_serror(&e.into()));
+      return;
+    }
+    Err(NoAnswer::Unknown(e)) => {
       let e = e.context(
         "The agent didn't report what it did. Items may have been deleted: a new scan shows what is left",
       );

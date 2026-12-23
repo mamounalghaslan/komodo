@@ -20,6 +20,7 @@ use komodo_client::entities::{
 use periphery_client::api::disk::ScanDiskResponse;
 use reqwest::{Method, StatusCode};
 use serde::{Deserialize, de::DeserializeOwned};
+use tokio::sync::{Mutex, MutexGuard};
 
 use crate::{state::stats_client, stats::BYTES_PER_GB};
 
@@ -53,8 +54,25 @@ fn docker_host() -> anyhow::Result<String> {
     .context("Failed to find the address of Docker")
 }
 
+/// Held by the scan or cleanup which runs. Core lets the server go
+/// when it loses the connection, while the work goes on here.
+static RUNNING: Mutex<()> = Mutex::const_new(());
+
+/// Refuses while another one runs. The guard ends with the work, also
+/// when that panics.
+fn run_alone(
+  running: &Mutex<()>,
+) -> anyhow::Result<MutexGuard<'_, ()>> {
+  running.try_lock().map_err(|_| {
+    anyhow!(
+      "A disk scan or cleanup is already running on this server. Try again when it is done"
+    )
+  })
+}
+
 /// Scans the Docker which the agent monitors.
 pub async fn scan() -> anyhow::Result<ScanDiskResponse> {
+  let _alone = run_alone(&RUNNING)?;
   let host = docker_host()?;
   tokio::time::timeout(SCAN_LIMIT, scan_host(&host))
     .await
@@ -646,6 +664,35 @@ mod tests {
     fake_docker::{FakeDocker, lock_docker},
     *,
   };
+
+  #[tokio::test]
+  async fn a_second_scan_or_cleanup_is_refused_while_one_runs() {
+    static RUNNING: Mutex<()> = Mutex::const_new(());
+    let first = run_alone(&RUNNING).unwrap();
+    let e = run_alone(&RUNNING).unwrap_err();
+    assert!(e.to_string().contains("already running"), "{e}");
+    drop(first);
+    // Also after one which panicked.
+    let work = tokio::spawn(async {
+      let _alone = run_alone(&RUNNING).unwrap();
+      panic!("on purpose");
+    });
+    assert!(work.await.is_err());
+    assert!(run_alone(&RUNNING).is_ok());
+  }
+
+  /// Both take the lock, before anything is asked of Docker.
+  #[tokio::test]
+  async fn scan_and_cleanup_exclude_each_other() {
+    let _running = run_alone(&super::RUNNING).unwrap();
+    for error in [
+      scan().await.unwrap_err(),
+      clean::clean(Vec::new()).await.unwrap_err(),
+    ] {
+      let error = error.to_string();
+      assert!(error.contains("already running"), "{error}");
+    }
+  }
 
   /// The answer to a scan of a Docker with an image, a volume and
   /// `containers` as its list has them.

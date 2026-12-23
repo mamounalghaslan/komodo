@@ -24,6 +24,7 @@ use periphery_client::api;
 
 use crate::{
   config::core_config,
+  disk,
   helpers::{
     maintenance::validate_maintenance_windows,
     periphery_client,
@@ -151,6 +152,18 @@ impl super::KomodoResource for Server {
       .await
       .unwrap_or_default()
       .busy()
+  }
+
+  /// A disk scan, which can take half an hour, only reads.
+  async fn busy_for_update(id: &String) -> anyhow::Result<bool> {
+    let mut state = action_states()
+      .server
+      .get(id)
+      .await
+      .unwrap_or_default()
+      .get()?;
+    state.scanning_disk = false;
+    Ok(komodo_client::busy::Busy::busy(&state))
   }
 
   // CREATE
@@ -686,6 +699,10 @@ pub enum ServerKeyRotation {
   /// asked of it. Asked, it didn't answer, and the rotation failed
   /// after 10 s. The daily rotation of all Servers skips it.
   PeripheryBeforeV2_4(String),
+  /// A disk scan or cleanup (which: "A disk scan") runs on the Server.
+  /// The rotation would end the connection it answers on, so nothing
+  /// was asked of Periphery.
+  DiskWork(&'static str),
 }
 
 /// Rotates the Periphery key pair of the Server in two phases, without
@@ -718,6 +735,9 @@ pub enum ServerKeyRotation {
 pub async fn rotate_server_keys(
   server: &Server,
 ) -> anyhow::Result<ServerKeyRotation> {
+  if let Some(running) = disk::running_on(&server.id).await? {
+    return Ok(ServerKeyRotation::DiskWork(running));
+  }
   let periphery = periphery_client(server).await?;
   // A Periphery before v2.4 doesn't answer the first request of the
   // rotation, which fails after 10 s: in the daily rotation of all
@@ -741,7 +761,9 @@ pub async fn rotate_server_keys(
 /// on its connection, or else from the version it reported when Core
 /// last polled it. None when Core doesn't know: the rotation is tried,
 /// as before.
-async fn periphery_before_v2_4(server: &Server) -> Option<String> {
+pub async fn periphery_before_v2_4(
+  server: &Server,
+) -> Option<String> {
   let login = match periphery_connections().get(&server.id).await {
     Some(connection) => connection.before_v2_4(),
     None => None,

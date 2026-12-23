@@ -9,7 +9,7 @@ use database::mungos::{
   by_id::update_one_by_id,
   find::find_collect,
   mongodb::{
-    bson::{Document, doc},
+    bson::{Document, doc, from_document},
     options::FindOptions,
   },
 };
@@ -31,16 +31,36 @@ pub async fn insert(scan: &DiskScan) -> anyhow::Result<()> {
   Ok(())
 }
 
-/// The latest scan of the server which didn't fail, as stored.
+/// The latest scan of the server which didn't fail, as stored. One
+/// which can't be read is logged and passed over: it must not hide the
+/// ones before it, or the other servers.
 pub async fn latest_good(
   server_id: &str,
 ) -> anyhow::Result<Option<DiskScan>> {
-  db_client()
-    .disk_scans
-    .find_one(doc! { "server_id": server_id, "error": null })
-    .sort(doc! { "started_at": -1 })
-    .await
-    .context("Failed to query the latest scan")
+  let scans = db_client().disk_scans.clone_with_type::<Document>();
+  let mut filter = doc! { "server_id": server_id, "error": null };
+  loop {
+    let Some(document) = scans
+      .find_one(filter.clone())
+      .sort(doc! { "started_at": -1 })
+      .await
+      .context("Failed to query the latest scan")?
+    else {
+      return Ok(None);
+    };
+    let id = document.get("_id").cloned();
+    let started_at = document.get("started_at").cloned();
+    match from_document(document) {
+      Ok(scan) => return Ok(Some(scan)),
+      Err(e) => warn!(
+        "Failed to read the disk scan {id:?} of server {server_id} | {e:#}"
+      ),
+    }
+    let Some(started_at) = started_at else {
+      return Ok(None);
+    };
+    filter.insert("started_at", doc! { "$lt": started_at });
+  }
 }
 
 /// The latest good scans of the `servers` (id and name), as they are
@@ -80,51 +100,72 @@ fn current(mut scan: DiskScan, server_name: String) -> DiskScan {
   }
 }
 
+/// The filter and projection of [history]. The index of the scans has
+/// all of it, so no document is read. That is also why failed scans
+/// aren't filtered out here: MongoDB reads the document to tell
+/// whether a field is null.
+pub fn history_query(
+  server_ids: Option<Vec<String>>,
+) -> (Document, Document) {
+  let servers = match server_ids {
+    Some(ids) => doc! { "$in": ids },
+    // All of them, in a way which uses the index.
+    None => doc! { "$gte": "" },
+  };
+  (
+    doc! { "server_id": servers },
+    doc! {
+      "_id": 0,
+      "server_id": 1,
+      "started_at": 1,
+      "run_id": 1,
+      "totals.bytes": 1,
+      "error": 1,
+    },
+  )
+}
+
 /// What the good scans found, oldest first. Of all servers when there
 /// are no `server_ids`.
 pub async fn history(
   server_ids: Option<Vec<String>>,
 ) -> anyhow::Result<Vec<DiskScanPoint>> {
-  /// Without the items, which can be megabytes.
+  /// What a document doesn't have is null in the index.
   #[derive(Deserialize)]
   struct Found {
-    #[serde(default)]
-    run_id: String,
     server_id: String,
     started_at: i64,
-    #[serde(default)]
-    totals: DiskTotals,
+    run_id: Option<String>,
+    totals: Option<FoundTotals>,
+    error: Option<String>,
   }
-  let mut filter = doc! { "error": null };
-  if let Some(ids) = server_ids {
-    filter.insert("server_id", doc! { "$in": ids });
+  #[derive(Deserialize)]
+  struct FoundTotals {
+    bytes: Option<i64>,
   }
+  let (filter, projection) = history_query(server_ids);
   let scans = find_collect(
     &db_client().disk_scans.clone_with_type::<Found>(),
     filter,
-    FindOptions::builder()
-      .sort(doc! { "started_at": 1 })
-      .projection(doc! {
-        "run_id": 1,
-        "server_id": 1,
-        "started_at": 1,
-        "totals": 1,
-      })
-      .build(),
+    FindOptions::builder().projection(projection).build(),
   )
   .await
   .context("Failed to query the scans")?;
-  Ok(
-    scans
-      .into_iter()
-      .map(|scan| DiskScanPoint {
-        run_id: scan.run_id,
-        server_id: scan.server_id,
-        started_at: scan.started_at,
-        bytes: scan.totals.bytes,
-      })
-      .collect(),
-  )
+  let mut points = scans
+    .into_iter()
+    .filter(|scan| scan.error.is_none())
+    .map(|scan| DiskScanPoint {
+      run_id: scan.run_id.unwrap_or_default(),
+      server_id: scan.server_id,
+      started_at: scan.started_at,
+      bytes: scan
+        .totals
+        .and_then(|totals| totals.bytes)
+        .unwrap_or_default(),
+    })
+    .collect::<Vec<_>>();
+  points.sort_by_key(|point| point.started_at);
+  Ok(points)
 }
 
 /// Marks the items at these places of the scan's list as deleted by

@@ -158,6 +158,45 @@ impl<States: ResetStates + Busy + Copy + Send + 'static>
     update_fn(&mut *lock);
     Ok(UpdateGuard(&self.0, Box::new(return_fn)))
   }
+
+  /// [Self::update_custom] with the busy check, for a guard which is
+  /// handed on to the task that does the work.
+  pub fn update_owned(
+    self: Arc<Self>,
+    update_fn: impl Fn(&mut States),
+    return_fn: impl Fn(&mut States) + Send + Sync + 'static,
+  ) -> anyhow::Result<OwnedUpdateGuard<States>> {
+    // What gives the states back is the owned guard's.
+    let guard = self.update_custom(update_fn, |_| {}, true)?;
+    drop(guard);
+    Ok(OwnedUpdateGuard(self, Box::new(return_fn)))
+  }
+}
+
+/// An [UpdateGuard] which holds the [ActionState] itself.
+pub struct OwnedUpdateGuard<States: Default + Send + 'static>(
+  Arc<ActionState<States>>,
+  Box<dyn Fn(&mut States) + Send + Sync>,
+);
+
+impl<States: Default + Send + 'static> Drop
+  for OwnedUpdateGuard<States>
+{
+  fn drop(&mut self) {
+    reset_states(&self.0.0, &self.1);
+  }
+}
+
+fn reset_states<States>(
+  states: &Mutex<States>,
+  reset: impl Fn(&mut States),
+) {
+  match states.lock() {
+    Ok(mut states) => reset(&mut *states),
+    Err(e) => {
+      error!("CRITICAL: an action state lock is poisoned | {e:?}")
+    }
+  }
 }
 
 /// RAII guard that automatically resets the action state when dropped.
@@ -185,14 +224,7 @@ impl<States: Default + Send + 'static> Drop
   for UpdateGuard<'_, States>
 {
   fn drop(&mut self) {
-    let mut lock = match self.0.lock() {
-      Ok(lock) => lock,
-      Err(e) => {
-        error!("CRITICAL: an action state lock is poisoned | {e:?}");
-        return;
-      }
-    };
-    self.1(&mut *lock);
+    reset_states(self.0, &self.1);
   }
 }
 
@@ -225,5 +257,28 @@ mod tests {
     assert_eq!(state.get().unwrap().running_services, 1);
     drop(run);
     assert_eq!(state.get().unwrap().running_services, 0);
+  }
+
+  /// The task which holds the guard may end in any way.
+  #[tokio::test]
+  async fn an_owned_guard_gives_the_states_back_after_a_panic() {
+    let state = Arc::new(ActionState::<ServerActionState>::default());
+    let reserve = || {
+      state.clone().update_owned(
+        |state| state.scanning_disk = true,
+        |state| state.scanning_disk = false,
+      )
+    };
+    let guard = reserve().unwrap();
+    assert!(state.get().unwrap().scanning_disk);
+    assert!(reserve().is_err());
+    let task = tokio::spawn(async move {
+      let _guard = guard;
+      panic!("on purpose");
+    });
+    assert!(task.await.is_err());
+    assert!(!state.busy().unwrap());
+    drop(reserve().unwrap());
+    assert!(!state.busy().unwrap());
   }
 }

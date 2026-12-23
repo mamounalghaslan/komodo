@@ -656,6 +656,12 @@ fn push_rotation_log(
         ),
       )
     }
+    ServerKeyRotation::DiskWork(running) => update.push_error_log(
+      "Rotate Server Keys",
+      format!(
+        "{running} is running on this Server, which a rotation would cut off. Nothing changed, the public key is unchanged. Rotate again when it is done."
+      ),
+    ),
   }
 }
 

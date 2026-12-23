@@ -60,7 +60,8 @@ pub fn list_disk_scan_history() {}
 #[response(ListDiskScanHistoryResponse)]
 #[error(mogh_error::Error)]
 pub struct ListDiskScanHistory {
-  /// Id or name. All servers when not given, deleted ones included.
+  /// Id or name. When not given, all servers the user can read. For a
+  /// user who can read every server, that includes the deleted ones.
   pub server: Option<String>,
 }
 

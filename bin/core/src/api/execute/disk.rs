@@ -3,113 +3,136 @@
 use komodo_client::{
   api::execute::{CleanDisk, ScanDisk},
   entities::{
-    permission::PermissionLevel, server::Server, update::Update,
+    disk_scan::DiskScan, permission::PermissionLevel, server::Server,
+    update::Update,
   },
 };
 use mogh_resolver::Resolve;
 use uuid::Uuid;
 
 use crate::{
-  disk,
+  disk::{self, Reservation},
   helpers::{status::bad_request, update::update_update},
   monitor::refresh_server_cache,
   permission::get_check_permissions,
   resource,
-  state::action_states,
 };
 
-use super::ExecuteArgs;
+use super::{ExecuteArgs, ExecuteRequest};
 
-/// Refuses a scan before its Update is stored.
-pub async fn validate_scan(request: &ScanDisk) -> anyhow::Result<()> {
+/// A scan or cleanup which was checked and has its Server reserved.
+pub struct DiskWork {
+  server: Server,
+  reservation: Reservation,
+  kind: Kind,
+}
+
+enum Kind {
+  Scan {
+    run_id: String,
+  },
+  Cleanup {
+    scan: DiskScan,
+    /// The places of the items in the scan's list.
+    selected: Vec<usize>,
+  },
+}
+
+/// Checks a disk scan or cleanup and reserves its Server, before its
+/// Update is stored: of two at the same time, the second is refused
+/// and leaves no failed Update. None for any other request.
+pub async fn reserve(
+  request: &ExecuteRequest,
+) -> anyhow::Result<Option<DiskWork>> {
+  match request {
+    ExecuteRequest::ScanDisk(request) => {
+      let server = resource::get::<Server>(&request.server).await?;
+      reserve_scan(server, request).await.map(Some)
+    }
+    ExecuteRequest::CleanDisk(request) => {
+      let server = resource::get::<Server>(&request.server).await?;
+      reserve_cleanup(server, request).await.map(Some)
+    }
+    _ => Ok(None),
+  }
+}
+
+async fn reserve_scan(
+  server: Server,
+  request: &ScanDisk,
+) -> anyhow::Result<DiskWork> {
   if Uuid::parse_str(&request.run_id).is_err() {
     return Err(bad_request(
       "The 'run_id' of a scan must be a UUID.",
     ));
   }
-  let server = resource::get::<Server>(&request.server).await?;
-  disk::check_idle(&server).await
+  Ok(DiskWork {
+    reservation: disk::reserve_for_scan(&server).await?,
+    server,
+    kind: Kind::Scan {
+      run_id: request.run_id.clone(),
+    },
+  })
 }
 
-/// Refuses a cleanup before its Update is stored.
-pub async fn validate_cleanup(
+async fn reserve_cleanup(
+  server: Server,
   request: &CleanDisk,
-) -> anyhow::Result<()> {
-  let server = resource::get::<Server>(&request.server).await?;
-  disk::check_idle(&server).await?;
-  disk::select(&server, &request.scan_id, &request.items).await?;
-  Ok(())
+) -> anyhow::Result<DiskWork> {
+  // Reserved first: from then on no other scan or cleanup changes
+  // what is selected from.
+  let reservation = disk::reserve_for_cleanup(&server).await?;
+  let (scan, selected) =
+    disk::select(&server, &request.scan_id, &request.items).await?;
+  Ok(DiskWork {
+    server,
+    reservation,
+    kind: Kind::Cleanup { scan, selected },
+  })
 }
 
-impl Resolve<ExecuteArgs> for ScanDisk {
+impl DiskWork {
   #[instrument(
-    "ScanDisk",
+    "DiskWork",
     skip_all,
-    fields(
-      task_id = task_id.to_string(),
-      operator = user.id,
-      update_id = update.id,
-      server = self.server,
-      run_id = self.run_id,
-    )
+    fields(update_id = update.id, server = self.server.id)
   )]
-  async fn resolve(
+  pub async fn run(
     self,
-    ExecuteArgs {
-      user,
-      update,
-      task_id,
-    }: &ExecuteArgs,
-  ) -> mogh_error::Result<Update> {
-    let server = get_check_permissions::<Server>(
-      &self.server,
-      user,
-      PermissionLevel::Execute.into(),
-    )
-    .await?;
-    let state = action_states()
-      .server
-      .get_or_insert_default(&server.id)
-      .await;
-    // Container operations may run meanwhile, and keep their counts.
-    let guard = state.update_custom(
-      |state| state.scanning_disk = true,
-      |state| state.scanning_disk = false,
-      true,
-    )?;
-    let mut update = update.clone();
-    // Sent after setting the action state, which the UI reads then.
+    mut update: Update,
+  ) -> anyhow::Result<Update> {
+    let DiskWork {
+      server,
+      reservation,
+      kind,
+    } = self;
+    // Sent while the Server is reserved, as the UI reads its action
+    // state then.
     update_update(update.clone()).await?;
-
-    disk::scan(&server, self.run_id, &mut update).await;
-
+    match kind {
+      Kind::Scan { run_id } => {
+        disk::scan(&server, run_id, &mut update).await;
+      }
+      Kind::Cleanup { scan, selected } => {
+        disk::clean(&server, &scan, &selected, &mut update).await;
+        // For the lists of containers, images and volumes.
+        refresh_server_cache(&server, true).await;
+      }
+    }
     update.finalize();
-    drop(guard);
+    drop(reservation);
     update_update(update.clone()).await?;
     Ok(update)
   }
 }
 
-impl Resolve<ExecuteArgs> for CleanDisk {
-  #[instrument(
-    "CleanDisk",
-    skip_all,
-    fields(
-      task_id = task_id.to_string(),
-      operator = user.id,
-      update_id = update.id,
-      server = self.server,
-      scan_id = self.scan_id,
-      items = self.items.len(),
-    )
-  )]
+// `/execute` reserves before the Update is stored and runs the
+// [DiskWork] itself. These are for a run from inside Core.
+
+impl Resolve<ExecuteArgs> for ScanDisk {
   async fn resolve(
     self,
-    ExecuteArgs {
-      user,
-      update,
-      task_id,
-    }: &ExecuteArgs,
+    ExecuteArgs { user, update, .. }: &ExecuteArgs,
   ) -> mogh_error::Result<Update> {
     let server = get_check_permissions::<Server>(
       &self.server,
@@ -117,31 +140,23 @@ impl Resolve<ExecuteArgs> for CleanDisk {
       PermissionLevel::Execute.into(),
     )
     .await?;
-    let state = action_states()
-      .server
-      .get_or_insert_default(&server.id)
-      .await;
-    // Container operations may run meanwhile, and keep their counts.
-    let guard = state.update_custom(
-      |state| state.cleaning_disk = true,
-      |state| state.cleaning_disk = false,
-      true,
-    )?;
-    // Again, as a scan or cleanup may have ended since the request was
-    // validated. From here on none can start.
-    let (scan, selected) =
-      disk::select(&server, &self.scan_id, &self.items).await?;
-    let mut update = update.clone();
-    // Sent after setting the action state, which the UI reads then.
-    update_update(update.clone()).await?;
+    let work = reserve_scan(server, &self).await?;
+    Ok(work.run(update.clone()).await?)
+  }
+}
 
-    disk::clean(&server, &scan, &selected, &mut update).await;
-
-    // For the lists of containers, images and volumes.
-    refresh_server_cache(&server, true).await;
-    update.finalize();
-    drop(guard);
-    update_update(update.clone()).await?;
-    Ok(update)
+impl Resolve<ExecuteArgs> for CleanDisk {
+  async fn resolve(
+    self,
+    ExecuteArgs { user, update, .. }: &ExecuteArgs,
+  ) -> mogh_error::Result<Update> {
+    let server = get_check_permissions::<Server>(
+      &self.server,
+      user,
+      PermissionLevel::Execute.into(),
+    )
+    .await?;
+    let work = reserve_cleanup(server, &self).await?;
+    Ok(work.run(update.clone()).await?)
   }
 }

@@ -58,6 +58,8 @@ mod sync;
 mod target;
 
 pub use deployment::spawn_auto_update_deploy;
+use disk::DiskWork;
+
 pub use target::{
   check_execution_target, create_execution_update,
   init_execution_update,
@@ -293,6 +295,10 @@ pub fn inner_handler(
     // An update_id to cancel must exist: 404, not a failed Update.
     action::validate_cancel_action(&request).await?;
 
+    // Last, as it keeps the Server from here on. Given back when it is
+    // dropped, also when anything below fails.
+    let disk_work = disk::reserve(&request).await?;
+
     let update = create_execution_update(target, &user).await?;
 
     // This will be the case for the Batch exections,
@@ -302,14 +308,14 @@ pub fn inner_handler(
     // here either.
     if update.operation == Operation::None {
       return Ok(ExecutionResult::Batch(
-        task(task_id, request, user, update).await?,
+        task(task_id, request, user, update, disk_work).await?,
       ));
     }
 
     spawn_execution_task(
       task_id,
       update.id.clone(),
-      task(task_id, request, user, update.clone()),
+      task(task_id, request, user, update.clone(), disk_work),
     );
 
     Ok(ExecutionResult::Single(update.into()))
@@ -382,6 +388,7 @@ async fn task(
   request: ExecuteRequest,
   user: User,
   update: Update,
+  disk_work: Option<DiskWork>,
 ) -> anyhow::Result<String> {
   let method: ExecuteRequestMethod = (&request).into();
 
@@ -397,19 +404,27 @@ async fn task(
     "EXECUTE REQUEST",
   );
 
-  let res = match request
-    .resolve(&ExecuteArgs {
-      user,
-      update,
-      task_id: id,
+  let res = if let Some(work) = disk_work {
+    work.run(update).await.and_then(|update| {
+      serde_json::to_string(&update)
+        .context("failed to serialize response")
     })
-    .await
-  {
-    Err(e) => Err(e.error),
-    Ok(JsonString::Err(e)) => Err(
-      anyhow::Error::from(e).context("failed to serialize response"),
-    ),
-    Ok(JsonString::Ok(res)) => Ok(res),
+  } else {
+    match request
+      .resolve(&ExecuteArgs {
+        user,
+        update,
+        task_id: id,
+      })
+      .await
+    {
+      Err(e) => Err(e.error),
+      Ok(JsonString::Err(e)) => Err(
+        anyhow::Error::from(e)
+          .context("failed to serialize response"),
+      ),
+      Ok(JsonString::Ok(res)) => Ok(res),
+    }
   };
 
   if let Err(e) = &res {
@@ -468,25 +483,14 @@ where
 /// inside the resolver only fails the Update the caller already has,
 /// so its status never reaches the caller. The resolvers keep their
 /// own checks. Covers SendAlert without an Alerter to send to (`403` /
-/// `400`), the executions which don't exist in Swarm mode (`400`), and
-/// a disk scan or cleanup of a busy Server (`409`) or of items which
-/// can't be deleted (`400`).
+/// `400`) and the executions which don't exist in Swarm mode (`400`).
 pub async fn validate_request(
   request: &ExecuteRequest,
   user: &User,
 ) -> anyhow::Result<()> {
-  match request {
-    ExecuteRequest::SendAlert(request) => {
-      alerter::send_alert_targets(request, user).await?;
-      return Ok(());
-    }
-    ExecuteRequest::ScanDisk(request) => {
-      return disk::validate_scan(request).await;
-    }
-    ExecuteRequest::CleanDisk(request) => {
-      return disk::validate_cleanup(request).await;
-    }
-    _ => {}
+  if let ExecuteRequest::SendAlert(request) = request {
+    alerter::send_alert_targets(request, user).await?;
+    return Ok(());
   }
   let Some((target, refusal)) = swarm_mode_refusal(request) else {
     return Ok(());

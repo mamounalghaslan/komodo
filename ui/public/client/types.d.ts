@@ -10283,7 +10283,10 @@ export interface ListDeployments {
  * measured. Response: [ListDiskScanHistoryResponse].
  */
 export interface ListDiskScanHistory {
-    /** Id or name. All servers when not given, deleted ones included. */
+    /**
+     * Id or name. When not given, all servers the user can read. For a
+     * user who can read every server, that includes the deleted ones.
+     */
     server?: string;
 }
 /** List actions matching optional query. Response: [ListFullActionsResponse]. */

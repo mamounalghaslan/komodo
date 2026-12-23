@@ -862,7 +862,9 @@ mod tests {
       (
         "DiskScan",
         specs(declared_indexes::<DiskScan>()),
-        &["server_id_1_started_at_-1"],
+        &[
+          "server_id_1_started_at_-1_run_id_1_totals.bytes_1_error_1",
+        ],
       ),
       (
         "LoginProvider",

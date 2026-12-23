@@ -550,9 +550,9 @@ impl Resolve<ExecuteArgs> for RotateAllServerKeys {
 /// RotateAllServerKeys: a line of `log`, or an error log of `update`
 /// for a rotation which failed. A key which isn't rotated (given
 /// inline, a key file Periphery can't rotate where it is, eg. a
-/// read-only secret mount, or a Periphery before v2.4) is a skip
-/// with why, never a failure: the daily rotation
-/// job asks again every day.
+/// read-only secret mount, a Periphery before v2.4, or a Server whose
+/// disk is being scanned or cleaned up) is a skip with why, never a
+/// failure: the daily rotation job asks again every day.
 fn record_server_key_rotation(
   update: &mut Update,
   log: &mut String,
@@ -581,6 +581,13 @@ fn record_server_key_rotation(
       let _ = write!(
         log,
         "\nSkipping {}: Periphery Before v2.4 ⚙️ It can't rotate its keys ({known}). Update Periphery to v2.4 or newer",
+        bold(name)
+      );
+    }
+    Ok(ServerKeyRotation::DiskWork(running)) => {
+      let _ = write!(
+        log,
+        "\nSkipping {}: {running} is running on it ⚙️",
         bold(name)
       );
     }

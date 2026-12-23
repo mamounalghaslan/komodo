@@ -13,10 +13,13 @@ use encoding::{
   EncodedJsonMessage, EncodedResponse, Response, WithChannel,
 };
 use komodo_client::{
-  api::{execute, read},
+  api::{execute, read, write},
   entities::{
     Operation,
-    server::{Server, ServerConfig},
+    server::{
+      PartialServerConfig, Server, ServerActionState, ServerConfig,
+      ServerState,
+    },
     update::UpdateStatus,
     user::{User, system_user},
   },
@@ -32,12 +35,17 @@ use crate::{
   api::{
     execute::{ExecuteRequest, ExecutionResult, inner_handler},
     read::ReadArgs,
+    write::WriteArgs,
   },
   connection::{PeripheryConnection, PeripheryConnectionArgs},
   helpers::{
     status::marked_status, update::poll_update_until_complete,
   },
-  state::{db_client, init_test_db_client},
+  resource::{self, ServerKeyRotation},
+  state::{
+    CachedServerStatus, db_client, init_test_db_client,
+    server_status_cache,
+  },
 };
 
 use super::*;
@@ -522,7 +530,9 @@ async fn a_second_scan_is_refused_while_one_runs() {
     let e = run(request).await.err().unwrap();
     assert_eq!(e.status, StatusCode::CONFLICT, "{:#}", e.error);
     assert!(
-      e.error.to_string().contains("A disk scan is running"),
+      e.error
+        .to_string()
+        .contains("A disk scan is already running on web-1"),
       "{:#}",
       e.error
     );
@@ -538,6 +548,179 @@ async fn a_second_scan_is_refused_while_one_runs() {
   // Free for the next one.
   agent.will(Answer::Ok(found()));
   assert!(run(scan_request(&server)).await.unwrap().success);
+}
+
+async fn action_state(server: &Server) -> ServerActionState {
+  action_states()
+    .server
+    .get_or_insert_default(&server.id)
+    .await
+    .get()
+    .unwrap()
+}
+
+/// A double click: the second gets the 409 and leaves no Update.
+#[tokio::test]
+#[ignore = "needs a throwaway MongoDB at KOMODO_TEST_MONGO_URI"]
+async fn of_two_requests_at_once_one_is_refused() {
+  let (server, agent, mut scan) =
+    scanned_server("disk_at_once").await;
+  for _ in 0..5 {
+    let items = [(DiskItemKind::Image, "i1")];
+    for cleanup in [false, true] {
+      let second = if cleanup {
+        clean_request(&server, &scan.id, &items)
+      } else {
+        scan_request(&server)
+      };
+      let asked = agent.asked().len();
+      let updates = stored_updates().await;
+      agent.will(Answer::Ok(found()));
+      // The first still runs when the second comes.
+      *agent.hold.lock().unwrap() = true;
+      let (first, second) =
+        tokio::join!(start(scan_request(&server)), start(second));
+      let (started, refused) = match (first, second) {
+        (Ok(update), Err(e)) => (update, e),
+        // The cleanup may be the one which was first.
+        (Err(e), Ok(update)) => (update, e),
+        (first, second) => panic!(
+          "not one of them was refused: {:?} | {:?}",
+          first.map(|u| u.id).map_err(|e| e.error),
+          second.map(|u| u.id).map_err(|e| e.error),
+        ),
+      };
+      *agent.hold.lock().unwrap() = false;
+      assert_eq!(refused.status, StatusCode::CONFLICT);
+      poll_update_until_complete(&started.id).await.unwrap();
+      assert_eq!(stored_updates().await, updates + 1);
+      assert_eq!(agent.asked().len(), asked + 1);
+      scan = latest().await.remove(0);
+    }
+  }
+}
+
+/// Every refusal gives the server back.
+#[tokio::test]
+#[ignore = "needs a throwaway MongoDB at KOMODO_TEST_MONGO_URI"]
+async fn a_refused_cleanup_leaves_the_server_free() {
+  let (server, _agent, scan) = scanned_server("disk_free").await;
+  for items in [vec![], vec![(DiskItemKind::Image, "other")]] {
+    let request = clean_request(&server, &scan.id, &items);
+    assert!(run(request).await.is_err());
+    assert!(!action_state(&server).await.cleaning_disk);
+  }
+}
+
+#[tokio::test]
+#[ignore = "needs a throwaway MongoDB at KOMODO_TEST_MONGO_URI"]
+async fn a_running_cleanup_keeps_the_server_for_itself() {
+  let (server, agent, scan) =
+    scanned_server("disk_cleanup_runs").await;
+  let clean =
+    clean_request(&server, &scan.id, &[(DiskItemKind::Image, "i1")]);
+  *agent.hold.lock().unwrap() = true;
+  let running = start(clean.clone()).await.unwrap();
+  while agent.asked().len() < 2 {
+    tokio::time::sleep(Duration::from_millis(10)).await;
+  }
+  assert!(action_state(&server).await.cleaning_disk);
+  let updates = stored_updates().await;
+  for request in [scan_request(&server), clean] {
+    let e = run(request).await.err().unwrap();
+    assert_eq!(e.status, StatusCode::CONFLICT);
+    assert_eq!(
+      e.error.to_string(),
+      "A disk cleanup is already running on web-1. Try again when it is done."
+    );
+  }
+  assert_eq!(stored_updates().await, updates);
+  assert_eq!(agent.asked().len(), 2);
+  assert!(save_region(&server).await.is_err());
+  assert!(
+    resource::delete::<Server>(&server.id, &admin())
+      .await
+      .is_err()
+  );
+  assert_eq!(
+    resource::rotate_server_keys(&server).await.unwrap(),
+    ServerKeyRotation::DiskWork("A disk cleanup")
+  );
+
+  agent.will(Answer::Ok(json!({
+    "results": [{ "kind": "Image", "id": "i1", "outcome": "Deleted" }],
+  })));
+  *agent.hold.lock().unwrap() = false;
+  let update = poll_update_until_complete(&running.id).await.unwrap();
+  assert!(update.success, "{}", text(&update));
+  assert!(!action_state(&server).await.cleaning_disk);
+  save_region(&server).await.unwrap();
+}
+
+async fn save_region(server: &Server) -> anyhow::Result<Server> {
+  let config = PartialServerConfig {
+    region: Some(ObjectId::new().to_hex()),
+    ..Default::default()
+  };
+  resource::update::<Server>(&server.id, config, &admin()).await
+}
+
+/// A scan only reads. But a rotation would end the connection it
+/// answers on, and a deleted server has nobody to ask.
+#[tokio::test]
+#[ignore = "needs a throwaway MongoDB at KOMODO_TEST_MONGO_URI"]
+async fn settings_can_be_saved_during_a_scan() {
+  let (server, agent, _) = scanned_server("disk_scan_runs").await;
+  *agent.hold.lock().unwrap() = true;
+  let running = start(scan_request(&server)).await.unwrap();
+  while agent.asked().len() < 2 {
+    tokio::time::sleep(Duration::from_millis(10)).await;
+  }
+  save_region(&server).await.unwrap();
+  assert!(action_state(&server).await.scanning_disk);
+  assert!(
+    resource::delete::<Server>(&server.id, &admin())
+      .await
+      .is_err()
+  );
+
+  server_status_cache()
+    .insert(
+      server.id.clone(),
+      CachedServerStatus {
+        id: server.id.clone(),
+        state: ServerState::Ok,
+        ..Default::default()
+      }
+      .into(),
+    )
+    .await;
+  let rotation = run(ExecuteRequest::RotateAllServerKeys(
+    execute::RotateAllServerKeys {},
+  ))
+  .await
+  .unwrap();
+  let log = text(&rotation);
+  assert!(rotation.success, "{log}");
+  assert!(log.contains("A disk scan is running on it"), "{log}");
+  let args = WriteArgs {
+    user: admin(),
+    authenticated_at: None,
+  };
+  let rotation = write::RotateServerKeys {
+    server: server.id.clone(),
+  }
+  .resolve(&args)
+  .await
+  .unwrap_or_else(|e| panic!("{:#}", e.error));
+  assert!(!rotation.success);
+  let log = text(&rotation);
+  assert!(log.contains("A disk scan is running"), "{log}");
+
+  agent.will(Answer::Ok(found()));
+  *agent.hold.lock().unwrap() = false;
+  let update = poll_update_until_complete(&running.id).await.unwrap();
+  assert!(update.success, "{}", text(&update));
 }
 
 #[tokio::test]
@@ -689,6 +872,116 @@ async fn an_old_agent_gets_a_clear_message() {
     update.logs[0].stderr,
     "Update this server's agent to clean up its disk."
   );
+}
+
+/// These don't answer what they don't know, so they aren't asked.
+#[tokio::test]
+#[ignore = "needs a throwaway MongoDB at KOMODO_TEST_MONGO_URI"]
+async fn an_agent_before_2_4_gets_the_same_message() {
+  let (server, agent, scan) = scanned_server("disk_older").await;
+  periphery_connections()
+    .get(&server.id)
+    .await
+    .unwrap()
+    .set_before_v2_4(Some(true));
+  let asked = agent.asked().len();
+  let update = run(scan_request(&server)).await.unwrap();
+  assert!(!update.success);
+  assert!(
+    text(&update)
+      .contains("Update this server's agent to scan its disk."),
+    "{}",
+    text(&update)
+  );
+  let update = run(clean_request(
+    &server,
+    &scan.id,
+    &[(DiskItemKind::Image, "i1")],
+  ))
+  .await
+  .unwrap();
+  assert_eq!(
+    update.logs[0].stderr,
+    "Update this server's agent to clean up its disk."
+  );
+  assert_eq!(agent.asked().len(), asked);
+}
+
+/// Eg. written by a later version with a new kind of item.
+#[tokio::test]
+#[ignore = "needs a throwaway MongoDB at KOMODO_TEST_MONGO_URI"]
+async fn an_unreadable_scan_does_not_hide_the_others() {
+  use database::bson::Document;
+  let (first, _agent, good) = scanned_server("disk_unreadable").await;
+  let second = server("web-2").await;
+  let unreadable = |server: &Server, started_at: i64| {
+    doc! {
+      "server_id": &server.id,
+      "started_at": started_at,
+      "items": [{ "kind": "Added later", "id": "a" }],
+    }
+  };
+  db_client()
+    .disk_scans
+    .clone_with_type::<Document>()
+    .insert_many([
+      unreadable(&first, good.started_at + 1),
+      unreadable(&first, good.started_at + 2),
+      unreadable(&second, 5),
+    ])
+    .await
+    .unwrap();
+  assert_eq!(latest().await, [good]);
+}
+
+/// The documents can be megabytes, and there is one for every scan
+/// ever made.
+#[tokio::test]
+#[ignore = "needs a throwaway MongoDB at KOMODO_TEST_MONGO_URI"]
+async fn the_history_reads_no_document() {
+  init("disk_history_plan").await;
+  let scans = (0..300).map(|i| DiskScan {
+    server_id: format!("s{}", i % 3),
+    run_id: RUN.to_string(),
+    started_at: i,
+    error: (i % 5 == 0).then(|| String::from("failed")),
+    totals: DiskTotals {
+      bytes: i,
+      ..Default::default()
+    },
+    ..Default::default()
+  });
+  db_client().disk_scans.insert_many(scans).await.unwrap();
+  for (servers, keys) in
+    [(None, 300), (Some(vec![String::from("s1")]), 100)]
+  {
+    let (filter, projection) = store::history_query(servers.clone());
+    let explain = db_client()
+      .db
+      .run_command(doc! {
+        "explain": {
+          "find": "DiskScan",
+          "filter": filter,
+          "projection": projection,
+        },
+        "verbosity": "executionStats",
+      })
+      .await
+      .unwrap();
+    let stats = explain.get_document("executionStats").unwrap();
+    assert_eq!(stats.get_i32("nReturned").unwrap(), keys);
+    assert_eq!(
+      stats.get_i32("totalDocsExamined").unwrap(),
+      0,
+      "{explain}"
+    );
+    let points = store::history(servers).await.unwrap();
+    assert_eq!(points.len() as i32, keys * 4 / 5);
+    assert!(points.is_sorted_by_key(|point| point.started_at));
+    assert!(points.iter().all(|point| {
+      point.bytes == point.started_at && point.run_id == RUN
+    }));
+  }
 }
 
 /// MongoDB stores no document over 16 MB.

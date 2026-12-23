@@ -175,8 +175,10 @@ impl DiskTotals {
   feature = "mongo",
   derive(mongo_indexed::derive::MongoIndexed)
 )]
-// The scans of a server, latest first.
-#[cfg_attr(feature = "mongo", doc_index({ "server_id": 1, "started_at": -1 }))]
+// The scans of a server, latest first. The fields after these are for
+// the chart of all scans, which reads the index alone: the documents
+// can be megabytes each.
+#[cfg_attr(feature = "mongo", doc_index({ "server_id": 1, "started_at": -1, "run_id": 1, "totals.bytes": 1, "error": 1 }))]
 pub struct DiskScan {
   /// The Mongo ID of the scan.
   /// This field is de/serialized from/to JSON as

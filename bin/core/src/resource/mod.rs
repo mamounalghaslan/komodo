@@ -108,7 +108,8 @@ pub use repo::{
 };
 pub use server::{
   PeripheryKey, ServerKeyRotation, check_key_free, key_pin_lock,
-  key_taken, lock_key_rotation, may_name_server, pins_post_quantum,
+  key_taken, lock_key_rotation, may_name_server,
+  periphery_before_v2_4, pins_post_quantum,
   promote_pending_public_key, rotate_server_keys, server_with_key,
   update_server_key, update_server_public_key,
 };
@@ -189,6 +190,13 @@ pub trait KomodoResource {
 
   #[allow(clippy::ptr_arg)]
   async fn busy(id: &String) -> anyhow::Result<bool>;
+
+  /// Whether what runs on the resource refuses a change of its
+  /// config.
+  #[allow(clippy::ptr_arg)]
+  async fn busy_for_update(id: &String) -> anyhow::Result<bool> {
+    Self::busy(id).await
+  }
 
   /// Some resource types have restrictions on the allowed formatting for names.
   /// Stacks, Builds, and Deployments all require names to be "docker compatible",
@@ -981,7 +989,7 @@ pub async fn update<T: KomodoResource>(
   )
   .await?;
 
-  if T::busy(&resource.id).await? {
+  if T::busy_for_update(&resource.id).await? {
     return Err(busy::<T>());
   }
 

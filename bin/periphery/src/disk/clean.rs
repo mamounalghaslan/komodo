@@ -16,9 +16,9 @@ use reqwest::{Method, StatusCode};
 use serde::Deserialize;
 
 use super::{
-  DockerApi, DockerInfo,
+  DockerApi, DockerInfo, RUNNING,
   classify::{BUILD_CACHE_ID, image_users, is_in_use, volume_users},
-  current_docker_disk, docker_host, is_image_reference,
+  current_docker_disk, docker_host, is_image_reference, run_alone,
   usage::{RawVolume, bare_id, parse_build_cache, unix_ms},
 };
 
@@ -36,6 +36,7 @@ const NOT_CONFIRMED: &str =
 pub async fn clean(
   items: Vec<CleanItem>,
 ) -> anyhow::Result<CleanDiskResponse> {
+  let _alone = run_alone(&RUNNING)?;
   clean_host(&docker_host()?, items).await
 }
 
