@@ -194,6 +194,17 @@ pub fn parse_usage(json: &[u8]) -> anyhow::Result<RawUsage> {
   })
 }
 
+/// Reads the build cache of an answer of `GET /system/df`, which may
+/// leave out the rest.
+pub fn parse_build_cache(
+  json: &[u8],
+) -> anyhow::Result<Vec<RawBuildCache>> {
+  let mut answer: Map<String, Value> =
+    serde_json::from_slice(json)
+      .context("Failed to read Docker's disk usage")?;
+  objects(&mut answer, "BuildCacheUsage", "BuildCache")
+}
+
 /// The objects of one kind: `new` holds them in the format of API
 /// 1.52 and later, `old` in the one before. An answer with neither is
 /// an error, as "nothing found" would be wrong.

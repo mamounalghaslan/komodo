@@ -23,6 +23,8 @@ pub const BUILD_CACHE_ID: &str = "build-cache";
 pub struct ContainerDetail {
   pub id: String,
   pub name: String,
+  /// Empty when Docker doesn't tell, eg. for a container of Podman
+  /// which has none.
   pub image_id: String,
   /// As Docker writes it, eg. `running`.
   pub state: String,
@@ -103,13 +105,71 @@ pub fn is_stopped(state: &str) -> bool {
   matches!(state, "exited" | "dead" | "created")
 }
 
-/// The containers which use an image, in any state. The image is
-/// unused when none of them [is_in_use].
+/// Whether Docker doesn't tell which image the container was created
+/// from. It could be any.
+fn has_unknown_image(container: &ContainerDetail) -> bool {
+  container.image_id.is_empty()
+}
+
+/// Whether the container needs a mounted image, but maybe not the one
+/// its text means now.
+fn has_unsure_mount(container: &ContainerDetail) -> bool {
+  is_in_use(container)
+    && container
+      .mounted_images
+      .iter()
+      .any(|mounted| !mounted.certain)
+}
+
+/// Whether a scan must leave out the image. Unlike for a cleanup,
+/// stopped containers don't count: they can be deleted with it.
+pub fn is_image_in_use(
+  id: &str,
+  tags: &[String],
+  containers: &[ContainerDetail],
+) -> bool {
+  image_users(id, tags, containers).any(|container| {
+    is_in_use(container) || has_unknown_image(container)
+  })
+}
+
+/// Tells the admin why no image is listed, if that is because of
+/// containers which may use any of them.
+pub fn image_notes(containers: &[ContainerDetail]) -> Vec<String> {
+  let note = |unsure: fn(&ContainerDetail) -> bool, why: &str| {
+    let names = containers
+      .iter()
+      .filter(|container| unsure(container))
+      .map(|container| container.name.as_str())
+      .collect::<Vec<_>>();
+    (!names.is_empty()).then(|| {
+      format!(
+        "Images are left out, because {why}: {}",
+        names.join(", ")
+      )
+    })
+  };
+  [
+    note(
+      has_unknown_image,
+      "Docker doesn't tell which image these containers use",
+    ),
+    note(
+      has_unsure_mount,
+      "these containers have an image mounted by a name which may mean another one by now",
+    ),
+  ]
+  .into_iter()
+  .flatten()
+  .collect()
+}
+
+/// The containers which use an image, in any state.
 ///
-/// A container in use which mounts an image, but maybe not the one its
-/// text means now, counts as a user of every image. Of an untagged
-/// image it always does: that is what a moved tag leaves behind, and
-/// Docker deletes it even while it is mounted.
+/// One which may use any image counts as a user of each. Of an untagged
+/// image, so does one in use with any image mounted: that is what a
+/// moved tag leaves behind, and Docker deletes it even while it is
+/// mounted.
 pub fn image_users<'a>(
   id: &'a str,
   tags: &'a [String],
@@ -119,10 +179,12 @@ pub fn image_users<'a>(
   let untagged = !tags.iter().any(|tag| !tag.contains(['@', '<']));
   containers.iter().filter(move |container| {
     // By id, as the container may have been started from another tag.
-    bare_id(&container.image_id) == bare_id(id)
+    has_unknown_image(container)
+      || has_unsure_mount(container)
+      || bare_id(&container.image_id) == bare_id(id)
       || container.mounted_images.iter().any(|mounted| {
         mounted.id.as_deref().map(bare_id) == Some(bare_id(id))
-          || (is_in_use(container) && (untagged || !mounted.certain))
+          || (untagged && is_in_use(container))
       })
   })
 }
@@ -192,7 +254,7 @@ pub fn waste(
   for mut image in usage.images {
     let users = image_users(&image.id, &image.repo_tags, containers)
       .collect::<Vec<_>>();
-    if users.iter().any(|container| is_in_use(container)) {
+    if is_image_in_use(&image.id, &image.repo_tags, containers) {
       continue;
     }
     let blocked_by =

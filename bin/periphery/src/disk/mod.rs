@@ -28,8 +28,8 @@ pub mod clean;
 pub mod usage;
 
 use classify::{
-  ContainerDetail, MountedImage, image_users, is_in_use, is_stopped,
-  seconds_to_ms, waste,
+  ContainerDetail, MountedImage, image_notes, is_image_in_use,
+  is_stopped, seconds_to_ms, waste,
 };
 use usage::{RawContainer, RawMount, bare_id, disk_usage, unix_ms};
 
@@ -69,8 +69,7 @@ async fn scan_host(host: &str) -> anyhow::Result<ScanDiskResponse> {
     .images
     .iter()
     .filter(|image| {
-      !image_users(&image.id, &image.repo_tags, &containers)
-        .any(is_in_use)
+      !is_image_in_use(&image.id, &image.repo_tags, &containers)
     })
     .map(|image| image.id.clone())
     .collect::<Vec<_>>();
@@ -83,6 +82,11 @@ async fn scan_host(host: &str) -> anyhow::Result<ScanDiskResponse> {
     }
   }
 
+  let notes = if usage.images.is_empty() {
+    Vec::new()
+  } else {
+    image_notes(&containers)
+  };
   let mut items = waste(usage, &containers, &origins);
   for item in &mut items {
     if item.kind == DiskItemKind::Image {
@@ -92,7 +96,7 @@ async fn scan_host(host: &str) -> anyhow::Result<ScanDiskResponse> {
 
   let info: DockerInfo = api.get("/info").await?;
   let disk = current_docker_disk(host, &info.docker_root_dir).await;
-  Ok(ScanDiskResponse { disk, items })
+  Ok(ScanDiskResponse { disk, items, notes })
 }
 
 /// The origin of each image, and the registry of a pulled one. The
@@ -242,8 +246,9 @@ impl DockerApi {
   /// one stopped is only there with `stop_times`: it takes an
   /// inspection of each.
   ///
-  /// What each uses is known, or this is an error: a container whose
-  /// volumes aren't known must not make them look unused.
+  /// The volumes each uses are known, or this is an error: they must
+  /// not look unused. An image which isn't known is left empty, and
+  /// [classify::image_users] takes that for any image.
   pub async fn containers(
     &self,
     stop_times: bool,
@@ -304,12 +309,6 @@ impl DockerApi {
         container.id
       )
     })?;
-    if container.image_id.is_empty() {
-      return Err(anyhow!(
-        "Docker doesn't tell which image container {} uses",
-        container.id
-      ));
-    }
     let mut mounted_images = Vec::new();
     for reference in mounts.iter().filter_map(RawMount::image) {
       mounted_images.push(
@@ -714,11 +713,11 @@ mod tests {
   }
 
   #[tokio::test]
-  async fn a_container_whose_use_stays_unknown_fails_the_scan() {
+  async fn a_container_whose_volumes_stay_unknown_fails_the_scan() {
     for (image, mounts) in [
       ("sha256:app", Value::Null),
       ("sha256:app", json!([{ "Type": "volume" }])),
-      ("", json!([])),
+      ("", Value::Null),
     ] {
       let docker = FakeDocker::start(move |request, _| {
         if request == "GET /containers/db/json" {
@@ -734,6 +733,69 @@ mod tests {
       let error = scan_host(&docker.host).await.unwrap_err();
       assert!(format!("{error:#}").contains("container db"));
     }
+  }
+
+  /// Podman's pods and `--rootfs` have containers without an image.
+  #[tokio::test]
+  async fn a_container_with_an_unknown_image_hides_only_the_images() {
+    for state in ["running", "exited"] {
+      let docker = FakeDocker::start(move |request, _| {
+        if request == "GET /containers/pod/json" {
+          return Some(json!({ "Image": "", "Mounts": [],
+            "State": { "Status": state } }));
+        }
+        let listed = json!([{ "Id": "pod", "Names": ["/my-pod"],
+          "ImageID": "", "State": state, "Mounts": [] }]);
+        one_of_each(request, listed)
+      })
+      .await;
+      let scan = scan_host(&docker.host).await.unwrap();
+      assert_eq!(
+        scan.notes,
+        [
+          "Images are left out, because Docker doesn't tell which image these containers use: my-pod"
+        ]
+      );
+      let mut expected =
+        vec![(DiskItemKind::Volume, "data".to_string())];
+      if state == "exited" {
+        expected
+          .insert(0, (DiskItemKind::Container, "pod".to_string()));
+      }
+      assert_eq!(found(scan), expected);
+    }
+  }
+
+  #[tokio::test]
+  async fn a_moved_tag_of_a_mounted_image_is_noted() {
+    let scan = |state: &'static str, reference: &'static str| async move {
+      let docker = FakeDocker::start(move |request, _| {
+        let listed = json!([{ "Id": "web", "Names": ["/web"],
+          "ImageID": "sha256:other", "State": state,
+          "Mounts": [{ "Type": "image", "Name": reference }] }]);
+        if request == "GET /containers/web/json" {
+          return Some(json!({ "State": { "Status": state } }));
+        }
+        one_of_each(request, listed)
+      })
+      .await;
+      scan_host(&docker.host).await.unwrap()
+    };
+    let moved = scan("running", "model:gone").await;
+    assert_eq!(
+      moved.notes,
+      [
+        "Images are left out, because these containers have an image mounted by a name which may mean another one by now: web"
+      ]
+    );
+    let image = (DiskItemKind::Image, "sha256:app".to_string());
+    assert!(!found(moved).contains(&image));
+    // Nothing is left out, so nothing is said.
+    let stopped = scan("exited", "model:gone").await;
+    assert_eq!(stopped.notes, [""; 0]);
+    assert!(found(stopped).contains(&image));
+    let used = scan("running", "sha256:app").await;
+    assert_eq!(used.notes, [""; 0]);
   }
 
   /// The user's own text is all Docker keeps of an image mount.
@@ -780,7 +842,7 @@ mod tests {
           let uses = |id: &str| {
             let tags = ["some:1".to_string()];
             let id = format!("sha256:{id}");
-            image_users(&id, &tags, &containers).any(is_in_use)
+            is_image_in_use(&id, &tags, &containers)
           };
           (uses(&"a".repeat(64)), uses(&"b".repeat(64)))
         }

@@ -5,7 +5,7 @@
 //! Whatever can't be checked is not deleted. Docker is never told to
 //! force anything: what it refuses stays.
 
-use std::{cmp::Reverse, time::Duration};
+use std::{cmp::Reverse, collections::BTreeSet, time::Duration};
 
 use anyhow::{Context, anyhow};
 use komodo_client::entities::disk_scan::DiskItemKind;
@@ -19,12 +19,18 @@ use super::{
   DockerApi, DockerInfo,
   classify::{BUILD_CACHE_ID, image_users, is_in_use, volume_users},
   current_docker_disk, docker_host, is_image_reference,
-  usage::{RawVolume, bare_id, unix_ms},
+  usage::{RawVolume, bare_id, parse_build_cache, unix_ms},
 };
 
 /// Deleting a big image or the build cache can take minutes. This
 /// only ends a request which hangs.
 const ANSWER_LIMIT: Duration = Duration::from_secs(10 * 60);
+/// How often an image is checked again because its tags changed during
+/// the check.
+const RESTARTS: usize = 5;
+/// Added when Docker didn't answer to a deletion.
+const NOT_CONFIRMED: &str =
+  "Docker didn't confirm it, it may still delete it";
 
 /// Deletes from the Docker which the agent monitors.
 pub async fn clean(
@@ -78,6 +84,7 @@ async fn clean_with(
   });
   let mut results = Vec::with_capacity(items.len());
   for item in items {
+    let mut removed_tags = Vec::new();
     let outcome = if !is_id(item.kind, &item.id) {
       CleanOutcome::Failed {
         error: format!("'{}' is not an id of a scan", item.id),
@@ -89,16 +96,21 @@ async fn clean_with(
         ),
       }
     } else {
-      delete_if_unused(api, &item).await.unwrap_or_else(|error| {
-        let text = format!("{error:#}");
-        if is_no_answer(&error) {
-          stopped = Some(text.clone());
-        }
-        CleanOutcome::Failed { error: text }
-      })
+      delete_if_unused(api, &item, &mut removed_tags)
+        .await
+        .unwrap_or_else(|error| {
+          let text = format!("{error:#}");
+          if is_no_answer(&error) {
+            stopped = Some(text.clone());
+          }
+          CleanOutcome::Failed { error: text }
+        })
     };
+    if outcome == CleanOutcome::Deleted {
+      removed_tags.clear();
+    }
     tracing::info!(
-      "Disk cleanup | {:?} {} | {outcome:?}",
+      "Disk cleanup | {:?} {} | {outcome:?} | tags removed: {removed_tags:?}",
       item.kind,
       item.id
     );
@@ -106,6 +118,7 @@ async fn clean_with(
       kind: item.kind,
       id: item.id,
       outcome,
+      removed_tags,
     });
   }
 
@@ -143,13 +156,24 @@ fn is_id(kind: DiskItemKind, id: &str) -> bool {
   }
 }
 
+/// `removed_tags` gets the tags an image lost, whatever happens to
+/// the image then.
 async fn delete_if_unused(
   api: &DockerApi,
   item: &CleanItem,
+  removed_tags: &mut Vec<String>,
 ) -> anyhow::Result<CleanOutcome> {
   match item.kind {
     DiskItemKind::Container => clean_container(api, &item.id).await,
-    DiskItemKind::Image => clean_image(api, &item.id).await,
+    DiskItemKind::Image => {
+      match clean_image(api, item, removed_tags).await? {
+        // It was there when its first tag was removed.
+        CleanOutcome::AlreadyGone if !removed_tags.is_empty() => {
+          Ok(CleanOutcome::Deleted)
+        }
+        outcome => Ok(outcome),
+      }
+    }
     DiskItemKind::Volume | DiskItemKind::CiCache => {
       clean_volume(api, &item.id, item.created_at).await
     }
@@ -173,54 +197,40 @@ async fn clean_container(
     });
   }
   // `v` would delete its volumes without a name too.
-  delete(api, &format!("/containers/{id}?force=false&v=false")).await
-}
-
-async fn clean_image(
-  api: &DockerApi,
-  id: &str,
-) -> anyhow::Result<CleanOutcome> {
-  let mut removed = Vec::new();
-  let result = delete_image(api, id, &mut removed).await;
-  if removed.is_empty() {
-    return result;
-  }
-  // The image may have stayed without its tags.
-  let removed =
-    format!("these tags are already removed: {}", removed.join(", "));
-  match result {
-    Ok(CleanOutcome::InUse { by }) => Ok(CleanOutcome::InUse {
-      by: format!("{by} ({removed})"),
-    }),
-    // It was there when its first tag was removed.
-    Ok(CleanOutcome::AlreadyGone) => Ok(CleanOutcome::Deleted),
-    Err(error) => Err(error.context(removed)),
-    result => result,
-  }
+  let path = format!("/containers/{id}?force=false&v=false");
+  Ok(deleted_or_gone(delete(api, &path).await?))
 }
 
 /// Removes the tags one by one, and with the last one the image.
+///
 /// Docker itself only protects the last tag of an image in use, so all
-/// is checked again before each. `removed` gets the removed tags.
-async fn delete_image(
+/// is checked again before each. It also can't be asked to remove a
+/// tag only from this image: the tag may move to another one, which a
+/// build or a pull does. So that is what is checked last.
+async fn clean_image(
   api: &DockerApi,
-  id: &str,
-  removed: &mut Vec<String>,
+  item: &CleanItem,
+  removed_tags: &mut Vec<String>,
 ) -> anyhow::Result<CleanOutcome> {
-  let path = format!("/images/{id}/json");
-  // The tags it had at last. An untagged image counts as used more
-  // easily, which this must not cause half way.
-  let mut tags = Vec::new();
-  let mut tried = Vec::new();
-  loop {
-    let Some(image) = api.find::<TaggedImage>(&path).await? else {
+  let id = item.id.as_str();
+  let mut restarts = 0;
+  while restarts <= RESTARTS {
+    let Some(image) = find_image(api, id).await? else {
       return Ok(CleanOutcome::AlreadyGone);
     };
     if bare_id(&image.id) != bare_id(id) {
       return Err(anyhow!("Docker answered with image {}", image.id));
     }
-    let mut references = image.references();
-    if tried.is_empty() && !references.is_empty() {
+    let names = image.names();
+    // Someone gave it a tag since the scan, or gave one back. A digest
+    // is no tag, and the scan doesn't have it.
+    if names.iter().any(|name| {
+      removed_tags.contains(name)
+        || !(name.contains('@') || item.tags.contains(name))
+    }) {
+      return Ok(CleanOutcome::Changed);
+    }
+    if removed_tags.is_empty() && !names.is_empty() {
       // Docker would remove the tags, but keep the image.
       let images: Vec<ListedImage> =
         api.get("/images/json?all=1").await?;
@@ -233,31 +243,79 @@ async fn delete_image(
         ));
       }
     }
-    if let Some(repo_tags) =
-      image.repo_tags.filter(|tags| !tags.is_empty())
-    {
-      tags = repo_tags;
-    }
     let containers = api.containers(false).await?;
+    // With the removed tags: an untagged image counts as used more
+    // easily, which this must not cause half way.
+    let tags = [names.as_slice(), removed_tags.as_slice()].concat();
     // Stopped ones too: Docker keeps the image for them.
     if let Some(user) = image_users(id, &tags, &containers).next() {
       return Ok(CleanOutcome::InUse {
         by: user.name.clone(),
       });
     }
-    references.retain(|reference| !tried.contains(reference));
-    let Some(reference) = references.into_iter().next() else {
-      return delete(api, &format!("/images/{id}?force=false")).await;
+    let name = names.first().map_or(id, String::as_str);
+    if !is_image_reference(name) {
+      return Err(anyhow!("Can't remove its tag '{name}'"));
+    }
+    if !find_image(api, name).await?.is_some_and(|now| {
+      bare_id(&now.id) == bare_id(id) && now.names() == names
+    }) {
+      restarts += 1;
+      continue;
+    }
+
+    // Without `noprune`, untagged images it was built on go too.
+    let path = format!("/images/{name}?force=false&noprune=true");
+    let Some(answer) = delete(api, &path).await? else {
+      restarts += 1;
+      continue;
     };
-    if !is_image_reference(&reference) {
-      return Err(anyhow!("Can't remove its tag '{reference}'"));
+    if name != id {
+      removed_tags.push(name.to_string());
     }
-    let path = format!("/images/{reference}?force=false");
-    if delete(api, &path).await? == CleanOutcome::Deleted {
-      removed.push(reference.clone());
+    let answer: Option<Vec<RemovedImage>> =
+      serde_json::from_slice(&answer)
+        .context("Failed to read Docker's answer")?;
+    let deleted = answer
+      .into_iter()
+      .flatten()
+      .filter_map(|removed| removed.deleted)
+      .collect::<Vec<_>>();
+    if deleted
+      .iter()
+      .any(|deleted| bare_id(deleted) == bare_id(id))
+    {
+      return Ok(CleanOutcome::Deleted);
     }
-    tried.push(reference);
+    if let Some(other) = deleted.first() {
+      return Err(anyhow!(
+        "Docker deleted image {other} instead: '{name}' moved to it at that moment"
+      ));
+    }
+    if names.len() <= 1 {
+      return Err(anyhow!(
+        "Docker removed '{name}' but deleted no image: the image got a tag, or the tag moved to another image, at that moment"
+      ));
+    }
   }
+  Err(anyhow!("Its tags keep changing"))
+}
+
+/// By an id or a name.
+async fn find_image(
+  api: &DockerApi,
+  name: &str,
+) -> anyhow::Result<Option<TaggedImage>> {
+  api.find(&format!("/images/{name}/json")).await
+}
+
+/// One line of Docker's answer to a deletion. It names the images it
+/// deleted, and in older versions their layers.
+#[derive(Deserialize)]
+#[serde(rename_all = "PascalCase")]
+struct RemovedImage {
+  #[serde(default)]
+  deleted: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -273,31 +331,33 @@ struct TaggedImage {
 impl TaggedImage {
   /// All names Docker keeps the image by: its tags, and the digests
   /// it was pulled by without a tag. The digest of a repository with
-  /// a tag goes with that tag.
-  fn references(&self) -> Vec<String> {
-    let named = |names: &Option<Vec<String>>| {
-      names
+  /// a tag goes with that tag. In a fixed order.
+  fn names(&self) -> Vec<String> {
+    let named = |listed: &Option<Vec<String>>| {
+      listed
         .iter()
         .flatten()
         // How Docker writes "none" in places.
         .filter(|name| !name.contains("<none>"))
         .cloned()
+        .collect::<BTreeSet<_>>()
+        .into_iter()
         .collect::<Vec<_>>()
     };
-    let mut references = named(&self.repo_tags);
+    let mut names = named(&self.repo_tags);
     let digests = named(&self.repo_digests)
       .into_iter()
       .filter(|digest| {
         let repository = digest.split('@').next();
-        !references.iter().any(|tag| {
+        !names.iter().any(|tag| {
           tag == digest
             || tag.rsplit_once(':').map(|(name, _)| name)
               == repository
         })
       })
       .collect::<Vec<_>>();
-    references.extend(digests);
-    references
+    names.extend(digests);
+    names
   }
 }
 
@@ -317,25 +377,27 @@ async fn clean_volume(
   let created_at = created_at.context(
     "The scan has no creation time for it, so it can't be told from a newer volume with the same name",
   )?;
-  let path = format!("/volumes/{name}");
-  let Some(volume) = api.find::<RawVolume>(&path).await? else {
-    return Ok(CleanOutcome::AlreadyGone);
-  };
   let containers = api.containers(false).await?;
   if let Some(user) = volume_users(name, &containers).next() {
     return Ok(CleanOutcome::InUse {
       by: user.name.clone(),
     });
   }
+  // Last, as Docker checks again for containers, but not for this.
+  let path = format!("/volumes/{name}");
+  let Some(volume) = api.find::<RawVolume>(&path).await? else {
+    return Ok(CleanOutcome::AlreadyGone);
+  };
   let now = unix_ms(&volume.created_at)
     .context("Docker doesn't tell when it was created")?;
   if volume.name != name || now != created_at {
     return Ok(CleanOutcome::Changed);
   }
-  delete(api, &format!("{path}?force=false")).await
+  let deleted = delete(api, &format!("{path}?force=false")).await?;
+  Ok(deleted_or_gone(deleted))
 }
 
-/// Docker leaves out what a running build uses.
+/// Docker keeps what a running build uses.
 async fn clean_build_cache(
   api: &DockerApi,
 ) -> anyhow::Result<CleanOutcome> {
@@ -347,8 +409,10 @@ async fn clean_build_cache(
     #[serde(default)]
     space_reclaimed: i64,
   }
-  let (status, body) =
-    api.send(Method::POST, "/build/prune?all=true").await?;
+  let (status, body) = api
+    .send(Method::POST, "/build/prune?all=true")
+    .await
+    .context(NOT_CONFIRMED)?;
   if !status.is_success() {
     return Err(refusal(status, &body));
   }
@@ -356,25 +420,41 @@ async fn clean_build_cache(
     .context("Failed to read Docker's answer")?;
   let any = pruned.caches_deleted.is_some_and(|ids| !ids.is_empty())
     || pruned.space_reclaimed > 0;
-  Ok(if any {
-    CleanOutcome::Deleted
+  if any {
+    return Ok(CleanOutcome::Deleted);
+  }
+  let path = "/system/df?type=build-cache&verbose=1";
+  let kept = parse_build_cache(&api.get_bytes(path).await?)?;
+  if kept.is_empty() {
+    Ok(CleanOutcome::AlreadyGone)
+  } else if kept.iter().any(|entry| entry.in_use) {
+    Err(anyhow!("a running build uses it"))
   } else {
-    CleanOutcome::AlreadyGone
-  })
+    Err(anyhow!("Docker kept it and doesn't tell why"))
+  }
 }
 
+fn deleted_or_gone(answer: Option<Vec<u8>>) -> CleanOutcome {
+  match answer {
+    Some(_) => CleanOutcome::Deleted,
+    None => CleanOutcome::AlreadyGone,
+  }
+}
+
+/// Docker's answer to a deletion. None when it doesn't have the
+/// object.
 async fn delete(
   api: &DockerApi,
   path: &str,
-) -> anyhow::Result<CleanOutcome> {
+) -> anyhow::Result<Option<Vec<u8>>> {
   let (status, body) = api
     .send(Method::DELETE, path)
     .await
-    .context("Docker didn't confirm it, it may still delete it")?;
+    .context(NOT_CONFIRMED)?;
   if status == StatusCode::NOT_FOUND {
-    Ok(CleanOutcome::AlreadyGone)
+    Ok(None)
   } else if status.is_success() {
-    Ok(CleanOutcome::Deleted)
+    Ok(Some(body))
   } else {
     Err(refusal(status, &body))
   }
@@ -414,6 +494,15 @@ mod tests {
       kind,
       id: id.to_string(),
       created_at: None,
+      tags: Vec::new(),
+    }
+  }
+
+  /// The item of an image which had `tags` when it was scanned.
+  fn image_item(id: &str, tags: &[&str]) -> CleanItem {
+    CleanItem {
+      tags: tags.iter().map(|tag| tag.to_string()).collect(),
+      ..item(DiskItemKind::Image, id)
     }
   }
 
@@ -491,6 +580,10 @@ mod tests {
     }
   }
 
+  fn app() -> String {
+    format!("sha256:{}", "a".repeat(64))
+  }
+
   /// One of each kind, all of them unused as far as `docker` tells.
   fn one_of_each() -> Vec<CleanItem> {
     let volume = |kind, id| CleanItem {
@@ -499,10 +592,7 @@ mod tests {
     };
     vec![
       item(DiskItemKind::Container, &"c".repeat(64)),
-      item(
-        DiskItemKind::Image,
-        &format!("sha256:{}", "a".repeat(64)),
-      ),
+      image_item(&app(), &["app:1"]),
       volume(DiskItemKind::Volume, "data"),
       volume(DiskItemKind::CiCache, "runner-x-cache-y"),
     ]
@@ -530,7 +620,10 @@ mod tests {
         json!({ "Id": format!("sha256:{}", "a".repeat(64)),
           "RepoTags": ["app:1"] }),
       ),
-      _ if request.starts_with("DELETE ") => (200, json!([])),
+      _ if request.starts_with("DELETE /images/") => {
+        (200, json!([{ "Untagged": "app:1" }, { "Deleted": app() }]))
+      }
+      _ if request.starts_with("DELETE ") => (200, json!(null)),
       _ => (404, json!({ "message": "not found" })),
     }
   }
@@ -546,10 +639,7 @@ mod tests {
 
   #[tokio::test]
   async fn docker_is_never_told_to_force_or_to_delete_more() {
-    let docker = FakeDocker::start_with_status(|request, before| {
-      if request.starts_with("GET /images/sha256:") && before > 0 {
-        return (404, json!({}));
-      }
+    let docker = FakeDocker::start_with_status(|request, _| {
       has_one_of_each(request)
     })
     .await;
@@ -562,7 +652,7 @@ mod tests {
           "DELETE /containers/{}?force=false&v=false",
           "c".repeat(64)
         ),
-        "DELETE /images/app:1?force=false".to_string(),
+        "DELETE /images/app:1?force=false&noprune=true".to_string(),
         "DELETE /volumes/data?force=false".to_string(),
         "DELETE /volumes/runner-x-cache-y?force=false".to_string(),
       ]
@@ -667,36 +757,315 @@ mod tests {
     assert!(deletions(&docker).is_empty());
   }
 
+  /// The one result for the image of [one_of_each], which was scanned
+  /// with `tags`, and the deletions sent.
+  async fn clean_app(
+    tags: &[&str],
+    answer: impl Fn(&str, usize) -> (u16, Value)
+    + Clone
+    + Send
+    + Sync
+    + 'static,
+  ) -> (CleanResult, Vec<String>) {
+    let docker = FakeDocker::start_with_status(answer).await;
+    let response =
+      clean_host(&docker.host, vec![image_item(&app(), tags)])
+        .await
+        .unwrap();
+    let result = response.results.into_iter().next().unwrap();
+    (result, deletions(&docker))
+  }
+
+  fn failed(result: &CleanResult) -> &str {
+    match &result.outcome {
+      CleanOutcome::Failed { error } => error,
+      other => panic!("{other:?}"),
+    }
+  }
+
+  fn remove(name: &str) -> String {
+    format!("DELETE /images/{name}?force=false&noprune=true")
+  }
+
   /// The tags which are gone are reported, as they can't be restored.
   #[tokio::test]
   async fn an_image_used_half_way_names_its_lost_tags() {
-    let docker = FakeDocker::start_with_status(|request, before| {
-      let id = format!("sha256:{}", "a".repeat(64));
-      match (request, before) {
-        ("GET /containers/json?all=1", 1..) => (
-          200,
-          json!([{ "Id": "web", "Names": ["/web"], "ImageID": id,
-            "State": "running", "Mounts": [] }]),
-        ),
-        ("GET /containers/json?all=1", _) => (200, json!([])),
-        _ if request.starts_with("GET /images/sha256:") => {
-          let tags = &["app:1", "app:2", "app:3"][before.min(2)..];
-          (200, json!({ "Id": id, "RepoTags": tags }))
+    let tags = ["app:1", "app:2", "app:3"];
+    let (result, deletions) =
+      clean_app(&tags, move |request, before| {
+        match (request, before) {
+          ("GET /containers/json?all=1", 1..) => (
+            200,
+            json!([{ "Id": "web", "Names": ["/web"],
+              "ImageID": app(), "State": "running",
+              "Mounts": [] }]),
+          ),
+          ("GET /containers/json?all=1", _) => (200, json!([])),
+          _ if request.starts_with("GET /images/sha256:") => (
+            200,
+            json!({ "Id": app(), "RepoTags": tags[before.min(1)..] }),
+          ),
+          ("GET /images/app:1/json", _) => {
+            (200, json!({ "Id": app(), "RepoTags": tags }))
+          }
+          ("DELETE /images/app:1?force=false&noprune=true", _) => {
+            (200, json!([{ "Untagged": "app:1" }]))
+          }
+          _ => has_one_of_each(request),
         }
-        _ => has_one_of_each(request),
+      })
+      .await;
+    assert_eq!(result.outcome, in_use("web"));
+    assert_eq!(result.removed_tags, ["app:1"]);
+    assert_eq!(deletions, [remove("app:1")]);
+  }
+
+  /// A build which finishes during the check takes over the tag.
+  #[tokio::test]
+  async fn a_tag_which_moves_during_the_check_is_left_alone() {
+    let new = || format!("sha256:{}", "b".repeat(64));
+    let (result, deletions) =
+      clean_app(&["app:1"], move |request, before| {
+        match (request, before) {
+          ("GET /images/app:1/json", _) => {
+            (200, json!({ "Id": new(), "RepoTags": ["app:1"] }))
+          }
+          // Read before the build finished, then after.
+          _ if request.starts_with("GET /images/sha256:")
+            && before > 0 =>
+          {
+            (200, json!({ "Id": app(), "RepoTags": [] }))
+          }
+          _ => has_one_of_each(request),
+        }
+      })
+      .await;
+    assert_eq!(result.outcome, CleanOutcome::Deleted);
+    assert_eq!(deletions, [remove(&app())]);
+
+    // One which never settles is given up.
+    let (result, deletions) =
+      clean_app(&["app:1"], move |request, _| {
+        if request == "GET /images/app:1/json" {
+          return (200, json!({ "Id": new() }));
+        }
+        has_one_of_each(request)
+      })
+      .await;
+    assert_eq!(failed(&result), "Its tags keep changing");
+    assert!(deletions.is_empty());
+  }
+
+  /// What is left of the race above: Docker's answer tells.
+  #[tokio::test]
+  async fn deleting_another_image_is_never_a_success() {
+    let other = format!("sha256:{}", "b".repeat(64));
+    for (answer, says) in [
+      (
+        json!([{ "Untagged": "app:1" }, { "Deleted": other }]),
+        other.as_str(),
+      ),
+      (json!([{ "Untagged": "app:1" }]), "deleted no image"),
+      (json!([]), "deleted no image"),
+      (json!(null), "deleted no image"),
+      (json!("done"), "Failed to read"),
+    ] {
+      let (result, deletions) =
+        clean_app(&["app:1"], move |request, _| {
+          if request.starts_with("DELETE ") {
+            return (200, answer.clone());
+          }
+          has_one_of_each(request)
+        })
+        .await;
+      assert!(failed(&result).contains(says), "{result:?}");
+      assert_eq!(result.removed_tags, ["app:1"]);
+      assert_eq!(deletions, [remove("app:1")]);
+    }
+  }
+
+  #[tokio::test]
+  async fn an_image_with_a_new_tag_is_left_alone() {
+    let clean = async |scanned: &[&str], tags: Value| {
+      let (result, deletions) =
+        clean_app(scanned, move |request, _| {
+          if request.starts_with("GET /images/")
+            && request.ends_with("/json")
+          {
+            return (200, json!({ "Id": app(), "RepoTags": tags }));
+          }
+          has_one_of_each(request)
+        })
+        .await;
+      (result.outcome, deletions.len())
+    };
+    let changed = (CleanOutcome::Changed, 0);
+    let deleted = (CleanOutcome::Deleted, 1);
+    let both = json!(["app:1", "app:keep"]);
+    assert_eq!(clean(&["app:1"], both).await, changed);
+    // An older Core doesn't send the tags.
+    assert_eq!(clean(&[], json!(["app:1"])).await, changed);
+    // One which is gone since is fine.
+    let one = json!(["app:1"]);
+    assert_eq!(clean(&["app:1", "app:2"], one).await, deleted);
+    assert_eq!(clean(&["app:1"], json!([])).await, deleted);
+    assert_eq!(clean(&[], json!(["<none>:<none>"])).await, deleted);
+  }
+
+  #[tokio::test]
+  async fn an_image_others_are_built_on_keeps_its_tags() {
+    let (result, deletions) = clean_app(&["app:1"], |request, _| {
+      if request == "GET /images/json?all=1" {
+        let child = json!({ "Id": "sha256:child",
+            "ParentId": app() });
+        return (200, json!([{ "Id": app() }, child]));
       }
+      has_one_of_each(request)
     })
     .await;
-    let image = one_of_each().remove(1);
-    let outcomes = outcomes(&docker.host, vec![image]).await;
     assert_eq!(
-      outcomes,
-      [in_use("web (these tags are already removed: app:1)")]
+      failed(&result),
+      "Other images are built on it, delete those first"
     );
+    assert!(deletions.is_empty());
+  }
+
+  /// The scan lists no image then. One from an older scan must stay
+  /// too, whatever the state of the container.
+  #[tokio::test]
+  async fn no_image_goes_while_a_container_has_an_unknown_one() {
+    for state in ["running", "exited", "created"] {
+      let (result, deletions) =
+        clean_app(&["app:1"], move |request, _| match request {
+          "GET /containers/json?all=1" => (
+            200,
+            json!([{ "Id": "pod", "Names": ["/my-pod"],
+              "State": state, "Mounts": [] }]),
+          ),
+          "GET /containers/pod/json" => (
+            200,
+            json!({ "Image": "", "Mounts": [],
+              "State": { "Status": state } }),
+          ),
+          _ => has_one_of_each(request),
+        })
+        .await;
+      assert_eq!(result.outcome, in_use("my-pod"), "{state}");
+      assert!(deletions.is_empty());
+    }
+  }
+
+  #[tokio::test]
+  async fn a_volume_is_compared_last() {
+    let docker = FakeDocker::start_with_status(|request, _| {
+      has_one_of_each(request)
+    })
+    .await;
+    let volume = one_of_each().remove(2);
+    let outcomes = outcomes(&docker.host, vec![volume]).await;
+    assert_eq!(outcomes, [CleanOutcome::Deleted]);
     assert_eq!(
-      deletions(&docker),
-      ["DELETE /images/app:1?force=false"]
+      docker.requests.lock().unwrap()[1..],
+      [
+        "GET /containers/json?all=1",
+        "GET /volumes/data",
+        "DELETE /volumes/data?force=false",
+      ]
     );
+  }
+
+  #[tokio::test]
+  async fn a_build_cache_which_stays_is_not_gone() {
+    let clean = async |deleted: Value, kept: Value| {
+      let docker =
+        FakeDocker::start(move |request, _| match request {
+          "POST /build/prune?all=true" => {
+            Some(json!({ "CachesDeleted": deleted }))
+          }
+          "GET /system/df?type=build-cache&verbose=1" => {
+            Some(kept.clone())
+          }
+          _ => None,
+        })
+        .await;
+      let cache = item(DiskItemKind::BuildCache, BUILD_CACHE_ID);
+      outcomes(&docker.host, vec![cache]).await.remove(0)
+    };
+    let failed = |error: &str| CleanOutcome::Failed {
+      error: error.to_string(),
+    };
+    let entries = |in_use: bool| json!([{ "InUse": in_use }]);
+    for kept in [
+      json!({ "BuildCache": entries(true) }),
+      json!({ "BuildCacheUsage": { "Items": entries(true) } }),
+    ] {
+      assert_eq!(
+        clean(json!(null), kept.clone()).await,
+        failed("a running build uses it")
+      );
+      // The rest of it is gone.
+      assert_eq!(
+        clean(json!(["x"]), kept).await,
+        CleanOutcome::Deleted
+      );
+    }
+    let kept = json!({ "BuildCache": entries(false) });
+    assert_eq!(
+      clean(json!([]), kept).await,
+      failed("Docker kept it and doesn't tell why")
+    );
+    let none = json!({ "BuildCache": null });
+    assert_eq!(
+      clean(json!([]), none).await,
+      CleanOutcome::AlreadyGone
+    );
+  }
+
+  /// A deletion without an answer may still happen.
+  #[tokio::test]
+  async fn an_unanswered_deletion_is_not_confirmed() {
+    for item in [
+      item(DiskItemKind::BuildCache, BUILD_CACHE_ID),
+      one_of_each().remove(0),
+    ] {
+      let listener =
+        tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+      let host = format!("tcp://{}", listener.local_addr().unwrap());
+      tokio::spawn(answer_until(listener, |request| {
+        !request.starts_with("GET ")
+      }));
+      let outcomes = outcomes(&host, vec![item]).await;
+      let [CleanOutcome::Failed { error }] = &outcomes[..] else {
+        panic!("{outcomes:?}");
+      };
+      assert!(error.starts_with(NOT_CONFIRMED), "{error}");
+    }
+  }
+
+  /// Answers as [has_one_of_each] until `goes_away` is true for a
+  /// request.
+  async fn answer_until(
+    listener: tokio::net::TcpListener,
+    mut goes_away: impl FnMut(&str) -> bool,
+  ) {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    loop {
+      let (mut stream, _) = listener.accept().await.unwrap();
+      let mut request = vec![0; 4096];
+      let read = stream.read(&mut request).await.unwrap();
+      let request = String::from_utf8_lossy(&request[..read]);
+      let request = request.split(" HTTP").next().unwrap();
+      if goes_away(request) {
+        return;
+      }
+      let (status, body) = has_one_of_each(request);
+      let body = body.to_string();
+      let answer = format!(
+        "HTTP/1.1 {status} X\r\nConnection: close\r\nContent-Length: {}\r\n\r\n{body}",
+        body.len()
+      );
+      stream.write_all(answer.as_bytes()).await.unwrap();
+    }
   }
 
   #[tokio::test]
@@ -705,24 +1074,11 @@ mod tests {
     let listener =
       tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let host = format!("tcp://{}", listener.local_addr().unwrap());
-    tokio::spawn(async move {
-      use tokio::io::{AsyncReadExt, AsyncWriteExt};
-      for _ in 0..3 {
-        let (mut stream, _) = listener.accept().await.unwrap();
-        let mut request = vec![0; 4096];
-        let read = stream.read(&mut request).await.unwrap();
-        let request = String::from_utf8_lossy(&request[..read]);
-        let request =
-          request.split(" HTTP").next().unwrap().to_string();
-        let (status, body) = has_one_of_each(&request);
-        let body = body.to_string();
-        let answer = format!(
-          "HTTP/1.1 {status} X\r\nConnection: close\r\nContent-Length: {}\r\n\r\n{body}",
-          body.len()
-        );
-        stream.write_all(answer.as_bytes()).await.unwrap();
-      }
-    });
+    let mut answered = 0;
+    tokio::spawn(answer_until(listener, move |_| {
+      answered += 1;
+      answered > 3
+    }));
     let outcomes = outcomes(&host, one_of_each()).await;
     assert_eq!(outcomes[0], CleanOutcome::Deleted);
     assert_eq!(outcomes.len(), 4);
@@ -893,6 +1249,38 @@ mod tests {
       tags
     }
 
+    /// The item which a scan would list for the image now.
+    async fn image_item(&self, image: &str) -> CleanItem {
+      CleanItem {
+        tags: self.tags(image).await,
+        ..item(DiskItemKind::Image, image)
+      }
+    }
+
+    /// Creates an image from a container of `image`, as the old
+    /// builder does for each step. Returns its id and its tag, and
+    /// leaves no container.
+    async fn child_image(&self, image: &str) -> (String, String) {
+      let container = self.container("build", image, json!({})).await;
+      let path = format!(
+        "/commit?container={container}&repo={}&tag=child",
+        self.name
+      );
+      let child = self.post(&path, b"{}".to_vec()).await;
+      let tag = format!("{}:child", self.name);
+      self.delete_later(format!("/images/{tag}"));
+      let outcomes =
+        self.clean(vec![item(DiskItemKind::Container, &container)]);
+      assert_eq!(outcomes.await, [CleanOutcome::Deleted]);
+      (child["Id"].as_str().unwrap().to_string(), tag)
+    }
+
+    async fn major_version(&self) -> u32 {
+      let version = self.get("/version").await;
+      let version = version["Version"].as_str().unwrap();
+      version.split('.').next().unwrap().parse().unwrap()
+    }
+
     /// Creates a container `<name>-<suffix>` and returns its id.
     async fn container(
       &self,
@@ -1040,12 +1428,14 @@ mod tests {
       let both =
         [format!("{}:1", docker.name), format!("{}:2", docker.name)];
       let used = in_use(&format!("{}-web", docker.name));
-      let outcomes = docker.clean(vec![item(Image, &image)]).await;
+      let outcomes =
+        docker.clean(vec![docker.image_item(&image).await]).await;
       assert_eq!(outcomes, [used.clone()]);
       assert_eq!(docker.tags(&image).await, both);
       // Neither does it lose one to a stopped container.
       docker.kill(&id).await;
-      let outcomes = docker.clean(vec![item(Image, &image)]).await;
+      let outcomes =
+        docker.clean(vec![docker.image_item(&image).await]).await;
       assert_eq!(outcomes, [used]);
       assert_eq!(docker.tags(&image).await, both);
     })
@@ -1059,7 +1449,8 @@ mod tests {
       let image = docker.image().await;
       docker.tag(&image, "2").await;
       docker.tag(&image, "3").await;
-      let outcomes = docker.clean(vec![item(Image, &image)]).await;
+      let outcomes =
+        docker.clean(vec![docker.image_item(&image).await]).await;
       assert_eq!(outcomes, [CleanOutcome::Deleted]);
       for name in [
         image,
@@ -1079,42 +1470,44 @@ mod tests {
     TestDocker::run(async |docker| {
       let base = docker.image().await;
       docker.tag(&base, "2").await;
-      let container =
-        docker.container("build", &base, json!({})).await;
-      let path = format!(
-        "/commit?container={container}&repo={}&tag=child",
-        docker.name
-      );
-      let child = docker.post(&path, b"{}".to_vec()).await;
-      let child = child["Id"].as_str().unwrap().to_string();
-      docker.delete_later(format!("/images/{}:child", docker.name));
-      let outcomes =
-        docker.clean(vec![item(Container, &container)]).await;
-      assert_eq!(outcomes, [CleanOutcome::Deleted]);
+      let (child, _) = docker.child_image(&base).await;
+      let item = |image: CleanItem, created_at| CleanItem {
+        created_at: Some(created_at),
+        ..image
+      };
+      let base_item = item(docker.image_item(&base).await, 1000);
+      let child_item = item(docker.image_item(&child).await, 2000);
 
-      // The base alone keeps its tags if Docker would keep it.
-      let outcomes = docker.clean(vec![item(Image, &base)]).await;
-      println!("the base alone: {outcomes:?}");
-      let path = format!("/images/{base}/json");
-      if outcomes == [CleanOutcome::Deleted] {
-        assert!(!docker.exists(&path).await);
-        assert!(
-          docker.exists(&format!("/images/{child}/json")).await
-        );
-        return;
-      }
+      let outcomes = docker.clean(vec![base_item.clone()]).await;
       assert!(matches!(outcomes[..], [CleanOutcome::Failed { .. }]));
       assert_eq!(docker.tags(&base).await.len(), 2);
 
-      let image = |id: &str, created_at| CleanItem {
-        created_at: Some(created_at),
-        ..item(Image, id)
-      };
-      let outcomes = docker
-        .clean(vec![image(&base, 1000), image(&child, 2000)])
-        .await;
+      let outcomes = docker.clean(vec![base_item, child_item]).await;
       assert_eq!(outcomes, vec![CleanOutcome::Deleted; 2]);
-      assert!(!docker.exists(&path).await);
+      for id in [base, child] {
+        assert!(!docker.exists(&format!("/images/{id}/json")).await);
+      }
+    })
+    .await;
+  }
+
+  /// Docker would delete it with the image built on it.
+  #[tokio::test]
+  #[ignore = "needs a throwaway Docker daemon at KOMODO_TEST_DOCKER_HOST"]
+  async fn an_untagged_image_nobody_selected_survives() {
+    TestDocker::run(async |docker| {
+      let base = docker.image().await;
+      let (child, _) = docker.child_image(&base).await;
+      // Docker keeps the base without its tag, for the child.
+      docker.delete_later(format!("/images/{base}"));
+      let tag = format!("/images/{}:1?noprune=true", docker.name);
+      docker.send(Method::DELETE, &tag, Vec::new()).await;
+      let path = format!("/images/{base}/json");
+      assert!(docker.exists(&path).await);
+      let item = docker.image_item(&child).await;
+      let outcomes = docker.clean(vec![item]).await;
+      assert_eq!(outcomes, [CleanOutcome::Deleted]);
+      assert!(docker.exists(&path).await);
     })
     .await;
   }
@@ -1127,12 +1520,8 @@ mod tests {
     // Meanwhile no image can be deleted there.
     let _alone = lock_docker();
     TestDocker::run_locked(async |docker| {
-      let version = docker.get("/version").await;
-      let version = version["Version"].as_str().unwrap().to_string();
-      let major: u32 =
-        version.split('.').next().unwrap().parse().unwrap();
-      if major < 29 {
-        println!("skipped: Docker {version} can't mount images");
+      if docker.major_version().await < 29 {
+        println!("skipped: this Docker can't mount images");
         return;
       }
       let mounted = docker.image().await;
@@ -1155,11 +1544,13 @@ mod tests {
         .await;
       docker.start(&id).await;
       let used = in_use(&format!("{}-web", docker.name));
-      let outcomes = docker.clean(vec![item(Image, &mounted)]).await;
+      let outcomes =
+        docker.clean(vec![docker.image_item(&mounted).await]).await;
       assert_eq!(outcomes, [used.clone()]);
 
       docker.tag(&tag("own"), "model").await;
-      let outcomes = docker.clean(vec![item(Image, &mounted)]).await;
+      let outcomes =
+        docker.clean(vec![docker.image_item(&mounted).await]).await;
       assert_eq!(outcomes, [used.clone()]);
       assert_eq!(docker.tags(&mounted).await, [tag("1")]);
     })
@@ -1215,7 +1606,10 @@ mod tests {
         docker.container("old", &image, json!({})).await;
       let response = clean_host(
         &docker.host,
-        vec![item(Image, &image), item(Container, &container)],
+        vec![
+          docker.image_item(&image).await,
+          item(Container, &container),
+        ],
       )
       .await
       .unwrap();
@@ -1281,7 +1675,7 @@ mod tests {
           item(Container, &running),
           item(Container, "not an id"),
           item(Container, &stopped),
-          item(Image, &image),
+          docker.image_item(&image).await,
           CleanItem {
             created_at: Some(1),
             ..used.clone()
@@ -1320,12 +1714,13 @@ mod tests {
         docker.container("old", &image, json!({})).await;
       let items = vec![
         item(Container, &container),
-        item(Image, &image),
+        docker.image_item(&image).await,
         volume.clone(),
         CleanItem {
           kind: CiCache,
           id: format!("{}-never", docker.name),
           created_at: Some(1),
+          tags: Vec::new(),
         },
       ];
       let outcomes = docker.clean(items.clone()).await;

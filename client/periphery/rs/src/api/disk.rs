@@ -23,6 +23,10 @@ pub struct ScanDiskResponse {
   /// Required, so that an answer without it isn't read as "nothing
   /// found".
   pub items: Vec<DiskItem>,
+  /// What was left out of the items and why, each a sentence for the
+  /// admin.
+  #[serde(default)]
+  pub notes: Vec<String>,
 }
 
 //
@@ -47,6 +51,10 @@ pub struct CleanItem {
   /// still the one created then.
   #[serde(default)]
   pub created_at: Option<I64>,
+  /// [DiskItem::tags]. An image which has another tag by now is not
+  /// deleted.
+  #[serde(default)]
+  pub tags: Vec<String>,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone)]
@@ -66,6 +74,9 @@ pub struct CleanResult {
   pub kind: DiskItemKind,
   pub id: String,
   pub outcome: CleanOutcome,
+  /// The tags which were removed although the image was not deleted.
+  #[serde(default)]
+  pub removed_tags: Vec<String>,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
@@ -78,7 +89,8 @@ pub enum CleanOutcome {
   InUse {
     by: String,
   },
-  /// Not deleted: it is another volume with the same name.
+  /// Not deleted: it is another volume with the same name, or the
+  /// image got a tag since the scan.
   Changed,
   /// Not deleted, or Docker didn't confirm it.
   Failed {
