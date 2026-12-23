@@ -161,6 +161,11 @@ async fn app() -> anyhow::Result<()> {
     encryption::init()
       .await
       .context("[FATAL] Failed to initialize database encryption")?;
+    // Must run before anything reads servers, alerters or the jobs.
+    // After the encryption, which the summary it writes needs.
+    startup::upgrade_to_v3()
+      .await
+      .context("[FATAL] Failed to upgrade the database")?;
     // The supporter key in use: the one a super admin stored from the
     // UI, if any. Komodo's config sets none (supporter.rs gives no
     // `supporter_config_key`), so there is nothing to fall back to.

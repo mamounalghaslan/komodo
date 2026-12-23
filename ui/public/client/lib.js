@@ -1982,6 +1982,7 @@ var Operation;
   Operation2["RotateCoreKeys"] = "RotateCoreKeys";
   Operation2["RotateEncryptionKey"] = "RotateEncryptionKey";
   Operation2["UpdateMonitorSettings"] = "UpdateMonitorSettings";
+  Operation2["UpgradeDatabase"] = "UpgradeDatabase";
   Operation2["CreateVariable"] = "CreateVariable";
   Operation2["UpdateVariableValue"] = "UpdateVariableValue";
   Operation2["UpdateVariableIsSecret"] = "UpdateVariableIsSecret";

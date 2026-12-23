@@ -25,8 +25,11 @@ use komodo_client::entities::{
 };
 use tokio::signal::unix::{SignalKind, signal};
 
-use crate::config::{
-  backup_settings_note, core_config, log_unknown_config_keys,
+use crate::{
+  auth::accounts::{Account, LogIn, who_can_log_in},
+  config::{
+    backup_settings_note, core_config, log_unknown_config_keys,
+  },
 };
 
 /// The `core` command line. Without a command, Core runs.
@@ -299,8 +302,8 @@ async fn clear_2fa(
     .await
 }
 
-/// Stops the account from logging in. Refused for the last one which
-/// can as an admin: no command enables one again.
+/// Stops the account from logging in. Refused when nobody could log
+/// in without it ([who_can_log_in]): no command enables one again.
 async fn disable_user(
   database: &DatabaseConfig,
   username: &str,
@@ -310,28 +313,33 @@ async fn disable_user(
     .await?
     .users
     .clone_with_type::<Document>();
-  let user = users
-    .find_one(doc! { "username": username })
+  let all: Vec<Document> = users
+    .find(Document::new())
     .await
-    .context("Failed to query database for user")?
+    .context("Failed to query database for users")?
+    .try_collect()
+    .await
+    .context("Failed to query database for users")?;
+  let index = all
+    .iter()
+    .position(|user| user.get_str("username") == Ok(username))
     .context("No user found with given username")?;
-  let id = user.get("_id").context("User without an _id")?;
-  let is = |field: &str| user.get_bool(field).unwrap_or_default();
-  if is("enabled")
-    && (is("admin") || is("super_admin"))
-    && users
-      .find_one(doc! {
-        "_id": { "$ne": id },
-        "enabled": true,
-        "$or": [{ "admin": true }, { "super_admin": true }],
-      })
-      .await
-      .context("Failed to query database for other admins")?
-      .is_none()
-  {
+  let id = all[index].get("_id").context("User without an _id")?;
+
+  let mut accounts =
+    all.iter().map(Account::from_document).collect::<Vec<_>>();
+  let before = who_can_log_in(&accounts)[index];
+  accounts[index].enabled = false;
+  let others = who_can_log_in(&accounts).into_iter().max();
+  if others < Some(before) {
     return Err(anyhow!(
       "'{username}' is the last account that can log in as admin: \
-      disabling it would lock everybody out"
+      disabling it would lock everybody out{}",
+      if others == Some(LogIn::NeedsPassword) {
+        ". Set a password for another admin first, with 'core set-password'"
+      } else {
+        ""
+      }
     ));
   }
   users
@@ -709,11 +717,19 @@ mod tests {
   #[ignore = "needs a throwaway MongoDB at KOMODO_TEST_MONGO_URI"]
   async fn the_last_admin_is_not_disabled() {
     let db = live_database("last_admin").await;
-    for (username, enabled, admin, super_admin) in [
-      ("boss", true, false, true),
-      ("admin", true, true, false),
-      ("off", false, true, true),
-      ("user", true, false, false),
+    let local =
+      doc! { "type": "Local", "data": { "password": "hash" } };
+    let service =
+      doc! { "type": "Service", "data": { "description": "" } };
+    let external = doc! { "type": "External", "data": { "provider_id": "github" } };
+    for (username, enabled, admin, super_admin, config) in [
+      ("boss", true, false, true, &local),
+      ("admin", true, true, false, &local),
+      ("off", false, true, true, &local),
+      ("user", true, false, false, &local),
+      // Neither can log in once "admin" is disabled.
+      ("bot", true, true, true, &service),
+      ("github", true, true, false, &external),
     ] {
       insert(
         &db,
@@ -723,6 +739,7 @@ mod tests {
           "enabled": enabled,
           "admin": admin,
           "super_admin": super_admin,
+          "config": config,
         },
       )
       .await;
@@ -734,6 +751,7 @@ mod tests {
     disable_user(&config, "boss").await.unwrap();
     let e = disable_user(&config, "admin").await.unwrap_err();
     assert!(e.to_string().contains("the last account"), "{e}");
+    assert!(e.to_string().contains("set-password"), "{e}");
     let admin = db
       .collection::<Document>("User")
       .find_one(doc! { "username": "admin" })

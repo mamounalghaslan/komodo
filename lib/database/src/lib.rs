@@ -74,6 +74,8 @@ pub struct Client {
   pub login_records: Collection<LoginRecord>,
   /// Holds one document, with the `_id` [MONITOR_SETTINGS_ID].
   pub settings: Collection<MonitorSettings>,
+  /// One document per finished step of an upgrade of the database.
+  pub upgrades: Collection<Document>,
   // RESOURCES
   pub swarms: Collection<Swarm>,
   pub servers: Collection<Server>,
@@ -189,8 +191,9 @@ impl Client {
       actions,
       resource_syncs,
       stacks,
-      // Read by its `_id` only, so it needs no index of its own.
+      // Read by their `_id` only, so they need no index of their own.
       settings: db.collection("MonitorSettings"),
+      upgrades: db.collection("Upgrade"),
       db,
     })
   }

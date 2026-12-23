@@ -1536,6 +1536,8 @@ pub enum Operation {
   RotateEncryptionKey,
   /// The disk limits or a daily job changed.
   UpdateMonitorSettings,
+  /// Core upgraded the database of an older version.
+  UpgradeDatabase,
 
   // Variable
   CreateVariable,

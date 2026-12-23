@@ -219,6 +219,7 @@ export const OPERATION_TARGETS = {
   RotateCoreKeys: "System",
   RotateEncryptionKey: "System",
   UpdateMonitorSettings: "System",
+  UpgradeDatabase: "System",
   CreateVariable: "System",
   UpdateVariableValue: "System",
   UpdateVariableIsSecret: "System",

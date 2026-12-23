@@ -533,6 +533,8 @@ export enum Operation {
 	RotateEncryptionKey = "RotateEncryptionKey",
 	/** The disk limits or a daily job changed. */
 	UpdateMonitorSettings = "UpdateMonitorSettings",
+	/** Core upgraded the database of an older version. */
+	UpgradeDatabase = "UpgradeDatabase",
 	CreateVariable = "CreateVariable",
 	UpdateVariableValue = "UpdateVariableValue",
 	/**

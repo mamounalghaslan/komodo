@@ -76,7 +76,7 @@ pub fn next_run(
 
 /// The zone the job times are in: the one of Core's config, else the
 /// system's.
-fn job_timezone() -> TimeZone {
+pub fn job_timezone() -> TimeZone {
   match core_config().timezone.as_str() {
     "" => TimeZone::system(),
     name => named_timezone(name).unwrap_or_else(|e| {

@@ -59,6 +59,7 @@ mod trusted_issuer;
 mod user;
 mod workload;
 
+pub mod accounts;
 pub mod action_key;
 pub mod audit;
 pub mod middleware;

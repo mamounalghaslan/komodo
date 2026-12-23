@@ -74,7 +74,7 @@ pub async fn add_update_without_send(
 /// generated here (unless it has one): its texts are sealed bound to
 /// it, before MongoDB would assign one. Gives what its list item
 /// shows (with the id).
-async fn insert_update(
+pub async fn insert_update(
   updates: &Collection<Update>,
   mut update: Update,
 ) -> anyhow::Result<UpdateListFields> {

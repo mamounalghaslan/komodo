@@ -57,9 +57,11 @@ mod dangling_references;
 mod external_logins;
 mod init_admin;
 mod legacy_pairs;
+mod upgrade;
 
 pub use external_logins::migrate_v2_user_logins;
 pub use legacy_pairs::migrate_legacy_pair_lists;
+pub use upgrade::upgrade_to_v3;
 
 /// Runs the Actions with `run_at_startup: true`
 pub async fn run_startup_actions() {
