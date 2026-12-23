@@ -17,6 +17,7 @@ use komodo_client::entities::{
   alert::{Alert, AlertData, SeverityLevel},
   komodo_timestamp,
   server::Server,
+  stats::SingleDiskUsage,
 };
 
 use database::utils::check_bulk_write_result;
@@ -89,6 +90,14 @@ impl AlertBuffer {
   /// [AlertBuffer::reset] for all disks of the Server.
   fn reset_server(&self, server_id: &str) {
     self.seen.lock().unwrap().retain(|(id, _)| id != server_id);
+  }
+
+  /// [AlertBuffer::reset] for the disks of the Server which aren't in
+  /// this reading.
+  fn keep_only(&self, server_id: &str, disks: &[SingleDiskUsage]) {
+    self.seen.lock().unwrap().retain(|(id, mount)| {
+      id != server_id || disks.iter().any(|disk| disk.mount == *mount)
+    });
   }
 
   /// The disk isn't over its limit: the next time counts as the first.

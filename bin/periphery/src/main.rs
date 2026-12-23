@@ -178,6 +178,8 @@ async fn flush_traces() {
 
 #[cfg(test)]
 mod tests {
+  use komodo_client::entities::config::periphery::PeripheryConfig;
+
   use super::*;
 
   /// One which only listens, on a port which is taken.
@@ -185,10 +187,17 @@ mod tests {
   async fn a_server_which_cannot_listen_is_an_error() {
     let taken = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     let address = taken.local_addr().unwrap();
+    let config = PeripheryConfig {
+      bind_ip: address.ip().to_string(),
+      port: address.port(),
+      ssl_enabled: false,
+      ..Default::default()
+    };
+    // The one connection::server::run starts.
     let handles =
       FuturesUnordered::from_iter([tokio::spawn(async move {
-        tokio::net::TcpListener::bind(address).await?;
-        anyhow::Ok(())
+        mogh_server::serve_app(axum::Router::new(), &config, None)
+          .await
       })]);
     let e = connections_ended(handles).await;
     assert!(e.to_string().contains("nor listens"), "{e}");

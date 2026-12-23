@@ -1,5 +1,6 @@
 import argparse
 import base64
+import datetime
 import sys
 import os
 import pwd
@@ -250,9 +251,11 @@ def service_state(args):
 	"""What systemd says of the periphery service, as a dict."""
 	user = ["--user"] if args.user else []
 	show = subprocess.run(
-		["systemctl", *user, "show", "--property=ActiveState,SubState,NRestarts,ActiveEnterTimestampMonotonic,ActiveExitTimestampMonotonic", "periphery"],
+		["systemctl", *user, "show", "--property=ActiveState,SubState,NRestarts,ActiveEnterTimestamp", "periphery"],
 		stdout=subprocess.PIPE,
 		universal_newlines=True,
+		# For the timestamp, see installed_works.
+		env={**os.environ, "TZ": "UTC"},
 	)
 	return dict(line.split("=", 1) for line in show.stdout.splitlines() if "=" in line)
 
@@ -270,6 +273,11 @@ def start_periphery(args):
 	launched again and again, and looks active in between, so the count of
 	these restarts has to stay the same too.
 	"""
+	# A restart alone keeps the count of a program which failed until now, and
+	# the new one would never be known to work (installed_works). Fails when
+	# there is nothing to reset.
+	user = ["--user"] if args.user else []
+	subprocess.run(["systemctl", *user, "reset-failed", "periphery"], stderr=subprocess.DEVNULL)
 	try:
 		systemctl(args, "restart", "periphery")
 	except subprocess.CalledProcessError:
@@ -308,21 +316,27 @@ def previous_binary(bin_dir):
 	"""Where the program an update replaced is kept."""
 	return f"{bin_dir}/periphery.previous"
 
-# How long the last run of the installed program has to be for one which works:
-# one can also fail a while after each start.
+# How long the installed program has to be running for one which works.
 WORKS_SECONDS = 5 * 60
 
-def installed_works(state):
-	"""Whether the installed program is one to go back to, by how long systemd
-	says it ran last (service_state). Unknown, as after a reboot, is a no."""
-	# In microseconds, on the clock of time.monotonic().
-	started, ended = (
-		int(state.get(f"Active{change}TimestampMonotonic") or 0) / 1_000_000
-		for change in ("Enter", "Exit")
-	)
-	if is_running(state):
-		ended = time.monotonic()
-	return started > 0 and ended - started >= WORKS_SECONDS
+def installed_works(state, bin_path):
+	"""
+	Whether the program at `bin_path` is one to go back to: it is running
+	(service_state), for a while, and systemd never had to start it again
+	since somebody started it. One can also fail long after each start.
+	"""
+	if not is_running(state) or state.get("NRestarts") != "0":
+		return False
+	try:
+		started = datetime.datetime.strptime(state.get("ActiveEnterTimestamp", ""), "%a %Y-%m-%d %H:%M:%S UTC")
+	except ValueError:
+		return False
+	started = started.replace(tzinfo=datetime.timezone.utc).timestamp()
+	# When the file was put there. After the start, the running program is
+	# another one: an install was stopped before it restarted the service.
+	# The start has no fractions of a second.
+	placed = os.stat(bin_path).st_ctime
+	return placed < started + 1 and time.time() - started >= WORKS_SECONDS
 
 def keep_previous_binary(args, bin_dir, new_path):
 	"""Keeps the installed program before `new_path` replaces it, to go back
@@ -332,7 +346,7 @@ def keep_previous_binary(args, bin_dir, new_path):
 	previous = previous_binary(bin_dir)
 	if not os.path.isfile(bin_path) or filecmp.cmp(bin_path, new_path, shallow=False):
 		return
-	if os.path.isfile(previous) and not installed_works(service_state(args)):
+	if os.path.isfile(previous) and not installed_works(service_state(args), bin_path):
 		print(f"keeping {previous} as it is, the program installed now isn't known to work")
 		return
 	# Renamed once it is complete: the earlier one is there until then.
@@ -935,6 +949,9 @@ def write_service_file(args, home_dir, bin_dir, config_dir, service_dir):
 			f'Environment="HOME={systemd_escape(home_dir)}"\n'
 			f'ExecStart=/bin/sh -lc "{command}"\n'
 			"Restart=on-failure\n"
+			# Any sooner, and systemd gives up after a few tries, eg. while
+			# the port is taken.
+			"RestartSec=5\n"
 			"TimeoutStartSec=0\n"
 			"\n"
 			"[Install]\n"

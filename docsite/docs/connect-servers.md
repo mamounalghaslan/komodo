@@ -112,8 +112,9 @@ python3 setup-periphery.py --binary periphery
 ```
 
 A program that can't run on this server isn't installed. The one it replaces is kept as `periphery.previous`. If there is one
-already, it is only replaced by a program that ran for five minutes, so a broken one never takes the place of one that worked. If
-the new program doesn't stay running, the script shows its log and the command to go back:
+already, it is only replaced by a program that is running, for five minutes or more, and was never started again after a failure:
+a broken one never takes the place of one that worked. If the new program doesn't stay running, the script shows its log and the
+command to go back:
 
 ```sh
 mv /usr/local/bin/periphery.previous /usr/local/bin/periphery && systemctl restart periphery

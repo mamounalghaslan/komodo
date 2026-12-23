@@ -110,6 +110,8 @@ fn check_server(
     return;
   };
 
+  buffer.keep_only(&server.id, disks);
+
   let in_maintenance =
     is_in_maintenance(&server.config.maintenance_windows, ts);
 
@@ -379,6 +381,21 @@ mod tests {
       assert!(poll(&server, status, None, &buffer).open.is_empty());
     }
     assert_eq!(poll(&server, &over, None, &buffer).open.len(), 1);
+  }
+
+  /// The same for a disk which one reading doesn't have.
+  #[test]
+  fn a_missing_disk_starts_its_count_again() {
+    let server = server(DiskAlertRule::Global);
+    let buffer = AlertBuffer::default();
+    let opened = |disks: &[(&str, f64)]| {
+      poll(&server, &status(disks), None, &buffer).open.len()
+    };
+    assert_eq!(opened(&[("/", 80.0), ("/data", 80.0)]), 0);
+    // The other disk goes on counting.
+    assert_eq!(opened(&[("/", 80.0)]), 1);
+    assert_eq!(opened(&[("/data", 80.0)]), 0);
+    assert_eq!(opened(&[("/data", 80.0)]), 1);
   }
 
   #[test]

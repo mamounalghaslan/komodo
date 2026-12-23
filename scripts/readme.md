@@ -61,7 +61,8 @@ Periphery is restarted at the end, and watched for a few seconds. If it doesn't 
 taken), the installer prints the end of its log and exits with an error.
 
 *Note*. The program an update replaces is kept beside the new one, as `periphery.previous`. If there is one already, it is only
-replaced when the installed program is known to work: its last run took five minutes or more. To go back to it:
+replaced when the installed program is known to work: it is running, for five minutes or more, and systemd never had to start it
+again after a failure. To go back to it:
 `mv /usr/local/bin/periphery.previous /usr/local/bin/periphery && systemctl restart periphery`
 (with `--user`: in `~/.local/bin`, and `systemctl --user`).
 

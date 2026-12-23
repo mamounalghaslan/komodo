@@ -203,9 +203,13 @@ pub async fn history(
   let mut points = scans
     .into_iter()
     .filter_map(|document| {
-      from_document::<Found>(document)
+      from_document::<Found>(document.clone())
         .inspect_err(|e| {
-          warn!("Left a disk scan out of the history | {e:#}")
+          // Its server, start and run. Not its _id, which the index
+          // doesn't have.
+          warn!(
+            "Left a disk scan out of the history: {document} | {e:#}"
+          )
         })
         .ok()
     })
