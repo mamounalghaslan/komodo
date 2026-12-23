@@ -443,7 +443,7 @@ pub struct GetServersSummaryResponse {
 #[utoipa::path(
   post,
   path = "/GetServerResourceCounts",
-  description = "Counts the stacks, deployments and repos on each of the given servers.",
+  description = "Counts the repos on each of the given servers.",
   request_body(content = GetServerResourceCounts),
   responses(
     (status = 200, description = "The counts, one per given server", body = [ServerResourceCounts]),
@@ -451,10 +451,9 @@ pub struct GetServersSummaryResponse {
 )]
 pub fn get_server_resource_counts() {}
 
-/// Counts the Stacks, Deployments and Repos on each of the given
-/// Servers (their `server_id`), of those the user can read: what
-/// `ListStacks`, `ListDeployments` and `ListRepos` list for the
-/// Server (`server_ids`), without listing them.
+/// Counts the Repos on each of the given Servers (their `server_id`),
+/// of those the user can read: what `ListRepos` lists for the Server
+/// (`server_ids`), without listing them.
 /// Response: [GetServerResourceCountsResponse].
 #[typeshare]
 #[derive(Serialize, Deserialize, Debug, Clone, Resolve)]
@@ -481,10 +480,6 @@ pub type GetServerResourceCountsResponse = Vec<ServerResourceCounts>;
 pub struct ServerResourceCounts {
   /// The Server id, as given.
   pub server_id: String,
-  /// The Stacks on the Server.
-  pub stacks: I64,
-  /// The Deployments on the Server.
-  pub deployments: I64,
   /// The Repos on the Server.
   pub repos: I64,
 }

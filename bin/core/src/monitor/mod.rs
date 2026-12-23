@@ -8,12 +8,9 @@ use futures_util::{
   stream::{self, FuturesUnordered},
 };
 use komodo_client::entities::{
-  deployment::Deployment,
-  docker::DockerLists,
   komodo_timestamp, optional_string,
   repo::Repo,
   server::{Server, ServerState},
-  stack::Stack,
   stats::SystemStats,
 };
 use mogh_cache::{CacheEntry, TimeoutCache};
@@ -34,34 +31,20 @@ use crate::{
   },
 };
 
-use self::{
-  helpers::{
-    insert_deployments_status_unknown, insert_server_status,
-    insert_stacks_status_unknown,
-  },
-  hosted::HostedResources,
+use self::helpers::{
+  insert_repos_status_unknown, insert_server_status,
 };
 
 mod alert;
 mod helpers;
-mod hosted;
 mod record;
-mod resources;
-mod swarm;
-
-pub use hosted::read_hosted_stacks;
-pub use swarm::{forget_swarm, refresh_swarm_cache};
+mod repos;
 
 const ADDITIONAL_MS: u128 = 500;
 
-pub fn spawn_monitoring_loops() {
-  spawn_server_monitoring_loop();
-  swarm::spawn_swarm_monitoring_loop();
-}
-
-/// How long a monitoring tick waits for the Servers / Swarms to
-/// refresh, so one slow one (eg. a hung Docker daemon) doesn't hold up
-/// the rest. Leaves time before the next tick.
+/// How long a monitoring tick waits for the Servers to refresh, so one
+/// slow one (eg. a hung Docker daemon) doesn't hold up the rest.
+/// Leaves time before the next tick.
 fn refresh_deadline(interval: Timelength) -> Duration {
   Duration::from_millis(
     (get_timelength_in_ms(interval) as u64)
@@ -70,7 +53,7 @@ fn refresh_deadline(interval: Timelength) -> Duration {
   )
 }
 
-fn spawn_server_monitoring_loop() {
+pub fn spawn_monitoring_loop() {
   tokio::spawn(async move {
     let interval = monitoring_interval();
     // Each tick waits up to this for the Servers,
@@ -107,13 +90,12 @@ async fn refresh_all_server_cache(
       return HashSet::new();
     }
   };
-  // What the refreshes read of the Stacks / Deployments / Repos, for
-  // every Server at once.
-  let mut hosted = HostedResources::of_every_server().await;
-  refresh_all("Server", servers, deadline, |server| {
-    let hosted = hosted.remove(&server.id).unwrap_or_default();
+  // The Repos of every Server at once.
+  let mut repos = repos::of_every_server().await;
+  refresh_all(servers, deadline, |server| {
+    let repos = repos.remove(&server.id).unwrap_or_default();
     async move {
-      refresh_server_cache_with(&server, false, Some(hosted))
+      refresh_server_cache_with(&server, false, Some(repos))
         .await
         .then_some(server.id)
     }
@@ -121,24 +103,23 @@ async fn refresh_all_server_cache(
   .await
 }
 
-/// Refreshes each of the `items` (Servers / Swarms) in a task of its
-/// own, waiting up to `deadline`, so that one slow one (eg. a hung
-/// Docker daemon) doesn't hold up the rest. Returns the ids `refresh`
-/// returned in time: of those it refreshed rather than skipped. The
-/// ones still refreshing go on in the background, and the next ticks
-/// skip them until they finish (they hold their [RefreshGate]).
-async fn refresh_all<T, F>(
-  what: &str,
-  items: Vec<T>,
+/// Refreshes each of the `servers` in a task of its own, waiting up
+/// to `deadline`, so that one slow one (eg. a hung Docker daemon)
+/// doesn't hold up the rest. Returns the ids `refresh` returned in
+/// time: of those it refreshed rather than skipped. The ones still
+/// refreshing go on in the background, and the next ticks skip them
+/// until they finish (they hold their [RefreshGate]).
+async fn refresh_all<F>(
+  servers: Vec<Server>,
   deadline: Duration,
-  mut refresh: impl FnMut(T) -> F,
+  mut refresh: impl FnMut(Server) -> F,
 ) -> HashSet<String>
 where
   F: Future<Output = Option<String>> + Send + 'static,
 {
-  let mut refreshes = items
+  let mut refreshes = servers
     .into_iter()
-    .map(|item| tokio::spawn(refresh(item)))
+    .map(|server| tokio::spawn(refresh(server)))
     .collect::<FuturesUnordered<_>>();
   let mut refreshed = HashSet::new();
   let all = async {
@@ -150,18 +131,18 @@ where
   };
   if tokio::time::timeout(deadline, all).await.is_err() {
     warn!(
-      "{what} monitoring | {} {what}(s) still refreshing after {deadline:?}, moving on",
+      "Server monitoring | {} Server(s) still refreshing after {deadline:?}, moving on",
       refreshes.len()
     );
   }
   refreshed
 }
 
-/// Keeps the status refreshes of each Server (or Swarm) one at a
+/// Keeps the status refreshes of each Server one at a
 /// time, and the background ones to one a second: the monitoring
 /// loop skips a Server whose refresh is in progress or started less
 /// than a second ago, while a forced refresh (eg. right after a
-/// deploy) waits for the one in progress, then refreshes anyway.
+/// cleanup) waits for the one in progress, then refreshes anyway.
 pub struct RefreshGate(TimeoutCache<String, ()>);
 
 /// Held for the length of a refresh, see [RefreshGate::enter].
@@ -195,7 +176,7 @@ impl RefreshGate {
     Some(guard)
   }
 
-  /// Forgets a deleted Server / Swarm. One whose refresh is still in
+  /// Forgets a deleted Server. One whose refresh is still in
   /// progress is pruned once its result is stale.
   pub async fn forget(&self, id: &str) {
     if !self.0.remove(&id.to_string()).await {
@@ -234,14 +215,13 @@ pub fn refresh_server_cache(
   refresh_server_cache_with(server, force, None)
 }
 
-/// [refresh_server_cache], with the Stacks / Deployments / Repos of
-/// the Server `hosted` already read for the monitoring tick, or `None`
-/// to read them.
+/// [refresh_server_cache], with the `repos` of the Server already
+/// read for the monitoring tick, or `None` to read them.
 #[allow(clippy::manual_async_fn)]
 fn refresh_server_cache_with(
   server: &Server,
   force: bool,
-  hosted: Option<HostedResources>,
+  repos: Option<Vec<Repo>>,
 ) -> impl Future<Output = bool> + Send + '_ {
   async move {
     let Some(_gate) =
@@ -252,14 +232,14 @@ fn refresh_server_cache_with(
 
     let now = komodo_timestamp();
 
-    let resources = match hosted {
-      Some(hosted) => hosted,
-      None => HostedResources::of_server(server).await,
+    let repos = match repos {
+      Some(repos) => repos,
+      None => repos::of_server(server).await,
     };
 
     // Handle server disabled
     if !server.config.enabled {
-      resources.insert_status_unknown().await;
+      insert_repos_status_unknown(repos).await;
       insert_server_status(
         server,
         ServerState::Disabled,
@@ -277,7 +257,7 @@ fn refresh_server_cache_with(
     let periphery = match periphery_client(server).await {
       Ok(periphery) => periphery,
       Err(e) => {
-        resources.insert_status_unknown().await;
+        insert_repos_status_unknown(repos).await;
         insert_server_status(
           server,
           ServerState::NotOk,
@@ -307,7 +287,7 @@ fn refresh_server_cache_with(
     {
       Ok(info) => info,
       Err(e) => {
-        resources.insert_status_unknown().await;
+        insert_repos_status_unknown(repos).await;
         insert_server_status(
           server,
           ServerState::NotOk,
@@ -329,13 +309,6 @@ fn refresh_server_cache_with(
       });
     }
 
-    update_hosted_status(
-      resources.stacks,
-      resources.deployments,
-      docker.as_ref(),
-    )
-    .await;
-
     // Reached, but its Docker didn't list the containers: shown on
     // the Server, which stays Ok (its stats and the rest still work).
     let docker_error = docker_error.map(|e| {
@@ -356,41 +329,10 @@ fn refresh_server_cache_with(
     )
     .await;
 
-    refresh_repo_commits(&periphery, resources.repos, now).await;
+    refresh_repo_commits(&periphery, repos, now).await;
 
     true
   }
-}
-
-/// Writes the status of a reached Server's Stacks and Deployments
-/// from its Docker lists. Without them (Periphery couldn't list the
-/// containers, or has no Docker) what runs isn't known: they are
-/// Unknown, which deletes don't take for "nothing to tear down",
-/// rather than the Down / NotDeployed an empty list gives.
-async fn update_hosted_status(
-  stacks: Vec<Stack>,
-  deployments: Vec<Deployment>,
-  docker: Option<&DockerLists>,
-) {
-  let Some(docker) = docker else {
-    tokio::join!(
-      insert_stacks_status_unknown(stacks),
-      insert_deployments_status_unknown(deployments),
-    );
-    return;
-  };
-  tokio::join!(
-    resources::update_server_stack_cache(
-      stacks,
-      &docker.containers,
-      &docker.images,
-    ),
-    resources::update_server_deployment_cache(
-      deployments,
-      &docker.containers,
-      &docker.images,
-    ),
-  );
 }
 
 /// How often the commit of a Repo's clone is read again when Komodo
@@ -491,54 +433,66 @@ fn filter_volumes(
 
 #[cfg(test)]
 mod tests {
-  use database::mungos::mongodb::bson::oid::ObjectId;
+  use database::mungos::mongodb::bson::doc;
   use komodo_client::entities::{
-    deployment::DeploymentState, stack::StackState,
+    docker::DockerLists, stats::SystemStats,
   };
 
-  use crate::state::{deployment_status_cache, stack_status_cache};
+  use crate::{disk::tests::Agent, state::server_status_cache};
 
   use super::*;
 
-  async fn hosted_states(
-    docker: Option<&DockerLists>,
-  ) -> (StackState, DeploymentState) {
-    let stack = Stack {
-      id: ObjectId::new().to_hex(),
-      ..Default::default()
-    };
-    let deployment = Deployment {
-      id: ObjectId::new().to_hex(),
-      ..Default::default()
-    };
-    let (stack_id, deployment_id) =
-      (stack.id.clone(), deployment.id.clone());
-    update_hosted_status(vec![stack], vec![deployment], docker).await;
-    let stack = stack_status_cache().get(&stack_id).await.unwrap();
-    let deployment =
-      deployment_status_cache().get(&deployment_id).await.unwrap();
-    assert_eq!(stack.curr.state, stack.curr.lifecycle_state);
-    assert_eq!(
-      deployment.curr.state,
-      deployment.curr.lifecycle_state
-    );
-    (stack.curr.state, deployment.curr.state)
-  }
-
-  /// No Docker lists (Periphery failed to list the containers) is
-  /// not "no containers": the hosted Stacks / Deployments are
-  /// Unknown, not Down / NotDeployed.
+  /// A Server whose Docker can't be reached stays connected: the poll
+  /// goes on, says why there are no containers, and its stats are
+  /// recorded like any other's. An agent without any Docker reports
+  /// no error.
   #[tokio::test]
-  async fn missing_docker_lists_leave_hosted_resources_unknown() {
-    assert_eq!(
-      hosted_states(None).await,
-      (StackState::Unknown, DeploymentState::Unknown)
-    );
-    // An answered empty list is the truth: nothing runs.
-    assert_eq!(
-      hosted_states(Some(&DockerLists::default())).await,
-      (StackState::Down, DeploymentState::NotDeployed)
-    );
+  #[ignore = "needs a throwaway MongoDB at KOMODO_TEST_MONGO_URI"]
+  async fn stats_are_recorded_without_docker() {
+    let db =
+      crate::state::init_test_db_client("poll_without_docker").await;
+    for (id, docker_error) in [
+      ("docker-down", Some(String::from("connection refused"))),
+      ("no-docker", None),
+    ] {
+      let mut server = Server {
+        id: id.to_string(),
+        name: id.to_string(),
+        ..Default::default()
+      };
+      server.config.enabled = true;
+      let agent = Agent::connect(&server).await;
+      *agent.poll.lock().unwrap() = Some(
+        serde_json::to_value(PollStatusResponse {
+          periphery_info: Default::default(),
+          system_info: Default::default(),
+          system_stats: Some(SystemStats {
+            cpu_perc: 12.5,
+            ..Default::default()
+          }),
+          docker: None,
+          docker_error: docker_error.clone(),
+        })
+        .unwrap(),
+      );
+      assert!(refresh_server_cache(&server, true).await);
+
+      let status =
+        server_status_cache().get(&server.id).await.unwrap();
+      assert_eq!(status.state, ServerState::Ok);
+      assert!(status.docker.is_none());
+      assert_eq!(status.err.is_some(), docker_error.is_some());
+
+      record::record_server_stats(1, &[id.to_string()].into()).await;
+      let recorded = db
+        .stats
+        .find_one(doc! { "sid": id })
+        .await
+        .unwrap()
+        .expect("no stats recorded");
+      assert_eq!(recorded.cpu_perc, 12.5);
+    }
+    db.db.drop().await.unwrap();
   }
 
   /// A Periphery before v2.4 answers no `docker_error`.
@@ -591,7 +545,7 @@ mod tests {
     assert!(gate.enter("s", false).await.is_some());
   }
 
-  /// A deleted Server / Swarm leaves nothing behind, also when its
+  /// A deleted Server leaves nothing behind, also when its
   /// refresh was in progress at the delete.
   #[tokio::test(start_paused = true)]
   async fn deleted_servers_are_forgotten() {

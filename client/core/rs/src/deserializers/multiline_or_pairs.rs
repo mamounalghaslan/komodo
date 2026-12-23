@@ -9,11 +9,7 @@ use serde::{
   de::{DeserializeOwned, Visitor, value::SeqAccessDeserializer},
 };
 
-use crate::entities::{
-  EnvironmentVar,
-  deployment::{Conversion, TerminationSignalLabel},
-  is_encrypted_value,
-};
+use crate::entities::{EnvironmentVar, is_encrypted_value};
 
 /// Deserializes environment variables: a string,
 /// or the legacy list of [EnvironmentVar].
@@ -57,48 +53,6 @@ where
   option_multiline_or_pairs::<D, LabelLines>(deserializer)
 }
 
-/// Deserializes port / volume conversions: a string,
-/// or the legacy list of [Conversion].
-pub fn conversions_deserializer<'de, D>(
-  deserializer: D,
-) -> Result<String, D::Error>
-where
-  D: Deserializer<'de>,
-{
-  multiline_or_pairs::<D, ConversionLines>(deserializer)
-}
-
-/// [conversions_deserializer] for an optional field.
-pub fn option_conversions_deserializer<'de, D>(
-  deserializer: D,
-) -> Result<Option<String>, D::Error>
-where
-  D: Deserializer<'de>,
-{
-  option_multiline_or_pairs::<D, ConversionLines>(deserializer)
-}
-
-/// Deserializes termination signal labels: a string,
-/// or the legacy list of [TerminationSignalLabel].
-pub fn term_labels_deserializer<'de, D>(
-  deserializer: D,
-) -> Result<String, D::Error>
-where
-  D: Deserializer<'de>,
-{
-  multiline_or_pairs::<D, TermSignalLabelLines>(deserializer)
-}
-
-/// [term_labels_deserializer] for an optional field.
-pub fn option_term_labels_deserializer<'de, D>(
-  deserializer: D,
-) -> Result<Option<String>, D::Error>
-where
-  D: Deserializer<'de>,
-{
-  option_multiline_or_pairs::<D, TermSignalLabelLines>(deserializer)
-}
-
 /// How the pairs of a legacy list read as lines.
 trait PairLines {
   type Pair: DeserializeOwned;
@@ -129,28 +83,6 @@ impl PairLines for LabelLines {
     EnvironmentVar { variable, value }: &EnvironmentVar,
   ) -> String {
     format!("  {variable}: {value}")
-  }
-}
-
-struct ConversionLines;
-
-impl PairLines for ConversionLines {
-  type Pair = Conversion;
-  const NAME: &'static str = "Conversion";
-  fn line(Conversion { local, container }: &Conversion) -> String {
-    format!("  {local}: {container}")
-  }
-}
-
-struct TermSignalLabelLines;
-
-impl PairLines for TermSignalLabelLines {
-  type Pair = TerminationSignalLabel;
-  const NAME: &'static str = "TerminationSignalLabel";
-  fn line(
-    TerminationSignalLabel { signal, label }: &TerminationSignalLabel,
-  ) -> String {
-    format!("  {signal}: {label}")
   }
 }
 
@@ -283,63 +215,53 @@ mod tests {
     environment: String,
     #[serde(deserialize_with = "super::labels_deserializer")]
     labels: String,
-    #[serde(deserialize_with = "super::conversions_deserializer")]
-    ports: String,
     #[serde(
       default,
-      deserialize_with = "super::option_term_labels_deserializer"
+      deserialize_with = "super::option_labels_deserializer"
     )]
-    term_signal_labels: Option<String>,
+    more_labels: Option<String>,
   }
 
   #[test]
   fn strings_and_legacy_pairs_read_as_lines() {
-    let fields = serde_json::from_value::<Fields>(serde_json::json!({
-      "environment": [
-        { "variable": "A", "value": "1" },
-        { "variable": "B", "value": "2" },
-      ],
-      "labels": [{ "variable": "team", "value": "core" }],
-      "ports": "8080:80",
-      "term_signal_labels": [{ "signal": "SIGTERM", "label": "stop" }],
-    }))
-    .unwrap();
+    let fields =
+      serde_json::from_value::<Fields>(serde_json::json!({
+        "environment": [
+          { "variable": "A", "value": "1" },
+          { "variable": "B", "value": "2" },
+        ],
+        "labels": "team: core",
+        "more_labels": [{ "variable": "team", "value": "web" }],
+      }))
+      .unwrap();
     assert_eq!(fields.environment, "  A = 1\n  B = 2\n");
-    assert_eq!(fields.labels, "  team: core\n");
     // A string gets its last line break.
-    assert_eq!(fields.ports, "8080:80\n");
-    assert_eq!(
-      fields.term_signal_labels.as_deref(),
-      Some("  SIGTERM: stop\n")
-    );
+    assert_eq!(fields.labels, "team: core\n");
+    assert_eq!(fields.more_labels.as_deref(), Some("  team: web\n"));
     let fields =
       serde_json::from_value::<Fields>(serde_json::json!({
         "environment": "",
         "labels": [],
-        "ports": "8080:80\n",
-        "term_signal_labels": null,
+        "more_labels": null,
       }))
       .unwrap();
     assert_eq!(fields.environment, "");
     assert_eq!(fields.labels, "");
-    assert_eq!(fields.ports, "8080:80\n");
-    assert_eq!(fields.term_signal_labels, None);
+    assert_eq!(fields.more_labels, None);
     // A value stored encrypted is left as it is.
     let sealed = "enc:v1:0123456789abcdef:abc:$xchacha20poly1305$xyz";
     let fields =
       serde_json::from_value::<Fields>(serde_json::json!({
         "environment": sealed,
         "labels": sealed,
-        "ports": sealed,
-        "term_signal_labels": sealed,
+        "more_labels": sealed,
       }))
       .unwrap();
     assert_eq!(fields.environment, sealed);
     assert_eq!(fields.labels, sealed);
-    assert_eq!(fields.ports, sealed);
-    assert_eq!(fields.term_signal_labels.as_deref(), Some(sealed));
+    assert_eq!(fields.more_labels.as_deref(), Some(sealed));
     let e = serde_json::from_value::<Fields>(serde_json::json!({
-      "environment": 1, "labels": "", "ports": "",
+      "environment": 1, "labels": "",
     }))
     .err()
     .unwrap()

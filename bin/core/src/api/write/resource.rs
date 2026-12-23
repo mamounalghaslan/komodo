@@ -3,8 +3,7 @@ use komodo_client::{
   api::write::{UpdateResourceMeta, UpdateResourceMetaResponse},
   entities::{
     ResourceTarget, alerter::Alerter, build::Build, builder::Builder,
-    deployment::Deployment, repo::Repo, server::Server, stack::Stack,
-    swarm::Swarm,
+    repo::Repo, server::Server,
   },
 };
 use mogh_error::AddStatusCodeError;
@@ -50,18 +49,8 @@ impl Resolve<WriteArgs> for UpdateResourceMeta {
             .status_code(StatusCode::BAD_REQUEST),
         );
       }
-      ResourceTarget::Swarm(id) => {
-        resource::update_meta::<Swarm>(&id, meta, &args.user).await?;
-      }
       ResourceTarget::Server(id) => {
         resource::update_meta::<Server>(&id, meta, &args.user)
-          .await?;
-      }
-      ResourceTarget::Stack(id) => {
-        resource::update_meta::<Stack>(&id, meta, &args.user).await?;
-      }
-      ResourceTarget::Deployment(id) => {
-        resource::update_meta::<Deployment>(&id, meta, &args.user)
           .await?;
       }
       ResourceTarget::Build(id) => {

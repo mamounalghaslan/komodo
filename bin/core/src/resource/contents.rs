@@ -4,24 +4,19 @@
 //! lists them with [KomodoResource::info_contents] and
 //! [KomodoResource::config_contents].
 //!
-//! The cached contents (a Stack's remote / deployed files, remote
-//! errors and resolved compose config, a Build's dockerfile (remote
-//! and built) and remote error) can hold any secret: a deployed
-//! Stack's files and resolved compose config hold its secret Variables
-//! interpolated, and anything can be written in a repo or on the host.
-//! So, like the config secrets ([super::secrets]), they are sealed
+//! The cached contents (a Build's dockerfile (remote and built) and
+//! remote error) can hold any secret: anything can be written in a
+//! repo or on the host. So, like the config secrets ([super::secrets]), they are sealed
 //! where they are written ([seal_info]) and stay sealed in every
 //! resource read from the database (and in the resource caches), until
 //! the code which needs them opens them ([open_info]): the api
 //! responses, after which they are masked or removed by permission
-//! ([crate::helpers::contents]), the deploy if changed comparisons,
-//! and the cache refreshes, which compare the fresh contents with the
+//! ([crate::helpers::contents]), and the cache refreshes, which compare the fresh contents with the
 //! stored ones before writing.
 //!
-//! The config contents (a Deployment's, Stack's or Repo's
-//! `environment`, a Build's `secret_args` and UI defined `dockerfile`,
-//! a Stack's `file_contents`) are meant to hold secrets, or can. Most
-//! of Core needs them in plaintext (deploys, builds and runs, the
+//! The config contents (a Repo's `environment`, a Build's
+//! `secret_args` and UI defined `dockerfile`) are meant to hold
+//! secrets, or can. Most of Core needs them in plaintext (builds, the
 //! cache refreshes), so unlike the config secrets they are opened in
 //! every resource the [super] module hands out ([super::get] and the
 //! lists, which also fill the resource caches; not the list item
@@ -36,7 +31,7 @@
 //! open them ([open_config]).
 //!
 //! A value is bound to its field and resource id, so it can't be
-//! moved between fields (eg. remote to deployed contents) or
+//! moved between fields (eg. remote to built contents) or
 //! resources: writers seal the plaintext under the field they write.
 
 use anyhow::{Context as _, anyhow};
@@ -85,9 +80,8 @@ pub fn partial_withheld_contents<T: KomodoResource>(
 
 /// The (opened) config contents as a user without Write on the
 /// resource (and not an admin) is returned them: each masked with
-/// the secrets Core knows ([SecretMasker], as a Stack's files are,
-/// see [crate::stack::mask]), but the [WITHHELD_CONTENTS], replaced
-/// by [REDACTED]. Masking only covers the secrets Core knows, so a
+/// the secrets Core knows ([SecretMasker]), but the
+/// [WITHHELD_CONTENTS], replaced by [REDACTED]. Masking only covers the secrets Core knows, so a
 /// secret written as a literal in an environment still shows: that
 /// is the difference between Read and Write.
 ///
@@ -134,30 +128,10 @@ pub async fn config_contents_for_access<T: KomodoResource>(
   Ok(())
 }
 
-/// The config contents of a resource read for an api response
-/// (Get<Resource>, a copy): as they are for admins and
-/// users with Write on it, otherwise masked ([mask_config]).
-pub async fn config_contents_for_user<T: KomodoResource>(
-  resource: &mut Resource<T::Config, T::Info>,
-  user: &User,
-) -> anyhow::Result<()> {
-  if T::config_contents(&mut resource.config)
-    .iter()
-    .all(|(_, value)| value.is_empty())
-  {
-    return Ok(());
-  }
-  let plain = user_can_open_secrets::<T>(user, &resource.id).await?;
-  config_contents_for_access::<T>(
-    &mut resource.config,
-    plain,
-    &mut None,
-  )
-  .await
-}
-
-/// [config_contents_for_user] for the resources of a full list
-/// (ListFull<Resource>), with the permissions loaded once.
+/// The config contents of the resources of a full list
+/// (ListFull<Resource>): as they are for admins and users with Write
+/// on them, otherwise masked ([mask_config]). The permissions are
+/// loaded once.
 pub async fn config_contents_list_for_user<T: KomodoResource>(
   resources: &mut [Resource<T::Config, T::Info>],
   user: &User,
@@ -165,12 +139,12 @@ pub async fn config_contents_list_for_user<T: KomodoResource>(
   if resources.is_empty() || user.admin {
     return Ok(());
   }
-  let mut write =
+  let write =
     load_list_permits::<T>(user, PermissionLevel::Write.into())
       .await?;
   let mut masker = None;
   for resource in resources {
-    let plain = write.permitted::<T>(resource).await?;
+    let plain = write.permitted::<T>(resource);
     config_contents_for_access::<T>(
       &mut resource.config,
       plain,
@@ -186,18 +160,9 @@ pub async fn config_contents_list_for_user<T: KomodoResource>(
 /// users with Write on the resource, otherwise masked like its config
 /// contents ([inspect_for_access]).
 ///
-/// Every inspect follows this rule, by the resource the user's
-/// Inspect permission is on: the container or Swarm service of a
-/// Stack / Deployment (InspectDeploymentContainer,
-/// InspectStackContainer, their Swarm service forms,
-/// InspectStackSwarmInfo), the inspects of a Server (container, image
-/// and its history, network, volume) and of a Swarm (the swarm, node,
-/// service, task, secret, config, stack). A container holds the
-/// environment as deployed, every secret interpolated, which the
-/// config shows such a user as `<NAME>`, and a Server or Swarm shows
-/// the containers and services of every Stack and Deployment on it.
-/// A Deployment created from a container (CreateDeploymentFromContainer)
-/// copies the container as the user can inspect it.
+/// Every inspect of a Server (container, image and its history,
+/// network, volume) follows this rule. A container holds the
+/// environment as it was started, every secret in it.
 pub async fn inspect_for_user<T, A>(
   answer: A,
   user: &User,
@@ -339,7 +304,7 @@ fn value_at<'a>(
 /// Encrypts the cached contents of an info before it is written.
 /// Empty values stay empty, and a value Core sealed for this field
 /// and resource (carried over from the stored info, eg. the
-/// `deployed_*` contents a failed deploy keeps) is left as it is
+/// built contents a cache refresh keeps) is left as it is
 /// rather than double encrypted.
 ///
 /// Anything else is sealed, also a value which only looks sealed:
@@ -368,7 +333,7 @@ pub fn seal_info<T: KomodoResource>(
 /// Decrypts the cached contents of an info read from the database.
 /// Values stored before encryption pass through as they are. A
 /// value which fails to decrypt is logged and left as stored, until
-/// the next cache refresh or deploy replaces it.
+/// the next cache refresh or build replaces it.
 pub fn open_info<T: KomodoResource>(id: &str, info: &mut T::Info) {
   open_all(id, T::info_contents(info))
 }
@@ -417,11 +382,10 @@ pub fn open_config_list<T: KomodoResource>(
 
 /// Refuses a config (opened by [open_config]) with a value which
 /// failed to decrypt, naming the field. For the executions which use
-/// the contents (deploys, builds, repo clones): [open_config] leaves
+/// the contents (builds, repo clones): [open_config] leaves
 /// such a value as stored, which they would otherwise take as the
-/// environment, compose file, secret args or dockerfile, failing far
-/// from the cause (eg. a compose syntax error), or silently without
-/// the variables. The value can't take the encrypted form any other
+/// environment, secret args or dockerfile, failing far from the cause
+/// (eg. a dockerfile syntax error), or silently without the variables. The value can't take the encrypted form any other
 /// way: a new value in that form is refused ([seal_config]).
 pub fn ensure_opened<T: KomodoResource>(
   config: &mut T::Config,
@@ -472,18 +436,11 @@ fn open_all(id: &str, values: Vec<(FieldId, &mut String)>) {
 mod tests {
   use database::encryption::{Classified, classify};
   use komodo_client::entities::{
-    FileContents,
     alerter::Alerter,
     build::{Build, BuildConfig, BuildInfo, PartialBuildConfig},
     builder::Builder,
-    deployment::{Deployment, DeploymentConfig},
     repo::{PartialRepoConfig, Repo, RepoConfig},
     server::Server,
-    stack::{
-      PartialStackConfig, Stack, StackConfig, StackInfo,
-      StackRemoteFileContents,
-    },
-    swarm::Swarm,
   };
 
   use super::*;
@@ -537,31 +494,6 @@ mod tests {
       .collect()
   }
 
-  fn file(path: &str, contents: &str) -> FileContents {
-    FileContents {
-      path: path.to_string(),
-      contents: contents.to_string(),
-    }
-  }
-
-  fn stack_info() -> StackInfo {
-    StackInfo {
-      deployed_contents: Some(vec![
-        file("compose.yaml", "services: {}"),
-        file(".env", "DB_PASSWORD=hunter2"),
-      ]),
-      deployed_config: Some(String::from("services:\n  db: {}")),
-      remote_contents: Some(vec![StackRemoteFileContents {
-        path: String::from("compose.yaml"),
-        contents: String::from("services: {}"),
-        ..Default::default()
-      }]),
-      remote_errors: Some(vec![file("bad.yaml", "line 3: bad")]),
-      deployed_hash: Some(String::from("abc1234")),
-      ..Default::default()
-    }
-  }
-
   fn build_info() -> BuildInfo {
     BuildInfo {
       built_contents: Some(String::from("FROM a")),
@@ -574,26 +506,6 @@ mod tests {
 
   fn environment() -> String {
     String::from("  DB_PASSWORD = hunter2\n  OTHER = [[SECRET]]\n")
-  }
-
-  fn deployment_config() -> DeploymentConfig {
-    DeploymentConfig {
-      environment: environment(),
-      server_id: String::from("server"),
-      ..Default::default()
-    }
-  }
-
-  fn stack_config() -> StackConfig {
-    StackConfig {
-      environment: environment(),
-      file_contents: String::from(
-        "services:\n  db:\n    image: postgres\n",
-      ),
-      webhook_secret: String::from("hook"),
-      server_id: String::from("server"),
-      ..Default::default()
-    }
   }
 
   fn repo_config() -> RepoConfig {
@@ -609,6 +521,7 @@ mod tests {
       secret_args: String::from("  TOKEN = hunter2\n"),
       dockerfile: String::from("FROM scratch\n"),
       build_args: String::from("  VERSION = 1\n"),
+      webhook_secret: String::from("hook"),
       ..Default::default()
     }
   }
@@ -647,7 +560,6 @@ mod tests {
       assert_eq!(values::<T>(&plain_info), plain);
     }
 
-    round_trip::<Stack>(stack_info());
     round_trip::<Build>(build_info());
   }
 
@@ -678,8 +590,8 @@ mod tests {
       format!("enc:v1:{current}:AA:AA:AA:AA"),
       String::from("enc:v1:malformed"),
       encryption::seal(
-        "services: {}",
-        encryption::STACK_REMOTE_CONTENTS,
+        "FROM a",
+        encryption::BUILD_REMOTE_CONTENTS,
         OTHER_ID,
       )
       .unwrap(),
@@ -703,37 +615,32 @@ mod tests {
     }
 
     for text in &fetched {
-      check::<Stack>(&stack_info(), text, current);
       check::<Build>(&build_info(), text, current);
     }
 
     // A value Core sealed for the field and resource, carried over
     // next to a fresh file, is kept as it is: not double sealed.
     let carried = encryption::seal(
-      "services: {}",
-      encryption::STACK_DEPLOYED_CONFIG,
+      "FROM a",
+      encryption::BUILD_BUILT_CONTENTS,
       ID,
     )
     .unwrap();
-    let mut info = StackInfo {
-      deployed_config: Some(carried.clone()),
-      remote_contents: Some(vec![StackRemoteFileContents {
-        path: String::from("compose.yaml"),
-        contents: fetched[0].clone(),
-        ..Default::default()
-      }]),
+    let mut info = BuildInfo {
+      built_contents: Some(carried.clone()),
+      remote_contents: Some(fetched[0].clone()),
       ..Default::default()
     };
-    seal_info::<Stack>(ID, &mut info).unwrap();
+    seal_info::<Build>(ID, &mut info).unwrap();
     assert_eq!(
-      info.deployed_config.as_deref(),
+      info.built_contents.as_deref(),
       Some(carried.as_str())
     );
-    let remote = &info.remote_contents.as_ref().unwrap()[0].contents;
+    let remote = info.remote_contents.as_ref().unwrap();
     assert_eq!(classify(remote), Classified::Sealed(current));
-    open_info::<Stack>(ID, &mut info);
-    assert_eq!(info.deployed_config.as_deref(), Some("services: {}"));
-    assert_eq!(info.remote_contents.unwrap()[0].contents, fetched[0]);
+    open_info::<Build>(ID, &mut info);
+    assert_eq!(info.built_contents.as_deref(), Some("FROM a"));
+    assert_eq!(info.remote_contents.as_ref(), Some(&fetched[0]));
   }
 
   #[test]
@@ -793,32 +700,23 @@ mod tests {
       assert_eq!(config_values::<T>(&from_partial), plain);
     }
 
-    round_trip::<Deployment>(deployment_config());
-    round_trip::<Stack>(stack_config());
     round_trip::<Repo>(repo_config());
     round_trip::<Build>(build_config());
 
     // Lists open each resource.
-    let mut stacks = vec![
-      Resource::<StackConfig, StackInfo> {
-        id: ID.to_string(),
-        config: stack_config(),
-        ..Default::default()
-      },
-      Resource {
-        id: OTHER_ID.to_string(),
-        config: stack_config(),
-        ..Default::default()
-      },
-    ];
-    for stack in &mut stacks {
-      seal_config::<Stack>(&stack.id, &mut stack.config).unwrap();
+    let mut builds = [ID, OTHER_ID].map(|id| Build {
+      id: id.to_string(),
+      config: build_config(),
+      ..Default::default()
+    });
+    for build in &mut builds {
+      seal_config::<Build>(&build.id, &mut build.config).unwrap();
     }
-    open_config_list::<Stack>(&mut stacks);
-    for stack in &stacks {
+    open_config_list::<Build>(&mut builds);
+    for build in &builds {
       assert_eq!(
-        config_values::<Stack>(&stack.config),
-        config_values::<Stack>(&stack_config())
+        config_values::<Build>(&build.config),
+        config_values::<Build>(&build_config())
       );
     }
   }
@@ -850,8 +748,6 @@ mod tests {
       }
     }
 
-    check::<Deployment>(deployment_config()).await;
-    check::<Stack>(stack_config()).await;
     check::<Repo>(repo_config()).await;
     check::<Build>(build_config()).await;
   }
@@ -883,24 +779,22 @@ mod tests {
       assert!(!err.contains("enc:v1"), "{err}");
     }
 
-    check::<Deployment>(deployment_config());
-    check::<Stack>(stack_config());
     check::<Repo>(repo_config());
     check::<Build>(build_config());
 
-    // Only the compose file failed: it is the one named.
-    let mut stack = stack_config();
-    stack.file_contents = encryption::seal(
-      &stack.file_contents,
-      encryption::STACK_FILE_CONTENTS,
+    // Only the dockerfile failed: it is the one named.
+    let mut build = build_config();
+    build.dockerfile = encryption::seal(
+      &build.dockerfile,
+      encryption::BUILD_DOCKERFILE,
       OTHER_ID,
     )
     .unwrap();
-    open_config::<Stack>(ID, &mut stack);
+    open_config::<Build>(ID, &mut build);
     let err =
-      ensure_opened::<Stack>(&mut stack).unwrap_err().to_string();
-    assert!(err.contains("Stack.config.file_contents"), "{err}");
-    assert!(!err.contains("Stack.config.environment"), "{err}");
+      ensure_opened::<Build>(&mut build).unwrap_err().to_string();
+    assert!(err.contains("Build.config.dockerfile"), "{err}");
+    assert!(!err.contains("Build.config.secret_args"), "{err}");
   }
 
   /// The masker of the tests: the secret value of [environment] and
@@ -912,17 +806,13 @@ mod tests {
     )
   }
 
-  /// K-B-7: the inspect of a container or Swarm service, by the
-  /// user's permission on the resource it is made through (a Stack /
-  /// Deployment, or the Server / Swarm): Write as it is; Inspect with
-  /// Read (and Read alone) with every known secret masked as
+  /// K-B-7: the inspect of a container, by the user's permission on
+  /// the Server: Write as it is; Inspect with Read (and Read alone) with every known secret masked as
   /// `<NAME>`, in every string of the answer, while a value which is
   /// no known secret stays and the answer reads back whole.
   #[tokio::test]
   async fn inspects_are_masked_below_write() {
-    use komodo_client::entities::docker::{
-      container::Container, service::SwarmService,
-    };
+    use komodo_client::entities::docker::container::Container;
 
     let container: Container = serde_json::from_value(serde_json::json!({
       "Id": "c0ffee",
@@ -939,25 +829,8 @@ mod tests {
       },
     }))
     .unwrap();
-    let service: SwarmService =
-      serde_json::from_value(serde_json::json!({
-        "ID": "s3rvice",
-        "State": "Healthy",
-        "Spec": {
-          "Name": "web",
-          "Labels": { "token": "hunter2" },
-          "TaskTemplate": {
-            "ContainerSpec": {
-              "Env": ["DB_PASSWORD=hunter2", "MODE=literal"],
-              "Args": ["--password", "hunter2"],
-            },
-          },
-        },
-      }))
-      .unwrap();
 
     check_inspect_by_access(&container, "MODE=literal").await;
-    check_inspect_by_access(&service, "MODE=literal").await;
   }
 
   /// An inspect `answer` holding the known secret (`hunter2`) and the
@@ -1016,29 +889,18 @@ mod tests {
     }
   }
 
-  /// The inspects of a Server (container, image and its history,
-  /// network, volume) and of a Swarm (the swarm, node, service, task,
-  /// secret, config, stack) follow the same rule, by Write on the
-  /// Server / Swarm: each answer type takes the mask in the texts
-  /// which can hold a secret (an image's environment, a build arg in
-  /// its history, a volume's or network's driver options, a config's
-  /// data, labels), and reads back.
+  /// The other inspects of a Server (image and its history, network,
+  /// volume) follow the same rule: each answer type takes the mask in
+  /// the texts which can hold a secret (an image's environment, a
+  /// build arg in its history, a volume's or network's driver options,
+  /// labels), and reads back.
   #[tokio::test]
-  async fn server_and_swarm_inspects_are_masked_below_write() {
+  async fn server_inspects_are_masked_below_write() {
     use std::collections::HashMap;
 
     use komodo_client::entities::docker::{
-      config::{ConfigSpec, SwarmConfigDetails},
       image::{Image, ImageConfig, ImageHistoryResponseItem},
       network::Network,
-      node::{NodeSpec, SwarmNode},
-      secret::{SecretSpec, SwarmSecret},
-      service::SwarmServiceListItem,
-      stack::SwarmStack,
-      swarm::{SwarmInspectInfo, SwarmSpec},
-      task::{
-        SwarmTask, SwarmTaskListItem, TaskSpec, TaskSpecContainerSpec,
-      },
       volume::Volume,
     };
 
@@ -1057,7 +919,6 @@ mod tests {
     let labels =
       || texts(&[("token", "hunter2"), ("mode", "literal")]);
 
-    // A Server's.
     let image = Image {
       id: Some(String::from("sha256:c0ffee")),
       config: Some(ImageConfig {
@@ -1103,84 +964,6 @@ mod tests {
       ..Default::default()
     };
     check_inspect_by_access(&volume, "addr=nas,username=media").await;
-
-    // A Swarm's.
-    let swarm = SwarmInspectInfo {
-      id: Some(String::from("sw4rm")),
-      spec: Some(SwarmSpec {
-        name: Some(String::from("default")),
-        labels: Some(labels()),
-        ..Default::default()
-      }),
-      ..Default::default()
-    };
-    check_inspect_by_access(&swarm, "literal").await;
-    let node = SwarmNode {
-      id: Some(String::from("n0de")),
-      spec: Some(NodeSpec {
-        labels: Some(labels()),
-        ..Default::default()
-      }),
-      ..Default::default()
-    };
-    check_inspect_by_access(&node, "literal").await;
-    let task = SwarmTask {
-      id: Some(String::from("t4sk")),
-      spec: Some(TaskSpec {
-        container_spec: Some(TaskSpecContainerSpec {
-          image: Some(String::from("nginx:1.27")),
-          env: Some(env()),
-          args: Some(vec![
-            String::from("--password"),
-            String::from("hunter2"),
-          ]),
-          ..Default::default()
-        }),
-        ..Default::default()
-      }),
-      ..Default::default()
-    };
-    check_inspect_by_access(&task, "MODE=literal").await;
-    let secret = SwarmSecret {
-      id: Some(String::from("s3cret")),
-      spec: Some(SecretSpec {
-        name: Some(String::from("db_password")),
-        labels: Some(labels()),
-        ..Default::default()
-      }),
-      ..Default::default()
-    };
-    check_inspect_by_access(&secret, "literal").await;
-    // Periphery returns a config's data decoded, as written.
-    let config = SwarmConfigDetails {
-      id: Some(String::from("c0nfig")),
-      spec: Some(ConfigSpec {
-        name: Some(String::from("app.conf")),
-        data: Some(String::from(
-          "password = hunter2\nmode = literal\n",
-        )),
-        ..Default::default()
-      }),
-      ..Default::default()
-    };
-    check_inspect_by_access(&config, "mode = literal").await;
-    // InspectSwarmStack, and a Stack's InspectStackSwarmInfo.
-    let stack = SwarmStack {
-      name: String::from("web"),
-      services: vec![SwarmServiceListItem {
-        name: Some(String::from("web_app")),
-        image: Some(String::from(
-          "registry.example.com/hunter2/app:literal",
-        )),
-        ..Default::default()
-      }],
-      tasks: vec![SwarmTaskListItem {
-        name: Some(String::from("web_app.1")),
-        ..Default::default()
-      }],
-      ..Default::default()
-    };
-    check_inspect_by_access(&stack, "app:literal").await;
   }
 
   /// A secret Variable whose whole value is a keyword of the answer
@@ -1310,8 +1093,6 @@ mod tests {
       );
     }
 
-    check::<Deployment>(deployment_config()).await;
-    check::<Stack>(stack_config()).await;
     check::<Repo>(repo_config()).await;
     check::<Build>(build_config()).await;
   }
@@ -1330,9 +1111,6 @@ mod tests {
       withheld,
       [(encryption::BUILD_SECRET_ARGS, build_config().secret_args)]
     );
-    assert!(
-      withheld_contents::<Stack>(&mut stack_config()).is_empty()
-    );
     let mut partial: PartialBuildConfig = build_config().into();
     assert_eq!(
       partial_withheld_contents::<Build>(&mut partial).len(),
@@ -1349,25 +1127,18 @@ mod tests {
   #[test]
   fn partial_accessors_only_yield_present_contents() {
     assert!(
-      partial_fields_of::<Stack>(&PartialStackConfig::default())
+      partial_fields_of::<Build>(&PartialBuildConfig::default())
         .is_empty()
     );
     assert_eq!(
-      partial_fields_of::<Stack>(&PartialStackConfig {
-        file_contents: Some(String::new()),
-        ..Default::default()
-      }),
-      vec![encryption::STACK_FILE_CONTENTS]
-    );
-    assert_eq!(
-      partial_fields_of::<Stack>(&PartialStackConfig {
-        environment: Some(String::new()),
-        file_contents: Some(String::new()),
+      partial_fields_of::<Build>(&PartialBuildConfig {
+        secret_args: Some(String::new()),
+        dockerfile: Some(String::new()),
         ..Default::default()
       }),
       vec![
-        encryption::STACK_ENVIRONMENT,
-        encryption::STACK_FILE_CONTENTS
+        encryption::BUILD_SECRET_ARGS,
+        encryption::BUILD_DOCKERFILE
       ]
     );
     assert_eq!(
@@ -1397,59 +1168,42 @@ mod tests {
   #[test]
   fn empty_and_missing_values_stay_as_they_are() {
     encryption::init_test_keys();
-    let mut info = StackInfo {
-      deployed_contents: Some(vec![file("empty", "")]),
-      deployed_config: Some(String::new()),
+    let mut info = BuildInfo {
+      built_contents: Some(String::new()),
       ..Default::default()
     };
-    seal_info::<Stack>(ID, &mut info).unwrap();
-    assert_eq!(info.deployed_contents.unwrap()[0].contents, "");
-    assert_eq!(info.deployed_config.unwrap(), "");
-    let mut none = StackInfo::default();
-    seal_info::<Stack>(ID, &mut none).unwrap();
-    assert!(none.deployed_contents.is_none());
-    assert!(none.deployed_config.is_none());
-    assert!(none.remote_contents.is_none());
-    assert!(none.remote_errors.is_none());
+    seal_info::<Build>(ID, &mut info).unwrap();
+    assert_eq!(info.built_contents.as_deref(), Some(""));
+    assert!(info.remote_contents.is_none());
+    assert!(info.remote_error.is_none());
 
-    let mut config = StackConfig::default();
-    seal_config::<Stack>(ID, &mut config).unwrap();
-    assert_eq!(config.environment, "");
-    assert_eq!(config.file_contents, "");
-    let mut partial = PartialStackConfig {
-      environment: Some(String::new()),
+    let mut config = BuildConfig::default();
+    seal_config::<Build>(ID, &mut config).unwrap();
+    assert_eq!(config.secret_args, "");
+    assert_eq!(config.dockerfile, "");
+    let mut partial = PartialBuildConfig {
+      secret_args: Some(String::new()),
       ..Default::default()
     };
-    seal_partial_config::<Stack>(ID, &mut partial).unwrap();
-    assert_eq!(partial.environment.as_deref(), Some(""));
-    assert!(partial.file_contents.is_none());
+    seal_partial_config::<Build>(ID, &mut partial).unwrap();
+    assert_eq!(partial.secret_args.as_deref(), Some(""));
+    assert!(partial.dockerfile.is_none());
   }
 
   /// The rest of the info / config is left alone.
   #[test]
   fn only_the_contents_are_sealed() {
     encryption::init_test_keys();
-    let mut info = stack_info();
-    seal_info::<Stack>(ID, &mut info).unwrap();
-    assert_eq!(info.deployed_hash.as_deref(), Some("abc1234"));
-    let files = info.deployed_contents.unwrap();
-    assert_eq!(files[0].path, "compose.yaml");
-    assert_eq!(files[1].path, ".env");
-    let remote = info.remote_contents.unwrap();
-    assert_eq!(remote[0].path, "compose.yaml");
     let mut build = build_info();
     seal_info::<Build>(ID, &mut build).unwrap();
     assert_eq!(build.remote_path.as_deref(), Some("Dockerfile"));
 
     // The config secrets are sealed on their own ([super::secrets]),
     // and the build args are part of the image.
-    let mut config = stack_config();
-    seal_config::<Stack>(ID, &mut config).unwrap();
-    assert_eq!(config.webhook_secret, "hook");
-    assert_eq!(config.server_id, "server");
     let mut config = build_config();
     seal_config::<Build>(ID, &mut config).unwrap();
     assert_eq!(config.build_args, "  VERSION = 1\n");
+    assert_eq!(config.webhook_secret, "hook");
   }
 
   /// Every accessor names exactly the fields the startup sweep
@@ -1458,21 +1212,11 @@ mod tests {
   fn accessor_fields_match_the_sweep_registry() {
     let mut accessed = Vec::new();
     for (fields, entity) in [
-      (fields_of::<Stack>(&stack_info()), "Stack"),
       (fields_of::<Build>(&build_info()), "Build"),
-      (
-        config_fields_of::<Deployment>(&Default::default()),
-        "Deployment",
-      ),
-      (config_fields_of::<Stack>(&Default::default()), "Stack"),
       (config_fields_of::<Repo>(&Default::default()), "Repo"),
       (config_fields_of::<Build>(&Default::default()), "Build"),
     ] {
       assert!(fields.iter().all(|field| field.entity == entity));
-      // An info accessor yields a field once per file.
-      let mut fields = fields;
-      fields.sort_by_key(|f| (f.entity, f.path));
-      fields.dedup();
       for field in fields {
         // The info and config accessors name distinct fields.
         assert!(!accessed.contains(&field), "{field}");
@@ -1488,15 +1232,11 @@ mod tests {
     assert_eq!(accessed, registry);
 
     // The other resource types cache no contents.
-    assert!(fields_of::<Deployment>(&Default::default()).is_empty());
     assert!(fields_of::<Repo>(&Default::default()).is_empty());
     assert!(fields_of::<Server>(&Default::default()).is_empty());
     // And these have no config contents.
     assert!(
       config_fields_of::<Server>(&Default::default()).is_empty()
-    );
-    assert!(
-      config_fields_of::<Swarm>(&Default::default()).is_empty()
     );
     assert!(
       config_fields_of::<Builder>(&Default::default()).is_empty()

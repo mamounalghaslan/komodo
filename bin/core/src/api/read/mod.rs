@@ -2,22 +2,18 @@ use std::collections::HashSet;
 
 use anyhow::{Context, anyhow};
 use axum::{Extension, Router, extract::Path, routing::post};
-use database::mungos::mongodb::{bson::doc, options::FindOptions};
 use komodo_client::{
   api::read::*,
   entities::{
-    Operation, ResourceTarget,
+    ResourceTarget,
     build::{Build, BuildState},
     builder::{Builder, BuilderConfig},
     config::{GitProvider, ImageRegistry, ProviderAccount},
-    deployment::{Deployment, DeploymentState},
     permission::PermissionLevel,
     provider::{GitProviderAccount, ImageRegistryAccount},
     repo::{Repo, RepoState},
     resource::ResourceQuery,
     server::Server,
-    stack::{Stack, StackState},
-    update::{UpdateListItem, UpdateStatus},
     user::User,
   },
 };
@@ -34,10 +30,7 @@ use crate::{
   auth::authenticated,
   config::{core_config, core_public_key},
   helpers::{
-    query::{
-      get_all_tags, get_cached_stack_state, get_deployment_state,
-    },
-    reachable_periphery_client,
+    query::get_all_tags, reachable_periphery_client,
     status::marked_status,
   },
   permission::get_check_permissions,
@@ -49,7 +42,6 @@ mod alert;
 mod alerter;
 mod build;
 mod builder;
-mod deployment;
 mod disk;
 mod docker;
 mod onboarding_key;
@@ -58,8 +50,6 @@ mod provider;
 mod repo;
 mod server;
 mod settings;
-mod stack;
-mod swarm;
 mod tag;
 mod terminal;
 mod update;
@@ -79,7 +69,7 @@ fn list_limit(limit: Option<u64>) -> u64 {
 
 /// The distinct values of a list `field` of the configs of the
 /// resources matching `query` the user can read, sorted
-/// (the `ListCommon*ExtraArgs` suggestions).
+/// (the `ListCommonBuildExtraArgs` suggestions).
 async fn list_common_config_strings<T: KomodoResource>(
   query: ResourceQuery<T::QuerySpecifics>,
   user: &User,
@@ -141,29 +131,6 @@ enum ReadRequest {
   ListImageRegistriesFromConfig(ListImageRegistriesFromConfig),
   ListActiveResources(ListActiveResources),
 
-  // ==== SWARM ====
-  GetSwarmsSummary(GetSwarmsSummary),
-  GetSwarm(GetSwarm),
-  GetSwarmActionState(GetSwarmActionState),
-  ListSwarms(ListSwarms),
-  InspectSwarm(InspectSwarm),
-  ListFullSwarms(ListFullSwarms),
-  ListSwarmNodes(ListSwarmNodes),
-  InspectSwarmNode(InspectSwarmNode),
-  ListSwarmConfigs(ListSwarmConfigs),
-  InspectSwarmConfig(InspectSwarmConfig),
-  ListSwarmSecrets(ListSwarmSecrets),
-  InspectSwarmSecret(InspectSwarmSecret),
-  ListSwarmStacks(ListSwarmStacks),
-  InspectSwarmStack(InspectSwarmStack),
-  ListSwarmTasks(ListSwarmTasks),
-  InspectSwarmTask(InspectSwarmTask),
-  ListSwarmServices(ListSwarmServices),
-  InspectSwarmService(InspectSwarmService),
-  GetSwarmServiceLog(GetSwarmServiceLog),
-  SearchSwarmServiceLog(SearchSwarmServiceLog),
-  ListSwarmNetworks(ListSwarmNetworks),
-
   // ==== SERVER ====
   GetServersSummary(GetServersSummary),
   GetServerResourceCounts(GetServerResourceCounts),
@@ -190,7 +157,6 @@ enum ReadRequest {
   #[serde(alias = "InspectDockerContainer")]
   #[strum_discriminants(serde(alias = "InspectDockerContainer"))]
   InspectContainer(InspectContainer),
-  GetResourceMatchingContainer(GetResourceMatchingContainer),
   GetContainerLog(GetContainerLog),
   SearchContainerLog(SearchContainerLog),
   ListComposeProjects(ListComposeProjects),
@@ -223,36 +189,6 @@ enum ReadRequest {
   GetSystemStats(GetSystemStats),
   GetHistoricalServerStats(GetHistoricalServerStats),
   ListSystemProcesses(ListSystemProcesses),
-
-  // ==== STACK ====
-  GetStacksSummary(GetStacksSummary),
-  GetStack(GetStack),
-  GetStackActionState(GetStackActionState),
-  GetStackLog(GetStackLog),
-  SearchStackLog(SearchStackLog),
-  InspectStackContainer(InspectStackContainer),
-  InspectStackSwarmService(InspectStackSwarmService),
-  InspectStackSwarmInfo(InspectStackSwarmInfo),
-  ListStacks(ListStacks),
-  ListFullStacks(ListFullStacks),
-  ListStackServices(ListStackServices),
-  ListAllStackServices(ListAllStackServices),
-  ListCommonStackExtraArgs(ListCommonStackExtraArgs),
-  ListCommonStackBuildExtraArgs(ListCommonStackBuildExtraArgs),
-
-  // ==== DEPLOYMENT ====
-  GetDeploymentsSummary(GetDeploymentsSummary),
-  GetDeployment(GetDeployment),
-  GetDeploymentContainer(GetDeploymentContainer),
-  GetDeploymentActionState(GetDeploymentActionState),
-  GetDeploymentStats(GetDeploymentStats),
-  GetDeploymentLog(GetDeploymentLog),
-  SearchDeploymentLog(SearchDeploymentLog),
-  InspectDeploymentContainer(InspectDeploymentContainer),
-  InspectDeploymentSwarmService(InspectDeploymentSwarmService),
-  ListDeployments(ListDeployments),
-  ListFullDeployments(ListFullDeployments),
-  ListCommonDeploymentExtraArgs(ListCommonDeploymentExtraArgs),
 
   // ==== BUILD ====
   GetBuildsSummary(GetBuildsSummary),
@@ -673,23 +609,7 @@ impl Resolve<ReadArgs> for ListActiveResources {
     self,
     ReadArgs { user }: &ReadArgs,
   ) -> mogh_error::Result<ListActiveResourcesResponse> {
-    let (stacks, deployments, builds, repos, global_auto_updates) = tokio::join!(
-      list_active_items::<Stack>(
-        user,
-        async |stack| active_stack(
-          get_cached_stack_state(stack).await
-        ),
-        |stack| active_stack(stack.info.state),
-      ),
-      list_active_items::<Deployment>(
-        user,
-        async |deployment| {
-          get_deployment_state(deployment)
-            .await
-            .is_ok_and(active_deployment)
-        },
-        |deployment| active_deployment(deployment.info.state),
-      ),
+    let (builds, repos) = tokio::join!(
       list_active_items::<Build>(
         user,
         async |build| active_build(get_build_state(&build.id).await),
@@ -700,34 +620,9 @@ impl Resolve<ReadArgs> for ListActiveResources {
         async |repo| active_repo(get_repo_state(&repo.id).await),
         |repo| active_repo(repo.info.state),
       ),
-      list_active_global_auto_updates(user),
     );
-    Ok(ListActiveResourcesResponse {
-      stacks,
-      deployments,
-      builds,
-      repos,
-      global_auto_updates,
-    })
+    Ok(ListActiveResourcesResponse { builds, repos })
   }
-}
-
-fn active_stack(state: StackState) -> bool {
-  matches!(
-    state,
-    StackState::Deploying
-      | StackState::Restarting
-      | StackState::Removing
-  )
-}
-
-fn active_deployment(state: DeploymentState) -> bool {
-  matches!(
-    state,
-    DeploymentState::Deploying
-      | DeploymentState::Restarting
-      | DeploymentState::Removing
-  )
 }
 
 fn active_build(state: BuildState) -> bool {
@@ -809,38 +704,6 @@ async fn active_ids<T: KomodoResource>(
     }
   }
   ids
-}
-
-/// `GlobalAutoUpdate` targets `System`, which only admins
-/// can see updates for, also in transparent mode.
-/// Matches the visibility rules of `ListUpdates`.
-///
-/// Best effort, same as [list_active_items].
-async fn list_active_global_auto_updates(
-  user: &User,
-) -> Vec<UpdateListItem> {
-  if !user.admin {
-    return Vec::new();
-  }
-  async {
-    update::find_update_list_items(
-      doc! {
-        "operation": Operation::GlobalAutoUpdate.to_string(),
-        "status": UpdateStatus::InProgress.to_string(),
-      },
-      FindOptions::builder().sort(doc! { "start_ts": -1 }).build(),
-    )
-    .await
-    .context("failed to pull global auto updates from db")
-  }
-  .await
-  .inspect_err(|e: &anyhow::Error| {
-    warn!(
-      "Failed to list active global auto updates for {} | {e:#}",
-      user.username
-    )
-  })
-  .unwrap_or_default()
 }
 
 /// [merge_server_secrets] for the Server `server_id` (a Server
@@ -1254,7 +1117,7 @@ mod tests {
     }
   }
 
-  /// The `ListCommon*ExtraArgs` answers.
+  /// The `ListCommonBuildExtraArgs` answer.
   #[test]
   fn common_strings_are_distinct_and_sorted() {
     let lists = [
@@ -1272,24 +1135,23 @@ mod tests {
   /// in-memory state.
   #[tokio::test]
   async fn active_resources_are_found_on_the_cache() {
-    let stacks = std::collections::HashMap::from(
-      ["deploying", "running"].map(|id| {
+    let builds =
+      std::collections::HashMap::from(["building", "ok"].map(|id| {
         (
           id.to_string(),
-          Stack {
+          Build {
             id: id.to_string(),
             ..Default::default()
           },
         )
-      }),
-    );
-    let ids = active_ids::<Stack>(&stacks, async |stack| {
-      stack.id == "deploying"
+      }));
+    let ids = active_ids::<Build>(&builds, async |build| {
+      build.id == "building"
     })
     .await;
-    assert_eq!(ids, ["deploying"]);
+    assert_eq!(ids, ["building"]);
     assert!(
-      active_ids::<Stack>(&stacks, async |_| false)
+      active_ids::<Build>(&builds, async |_| false)
         .await
         .is_empty()
     );
@@ -1301,10 +1163,10 @@ mod tests {
   #[tokio::test]
   async fn nothing_active_reads_nothing() {
     let user = User::default();
-    let stacks =
-      list_active_items::<Stack>(&user, async |_| true, |_| true)
+    let builds =
+      list_active_items::<Build>(&user, async |_| true, |_| true)
         .await;
-    assert!(stacks.is_empty());
+    assert!(builds.is_empty());
   }
 
   async fn variant_error(
@@ -1337,8 +1199,8 @@ mod tests {
   }
 
   /// Every request gated on the Inspect permission which answers what
-  /// Docker holds (a container, image, network, volume or Swarm
-  /// object) masks its answer for users without Write on the resource
+  /// Docker holds (a container, image, network or volume) masks its
+  /// answer for users without Write on the resource
   /// the permission is on ([resource::contents::inspect_for_user]):
   /// the environments hold the secrets interpolated. One answering
   /// without the mask shows them to every user with Inspect, whatever
@@ -1346,55 +1208,31 @@ mod tests {
   #[test]
   fn every_inspect_request_masks_its_answer() {
     let mut masked = Vec::new();
-    for source in [
-      include_str!("docker.rs"),
-      include_str!("swarm.rs"),
-      include_str!("stack.rs"),
-      include_str!("deployment.rs"),
-      include_str!("../write/deployment.rs"),
-    ] {
-      for handler in source.split("\nimpl Resolve<").skip(1) {
-        // Up to the end of the impl block.
-        let handler = handler.split("\n}\n").next().unwrap();
-        if !handler.contains(".inspect()") {
-          continue;
-        }
-        let name = handler
-          .split_once(" for ")
-          .and_then(|(_, rest)| rest.split_whitespace().next())
-          .unwrap();
-        assert!(
-          handler.contains("contents::inspect_for_"),
-          "{name} needs the Inspect permission, but doesn't mask its answer"
-        );
-        masked.push(name);
+    let source = include_str!("docker.rs");
+    for handler in source.split("\nimpl Resolve<").skip(1) {
+      // Up to the end of the impl block.
+      let handler = handler.split("\n}\n").next().unwrap();
+      if !handler.contains(".inspect()") {
+        continue;
       }
+      let name = handler
+        .split_once(" for ")
+        .and_then(|(_, rest)| rest.split_whitespace().next())
+        .unwrap();
+      assert!(
+        handler.contains("contents::inspect_for_"),
+        "{name} needs the Inspect permission, but doesn't mask its answer"
+      );
+      masked.push(name);
     }
     assert_eq!(
       masked,
       [
-        // A Server's.
         "InspectContainer",
         "InspectNetwork",
         "InspectImage",
         "ListImageHistory",
         "InspectVolume",
-        // A Swarm's.
-        "InspectSwarm",
-        "InspectSwarmNode",
-        "InspectSwarmService",
-        "InspectSwarmTask",
-        "InspectSwarmSecret",
-        "InspectSwarmConfig",
-        "InspectSwarmStack",
-        // A Stack's and a Deployment's.
-        "InspectStackContainer",
-        "InspectStackSwarmService",
-        "InspectStackSwarmInfo",
-        "InspectDeploymentContainer",
-        "InspectDeploymentSwarmService",
-        // Copies the container it inspects.
-        "CreateDeploymentFromContainer",
       ]
     );
   }

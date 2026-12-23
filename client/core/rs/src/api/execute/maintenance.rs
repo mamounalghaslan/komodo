@@ -69,44 +69,6 @@ pub struct BackupCoreDatabase {}
 #[cfg(feature = "utoipa")]
 #[utoipa::path(
   post,
-  path = "/GlobalAutoUpdate",
-  description = "Trigger a global poll for image updates on Stacks and Deployments.",
-  request_body(content = GlobalAutoUpdate),
-  responses(
-    (status = 200, description = "The update", body = Update),
-  ),
-)]
-pub fn global_auto_update() {}
-
-/// **Admin only.** Trigger a global poll for image updates on Stacks and Deployments
-/// with `poll_for_updates` or `auto_update` enabled.
-/// Response: [Update].
-///
-/// 1. Run CheckStackForUpdate / CheckDeploymentForUpdate any Stacks / Deployments with `poll_for_updates` or `auto_update` enabled.
-///    This will pick up any available updates.
-/// 2. Redeploy Stacks / Deployments that have updates found and 'auto_update' enabled.
-///      - Skip this using 'skip_auto_update', preferring to only alert even for 'auto_update' resources.
-#[typeshare]
-#[derive(
-  Debug, Clone, PartialEq, Serialize, Deserialize, Resolve,
-)]
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
-#[empty_traits(KomodoExecuteRequest)]
-#[response(Update)]
-#[error(mogh_error::Error)]
-pub struct GlobalAutoUpdate {
-  /// Normally resources with 'auto_update' will be
-  /// redeployed immediately if updates are found.
-  /// With this enabled, convert this into an UpdateAvailable alert.
-  #[serde(default)]
-  pub skip_auto_update: bool,
-}
-
-//
-
-#[cfg(feature = "utoipa")]
-#[utoipa::path(
-  post,
   path = "/RotateAllServerKeys",
   description = "Rotates all connected Server keys.",
   request_body(content = RotateAllServerKeys),

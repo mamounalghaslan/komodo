@@ -3,23 +3,17 @@ use std::{sync::OnceLock, time::Duration};
 use anyhow::{Context, anyhow};
 use database::encryption::FieldId;
 use komodo_client::{
-  api::{execute::*, write::RefreshStackCache},
+  api::execute::*,
   entities::{
-    build::Build, repo::Repo, stack::Stack, update::Update,
-    user::git_webhook_user,
+    build::Build, repo::Repo, update::Update, user::git_webhook_user,
   },
 };
 use mogh_resolver::Resolve;
 use serde::Deserialize;
 
 use crate::{
-  api::{
-    execute::{ExecuteArgs, ExecuteRequest, run_inline},
-    write::WriteArgs,
-  },
-  encryption::{
-    BUILD_WEBHOOK_SECRET, REPO_WEBHOOK_SECRET, STACK_WEBHOOK_SECRET,
-  },
+  api::execute::{ExecuteArgs, ExecuteRequest, run_inline},
+  encryption::{BUILD_WEBHOOK_SECRET, REPO_WEBHOOK_SECRET},
   resource,
   state::action_states,
 };
@@ -196,95 +190,6 @@ pub async fn handle_repo_webhook<B: super::ExtractBranch>(
     RepoWebhookOption::Build => {
       run_as_webhook(BuildRepo { repo }, ExecuteRequest::BuildRepo)
         .await
-    }
-  }
-}
-
-// =======
-//  STACK
-// =======
-
-impl super::CustomSecret for Stack {
-  const WEBHOOK_SECRET: FieldId = STACK_WEBHOOK_SECRET;
-  fn stored_custom_secret(resource: &Self) -> &str {
-    &resource.config.webhook_secret
-  }
-}
-
-fn stack_locks() -> &'static ListenerLockCache {
-  static STACK_LOCKS: OnceLock<ListenerLockCache> = OnceLock::new();
-  STACK_LOCKS.get_or_init(Default::default)
-}
-
-#[derive(Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub enum StackWebhookOption {
-  Refresh,
-  Deploy,
-}
-
-pub async fn handle_stack_webhook<B: super::ExtractBranch>(
-  option: StackWebhookOption,
-  stack: Stack,
-  body: String,
-) -> anyhow::Result<()> {
-  if !stack.config.webhook_enabled {
-    return Ok(());
-  }
-
-  // Acquire and hold lock to make a task queue for
-  // subsequent listener calls on same resource.
-  // It would fail if we let it go through, from "action state busy".
-  let lock = stack_locks().get_or_insert_default(&stack.id).await;
-  let _lock = lock.lock().await;
-
-  let branch =
-    webhook_branch(&stack.config.linked_repo, stack.config.branch)
-      .await?;
-
-  if !B::branch_matches(&body, &branch)? {
-    return Ok(());
-  }
-
-  match option {
-    StackWebhookOption::Refresh => {
-      RefreshStackCache { stack: stack.id }
-        .resolve(&WriteArgs {
-          user: git_webhook_user().to_owned(),
-          authenticated_at: None,
-        })
-        .await
-        .map_err(|e| e.error)?;
-      Ok(())
-    }
-    StackWebhookOption::Deploy
-      if stack.config.webhook_force_deploy =>
-    {
-      run_as_webhook(
-        DeployStack {
-          stack: stack.id,
-          services: Vec::new(),
-          stop_time: None,
-          auto_pull: None,
-          force_recreate: None,
-          destroy_before_deploy: None,
-        },
-        ExecuteRequest::DeployStack,
-      )
-      .await
-    }
-    StackWebhookOption::Deploy => {
-      run_as_webhook(
-        DeployStackIfChanged {
-          stack: stack.id,
-          stop_time: None,
-          auto_pull: None,
-          force_recreate: None,
-          destroy_before_deploy: None,
-        },
-        ExecuteRequest::DeployStackIfChanged,
-      )
-      .await
     }
   }
 }

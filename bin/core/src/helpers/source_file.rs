@@ -1,6 +1,6 @@
 //! Writes one file into the git checkout of a resource's source (its
 //! own repo, or its linked Repo's), then commits and pushes it: the
-//! git side of WriteStackFileContents and WriteBuildFileContents. Each
+//! git side of WriteBuildFileContents. The
 //! caller builds the file's path in the checkout and refreshes its
 //! resource after; the path containment and the git token handling are
 //! here, once, so a hardening of them reaches every resource type.
@@ -165,7 +165,7 @@ mod tests {
         commit: "",
       },
       "",
-      DefaultRepoFolder::Stacks,
+      DefaultRepoFolder::Builds,
     )
   }
 
@@ -176,7 +176,7 @@ mod tests {
   async fn files_outside_the_checkout_are_refused() {
     let write = SourceFileCommit::prepare(
       source(""),
-      PathBuf::from("stacks/web/compose.yaml"),
+      PathBuf::from("builds/web/Dockerfile"),
     )
     .await
     .unwrap();
@@ -187,12 +187,12 @@ mod tests {
     );
     assert_eq!(
       write.file_path,
-      PathBuf::from("stacks/web/compose.yaml")
+      PathBuf::from("builds/web/Dockerfile")
     );
     assert!(write.token.is_none() && write.auth.is_none());
 
     for outside in
-      ["../other/compose.yaml", "/etc/passwd", ".git/config"]
+      ["../other/Dockerfile", "/etc/passwd", ".git/config"]
     {
       // An account which would need the database: the refusal comes
       // first.

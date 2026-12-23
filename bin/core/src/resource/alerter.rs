@@ -12,13 +12,10 @@ use komodo_client::entities::{
   },
   build::Build,
   builder::Builder,
-  deployment::Deployment,
   permission::{PermissionLevel, PermissionLevelAndSpecifics},
   repo::Repo,
   resource::Resource,
   server::Server,
-  stack::Stack,
-  swarm::Swarm,
   update::Update,
   user::User,
 };
@@ -256,7 +253,7 @@ async fn validate_config(
 /// resource (it was Attach) kept nothing from the Alerter's writers,
 /// while Attach can't be granted on most resource types (the
 /// permission editor offers it where a resource is used by another:
-/// Servers, Swarms, Builds, Repos, Builders).
+/// Servers, Builds, Repos, Builders).
 fn filter_target_permission() -> PermissionLevelAndSpecifics {
   PermissionLevel::Read.into()
 }
@@ -290,9 +287,6 @@ async fn resolve_targets(
     // New resource types need to be added here manually.
     resolve_target_id!(
       (Server, Server),
-      (Swarm, Swarm),
-      (Stack, Stack),
-      (Deployment, Deployment),
       (Build, Build),
       (Repo, Repo),
       (Builder, Builder),
@@ -310,7 +304,7 @@ mod tests {
 
   /// Plain Read on a resource is enough to list it in an Alerter's
   /// filters; it took Attach, which the permission editor can't grant
-  /// on a Stack, Deployment or Alerter. No permission is still
+  /// on an Alerter. No permission is still
   /// refused.
   #[test]
   fn alerter_filters_need_read_on_the_resource() {

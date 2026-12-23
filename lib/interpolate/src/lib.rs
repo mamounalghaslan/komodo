@@ -2,8 +2,7 @@ use std::collections::{HashMap, HashSet};
 
 use anyhow::Context;
 use komodo_client::entities::{
-  EnvironmentVar, build::Build, deployment::Deployment, repo::Repo,
-  stack::Stack, update::Log,
+  EnvironmentVar, build::Build, repo::Repo, update::Log,
 };
 
 pub struct Interpolator<'a> {
@@ -24,34 +23,6 @@ impl<'a> Interpolator<'a> {
       variable_replacers: Default::default(),
       secret_replacers: Default::default(),
     }
-  }
-
-  pub fn interpolate_stack(
-    &mut self,
-    stack: &mut Stack,
-  ) -> anyhow::Result<&mut Self> {
-    if stack.config.skip_secret_interp {
-      return Ok(self);
-    }
-    let config = &mut stack.config;
-    self
-      .interpolate_fields(
-        "Stack",
-        [
-          ("file_contents", &mut config.file_contents),
-          ("environment", &mut config.environment),
-          ("pre_deploy.command", &mut config.pre_deploy.command),
-          ("post_deploy.command", &mut config.post_deploy.command),
-          ("compose_cmd_wrapper", &mut config.compose_cmd_wrapper),
-        ],
-      )?
-      .interpolate_args(
-        "Stack",
-        [
-          ("extra_args", &mut config.extra_args),
-          ("build_extra_args", &mut config.build_extra_args),
-        ],
-      )
   }
 
   pub fn interpolate_repo(
@@ -93,31 +64,6 @@ impl<'a> Interpolator<'a> {
       )?
       .interpolate_args(
         "Build",
-        [("extra_args", &mut config.extra_args)],
-      )
-  }
-
-  pub fn interpolate_deployment(
-    &mut self,
-    deployment: &mut Deployment,
-  ) -> anyhow::Result<&mut Self> {
-    if deployment.config.skip_secret_interp {
-      return Ok(self);
-    }
-    let config = &mut deployment.config;
-    self
-      .interpolate_fields(
-        "Deployment",
-        [
-          ("environment", &mut config.environment),
-          ("ports", &mut config.ports),
-          ("volumes", &mut config.volumes),
-          ("labels", &mut config.labels),
-          ("command", &mut config.command),
-        ],
-      )?
-      .interpolate_args(
-        "Deployment",
         [("extra_args", &mut config.extra_args)],
       )
   }
@@ -212,18 +158,6 @@ impl<'a> Interpolator<'a> {
     Ok(self)
   }
 
-  pub fn interpolate_extra_args(
-    &mut self,
-    extra_args: &mut [String],
-  ) -> anyhow::Result<&mut Self> {
-    for (index, arg) in extra_args.iter_mut().enumerate() {
-      self.interpolate_string(arg).with_context(|| {
-        format!("failed to interpolate into extra arg {}", index + 1)
-      })?;
-    }
-    Ok(self)
-  }
-
   pub fn interpolate_env_vars(
     &mut self,
     env_vars: &mut Vec<EnvironmentVar>,
@@ -294,26 +228,26 @@ mod tests {
   fn errors_name_the_field_not_its_contents() {
     let core_secrets =
       map(&[("DB_PASS", "Tq8[[vR2!"), ("API_KEY", "sk_live_123")]);
-    let mut stack = Stack::default();
-    stack.config.environment =
+    let mut repo = Repo::default();
+    repo.config.environment =
       String::from("DB_PASS=[[DB_PASS]]\nAPI_KEY=[[API_KEY]]");
     Interpolator::new(Some(&HashMap::new()), &core_secrets)
-      .interpolate_stack(&mut stack)
+      .interpolate_repo(&mut repo)
       .unwrap();
     assert_eq!(
-      stack.config.environment,
+      repo.config.environment,
       "DB_PASS=Tq8[[vR2!\nAPI_KEY=sk_live_123"
     );
 
     let periphery_secrets = HashMap::new();
     let e = Interpolator::new(None, &periphery_secrets)
-      .interpolate_stack(&mut stack)
+      .interpolate_repo(&mut repo)
       .err()
       .unwrap();
     let message = format!("{e:#} {e:?}");
     assert!(
       message
-        .contains("failed to interpolate into Stack 'environment'"),
+        .contains("failed to interpolate into Repo 'environment'"),
       "{message}"
     );
     assert!(message.contains("no closing tags"), "{message}");

@@ -13,15 +13,12 @@ use komodo_client::entities::{
 use mogh_resolver::Resolve;
 use periphery_client::api::container::*;
 use shell_escape::unix::escape;
-use tokio_util::sync::CancellationToken;
 
 use crate::{
   docker::{stats::get_container_stats, stop_container_command},
   helpers::format_log_grep,
   state::docker_client,
 };
-
-mod run;
 
 // ======
 //  READ
@@ -301,16 +298,13 @@ impl Resolve<crate::api::Args> for RemoveContainer {
     self,
     args: &crate::api::Args,
   ) -> anyhow::Result<Log> {
-    Ok(remove_container(self, None).await)
+    Ok(remove_container(self).await)
   }
 }
 
-/// Stops and removes the container. With the `cancel` token of a
-/// deploy replacing it ([crate::deploy::RunningDeploy::cancel]), a
-/// cancel stops it, or keeps it from starting.
+/// Stops and removes the container.
 async fn remove_container(
   RemoveContainer { name, signal, time }: RemoveContainer,
-  cancel: Option<CancellationToken>,
 ) -> Log {
   let name = escape(name.into());
   let stop_command = stop_container_command(&name, signal, time);
@@ -319,7 +313,7 @@ async fn remove_container(
   let log = run_komodo_shell_command(
     "Docker Stop and Remove",
     command,
-    CommandOptions::default().cancel(cancel.clone()),
+    CommandOptions::default(),
   )
   .await;
   if log.stderr.contains("unknown flag: --signal") {
@@ -329,7 +323,7 @@ async fn remove_container(
     let mut log = run_komodo_shell_command(
       "Docker Stop and Remove",
       command,
-      CommandOptions::default().cancel(cancel),
+      CommandOptions::default(),
     )
     .await;
     log.stderr = format!(
@@ -343,39 +337,6 @@ async fn remove_container(
     log
   } else {
     log
-  }
-}
-
-//
-
-impl Resolve<crate::api::Args> for RenameContainer {
-  #[instrument(
-    "RenameContainer",
-    skip_all,
-    fields(
-      id = args.id.to_string(),
-      core = args.core,
-      current = self.curr_name,
-      new = self.new_name,
-    )
-  )]
-  async fn resolve(
-    self,
-    args: &crate::api::Args,
-  ) -> anyhow::Result<Log> {
-    let RenameContainer {
-      curr_name,
-      new_name,
-    } = self;
-    let command = format!("docker rename -- {curr_name} {new_name}");
-    Ok(
-      run_komodo_standard_command(
-        "Docker Rename",
-        command,
-        CommandOptions::default(),
-      )
-      .await,
-    )
   }
 }
 

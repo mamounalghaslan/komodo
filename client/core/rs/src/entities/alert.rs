@@ -6,10 +6,7 @@ use typeshare::typeshare;
 
 use crate::entities::{I64, MongoId};
 
-use super::{
-  _Serror, ResourceTarget, Version, deployment::DeploymentState,
-  stack::StackState,
-};
+use super::{_Serror, ResourceTarget, Version};
 
 /// Representation of an alert in the system.
 #[typeshare]
@@ -87,18 +84,6 @@ pub enum AlertData {
     name: String,
   },
 
-  /// A swarm is not healthy: some of its nodes / tasks don't match
-  /// their desired state, all are down, or no manager could be
-  /// reached.
-  SwarmUnhealthy {
-    /// The id of the swarm
-    id: String,
-    /// The name of the swarm
-    name: String,
-    /// The error data
-    err: Option<_Serror>,
-  },
-
   /// A server could not be reached.
   ServerUnreachable {
     /// The id of the server
@@ -113,9 +98,7 @@ pub enum AlertData {
 
   /// A server's Periphery answers, but Docker on it doesn't list the
   /// containers (the daemon is stopped or hangs, its socket can't be
-  /// reached, or Periphery has no Docker client), so the states of
-  /// the Stacks and Deployments on it are unknown. Only for a server
-  /// with at least one of them.
+  /// reached, or Periphery has no Docker client).
   ServerDockerUnavailable {
     /// The id of the server
     id: String,
@@ -182,161 +165,6 @@ pub enum AlertData {
     server_version: String,
     /// The core version
     core_version: String,
-  },
-
-  /// A container's state has changed unexpectedly.
-  /// For swarms, this refers to swarm service.
-  ContainerStateChange {
-    /// The id of the deployment
-    id: String,
-    /// The name of the deployment
-    name: String,
-    /// The server id of server that the deployment is on
-    server_id: Option<String>,
-    /// The server name
-    server_name: Option<String>,
-    /// The swarm id of swarm that the deployment is on
-    swarm_id: Option<String>,
-    /// The swarm name
-    swarm_name: Option<String>,
-    /// The previous container state
-    from: DeploymentState,
-    /// The current container state
-    to: DeploymentState,
-  },
-
-  /// A Deployment's container is running, but its Docker healthcheck reports unhealthy.
-  /// In Swarm mode, the service's tasks don't match their desired state.
-  /// Opened once the deployment has been continuously unhealthy for `unhealthy_alert_dwell`,
-  /// and resolved once it is healthy again.
-  ContainerUnhealthy {
-    /// The id of the deployment
-    id: String,
-    /// The name of the deployment
-    name: String,
-    /// The server id of server that the deployment is on
-    server_id: Option<String>,
-    /// The server name
-    server_name: Option<String>,
-    /// The swarm id of swarm that the deployment is on
-    swarm_id: Option<String>,
-    /// The swarm name
-    swarm_name: Option<String>,
-  },
-
-  /// A Deployment has an image update available
-  DeploymentImageUpdateAvailable {
-    /// The id of the deployment
-    id: String,
-    /// The name of the deployment
-    name: String,
-    /// The server id of server that the deployment is on
-    server_id: Option<String>,
-    /// The server name
-    server_name: Option<String>,
-    /// The swarm id of swarm that the deployment is on
-    swarm_id: Option<String>,
-    /// The swarm name
-    swarm_name: Option<String>,
-    /// The image with update
-    image: String,
-  },
-
-  /// A Deployment has an image update available
-  DeploymentAutoUpdated {
-    /// The id of the deployment
-    id: String,
-    /// The name of the deployment
-    name: String,
-    /// The server id of server that the deployment is on
-    server_id: Option<String>,
-    /// The server name
-    server_name: Option<String>,
-    /// The swarm id of swarm that the deployment is on
-    swarm_id: Option<String>,
-    /// The swarm name
-    swarm_name: Option<String>,
-    /// The updated image
-    image: String,
-  },
-
-  /// A stack's state has changed unexpectedly.
-  StackStateChange {
-    /// The id of the stack
-    id: String,
-    /// The name of the stack
-    name: String,
-    /// The server id of server that the stack is on
-    server_id: Option<String>,
-    /// The server name
-    server_name: Option<String>,
-    /// The swarm id of swarm that the stack is on
-    swarm_id: Option<String>,
-    /// The swarm name
-    swarm_name: Option<String>,
-    /// The previous stack state
-    from: StackState,
-    /// The current stack state
-    to: StackState,
-  },
-
-  /// One or more of a Stack's containers are running, but their Docker healthcheck reports unhealthy.
-  /// In Swarm mode, some services' tasks don't match their desired state.
-  /// Opened once a service has been continuously unhealthy for `unhealthy_alert_dwell`,
-  /// and resolved once all services are healthy again.
-  StackUnhealthy {
-    /// The id of the stack
-    id: String,
-    /// The name of the stack
-    name: String,
-    /// The server id of server that the stack is on
-    server_id: Option<String>,
-    /// The server name
-    server_name: Option<String>,
-    /// The swarm id of swarm that the stack is on
-    swarm_id: Option<String>,
-    /// The swarm name
-    swarm_name: Option<String>,
-    /// The unhealthy services
-    services: Vec<String>,
-  },
-
-  /// A Stack has an image update available
-  StackImageUpdateAvailable {
-    /// The id of the stack
-    id: String,
-    /// The name of the stack
-    name: String,
-    /// The server id of server that the stack is on
-    server_id: Option<String>,
-    /// The server name
-    server_name: Option<String>,
-    /// The swarm id of swarm that the stack is on
-    swarm_id: Option<String>,
-    /// The swarm name
-    swarm_name: Option<String>,
-    /// The service name to update
-    service: String,
-    /// The image with update
-    image: String,
-  },
-
-  /// A Stack was auto updated
-  StackAutoUpdated {
-    /// The id of the stack
-    id: String,
-    /// The name of the stack
-    name: String,
-    /// The server id of server that the stack is on
-    server_id: Option<String>,
-    /// The server name
-    server_name: Option<String>,
-    /// The swarm id of swarm that the stack is on
-    swarm_id: Option<String>,
-    /// The swarm name
-    swarm_name: Option<String>,
-    /// One or more images that were updated
-    images: Vec<String>,
   },
 
   /// An AWS builder failed to terminate.

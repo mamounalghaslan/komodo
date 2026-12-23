@@ -1,5 +1,3 @@
-use std::time::Duration;
-
 use anyhow::{Context, anyhow};
 use database::{
   encryption::updates::{
@@ -333,10 +331,16 @@ pub fn mask_update_for_access(
   if access == FileContentsAccess::Write {
     return;
   }
-  let hidden = format!(
-    "Hidden: needs Inspect on the {}.",
-    update.target.extract_variant()
-  );
+  let hidden = match &update.target {
+    // No permission is left to give on it.
+    ResourceTarget::Removed { .. } => {
+      String::from("Hidden: only admins can see it.")
+    }
+    target => format!(
+      "Hidden: needs Inspect on the {}.",
+      target.extract_variant()
+    ),
+  };
   for toml in [&mut update.prev_toml, &mut update.current_toml] {
     *toml = masker.mask(toml);
   }
@@ -520,8 +524,7 @@ impl UpdateListFields {
 }
 
 /// What the lookups of a resource's latest runs read of an Update
-/// (the resource states, last run times, cancels): how and when the
-/// run went. Not its logs, which hold the run's output (a build's,
+/// (the resource states, cancels): how and when the run went. Not its logs, which hold the run's output (a build's,
 /// up to [MAX_UPDATE_BYTES]), nor its tomls.
 #[derive(Debug, Clone, Default, Deserialize)]
 pub struct UpdateRun {
@@ -570,34 +573,6 @@ async fn send_update(update: UpdateListItem) -> anyhow::Result<()> {
   Ok(())
 }
 
-/// Waits for the Update to complete, then reads it. Each second's
-/// check reads its status alone: the run's log grows meanwhile (eg. a
-/// deploy's), and is read once, at the end.
-pub async fn poll_update_until_complete(
-  update_id: &str,
-) -> anyhow::Result<Update> {
-  #[derive(Deserialize)]
-  struct UpdateProgress {
-    status: UpdateStatus,
-  }
-  let id = super::status::request_object_id(update_id)?;
-  let updates =
-    db_client().updates.clone_with_type::<UpdateProgress>();
-  loop {
-    tokio::time::sleep(Duration::from_secs(1)).await;
-    let progress = updates
-      .find_one(doc! { "_id": id })
-      .projection(doc! { "_id": 0, "status": 1 })
-      .await?
-      .context("No update found at given ID")?;
-    if progress.status == UpdateStatus::Complete {
-      return find_update(update_id)
-        .await?
-        .context("No update found at given ID");
-    }
-  }
-}
-
 /// If the call to .resolve returns Err, the update may not be closed.
 /// This will ensure it is closed with error log attached.
 pub(crate) async fn handle_resolve_result(
@@ -638,7 +613,7 @@ pub(crate) async fn finalize_update_with_error(
 /// secret values in plaintext (eg. an error from Periphery about a
 /// config Core interpolated), and the Update is readable by every
 /// user with Read on its target. So the secrets Core knows are
-/// masked, as in the Stack logs (see [mask_logs]), which also
+/// masked, as in its logs (see [mask_logs]), which also
 /// adds a warning when they failed to load (`masker`).
 pub fn push_masked_error_log(
   update: &mut Update,
@@ -857,18 +832,27 @@ mod tests {
 
   const ENVIRONMENT: &str = "DB_PASSWORD=hunter2";
 
-  /// An Update with each kind of text set, as a Deployment's config
-  /// change and deploy, and a Build's dockerfile write log them.
+  /// The target of an Update an earlier version wrote for a Stack.
+  fn removed_stack() -> ResourceTarget {
+    serde_json::from_value(
+      serde_json::json!({ "type": "Stack", "id": "stack" }),
+    )
+    .unwrap()
+  }
+
+  /// An Update with each kind of text set, as a Repo's config change,
+  /// a Deployment's deploy (of an earlier version), and a Build's
+  /// dockerfile write log them.
   fn update_with_every_text() -> Update {
     let mut update = Update {
       id: ObjectId::new().to_hex(),
-      operation: Operation::UpdateDeployment,
-      target: ResourceTarget::Deployment(String::from("deployment")),
+      operation: Operation::UpdateRepo,
+      target: ResourceTarget::Repo(String::from("repo-id")),
       prev_toml: String::from(
-        "[[deployment]]\nname = \"api\"\n[deployment.config]\nenvironment = \"\"\n",
+        "[[repo]]\nname = \"api\"\n[repo.config]\nenvironment = \"\"\n",
       ),
       current_toml: format!(
-        "[[deployment]]\nname = \"api\"\n[deployment.config]\nenvironment = \"{ENVIRONMENT}\"\n"
+        "[[repo]]\nname = \"api\"\n[repo.config]\nenvironment = \"{ENVIRONMENT}\"\n"
       ),
       ..Default::default()
     };
@@ -948,17 +932,14 @@ mod tests {
     assert!(
       logs[1].as_document().unwrap().get_bool("success").unwrap()
     );
-    assert_eq!(
-      document.get_str("operation").unwrap(),
-      "UpdateDeployment"
-    );
+    assert_eq!(document.get_str("operation").unwrap(), "UpdateRepo");
     assert_eq!(
       document
         .get_document("target")
         .unwrap()
         .get_str("id")
         .unwrap(),
-      "deployment"
+      "repo-id"
     );
     // One value for all the texts, under the key's id.
     let sealed = document.get_document(SEALED).unwrap();
@@ -1192,7 +1173,7 @@ mod tests {
       .await
       .unwrap()
       .unwrap();
-    assert_eq!(listed.operation, Operation::UpdateDeployment);
+    assert_eq!(listed.operation, Operation::UpdateRepo);
 
     // A document of before (its tomls and a log in their places),
     // rewritten by the next stage of its run.
@@ -1269,7 +1250,7 @@ mod tests {
         .into(),
     );
     let mut update = update_with_every_text();
-    update.target = ResourceTarget::Stack(String::from("stack"));
+    update.target = removed_stack();
     update.logs.push(Log {
       stage: String::from(file_contents_stage::COMPOSE_CONFIG),
       command: String::from("docker compose config"),
@@ -1331,7 +1312,7 @@ mod tests {
       FileContentsAccess::None,
       &masker,
     );
-    let hidden = "Hidden: needs Inspect on the Stack.";
+    let hidden = "Hidden: only admins can see it.";
     // The file logs: "Dockerfile to write", "Compose Config",
     // "File contents to write".
     for i in [2, 3, 4] {
@@ -1381,7 +1362,7 @@ mod tests {
         .into(),
     );
     let mut stored = Update {
-      target: ResourceTarget::Stack(String::from("stack")),
+      target: removed_stack(),
       ..Default::default()
     };
     stored.logs.push(Log {
@@ -1401,7 +1382,7 @@ mod tests {
       FileContentsAccess::None,
       &masker,
     );
-    let hidden = "Hidden: needs Inspect on the Stack.";
+    let hidden = "Hidden: only admins can see it.";
     assert_eq!(read.logs[0].stdout, hidden);
     assert_eq!(read.logs[0].stderr, hidden);
     assert_eq!(

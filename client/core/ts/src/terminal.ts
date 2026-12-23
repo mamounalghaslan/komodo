@@ -223,56 +223,6 @@ export const terminal_methods = (url: string, state: ClientState) => {
       callbacks,
     );
 
-  const execute_stack_service_terminal = async (
-    {
-      stack,
-      service,
-      terminal,
-      command,
-      init,
-    }: {
-      stack: string;
-      service: string;
-      terminal?: string;
-      command: string;
-      init?: InitTerminal;
-    },
-    callbacks?: ExecuteCallbacks,
-  ) =>
-    execute_terminal(
-      {
-        target: { type: "Stack", params: { stack, service } },
-        terminal,
-        command,
-        init,
-      },
-      callbacks,
-    );
-
-  const execute_deployment_terminal = async (
-    {
-      deployment,
-      terminal,
-      command,
-      init,
-    }: {
-      deployment: string;
-      terminal?: string;
-      command: string;
-      init?: InitTerminal;
-    },
-    callbacks?: ExecuteCallbacks,
-  ) =>
-    execute_terminal(
-      {
-        target: { type: "Deployment", params: { deployment } },
-        terminal,
-        command,
-        init,
-      },
-      callbacks,
-    );
-
   // LEGACY METHODS
   const execute_container_exec = (
     {
@@ -312,78 +262,6 @@ export const terminal_methods = (url: string, state: ClientState) => {
       callbacks,
     );
 
-  const execute_deployment_exec = (
-    {
-      deployment,
-      shell,
-      command,
-      terminal,
-      recreate = Types.TerminalRecreateMode.DifferentCommand,
-    }: {
-      /** Deployment Id or name */
-      deployment: string;
-      /** The shell to use (eg. `sh` or `bash`) */
-      shell: string;
-      /** The command to execute. */
-      command: string;
-      /** The name of the terminal to connect to */
-      terminal?: string;
-      /** The behavior if  */
-      recreate?: Types.TerminalRecreateMode;
-    },
-    callbacks?: ExecuteCallbacks,
-  ) =>
-    execute_deployment_terminal(
-      {
-        deployment,
-        command,
-        terminal,
-        init: {
-          command: shell,
-          recreate,
-        },
-      },
-      callbacks,
-    );
-
-  const execute_stack_exec = (
-    {
-      stack,
-      service,
-      shell,
-      command,
-      terminal,
-      recreate = Types.TerminalRecreateMode.DifferentCommand,
-    }: {
-      /** Stack Id or name */
-      stack: string;
-      /** The service name to connect to */
-      service: string;
-      /** The shell to use (eg. `sh` or `bash`) */
-      shell: string;
-      /** The command to execute. */
-      command: string;
-      /** The name of the terminal to connect to */
-      terminal?: string;
-      /** The behavior if  */
-      recreate?: Types.TerminalRecreateMode;
-    },
-    callbacks?: ExecuteCallbacks,
-  ) =>
-    execute_stack_service_terminal(
-      {
-        stack,
-        service,
-        command,
-        terminal,
-        init: {
-          command: shell,
-          recreate,
-        },
-      },
-      callbacks,
-    );
-
   return {
     connect_terminal,
     execute_terminal,
@@ -391,12 +269,8 @@ export const terminal_methods = (url: string, state: ClientState) => {
     // Convenience methods
     execute_server_terminal,
     execute_container_terminal,
-    execute_deployment_terminal,
-    execute_stack_service_terminal,
     // Legacy convenience methods
     execute_container_exec,
-    execute_deployment_exec,
-    execute_stack_exec,
   };
 };
 
@@ -412,16 +286,6 @@ const connect_terminal_target_query = (target: TerminalTarget) => {
       return (
         base +
         `target[params][server]=${enc(target.params.server ?? "")}&target[params][container]=${enc(target.params.container ?? "")}`
-      );
-    case "Stack":
-      return (
-        base +
-        `target[params][stack]=${enc(target.params.stack ?? "")}&target[params][service]=${enc(target.params.service ?? "")}`
-      );
-    case "Deployment":
-      return (
-        base +
-        `target[params][deployment]=${enc(target.params.deployment ?? "")}`
       );
   }
 };

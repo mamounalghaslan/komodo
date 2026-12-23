@@ -16,14 +16,12 @@ use komodo_client::{
   api::read::*,
   entities::{
     I64,
-    deployment::Deployment,
     permission::PermissionLevel,
     repo::Repo,
     server::{
       Server, ServerActionState, ServerListItem, ServerSortBy,
       ServerState,
     },
-    stack::Stack,
     stats::{MinimalSystemStats, SystemInformation, SystemProcess},
     user::User,
   },
@@ -127,48 +125,35 @@ impl Resolve<ReadArgs> for GetServerResourceCounts {
   }
 }
 
-/// The user's Stacks, Deployments and Repos counted by their
-/// `server_id`, for each of `server_ids` (in order), from the all
-/// resources cache: the Servers table shows the counts, which it
-/// read by listing every one of them.
+/// The user's Repos counted by their `server_id`, for each of
+/// `server_ids` (in order), from the all resources cache: the Servers
+/// table shows the counts, which it read by listing every one of
+/// them.
 async fn server_resource_counts(
   all: &AllResourcesById,
   user: &User,
   server_ids: Vec<String>,
 ) -> anyhow::Result<Vec<ServerResourceCounts>> {
-  let read = || PermissionLevel::Read.into();
-  let stacks =
-    cached_resources_for_user::<Stack>(all, user, read()).await?;
-  let deployments =
-    cached_resources_for_user::<Deployment>(all, user, read())
-      .await?;
-  let repos =
-    cached_resources_for_user::<Repo>(all, user, read()).await?;
-  // [stacks, deployments, repos] by server id.
-  let mut counts = HashMap::<&str, [I64; 3]>::new();
-  let on_servers = stacks
-    .iter()
-    .map(|stack| (0, &stack.config.server_id))
-    .chain(deployments.iter().map(|d| (1, &d.config.server_id)))
-    .chain(repos.iter().map(|repo| (2, &repo.config.server_id)));
-  for (kind, server_id) in on_servers {
-    // Not on a Server (eg. a Swarm Stack).
-    if !server_id.is_empty() {
-      counts.entry(server_id).or_default()[kind] += 1;
+  let repos = cached_resources_for_user::<Repo>(
+    all,
+    user,
+    PermissionLevel::Read.into(),
+  )
+  .await?;
+  let mut counts = HashMap::<&str, I64>::new();
+  for repo in &repos {
+    // Not every Repo is on a Server.
+    if !repo.config.server_id.is_empty() {
+      *counts.entry(&repo.config.server_id).or_default() += 1;
     }
   }
   Ok(
     server_ids
       .into_iter()
       .map(|server_id| {
-        let [stacks, deployments, repos] =
+        let repos =
           counts.get(server_id.as_str()).copied().unwrap_or_default();
-        ServerResourceCounts {
-          server_id,
-          stacks,
-          deployments,
-          repos,
-        }
+        ServerResourceCounts { server_id, repos }
       })
       .collect(),
   )
@@ -738,27 +723,10 @@ mod tests {
     );
   }
 
-  /// The Stacks, Deployments and Repos on each given Server, in the
-  /// given order: unknown ids count nothing, resources on no Server
-  /// (eg. on a Swarm) count for none.
+  /// The Repos on each given Server, in the given order: unknown ids
+  /// count nothing, Repos on no Server count for none.
   #[tokio::test]
   async fn resources_are_counted_per_server() {
-    let stack = |id: &str, server_id: &str| {
-      let mut stack = Stack {
-        id: id.to_string(),
-        ..Default::default()
-      };
-      stack.config.server_id = server_id.to_string();
-      (stack.id.clone(), stack)
-    };
-    let deployment = |id: &str, server_id: &str| {
-      let mut deployment = Deployment {
-        id: id.to_string(),
-        ..Default::default()
-      };
-      deployment.config.server_id = server_id.to_string();
-      (deployment.id.clone(), deployment)
-    };
     let repo = |id: &str, server_id: &str| {
       let mut repo = Repo {
         id: id.to_string(),
@@ -768,14 +736,12 @@ mod tests {
       (repo.id.clone(), repo)
     };
     let all = AllResourcesById {
-      stacks: HashMap::from([
-        stack("s1", "a"),
-        stack("s2", "a"),
-        stack("s3", "b"),
-        stack("swarm", ""),
+      repos: HashMap::from([
+        repo("r1", "b"),
+        repo("r2", ""),
+        repo("r3", "a"),
+        repo("r4", "a"),
       ]),
-      deployments: HashMap::from([deployment("d1", "a")]),
-      repos: HashMap::from([repo("r1", "b"), repo("r2", "")]),
       ..Default::default()
     };
     let admin = User {
@@ -787,15 +753,15 @@ mod tests {
       server_resource_counts(&all, &admin, ids).await.unwrap();
     let counts = counts
       .into_iter()
-      .map(|c| (c.server_id, c.stacks, c.deployments, c.repos))
+      .map(|c| (c.server_id, c.repos))
       .collect::<Vec<_>>();
     assert_eq!(
       counts,
       [
-        (String::from("b"), 1, 0, 1),
-        (String::from("unknown"), 0, 0, 0),
-        (String::from("a"), 2, 1, 0),
-        (String::new(), 0, 0, 0),
+        (String::from("b"), 1),
+        (String::from("unknown"), 0),
+        (String::from("a"), 2),
+        (String::new(), 0),
       ]
     );
   }

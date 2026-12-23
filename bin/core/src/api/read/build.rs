@@ -198,11 +198,10 @@ impl Resolve<ReadArgs> for ListFullBuilds {
         );
       }
     } else {
-      let mut permits =
-        FileContentsPermits::load::<Build>(user).await?;
+      let permits = FileContentsPermits::load::<Build>(user).await?;
       let mut masker = None;
       for build in &mut resources {
-        let access = permits.access::<Build>(build).await?;
+        let access = permits.access::<Build>(build);
         open_build_info_for_access(build, access, &mut masker)
           .await?;
       }

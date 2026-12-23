@@ -60,24 +60,12 @@ pub const BUILD_WEBHOOK_SECRET: FieldId =
   FieldId::new("Build", "config.webhook_secret");
 pub const REPO_WEBHOOK_SECRET: FieldId =
   FieldId::new("Repo", "config.webhook_secret");
-pub const STACK_WEBHOOK_SECRET: FieldId =
-  FieldId::new("Stack", "config.webhook_secret");
 
 pub const ALERTER_ENDPOINT_URL: FieldId =
   FieldId::new("Alerter", "config.endpoint.params.url");
 
 /// The file contents Core caches on resource infos, which can hold
-/// any secret (eg. the secret Variables interpolated into a deployed
-/// Stack's files and resolved compose config). The arrays of file
-/// documents are sealed per element (the `contents` of each file).
-pub const STACK_DEPLOYED_CONTENTS: FieldId =
-  FieldId::new("Stack", "info.deployed_contents");
-pub const STACK_DEPLOYED_CONFIG: FieldId =
-  FieldId::new("Stack", "info.deployed_config");
-pub const STACK_REMOTE_CONTENTS: FieldId =
-  FieldId::new("Stack", "info.remote_contents");
-pub const STACK_REMOTE_ERRORS: FieldId =
-  FieldId::new("Stack", "info.remote_errors");
+/// any secret written in a repo or on a host.
 pub const BUILD_BUILT_CONTENTS: FieldId =
   FieldId::new("Build", "info.built_contents");
 pub const BUILD_REMOTE_CONTENTS: FieldId =
@@ -87,17 +75,10 @@ pub const BUILD_REMOTE_ERROR: FieldId =
 
 /// The environments, secret args and file contents written in the UI
 /// on resource configs, which are meant to hold secrets (the
-/// environments and secret args) or can (a compose file, a
-/// dockerfile). Unlike the config secrets, they are returned to
-/// everyone who can read the resource: as they are with Write on it,
-/// otherwise masked with the secrets Core knows (the secret args
-/// withheld).
-pub const DEPLOYMENT_ENVIRONMENT: FieldId =
-  FieldId::new("Deployment", "config.environment");
-pub const STACK_ENVIRONMENT: FieldId =
-  FieldId::new("Stack", "config.environment");
-pub const STACK_FILE_CONTENTS: FieldId =
-  FieldId::new("Stack", "config.file_contents");
+/// environments and secret args) or can (a dockerfile). Unlike the
+/// config secrets, they are returned to everyone who can read the
+/// resource: as they are with Write on it, otherwise masked with the
+/// secrets Core knows (the secret args withheld).
 pub const REPO_ENVIRONMENT: FieldId =
   FieldId::new("Repo", "config.environment");
 pub const BUILD_SECRET_ARGS: FieldId =
@@ -108,12 +89,12 @@ pub const BUILD_DOCKERFILE: FieldId =
 /// The texts of an Update, which quote what the operation worked on:
 /// the TOML of a resource before and after a config change, and each
 /// log's command and output (eg. a create's config, the `docker run`
-/// command line with the environment, a deploy's resolved compose
-/// config, a written file). Core seals them together where it writes
-/// an Update, in one envelope bound to the Update's id and stored at
-/// `sealed` ([crate::encryption::updates]), and leaves their own
-/// places empty; where it reads an Update back, it opens them into
-/// their places.
+/// command line with the environment, a Stack deploy's resolved
+/// compose config before v3, a written file). Core seals them
+/// together where it writes an Update, in one envelope bound to the
+/// Update's id and stored at `sealed` ([crate::encryption::updates]),
+/// and leaves their own places empty; where it reads an Update back,
+/// it opens them into their places.
 ///
 /// Unlike the fields of the registries, they are not swept (the
 /// collection grows without bound). Passes of their own go over them

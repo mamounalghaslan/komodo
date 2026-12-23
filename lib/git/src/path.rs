@@ -1,7 +1,7 @@
 //! Keeps user given file paths inside the directory they
 //! are relative to.
 //!
-//! Stack and Build file paths are user input, joined onto a directory
+//! Build file paths are user input, joined onto a directory
 //! Core manages (a repo clone). An absolute path or `..` leaves that
 //! directory, as does a symlink committed to a repo. Reading through
 //! one would return files on the Core host (the encryption key, the

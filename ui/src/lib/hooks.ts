@@ -585,9 +585,8 @@ export function useWrite<
 
 /**
  * An `/execute` request, sent with this tab's token. Forgets each
- * request once it settled, like [useWrite] (some carry a secret, eg.
- * `CreateSwarmSecret`): take the answer in `onSuccess` or after
- * `mutateAsync`.
+ * request once it settled, like [useWrite] (its params may carry
+ * a secret): take the answer in `onSuccess` or after `mutateAsync`.
  */
 export function useExecute<
   T extends Types.ExecuteRequest["type"],

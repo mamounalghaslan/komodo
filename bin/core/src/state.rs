@@ -3,18 +3,11 @@ use std::sync::{Arc, OnceLock};
 use anyhow::{Context, anyhow};
 use arc_swap::ArcSwap;
 use komodo_client::entities::{
-  ImageDigest,
   build::BuildState,
-  deployment::DeploymentState,
-  docker::{
-    DockerLists, SwarmLists, container::ContainerListItem,
-    service::SwarmServiceListItem, swarm::SwarmInspectInfo,
-  },
+  docker::DockerLists,
   repo::RepoState,
   server::{PeripheryInformation, ServerState},
-  stack::{StackService, StackState},
   stats::{SystemInformation, SystemStats},
-  swarm::SwarmState,
 };
 use mogh_cache::CloneCache;
 
@@ -23,7 +16,7 @@ use crate::{
   connection::PeripheryConnections,
   helpers::{
     action_state::ActionStates, all_resources::AllResourcesById,
-    builder::BuilderUsage, image_digest::ImageDigestCache,
+    builder::BuilderUsage,
   },
 };
 
@@ -138,30 +131,6 @@ pub fn action_states() -> &'static ActionStates {
   ACTION_STATES.get_or_init(ActionStates::default)
 }
 
-/// What the Stack / Deployment status caches hold.
-#[derive(Default, Debug)]
-pub struct History<Curr: Default> {
-  pub curr: Curr,
-}
-
-#[derive(Default, Clone, Debug)]
-pub struct CachedSwarmStatus {
-  pub state: SwarmState,
-  pub inspect: Option<SwarmInspectInfo>,
-  pub lists: Option<SwarmLists>,
-  /// Store the error in communicating with Swarm
-  pub err: Option<mogh_error::Serror>,
-}
-
-pub type SwarmStatusCache =
-  CloneCache<String, Arc<CachedSwarmStatus>>;
-
-pub fn swarm_status_cache() -> &'static SwarmStatusCache {
-  static SWARM_STATUS_CACHE: OnceLock<SwarmStatusCache> =
-    OnceLock::new();
-  SWARM_STATUS_CACHE.get_or_init(Default::default)
-}
-
 #[derive(Default, Clone, Debug)]
 pub struct CachedServerStatus {
   pub id: String,
@@ -181,53 +150,6 @@ pub fn server_status_cache() -> &'static ServerStatusCache {
   static SERVER_STATUS_CACHE: OnceLock<ServerStatusCache> =
     OnceLock::new();
   SERVER_STATUS_CACHE.get_or_init(Default::default)
-}
-
-#[derive(Default, Clone, Debug)]
-pub struct CachedStackStatus {
-  /// The stack id
-  pub id: String,
-  /// The stack state, considering healthcheck results.
-  pub state: StackState,
-  /// The stack state, ignoring healthcheck results.
-  /// Used to decide whether a redeploy / update would change anything.
-  pub lifecycle_state: StackState,
-  /// The services connected to the stack
-  pub services: Vec<StackService>,
-}
-
-pub type StackStatusCache =
-  CloneCache<String, Arc<History<CachedStackStatus>>>;
-
-pub fn stack_status_cache() -> &'static StackStatusCache {
-  static STACK_STATUS_CACHE: OnceLock<StackStatusCache> =
-    OnceLock::new();
-  STACK_STATUS_CACHE.get_or_init(Default::default)
-}
-
-#[derive(Default, Clone, Debug)]
-pub struct CachedDeploymentStatus {
-  /// The deployment id
-  pub id: String,
-  /// The deployment state, considering healthcheck results.
-  pub state: DeploymentState,
-  /// The deployment state, ignoring healthcheck results.
-  /// Used to decide whether a redeploy / update would change anything.
-  pub lifecycle_state: DeploymentState,
-  pub container: Option<ContainerListItem>,
-  pub service: Option<SwarmServiceListItem>,
-  pub image_digests: Option<Vec<ImageDigest>>,
-}
-
-/// Cache of ids to status
-pub type DeploymentStatusCache =
-  CloneCache<String, Arc<History<CachedDeploymentStatus>>>;
-
-/// Cache of ids to status
-pub fn deployment_status_cache() -> &'static DeploymentStatusCache {
-  static DEPLOYMENT_STATUS_CACHE: OnceLock<DeploymentStatusCache> =
-    OnceLock::new();
-  DEPLOYMENT_STATUS_CACHE.get_or_init(Default::default)
 }
 
 pub type BuildStateCache = CloneCache<String, BuildState>;
@@ -269,15 +191,6 @@ pub fn all_resources_cache() -> &'static ArcSwap<AllResourcesById> {
   static ALL_RESOURCES: OnceLock<ArcSwap<AllResourcesById>> =
     OnceLock::new();
   ALL_RESOURCES.get_or_init(Default::default)
-}
-
-/// Maps Image name => (Digest, valid until ms).
-/// Cache the latest queried image digests in order
-/// to infer whether deployments / stacks have updates available.
-pub fn image_digest_cache() -> &'static ImageDigestCache {
-  static IMAGE_DIGEST_CACHE: OnceLock<Arc<ImageDigestCache>> =
-    OnceLock::new();
-  IMAGE_DIGEST_CACHE.get_or_init(ImageDigestCache::new)
 }
 
 /// Maps Builder id => downstream count map (eg server id => active count)

@@ -273,7 +273,7 @@ impl Resolve<crate::api::Args> for build::Build {
       .insert(build.id.clone(), cancel.clone())
       .await;
     // A cancelled build is killed at once, rather than given the
-    // grace of a cancelled deploy step: its cancel is found by the
+    // default grace: its cancel is found by the
     // Build's id, which the next build of it (Core runs it as soon as
     // this one is cancelled) registers again, and this one would
     // unregister when it ends.

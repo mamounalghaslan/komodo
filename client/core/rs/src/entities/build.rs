@@ -1,6 +1,6 @@
-use std::{fmt::Write, sync::OnceLock};
+use std::fmt::Write;
 
-use anyhow::{Context as _, anyhow};
+use anyhow::anyhow;
 use bson::{Document, doc};
 use derive_builder::Builder;
 use derive_default_builder::DefaultBuilder;
@@ -62,7 +62,6 @@ impl Build {
   }
 
   /// The tags a build pushes for each of the `image_names`.
-  /// [Build::get_deployment_image_tag] picks one of these.
   pub fn get_image_tags(
     &self,
     image_names: &[String],
@@ -155,94 +154,6 @@ impl Build {
     }
     Ok(res)
   }
-
-  /// Used in build -> deployment flow to choose
-  /// the associated image to deploy.
-  pub fn get_deployment_image_name(&self) -> String {
-    let Build {
-      name,
-      config:
-        BuildConfig {
-          image_name,
-          image_registry,
-          ..
-        },
-      ..
-    } = self;
-    let name = if image_name.is_empty() {
-      name
-    } else {
-      image_name
-    };
-    if let Some(registry) = image_registry.first() {
-      registry.full_image_name(name)
-    } else {
-      name.to_string()
-    }
-  }
-
-  /// Used in build -> deployment flow to choose the tag of the image
-  /// built at `version` (the Deployment's pinned version, or the
-  /// Build's version) to deploy. Deploy and PullDeployment
-  /// both go by this, so they agree.
-  ///
-  /// It is the first of these the build pushes ([Build::get_image_tags]):
-  ///   - Semver version: `1.19.5` / `1.19.5-image_tag`
-  ///   - Commit hash of the latest build: `a6v8h83` / `a6v8h83-image_tag`
-  ///   - Latest tag: `latest` / `latest-image_tag`
-  ///   - The image tag itself: `image_tag`
-  ///
-  /// With none of them pushed, it is `latest`, docker's default.
-  pub fn get_deployment_image_tag(&self, version: Version) -> String {
-    let BuildConfig {
-      image_tag,
-      include_latest_tag,
-      include_version_tags,
-      include_commit_tag,
-      repo,
-      linked_repo,
-      ..
-    } = &self.config;
-
-    if *include_version_tags {
-      self.version_tag(&version)
-    } else if (!repo.is_empty() || !linked_repo.is_empty())
-      && *include_commit_tag
-      // Empty after a build which cloned no repo.
-      && let Some(hash) =
-        self.info.built_hash.as_deref().filter(|h| !h.is_empty())
-    {
-      self.commit_tag(hash)
-    } else if *include_latest_tag || image_tag.is_empty() {
-      self.latest_tag()
-    } else {
-      image_tag.clone()
-    }
-  }
-
-  /// The image Deployments attached to the Build run:
-  /// [Build::get_deployment_image_name] with
-  /// [Build::get_deployment_image_tag]. Used by Deploy and
-  /// PullDeployment, which send it to the Deployment's host.
-  ///
-  /// Errors when it is not a valid image reference, eg. for a Build
-  /// saved before its image fields were validated
-  /// ([validate_image_name] etc.), rather than hand anything else
-  /// to `docker` on a host the Build's editors may not otherwise reach.
-  pub fn get_deployment_image(
-    &self,
-    version: Version,
-  ) -> anyhow::Result<String> {
-    let name = self.get_deployment_image_name();
-    let tag = self.get_deployment_image_tag(version);
-    validate_image_name(&name).with_context(|| {
-      format!("Invalid image name of Build {}", self.name)
-    })?;
-    validate_image_tag(&tag).with_context(|| {
-      format!("Invalid image tag of Build {}", self.name)
-    })?;
-    Ok(format!("{name}:{tag}"))
-  }
 }
 
 // =================
@@ -267,10 +178,10 @@ impl Build {
 //
 // The name is at most 255 characters.
 //
-// The Build's image fields go into the image its Deployments run,
-// passed to docker on the Deployment's host. Holding them to the
-// grammar keeps out anything but an image reference (like shell
-// syntax), and catches mistakes before docker does.
+// The Build's image fields go into the docker commands which build
+// and push the image. Holding them to the grammar keeps out anything
+// but an image reference (like shell syntax), and catches mistakes
+// before docker does.
 
 const IMAGE_NAME_MAX_LEN: usize = 255;
 const IMAGE_TAG_MAX_LEN: usize = 128;
@@ -415,7 +326,7 @@ pub struct BuildListItemInfo {
 
   /// Latest built short commit hash, or null.
   pub built_hash: Option<String>,
-  /// Latest short commit hash, or null. Only for repo based stacks
+  /// Latest short commit hash, or null.
   pub latest_hash: Option<String>,
 
   /// The first listed image registry domain
@@ -458,7 +369,7 @@ pub struct BuildInfo {
 
   /// Latest built short commit hash, or null.
   pub built_hash: Option<String>,
-  /// Latest built commit message, or null. Only for repo based stacks
+  /// Latest built commit message, or null.
   pub built_message: Option<String>,
   /// The last built dockerfile contents.
   /// This is updated whenever Komodo successfully runs the build: the
@@ -646,7 +557,6 @@ pub struct BuildConfig {
   pub dockerfile_path: String,
 
   /// Configuration for the registry/s to push the built image to.
-  /// The first registry in this list will be used with attached Deployments.
   #[serde(default, deserialize_with = "item_or_vec_deserializer")]
   #[partial_attr(serde(
     default,
@@ -858,11 +768,6 @@ impl ImageRegistryConfig {
     Ok(())
   }
 
-  pub fn static_default() -> &'static ImageRegistryConfig {
-    static DEFAULT: OnceLock<ImageRegistryConfig> = OnceLock::new();
-    DEFAULT.get_or_init(Default::default)
-  }
-
   pub fn full_image_name(&self, short_name: &str) -> String {
     let Self {
       domain,
@@ -1064,175 +969,5 @@ mod tests {
     );
     assert!(registry("ghcr.io", "$(id)", "user").validate().is_err());
     assert!(registry("ghcr.io", "", "$(id)").validate().is_err());
-  }
-
-  fn build(
-    configure: impl FnOnce(&mut BuildConfig),
-    built_hash: Option<&str>,
-  ) -> Build {
-    let mut build = Build {
-      name: String::from("app"),
-      ..Default::default()
-    };
-    build.config.version = Version {
-      major: 1,
-      minor: 2,
-      patch: 3,
-    };
-    build.config.repo = String::from("org/app");
-    configure(&mut build.config);
-    build.info.built_hash = built_hash.map(str::to_string);
-    build
-  }
-
-  #[test]
-  fn deployment_image_tag() {
-    let version = Version {
-      major: 1,
-      minor: 2,
-      patch: 0,
-    };
-    let tag = |configure: fn(&mut BuildConfig),
-               hash: Option<&str>| {
-      build(configure, hash).get_deployment_image_tag(version)
-    };
-    // Version tags first.
-    assert_eq!(tag(|_| {}, Some("a6v8h83")), "1.2.0");
-    assert_eq!(
-      tag(|c| c.image_tag = String::from("dev"), None),
-      "1.2.0-dev"
-    );
-    // Then the commit of the latest build.
-    assert_eq!(
-      tag(|c| c.include_version_tags = false, Some("a6v8h83")),
-      "a6v8h83"
-    );
-    assert_eq!(
-      tag(
-        |c| {
-          c.include_version_tags = false;
-          c.image_tag = String::from("dev");
-        },
-        Some("a6v8h83")
-      ),
-      "a6v8h83-dev"
-    );
-    // No commit to go by.
-    assert_eq!(
-      tag(|c| c.include_version_tags = false, Some("")),
-      "latest"
-    );
-    assert_eq!(
-      tag(
-        |c| {
-          c.include_version_tags = false;
-          c.repo = String::new();
-        },
-        Some("a6v8h83")
-      ),
-      "latest"
-    );
-    // Then latest, with the image tag postfix.
-    assert_eq!(
-      tag(
-        |c| {
-          c.include_version_tags = false;
-          c.include_commit_tag = false;
-          c.image_tag = String::from("arm64");
-        },
-        Some("a6v8h83")
-      ),
-      "latest-arm64"
-    );
-    // Then the image tag itself.
-    assert_eq!(
-      tag(
-        |c| {
-          c.include_version_tags = false;
-          c.include_commit_tag = false;
-          c.include_latest_tag = false;
-          c.image_tag = String::from("arm64");
-        },
-        None
-      ),
-      "arm64"
-    );
-    // Nothing pushed: docker's default.
-    assert_eq!(
-      tag(
-        |c| {
-          c.include_version_tags = false;
-          c.include_commit_tag = false;
-          c.include_latest_tag = false;
-        },
-        None
-      ),
-      "latest"
-    );
-  }
-
-  /// Whatever the tag options, a Deployment runs (and pulls) an
-  /// image the build pushed, when it pushed any.
-  #[test]
-  fn deployment_image_is_one_the_build_pushed() {
-    for flags in 0..16 {
-      let (latest, versions, commit, image_tag) = (
-        flags & 1 != 0,
-        flags & 2 != 0,
-        flags & 4 != 0,
-        flags & 8 != 0,
-      );
-      let build = build(
-        |c| {
-          c.include_latest_tag = latest;
-          c.include_version_tags = versions;
-          c.include_commit_tag = commit;
-          if image_tag {
-            c.image_tag = String::from("dev");
-          }
-          c.image_registry = vec![ImageRegistryConfig {
-            domain: String::from("ghcr.io"),
-            organization: String::from("org"),
-            account: String::from("user"),
-          }];
-        },
-        Some("a6v8h83"),
-      );
-      let pushed = build.get_image_tags(
-        &build.get_image_names(),
-        Some("a6v8h83"),
-        &[],
-      );
-      let image =
-        build.get_deployment_image(build.config.version).unwrap();
-      assert!(
-        pushed.is_empty() || pushed.contains(&image),
-        "{image} not in {pushed:?} (flags {flags:04b})"
-      );
-    }
-  }
-
-  #[test]
-  fn deployment_image_refuses_invalid_references() {
-    let invalid =
-      build(|c| c.image_name = String::from("app$(id)"), None);
-    assert!(
-      invalid.get_deployment_image(Version::default()).is_err()
-    );
-    let invalid = build(|c| c.image_tag = String::from("x;id"), None);
-    assert!(
-      invalid.get_deployment_image(Version::default()).is_err()
-    );
-    let valid = build(|_| {}, None);
-    assert_eq!(
-      valid
-        .get_deployment_image(Version {
-          major: 1,
-          minor: 2,
-          patch: 3
-        })
-        .unwrap(),
-      "app:1.2.3"
-    );
   }
 }

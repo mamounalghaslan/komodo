@@ -109,9 +109,9 @@ async fn periphery_information() -> PeripheryInformation {
   }
 }
 
-/// The docker lists, failing when the containers can't be listed:
-/// they are what the Stack / Deployment states come from. The other
-/// lists are only shown, so a failed one is answered empty.
+/// The docker lists, failing when the containers can't be listed: an
+/// empty list would tell Core that nothing runs. Another list which
+/// failed is answered empty.
 async fn docker_lists(
   client: &DockerClient,
 ) -> anyhow::Result<DockerLists> {

@@ -13,7 +13,9 @@
 //! value: a short text is compared whole, a longer one by its head
 //! ([pin]).
 
-use crate::bson::{Bson, Document, doc};
+#[cfg(test)]
+use crate::bson::Document;
+use crate::bson::{Bson, doc};
 
 /// The longest stored text a pin compares whole, and the longest
 /// head it compares of a longer one ([pin]).
@@ -88,50 +90,11 @@ fn escape_regex(text: &str) -> String {
   escaped
 }
 
-/// Adds to `filter` the conditions which pin `value` (at `path`) as it
-/// was read, each small whatever the size of `value`: a text by [pin];
-/// an array of documents by its length, and each element's fields at
-/// `<path>.<index>.<key>` the same way (the files cached on an info);
-/// a document by its fields; anything else (numbers, small arrays of
-/// strings, ...) by equality. A document whose key holds a `.` or
-/// starts with `$` (which a path can't name) is compared whole.
-pub fn pin_into(filter: &mut Document, path: &str, value: &Bson) {
-  match value {
-    Bson::String(text) => {
-      filter.insert(path, pin(text));
-    }
-    Bson::Array(items)
-      if !items.is_empty()
-        && items
-          .iter()
-          .all(|item| matches!(item, Bson::Document(_))) =>
-    {
-      filter.insert(path, doc! { "$size": items.len() as i64 });
-      for (index, item) in items.iter().enumerate() {
-        pin_into(filter, &format!("{path}.{index}"), item);
-      }
-    }
-    Bson::Document(fields)
-      if !fields.is_empty()
-        && fields
-          .keys()
-          .all(|key| !key.contains('.') && !key.starts_with('$')) =>
-    {
-      for (key, value) in fields {
-        pin_into(filter, &format!("{path}.{key}"), value);
-      }
-    }
-    value => {
-      filter.insert(path, value.clone());
-    }
-  }
-}
-
 /// Whether a stored value (`None`: missing) meets a condition of
-/// [pin] / [pin_into] the way the database matches it, for the stores
+/// [pin] the way the database matches it, for the stores
 /// the tests stand in with. Knows the conditions those make: a value
 /// (equality, `null` also matching a missing value), an anchored
-/// regex of an escaped head, `$size`.
+/// regex of an escaped head.
 #[cfg(test)]
 pub fn pin_matches(condition: &Bson, stored: Option<&Bson>) -> bool {
   match condition {
@@ -155,12 +118,6 @@ pub fn pin_matches(condition: &Bson, stored: Option<&Bson>) -> bool {
         }
       }
       stored.starts_with(&literal)
-    }
-    Bson::Document(condition) if condition.contains_key("$size") => {
-      let Some(Bson::Array(items)) = stored else {
-        return false;
-      };
-      condition.get_i64("$size").unwrap() == items.len() as i64
     }
     Bson::Null => matches!(stored, None | Some(Bson::Null)),
     condition => stored == Some(condition),
@@ -288,74 +245,5 @@ mod tests {
       Some(&Bson::String(text.clone()))
     ));
     assert!(!pattern(&pin(&text)).contains('\0'));
-  }
-
-  /// An array of documents (eg. the files cached on an info) is
-  /// pinned by its length and its elements' fields, each small.
-  #[test]
-  fn arrays_of_documents_are_pinned_by_their_parts() {
-    let big = "c".repeat(64 * PIN_BYTES);
-    let value = Bson::Array(vec![
-      Bson::Document(
-        doc! { "path": "compose.yaml", "contents": &big },
-      ),
-      Bson::Document(doc! {
-        "target": { "type": "Stack", "id": "abc" },
-        "data": { "type": "Update", "data": { "proposed": &big, "current": "short" } },
-      }),
-      Bson::Document(doc! { "odd.key": &big }),
-    ]);
-    let mut filter = doc! { "_id": 1 };
-    pin_into(&mut filter, "info.files", &value);
-    assert_eq!(
-      filter.keys().collect::<Vec<_>>(),
-      [
-        "_id",
-        "info.files",
-        "info.files.0.path",
-        "info.files.0.contents",
-        "info.files.1.target.type",
-        "info.files.1.target.id",
-        "info.files.1.data.type",
-        "info.files.1.data.data.proposed",
-        "info.files.1.data.data.current",
-        "info.files.2",
-      ]
-    );
-    // Only the element which can't be named by a path is compared
-    // whole: the filter is far smaller than the value.
-    let size =
-      |doc: &Document| crate::bson::to_vec(doc).unwrap().len();
-    assert!(
-      size(&filter) < size(&doc! { "value": value.clone() }) / 2
-    );
-    let doc = doc! { "_id": 1, "info": { "files": value.clone() } };
-    assert!(filter_matches(&filter, &doc));
-    // A changed text, a changed length, a changed small field.
-    let mut changed = doc.clone();
-    changed.get_document_mut("info").unwrap().insert(
-      "files",
-      Bson::Array(vec![value.as_array().unwrap()[0].clone()]),
-    );
-    assert!(!filter_matches(&filter, &changed));
-    let mut changed = value.as_array().unwrap().clone();
-    changed[0] =
-      Bson::Document(doc! { "path": "other.yaml", "contents": &big });
-    let changed = doc! { "_id": 1, "info": { "files": changed } };
-    assert!(!filter_matches(&filter, &changed));
-    // A string, a value of another kind, an empty array.
-    let mut filter = Document::new();
-    pin_into(&mut filter, "a", &Bson::String(big.clone()));
-    pin_into(&mut filter, "b", &Bson::Int64(3));
-    pin_into(&mut filter, "c", &Bson::Array(Vec::new()));
-    pin_into(
-      &mut filter,
-      "d",
-      &Bson::Array(vec![Bson::String(String::from("x"))]),
-    );
-    assert!(filter.get_document("a").unwrap().contains_key("$regex"));
-    assert_eq!(filter.get_i64("b").unwrap(), 3);
-    assert_eq!(filter.get_array("c").unwrap().len(), 0);
-    assert_eq!(filter.get_array("d").unwrap().len(), 1);
   }
 }

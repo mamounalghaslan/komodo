@@ -361,11 +361,8 @@ mod tests {
       AwsBuilderConfig, Builder, BuilderConfig, ServerBuilderConfig,
       UrlBuilderConfig,
     },
-    deployment::{Deployment, DeploymentConfig},
     repo::{PartialRepoConfig, Repo, RepoConfig},
     server::{Server, ServerConfig},
-    stack::{PartialStackConfig, Stack, StackConfig},
-    swarm::{Swarm, SwarmConfig},
   };
 
   use super::*;
@@ -437,7 +434,6 @@ mod tests {
     let mut accessed = vec![
       fields_of::<Build>(BuildConfig::default()),
       fields_of::<Repo>(RepoConfig::default()),
-      fields_of::<Stack>(StackConfig::default()),
     ];
     for endpoint in alerter_endpoints("") {
       let fields = fields_of::<Alerter>(AlerterConfig {
@@ -452,7 +448,6 @@ mod tests {
     let entities = [
       Build::resource_type(),
       Repo::resource_type(),
-      Stack::resource_type(),
       Alerter::resource_type(),
     ];
     for (fields, entity) in accessed.iter().zip(entities) {
@@ -480,10 +475,6 @@ mod tests {
     ] {
       assert!(fields_of::<Builder>(config).is_empty());
     }
-    assert!(
-      fields_of::<Deployment>(DeploymentConfig::default()).is_empty()
-    );
-    assert!(fields_of::<Swarm>(SwarmConfig::default()).is_empty());
   }
 
   #[test]
@@ -505,13 +496,6 @@ mod tests {
         ..Default::default()
       }),
       vec![encryption::REPO_WEBHOOK_SECRET]
-    );
-    assert_eq!(
-      partial_fields_of::<Stack>(PartialStackConfig {
-        webhook_secret: Some(String::new()),
-        ..Default::default()
-      }),
-      vec![encryption::STACK_WEBHOOK_SECRET]
     );
     assert!(
       partial_fields_of::<Alerter>(PartialAlerterConfig::default())
@@ -565,7 +549,7 @@ mod tests {
       }
     }
 
-    let json = redacted_partial_json::<Stack>(&PartialStackConfig {
+    let json = redacted_partial_json::<Build>(&PartialBuildConfig {
       webhook_secret: Some(String::from("hunter2")),
       ..Default::default()
     });
@@ -841,22 +825,20 @@ mod tests {
       }
     }
 
-    check::<Deployment>(1);
-    check::<Stack>(2);
     check::<Repo>(1);
     check::<Build>(2);
 
     // A secret is the placeholder exactly: a webhook secret is
     // read as it is written.
-    let current = StackConfig {
+    let current = BuildConfig {
       webhook_secret: String::from("hook"),
       ..Default::default()
     };
-    let mut partial = PartialStackConfig {
+    let mut partial = PartialBuildConfig {
       webhook_secret: Some(format!("{REDACTED}\n")),
       ..Default::default()
     };
-    restore_redacted_partial::<Stack>(&mut partial, &current);
+    restore_redacted_partial::<Build>(&mut partial, &current);
     assert_eq!(partial.webhook_secret, Some(format!("{REDACTED}\n")));
   }
 
@@ -927,10 +909,6 @@ mod tests {
       ..Default::default()
     });
     round_trip::<Repo>(RepoConfig {
-      webhook_secret: secret.clone(),
-      ..Default::default()
-    });
-    round_trip::<Stack>(StackConfig {
       webhook_secret: secret.clone(),
       ..Default::default()
     });

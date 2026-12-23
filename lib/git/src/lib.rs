@@ -29,7 +29,7 @@ pub use crate::{
   path::{contained_path, contained_write_path},
   pull::pull,
   pull_or_clone::pull_or_clone,
-  read::{MAX_READ_FILE_BYTES, is_not_found, read_capped_file},
+  read::{MAX_READ_FILE_BYTES, read_capped_file},
 };
 
 /// A transfer to / from the remote slower than this many bytes per
@@ -43,8 +43,8 @@ static NETWORK_TIMEOUT: OnceLock<Duration> = OnceLock::new();
 /// Caps how long each git command which reaches the remote (clone,
 /// fetch, pull, push) may take: past it, the command and its process
 /// group are killed. Core sets it for its own clones of repos
-/// (refreshing Stack / Build contents, writing files), which
-/// a single stuck remote must not hold up. Unset (Periphery), the
+/// (refreshing Build contents, writing files), which a single
+/// stuck remote must not hold up. Unset (Periphery), the
 /// commands are not capped, a large clone over a slow link can take
 /// long: a stalled transfer is aborted either way
 /// ([network_command_options]). Only the first call takes effect.

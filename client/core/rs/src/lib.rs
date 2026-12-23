@@ -24,10 +24,10 @@
 //!
 //! let client = KomodoClient::new_from_env()?;
 //!
-//! // Get all the deployments
-//! let deployments = client.read(ListDeployments::default()).await?;
+//! // Get all the servers
+//! let servers = client.read(ListServers::default()).await?;
 //!
-//! println!("{deployments:#?}");
+//! println!("{servers:#?}");
 //!
 //! let update = client.execute(RunBuild { build: "test-build".to_string() }).await?:
 //! ```

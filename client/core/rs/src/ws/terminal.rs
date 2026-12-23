@@ -63,40 +63,6 @@ impl KomodoClient {
       })
       .await
   }
-
-  pub async fn connect_stack_service_terminal(
-    &self,
-    stack: String,
-    service: String,
-    terminal: Option<String>,
-    init: Option<InitTerminal>,
-  ) -> anyhow::Result<TerminalWebsocket> {
-    self
-      .connect_terminal(&ConnectTerminalQuery {
-        target: TerminalTarget::Stack {
-          stack,
-          service: Some(service),
-        },
-        terminal,
-        init,
-      })
-      .await
-  }
-
-  pub async fn connect_deployment_terminal(
-    &self,
-    deployment: String,
-    terminal: Option<String>,
-    init: Option<InitTerminal>,
-  ) -> anyhow::Result<TerminalWebsocket> {
-    self
-      .connect_terminal(&ConnectTerminalQuery {
-        target: TerminalTarget::Deployment { deployment },
-        terminal,
-        init,
-      })
-      .await
-  }
 }
 
 pub type TerminalWebsocketInner =

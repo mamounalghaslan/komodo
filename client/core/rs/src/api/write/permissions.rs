@@ -68,7 +68,7 @@ pub fn update_permission_on_resource_type() {}
 pub struct UpdatePermissionOnResourceType {
   /// Specify the user or user group.
   pub user_target: UserTarget,
-  /// The resource type: eg. Server, Build, Deployment, etc.
+  /// The resource type: eg. Server, Build, Repo, etc.
   pub resource_type: ResourceTargetVariant,
   /// The base permission level.
   pub permission: PermissionLevelAndSpecifics,

@@ -1,6 +1,5 @@
 use komodo_client::entities::{
   SearchCombinator, TerminationSignal,
-  deployment::Deployment,
   docker::container::{Container, ContainerStats},
   update::Log,
 };
@@ -66,27 +65,6 @@ pub struct GetContainerStats {
 // ACTIONS
 // =======
 
-/// Executes `docker run` to create a container
-/// using info given by the Deployment
-#[derive(Serialize, Deserialize, Debug, Clone, Resolve)]
-#[response(Log)]
-#[error(anyhow::Error)]
-pub struct RunContainer {
-  pub deployment: Deployment,
-  pub stop_signal: Option<TerminationSignal>,
-  pub stop_time: Option<i32>,
-  /// Override registry token with one sent from core.
-  pub registry_token: Option<String>,
-  /// Propogate any secret replacers from core interpolation.
-  #[serde(default)]
-  pub replacers: Vec<(String, String)>,
-  /// Stop before touching the running container when the image pull
-  /// fails, instead of running the image already on the host.
-  /// For auto updates, which only deploy to get a newer image.
-  #[serde(default)]
-  pub require_pull: bool,
-}
-
 //
 
 #[derive(Serialize, Deserialize, Debug, Clone, Resolve)]
@@ -146,14 +124,6 @@ pub struct RemoveContainer {
 }
 
 //
-
-#[derive(Serialize, Deserialize, Debug, Clone, Resolve)]
-#[response(Log)]
-#[error(anyhow::Error)]
-pub struct RenameContainer {
-  pub curr_name: String,
-  pub new_name: String,
-}
 
 //
 

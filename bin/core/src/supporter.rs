@@ -74,10 +74,7 @@ fn branding_collection() -> Collection<SupporterBrandingRecord> {
 /// The root public keys of mogh.tech which sign Komodo's supporter
 /// keys: Komodo's own, hardcoded. Core verifies the key in use
 /// under them, and serves it to the UI only when it verifies (an
-/// admin is told why it does not). The UI verifies what it is
-/// served again, with the same keys hardcoded in
-/// `ui/src/lib/supporter.ts`: change both together, a test below
-/// compares them.
+/// admin is told why it does not).
 ///
 /// An entry is the Ed25519 public key as base64 SPKI DER, given by
 /// Mogh. Its id is derived from it, and logged at startup: compare
@@ -208,70 +205,5 @@ mod tests {
     // error's message), where `unwrap` shows its Debug form.
     mogh_supporter::check_root_keys(SUPPORTER_ROOT_KEYS)
       .unwrap_or_else(|e| panic!("{e}"));
-  }
-
-  /// The entries of `SUPPORTER_ROOT_KEYS` in the UI's source.
-  fn ui_root_keys(ts: &str) -> Vec<String> {
-    let declaration = ts
-      .find("export const SUPPORTER_ROOT_KEYS")
-      .expect("The UI declares no SUPPORTER_ROOT_KEYS");
-    let rest = &ts[declaration..];
-    let open =
-      rest.find('[').expect("No `[` after SUPPORTER_ROOT_KEYS");
-    let close =
-      rest.find(']').expect("No `]` after SUPPORTER_ROOT_KEYS");
-    rest[open + 1..close]
-      .lines()
-      .filter(|line| {
-        let line = line.trim_start();
-        !(line.starts_with("//")
-          || line.starts_with("/*")
-          || line.starts_with('*'))
-      })
-      .collect::<String>()
-      .split(',')
-      .map(|entry| entry.trim().trim_matches(['"', '\'', '`']))
-      .filter(|entry| !entry.is_empty())
-      .map(String::from)
-      .collect()
-  }
-
-  /// The UI verifies what Core serves again: it has to trust the
-  /// same root keys.
-  #[test]
-  fn the_ui_trusts_the_same_root_keys() {
-    let path = concat!(
-      env!("CARGO_MANIFEST_DIR"),
-      "/../../ui/src/lib/supporter.ts"
-    );
-    let ts = std::fs::read_to_string(path)
-      .unwrap_or_else(|e| panic!("Failed to read {path} | {e}"));
-    assert_eq!(
-      ui_root_keys(&ts),
-      SUPPORTER_ROOT_KEYS,
-      "ui/src/lib/supporter.ts and Core list different root keys"
-    );
-  }
-
-  #[test]
-  fn the_ui_root_keys_are_read_as_written() {
-    let ts = r#"
-/** The public keys, `"<public key>"`. */
-export const SUPPORTER_ROOT_KEYS: RootKeys = Object.freeze([
-  // Since 2026.
-  "MCowBQYDK2VwAyEAaa//bb+cc=",
-  "MCowBQYDK2VwAyEAdd==",
-]);
-"#;
-    assert_eq!(
-      ui_root_keys(ts),
-      ["MCowBQYDK2VwAyEAaa//bb+cc=", "MCowBQYDK2VwAyEAdd=="]
-    );
-    assert!(
-      ui_root_keys(
-        "export const SUPPORTER_ROOT_KEYS: RootKeys = Object.freeze([]);"
-      )
-      .is_empty()
-    );
   }
 }

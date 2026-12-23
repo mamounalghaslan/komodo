@@ -49,16 +49,12 @@
 ###########
 
 ## Specify the root directory used by Periphery agent.
-## All your compose files and repos need to be inside this directory
-## for Periphery to interact with them.
+## The repos and builds it manages are kept inside this directory.
 ## - ROOT_DIRECTORY (/etc/komodo)
-## --- ./stacks
-## ------ ./my_stack_1
-## ------ ./my_stack_2
 ## --- ./repos
 ## ------ ./my_repo_1
 ## --- ./builds
-## Each specific sub-directory (like ./stacks) can be overridden below.
+## Each specific sub-directory (like ./repos) can be overridden below.
 ## Env: PERIPHERY_ROOT_DIRECTORY
 ## Default: /etc/komodo
 root_directory = "/etc/komodo"
@@ -68,12 +64,6 @@ root_directory = "/etc/komodo"
 ## Env: PERIPHERY_REPO_DIR
 ## Default: ${root_directory}/repos
 # repo_dir = "/etc/komodo/repos"
-
-## Optional. Override the directory periphery will use to manage stacks.
-## The periphery user must have write access to this directory.
-## Env: PERIPHERY_STACK_DIR
-## Default: ${root_directory}/stacks
-# stack_dir = "/etc/komodo/stacks"
 
 ## Optional. Override the directory periphery will use to manage builds.
 ## The periphery user must have write access to this directory.
@@ -116,7 +106,7 @@ stats_polling_rate = "5-sec"
 ## Default: 30-sec
 container_stats_polling_rate = "30-sec"
 
-## Whether stack actions should use `docker-compose ...`
+## Whether to list the compose projects with `docker-compose ...`
 ## instead of `docker compose ...`.
 ## Env: PERIPHERY_LEGACY_COMPOSE_CLI
 ## Default: false
@@ -398,8 +388,7 @@ pretty_startup_config = false
 
 ## Provide periphery-based secrets, for the resources on this Server.
 ## Periphery fills them in itself, so Core never sends them. But Core also can't
-## mask them: a Stack's deployed files holding them go back to Core, where users
-## with Write or Inspect on the Stack can see them. Docs: https://komo.do/docs/configuration/variables
+## mask them in what goes back to Core, eg. a file a build prints. Docs: https://komo.do/docs/configuration/variables
 ## These can't be configured in the environment, only in a config file.
 # [secrets]
 # SECRET_1 = "value_1"

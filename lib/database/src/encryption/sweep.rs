@@ -22,7 +22,7 @@ use crate::{
 use super::{
   fields::{self, FieldId},
   format::{Classified, EncryptionKeys, KeyId, classify},
-  pin::pin_into,
+  pin::pin,
 };
 
 /// How a field's value is stored.
@@ -35,11 +35,6 @@ pub enum Shape {
   /// A string, or (written before encryption) a JSON value
   /// stored as embedded BSON, which is sealed as its JSON text.
   JsonOrStr,
-  /// An array of documents, with the string at each of `fields` in
-  /// each element sealed on its own: a field (eg. the `contents` of a
-  /// file), or a dotted path within the element. An element without
-  /// one of them is left as it is there.
-  DocArray { fields: &'static [&'static str] },
 }
 
 /// Where the document key in a field's associated data
@@ -133,45 +128,22 @@ pub fn resource_registry() -> Vec<SealedField> {
     sealed(fields::REPO_WEBHOOK_SECRET, |client| {
       client.repos.clone_with_type()
     }),
-    sealed(fields::STACK_WEBHOOK_SECRET, |client| {
-      client.stacks.clone_with_type()
-    }),
     sealed(fields::ALERTER_ENDPOINT_URL, |client| {
       client.alerters.clone_with_type()
     }),
   ]
 }
 
-/// The file contents Core caches on resource infos (a Stack's remote /
-/// deployed files, remote errors and resolved compose config, a
-/// Build's dockerfile and remote error), which can hold any secret,
-/// and the environments, secret args and file contents written in the
-/// UI on resource configs (see [fields::DEPLOYMENT_ENVIRONMENT]). Kept
-/// apart from [registry] like [resource_registry].
+/// The file contents Core caches on resource infos (a Build's
+/// dockerfile and remote error), which can hold any secret, and the
+/// environments, secret args and file contents written in the UI on
+/// resource configs (see [fields::REPO_ENVIRONMENT]). Kept apart from
+/// [registry] like [resource_registry].
 pub fn contents_registry() -> Vec<SealedField> {
-  let files = Shape::DocArray {
-    fields: &["contents"],
-  };
   vec![
-    SealedField {
-      shape: files,
-      ..sealed(fields::STACK_DEPLOYED_CONTENTS, stacks)
-    },
-    sealed(fields::STACK_DEPLOYED_CONFIG, stacks),
-    SealedField {
-      shape: files,
-      ..sealed(fields::STACK_REMOTE_CONTENTS, stacks)
-    },
-    SealedField {
-      shape: files,
-      ..sealed(fields::STACK_REMOTE_ERRORS, stacks)
-    },
     sealed(fields::BUILD_BUILT_CONTENTS, builds),
     sealed(fields::BUILD_REMOTE_CONTENTS, builds),
     sealed(fields::BUILD_REMOTE_ERROR, builds),
-    sealed(fields::DEPLOYMENT_ENVIRONMENT, deployments),
-    sealed(fields::STACK_ENVIRONMENT, stacks),
-    sealed(fields::STACK_FILE_CONTENTS, stacks),
     sealed(fields::REPO_ENVIRONMENT, repos),
     sealed(fields::BUILD_SECRET_ARGS, builds),
     sealed(fields::BUILD_DOCKERFILE, builds),
@@ -207,16 +179,8 @@ fn users(client: &Client) -> Collection<Document> {
   client.users.clone_with_type()
 }
 
-fn stacks(client: &Client) -> Collection<Document> {
-  client.stacks.clone_with_type()
-}
-
 fn builds(client: &Client) -> Collection<Document> {
   client.builds.clone_with_type()
-}
-
-fn deployments(client: &Client) -> Collection<Document> {
-  client.deployments.clone_with_type()
 }
 
 fn repos(client: &Client) -> Collection<Document> {
@@ -276,9 +240,8 @@ impl SealedField {
   /// value, the doc key and the fields `desired` reads, so a
   /// concurrent rename or secret toggle is a conflict too.
   ///
-  /// A text, and an array of documents (the cached files), is pinned
-  /// by its parts ([pin_into]): a long text by its head. These can be
-  /// megabytes (a Stack's compose file), and the whole value in the
+  /// A long text is pinned by its head ([pin]). It can be megabytes
+  /// (the dockerfile cached on a Build), and the whole value in the
   /// filter next to its sealed form in the `$set` made a command over
   /// the 16 MiB + 16 KiB MongoDB 4.4 and 7.0 accept, which failed the
   /// sweep (and with it Core's start, or the rotation). The rest (the
@@ -304,9 +267,8 @@ impl SealedField {
       filter.insert(key, value);
     }
     match (self.shape, old) {
-      (Shape::Str | Shape::JsonOrStr, Bson::String(_))
-      | (Shape::DocArray { .. }, Bson::Array(_)) => {
-        pin_into(&mut filter, self.field.path, old)
+      (Shape::Str | Shape::JsonOrStr, Bson::String(text)) => {
+        filter.insert(self.field.path, pin(text));
       }
       _ => {
         filter.insert(self.field.path, old.clone());
@@ -327,21 +289,6 @@ pub fn get_path<'a>(
     value = value.as_document()?.get(part)?;
   }
   Some(value)
-}
-
-/// Sets the value at a (possibly dotted) path whose parent documents
-/// exist, eg. one [get_path] found.
-fn set_path(doc: &mut Document, path: &str, value: Bson) {
-  match path.split_once('.') {
-    None => {
-      doc.insert(path, value);
-    }
-    Some((first, rest)) => {
-      if let Some(Bson::Document(inner)) = doc.get_mut(first) {
-        set_path(inner, rest, value);
-      }
-    }
-  }
 }
 
 /// The JSON text of a value stored as embedded BSON, as the typed
@@ -466,20 +413,6 @@ fn classify_bson(value: &Bson, shape: Shape) -> Vec<Classified> {
       .map(|value| match value {
         Bson::String(value) => classify(value),
         _ => Classified::Malformed,
-      })
-      .collect(),
-    (Shape::DocArray { fields }, Bson::Array(items)) => items
-      .iter()
-      .flat_map(|item| match item {
-        Bson::Document(item) => fields
-          .iter()
-          .filter_map(|field| match get_path(item, field) {
-            Some(Bson::String(value)) => Some(classify(value)),
-            None | Some(Bson::Null) => None,
-            Some(_) => Some(Classified::Malformed),
-          })
-          .collect(),
-        _ => vec![Classified::Malformed],
       })
       .collect(),
     _ => vec![Classified::Malformed],
@@ -797,40 +730,6 @@ impl Value<'_> {
         }
         Ok(changed.then_some(Bson::Array(new)))
       }
-      (Shape::DocArray { fields }, Bson::Array(items)) => {
-        let mut changed = false;
-        let mut new = Vec::with_capacity(items.len());
-        for item in items {
-          let Bson::Document(doc) = item else {
-            self.malformed();
-            new.push(item.clone());
-            continue;
-          };
-          let mut doc = doc.clone();
-          let mut item_changed = false;
-          for field in fields.iter() {
-            let value = match get_path(&doc, field) {
-              Some(Bson::String(stored)) => self.process(stored)?,
-              None | Some(Bson::Null) => None,
-              Some(_) => {
-                self.malformed();
-                None
-              }
-            };
-            if let Some(value) = value {
-              set_path(&mut doc, field, Bson::String(value));
-              item_changed = true;
-            }
-          }
-          if item_changed {
-            new.push(Bson::Document(doc));
-            changed = true;
-          } else {
-            new.push(item.clone());
-          }
-        }
-        Ok(changed.then_some(Bson::Array(new)))
-      }
       _ => {
         self.malformed();
         Ok(None)
@@ -922,7 +821,7 @@ fn push_once(labels: &mut Vec<String>, label: &str) {
 mod tests {
   use mogh_encryption::Key;
 
-  use super::{super::format::is_sealed, *};
+  use super::*;
 
   fn keys(current: u8, previous: &[u8]) -> EncryptionKeys {
     let key = |byte| Key::from_bytes(&mut [byte; 32]);
@@ -1083,37 +982,6 @@ mod tests {
       ),
       vec![Classified::Plain]
     );
-    let files = Shape::DocArray {
-      fields: &["contents"],
-    };
-    assert_eq!(
-      classify_bson(
-        &Bson::Array(vec![
-          Bson::Document(doc! { "path": "a", "contents": "plain" }),
-          Bson::Document(
-            doc! { "path": "b", "contents": sealed.as_str() }
-          ),
-          // Without the field, or empty: nothing to count.
-          Bson::Document(doc! { "path": "c" }),
-          Bson::Document(doc! { "path": "d", "contents": "" }),
-          Bson::Document(doc! { "path": "e", "contents": 1 }),
-          Bson::from("not a document"),
-        ]),
-        files
-      ),
-      vec![
-        Classified::Plain,
-        Classified::Sealed(kid),
-        Classified::Empty,
-        Classified::Malformed,
-        Classified::Malformed,
-      ]
-    );
-    assert_eq!(classify_bson(&Bson::Null, files), Vec::new());
-    assert_eq!(
-      classify_bson(&Bson::from("x"), files),
-      vec![Classified::Malformed]
-    );
   }
 
   /// A sweep over one document, without the database.
@@ -1177,84 +1045,6 @@ mod tests {
       &keys,
     );
     assert_eq!((new, report.verified), (None, 1));
-
-    // Array of file documents: the contents of each sealed on its
-    // own, the other fields and the elements without contents kept.
-    let files = Shape::DocArray {
-      fields: &["contents"],
-    };
-    let array = Bson::Array(vec![
-      Bson::Document(
-        doc! { "path": "compose.yaml", "contents": "services: {}" },
-      ),
-      Bson::Document(
-        doc! { "path": ".env", "contents": old.as_str(), "requires": "Redeploy" },
-      ),
-      Bson::Document(
-        doc! { "path": "cur", "contents": current.as_str() },
-      ),
-      Bson::Document(doc! { "path": "none" }),
-      Bson::Document(doc! { "path": "empty", "contents": "" }),
-    ]);
-    let (new, tally, report) =
-      process(&array, files, Desired::Sealed, &keys);
-    let Some(Bson::Array(new)) = new else {
-      panic!("{new:?}")
-    };
-    let doc = |i: usize| new[i].as_document().unwrap();
-    let opened = |i: usize| {
-      keys
-        .open(doc(i).get_str("contents").unwrap(), &aad)
-        .unwrap()
-        .to_string()
-    };
-    assert!(is_sealed(doc(0).get_str("contents").unwrap()));
-    assert_eq!(opened(0), "services: {}");
-    assert_eq!(doc(0).get_str("path").unwrap(), "compose.yaml");
-    assert_eq!(opened(1), "code-1");
-    assert_eq!(doc(1).get_str("requires").unwrap(), "Redeploy");
-    assert_eq!(doc(2).get_str("contents").unwrap(), current);
-    assert_eq!(new[3], Bson::Document(doc! { "path": "none" }));
-    assert_eq!(doc(4).get_str("contents").unwrap(), "");
-    assert_eq!((tally.encrypted, tally.rotated), (1, 1));
-    assert_eq!(report.verified, 1);
-    assert!(report.malformed.is_empty());
-
-    // All sealed under the current key: nothing to write.
-    let (new, _, report) = process(
-      &Bson::Array(vec![Bson::Document(
-        doc! { "path": "cur", "contents": current.as_str() },
-      )]),
-      files,
-      Desired::Sealed,
-      &keys,
-    );
-    assert_eq!((new, report.verified), (None, 1));
-
-    // An element which isn't a document, or whose contents aren't
-    // a string, is malformed and kept as it is.
-    let (new, _, report) = process(
-      &Bson::Array(vec![
-        Bson::from("plain"),
-        Bson::Document(doc! { "path": "n", "contents": 1 }),
-        Bson::Document(doc! { "path": "p", "contents": "plain" }),
-      ]),
-      files,
-      Desired::Sealed,
-      &keys,
-    );
-    let Some(Bson::Array(new)) = new else {
-      panic!("{new:?}")
-    };
-    assert_eq!(new[0], Bson::from("plain"));
-    assert_eq!(
-      new[1],
-      Bson::Document(doc! { "path": "n", "contents": 1 })
-    );
-    assert!(is_sealed(
-      new[2].as_document().unwrap().get_str("contents").unwrap()
-    ));
-    assert_eq!(report.malformed, ["id"]);
 
     // Wrong aad: auth failure, recorded once, untouched.
     let other = keys.seal("x", "komodo:elsewhere").unwrap();
@@ -1361,23 +1151,9 @@ mod tests {
         + resource_registry().len()
         + contents_registry().len()
     );
-    // The cached file arrays are sealed per file, the rest (the
-    // other caches, and the config contents) are strings.
-    let file_arrays = [
-      fields::STACK_DEPLOYED_CONTENTS,
-      fields::STACK_REMOTE_CONTENTS,
-      fields::STACK_REMOTE_ERRORS,
-    ];
     let mut config_contents = 0;
     for field in contents_registry() {
-      let expected = if file_arrays.contains(&field.field) {
-        Shape::DocArray {
-          fields: &["contents"],
-        }
-      } else {
-        Shape::Str
-      };
-      assert_eq!(field.shape, expected, "{}", field.field);
+      assert_eq!(field.shape, Shape::Str, "{}", field.field);
       assert_eq!((field.desired)(&doc! {}), Desired::Sealed);
       assert!(
         field.field.path.starts_with("info.")
@@ -1389,7 +1165,7 @@ mod tests {
         config_contents += 1;
       }
     }
-    assert_eq!(config_contents, 6);
+    assert_eq!(config_contents, 3);
     for (i, a) in full.iter().enumerate() {
       for b in &full[i + 1..] {
         assert_ne!(a.field, b.field);
@@ -1426,9 +1202,9 @@ mod tests {
     );
   }
 
-  /// A long text, and an array of files, are pinned by their parts:
-  /// the filter stays small however large the value. Short values
-  /// and other shapes are compared whole, as before.
+  /// A long text is pinned by its head: the filter stays small
+  /// however large the value. Short values and other shapes are
+  /// compared whole.
   #[test]
   fn cas_filter_pins_large_values_small() {
     let field = |id| {
@@ -1436,32 +1212,18 @@ mod tests {
     };
     let size = |doc: &Document| bson::to_vec(doc).unwrap().len();
     let id = Bson::from("abc");
-    let compose =
-      "services:\n  app:\n    image: app\n".repeat(100_000);
-    let stack = field(fields::STACK_FILE_CONTENTS);
+    let dockerfile = "RUN make install\n".repeat(100_000);
+    let build = field(fields::BUILD_DOCKERFILE);
     let doc =
-      doc! { "_id": "abc", "config": { "file_contents": &compose } };
-    let filter = stack.cas_filter(&id, &doc, &Bson::from(&compose));
+      doc! { "_id": "abc", "config": { "dockerfile": &dockerfile } };
+    let filter =
+      build.cas_filter(&id, &doc, &Bson::from(&dockerfile));
     assert!(size(&filter) < 1024, "{}", size(&filter));
     assert!(
       filter
-        .get_document("config.file_contents")
+        .get_document("config.dockerfile")
         .unwrap()
         .contains_key("$regex")
-    );
-    assert!(super::super::pin::filter_matches(&filter, &doc));
-
-    let files = Bson::Array(vec![
-      Bson::Document(doc! { "path": "a.toml", "contents": &compose }),
-      Bson::Document(doc! { "path": "b.toml", "contents": &compose }),
-    ]);
-    let remote = field(fields::STACK_REMOTE_CONTENTS);
-    let doc = doc! { "_id": "abc", "info": { "remote_contents": files.clone() } };
-    let filter = remote.cas_filter(&id, &doc, &files);
-    assert!(size(&filter) < 2048, "{}", size(&filter));
-    assert_eq!(
-      filter.get_document("info.remote_contents").unwrap(),
-      &doc! { "$size": 2_i64 }
     );
     assert!(super::super::pin::filter_matches(&filter, &doc));
 
@@ -1474,10 +1236,10 @@ mod tests {
   }
 
   /// On a real MongoDB (a throwaway one at `KOMODO_TEST_MONGO_URI`):
-  /// the sweep seals, and a rotation's sweep rewraps, values of
-  /// megabytes (a Stack's compose file of 9 MiB, another's remote
-  /// files of 8 MiB), which MongoDB 4.4 and 7.0 refused to write while
-  /// the filter held the whole value next to its sealed form.
+  /// the sweep seals, and a rotation's sweep rewraps, a value of
+  /// megabytes (a Build's dockerfile of 9 MiB), which MongoDB 4.4 and
+  /// 7.0 refused to write while the filter held the whole value next
+  /// to its sealed form.
   #[tokio::test]
   #[ignore = "needs a throwaway MongoDB at KOMODO_TEST_MONGO_URI"]
   async fn large_values_are_swept_on_mongodb() {
@@ -1491,112 +1253,54 @@ mod tests {
       .database("komodo_test_sweep_large");
     db.drop().await.unwrap();
     let client = Client::from_database(db.clone()).await.unwrap();
-    let mib = 1024 * 1024;
-    let line = "services:\n  app:\n    image: app\n";
-    let compose = line.repeat(9 * mib / line.len());
-    let file = line.repeat(4 * mib / line.len());
-    let (stack, remote) = (ObjectId::new(), ObjectId::new());
-    client
-      .stacks
-      .clone_with_type::<Document>()
+    let line = "RUN make install\n";
+    let dockerfile = line.repeat(9 * 1024 * 1024 / line.len());
+    let build = ObjectId::new();
+    let builds = client.builds.clone_with_type::<Document>();
+    builds
       .insert_one(doc! {
-        "_id": stack,
-        "name": "stack",
-        "config": { "file_contents": &compose },
-      })
-      .await
-      .unwrap();
-    client
-      .stacks
-      .clone_with_type::<Document>()
-      .insert_one(doc! {
-        "_id": remote,
-        "name": "remote",
-        "info": { "remote_contents": [
-          { "path": "a.toml", "contents": &file },
-          { "path": "b.toml", "contents": &file },
-        ] },
+        "_id": build,
+        "name": "build",
+        "config": { "dockerfile": &dockerfile },
       })
       .await
       .unwrap();
     let fields = contents_registry();
     let read = async |keys: &EncryptionKeys| {
-      let stack_doc = client
-        .stacks
-        .clone_with_type::<Document>()
-        .find_one(doc! { "_id": stack })
+      let doc = builds
+        .find_one(doc! { "_id": build })
         .await
         .unwrap()
         .unwrap();
-      let remote_doc = client
-        .stacks
-        .clone_with_type::<Document>()
-        .find_one(doc! { "_id": remote })
-        .await
-        .unwrap()
-        .unwrap();
-      let stored = get_path(&stack_doc, "config.file_contents")
+      let stored = get_path(&doc, "config.dockerfile")
         .unwrap()
         .as_str()
-        .unwrap()
-        .to_string();
+        .unwrap();
       let opened = keys
-        .open(
-          &stored,
-          &fields::STACK_FILE_CONTENTS.aad(&stack.to_hex()),
-        )
+        .open(stored, &fields::BUILD_DOCKERFILE.aad(&build.to_hex()))
         .unwrap()
         .to_string();
-      let files = get_path(&remote_doc, "info.remote_contents")
-        .unwrap()
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(|file| {
-          let stored =
-            file.as_document().unwrap().get_str("contents").unwrap();
-          (
-            classify(stored),
-            keys
-              .open(
-                stored,
-                &fields::STACK_REMOTE_CONTENTS.aad(&remote.to_hex()),
-              )
-              .unwrap()
-              .to_string(),
-          )
-        })
-        .collect::<Vec<_>>();
-      (classify(&stored), opened, files)
+      (classify(stored), opened)
     };
 
     // Sealed at the start under A.
     let a = keys(1, &[]);
     let report = sweep(&client, &fields, &a).await.unwrap();
-    assert_eq!(report.encrypted_total(), 3);
+    assert_eq!(report.encrypted_total(), 1);
     assert_eq!(report.conflicts_total(), 0);
-    let kid_a = a.current_id();
-    let (class, opened, files) = read(&a).await;
-    assert_eq!(class, Classified::Sealed(kid_a));
-    assert_eq!(opened, compose);
-    for (class, opened) in files {
-      assert_eq!(class, Classified::Sealed(kid_a));
-      assert_eq!(opened, file);
-    }
+    let (class, opened) = read(&a).await;
+    assert_eq!(class, Classified::Sealed(a.current_id()));
+    assert_eq!(opened, dockerfile);
 
-    // A rotation to B rewraps them.
+    // A rotation to B rewraps it.
     let b = keys(2, &[1]);
     let report = sweep(&client, &fields, &b).await.unwrap();
-    assert_eq!(report.rotated_total(), 3);
+    assert_eq!(report.rotated_total(), 1);
     assert_eq!(report.conflicts_total(), 0);
     let only_b = keys(2, &[]);
-    let (class, opened, files) = read(&only_b).await;
+    let (class, opened) = read(&only_b).await;
     assert_eq!(class, Classified::Sealed(only_b.current_id()));
-    assert_eq!(opened, compose);
-    for (class, opened) in files {
-      assert_eq!(class, Classified::Sealed(only_b.current_id()));
-      assert_eq!(opened, file);
-    }
+    assert_eq!(opened, dockerfile);
     db.drop().await.unwrap();
   }
 }

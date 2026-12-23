@@ -20,10 +20,7 @@ use crate::{
     query::get_all_tags,
     reachable_periphery_client,
     terminal::{
-      create_container_terminal_inner,
-      get_deployment_periphery_container,
-      get_stack_service_periphery_container, target_by_id,
-      terminal_host,
+      create_container_terminal_inner, target_by_id, terminal_host,
     },
   },
   permission::get_check_permissions,
@@ -62,19 +59,6 @@ impl Resolve<WriteArgs> for CreateTerminal {
       }
       TerminalTarget::Container { server, container } => {
         create_container_terminal(self, server, container, user)
-          .await
-          .map_err(Into::into)
-      }
-      TerminalTarget::Stack { stack, service } => {
-        let service = service
-          .context("Must provide 'target.params.service'")
-          .status_code(StatusCode::BAD_REQUEST)?;
-        create_stack_service_terminal(self, stack, service, user)
-          .await
-          .map_err(Into::into)
-      }
-      TerminalTarget::Deployment { deployment } => {
-        create_deployment_terminal(self, deployment, user)
           .await
           .map_err(Into::into)
       }
@@ -135,36 +119,6 @@ async fn create_container_terminal(
   let periphery =
     reachable_periphery_client(&server, "create a terminal").await?;
   let target = target_by_id(req.target.clone(), server.id);
-  let (name, init) = name_and_init(req);
-  create_container_terminal_inner(
-    target, container, name, init, &periphery,
-  )
-  .await
-}
-
-async fn create_stack_service_terminal(
-  req: CreateTerminal,
-  stack: String,
-  service: String,
-  user: &User,
-) -> anyhow::Result<Terminal> {
-  let (target, periphery, container) =
-    get_stack_service_periphery_container(&stack, &service, user)
-      .await?;
-  let (name, init) = name_and_init(req);
-  create_container_terminal_inner(
-    target, container, name, init, &periphery,
-  )
-  .await
-}
-
-async fn create_deployment_terminal(
-  req: CreateTerminal,
-  deployment: String,
-  user: &User,
-) -> anyhow::Result<Terminal> {
-  let (target, periphery, container) =
-    get_deployment_periphery_container(&deployment, user).await?;
   let (name, init) = name_and_init(req);
   create_container_terminal_inner(
     target, container, name, init, &periphery,

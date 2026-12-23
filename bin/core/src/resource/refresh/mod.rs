@@ -2,7 +2,7 @@ use std::time::Duration;
 
 use async_timing_util::{Timelength, get_timelength_in_ms};
 use komodo_client::entities::{
-  build::Build, repo::Repo, resource::Resource, stack::Stack,
+  build::Build, repo::Repo, resource::Resource,
 };
 use tokio::time::{Interval, MissedTickBehavior};
 
@@ -15,11 +15,9 @@ use super::KomodoResource;
 
 mod build;
 mod repo;
-mod stack;
 
 pub use build::{refresh_build_cache, with_on_host_periphery};
 pub use repo::refresh_repo_cache;
-pub use stack::refresh_stack_cache;
 
 pub fn spawn_all_resources_cache_refresh_loop() {
   tokio::spawn(async move {
@@ -91,7 +89,6 @@ pub fn spawn_resource_refresh_loop() {
 }
 
 async fn refresh_all() {
-  refresh_all_of::<Stack, _, _>(refresh_stack_cache).await;
   refresh_all_of::<Build, _, _>(refresh_build_cache).await;
   refresh_all_of::<Repo, _, _>(refresh_repo_cache).await;
 }
@@ -157,7 +154,7 @@ mod tests {
   async fn a_stuck_refresh_is_given_up_on() {
     let timeout = Duration::from_millis(50);
     let started = std::time::Instant::now();
-    refresh_within(timeout, "Stack", "stuck", std::future::pending())
+    refresh_within(timeout, "Build", "stuck", std::future::pending())
       .await;
     let elapsed = started.elapsed();
     assert!(
@@ -166,7 +163,7 @@ mod tests {
     );
     // A refresh within the time runs to its end.
     let mut done = false;
-    refresh_within(timeout, "Stack", "quick", async { done = true })
+    refresh_within(timeout, "Build", "quick", async { done = true })
       .await;
     assert!(done);
   }

@@ -121,7 +121,7 @@ pub struct RepoInfo {
   pub last_built_at: I64,
   /// Latest built short commit hash, or null.
   pub built_hash: Option<String>,
-  /// Latest built commit message, or null. Only for repo based stacks
+  /// Latest built commit message, or null.
   pub built_message: Option<String>,
   /// Latest remote short commit hash, or null.
   pub latest_hash: Option<String>,

@@ -3,42 +3,18 @@ use std::collections::HashMap;
 use serde::{Deserialize, Serialize};
 use typeshare::typeshare;
 
-use crate::entities::{
-  docker::{
-    config::SwarmConfigListItem, container::ContainerListItem,
-    image::ImageListItem, network::NetworkListItem,
-    node::SwarmNodeListItem, secret::SwarmSecretListItem,
-    service::SwarmServiceListItem, stack::SwarmStackListItem,
-    task::SwarmTaskListItem, volume::VolumeListItem,
-  },
-  stack::ComposeProject,
+use crate::entities::docker::{
+  container::ContainerListItem, image::ImageListItem,
+  network::NetworkListItem, volume::VolumeListItem,
 };
 
 use super::{I64, U64};
 
-pub mod config;
 pub mod container;
 pub mod image;
 pub mod network;
-pub mod node;
-pub mod secret;
-pub mod service;
-pub mod stack;
 pub mod stats;
-pub mod swarm;
-pub mod task;
 pub mod volume;
-
-/// Swarm lists available from a manager node.
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct SwarmLists {
-  pub nodes: Vec<SwarmNodeListItem>,
-  pub stacks: Vec<SwarmStackListItem>,
-  pub services: Vec<SwarmServiceListItem>,
-  pub tasks: Vec<SwarmTaskListItem>,
-  pub configs: Vec<SwarmConfigListItem>,
-  pub secrets: Vec<SwarmSecretListItem>,
-}
 
 /// Standard docker lists available from a Server.
 #[typeshare]
@@ -52,6 +28,21 @@ pub struct DockerLists {
   pub images: Vec<ImageListItem>,
   pub volumes: Vec<VolumeListItem>,
   pub projects: Vec<ComposeProject>,
+}
+
+/// A compose project, as `docker compose ls` lists it.
+#[typeshare]
+#[derive(
+  Debug, Clone, Default, PartialEq, Serialize, Deserialize,
+)]
+#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
+pub struct ComposeProject {
+  /// The compose project name.
+  pub name: String,
+  /// The status of the project, as returned by docker.
+  pub status: Option<String>,
+  /// The compose files included in the project.
+  pub compose_files: Vec<String>,
 }
 
 /// PortBinding represents a binding between a host IP address and a host port.
@@ -229,22 +220,6 @@ pub struct HealthConfig {
 pub struct ObjectVersion {
   #[serde(rename = "Index")]
   pub index: Option<U64>,
-}
-
-/// Driver represents a driver (network, logging, secrets).
-#[typeshare]
-#[derive(
-  Debug, Clone, Default, PartialEq, Serialize, Deserialize,
-)]
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
-pub struct Driver {
-  /// Name of the driver.
-  #[serde(rename = "Name")]
-  pub name: String,
-
-  /// Key/value map of driver-specific options.
-  #[serde(rename = "Options")]
-  pub options: Option<HashMap<String, String>>,
 }
 
 #[typeshare]
@@ -449,197 +424,6 @@ pub struct ResourcesUlimits {
   /// Hard limit
   #[serde(rename = "Hard")]
   pub hard: Option<I64>,
-}
-
-#[typeshare]
-#[derive(
-  Debug, Clone, Default, PartialEq, Serialize, Deserialize,
-)]
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
-pub struct ResourceObject {
-  #[serde(rename = "NanoCPUs")]
-  pub nano_cpus: Option<I64>,
-
-  #[serde(rename = "MemoryBytes")]
-  pub memory_bytes: Option<I64>,
-
-  #[serde(rename = "GenericResources")]
-  pub generic_resources: Option<GenericResources>,
-}
-
-/// User-defined resources can be either Integer resources (e.g, `SSD=3`) or String resources (e.g, `GPU=UUID1`).
-#[typeshare]
-pub type GenericResources = Vec<GenericResourcesInner>;
-
-#[typeshare]
-#[derive(
-  Debug, Clone, Default, PartialEq, Serialize, Deserialize,
-)]
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
-pub struct GenericResourcesInner {
-  #[serde(rename = "NamedResourceSpec")]
-  pub named_resource_spec:
-    Option<GenericResourcesInnerNamedResourceSpec>,
-
-  #[serde(rename = "DiscreteResourceSpec")]
-  pub discrete_resource_spec:
-    Option<GenericResourcesInnerDiscreteResourceSpec>,
-}
-
-#[typeshare]
-#[derive(
-  Debug, Clone, Default, PartialEq, Serialize, Deserialize,
-)]
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
-pub struct GenericResourcesInnerDiscreteResourceSpec {
-  #[serde(rename = "Kind")]
-  pub kind: Option<String>,
-
-  #[serde(rename = "Value")]
-  pub value: Option<I64>,
-}
-
-#[typeshare]
-#[derive(
-  Debug, Clone, Default, PartialEq, Serialize, Deserialize,
-)]
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
-pub struct GenericResourcesInnerNamedResourceSpec {
-  #[serde(rename = "Kind")]
-  pub kind: Option<String>,
-
-  #[serde(rename = "Value")]
-  pub value: Option<String>,
-}
-
-#[typeshare]
-#[derive(
-  Debug, Clone, Default, PartialEq, Serialize, Deserialize,
-)]
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
-pub struct Platform {
-  /// Architecture represents the hardware architecture (for example, `x86_64`).
-  #[serde(rename = "Architecture")]
-  pub architecture: Option<String>,
-
-  /// OS represents the Operating System (for example, `linux` or `windows`).
-  #[serde(rename = "OS")]
-  pub os: Option<String>,
-}
-
-/// Specifies how a service should be attached to a particular network.
-#[typeshare]
-#[derive(
-  Debug, Clone, Default, PartialEq, Serialize, Deserialize,
-)]
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
-pub struct NetworkAttachmentConfig {
-  /// The target network for attachment. Must be a network name or ID.
-  #[serde(rename = "Target")]
-  pub target: Option<String>,
-
-  /// Discoverable alternate names for the service on this network.
-  #[serde(rename = "Aliases")]
-  pub aliases: Option<Vec<String>>,
-
-  /// Driver attachment options for the network target.
-  #[serde(rename = "DriverOpts")]
-  pub driver_opts: Option<HashMap<String, String>>,
-}
-
-#[typeshare]
-#[derive(
-  Debug, Clone, Default, PartialEq, Serialize, Deserialize,
-)]
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
-pub struct EndpointPortConfig {
-  #[serde(rename = "Name")]
-  pub name: Option<String>,
-
-  #[serde(rename = "Protocol")]
-  pub protocol: Option<EndpointPortConfigProtocolEnum>,
-
-  /// The port inside the container.
-  #[serde(rename = "TargetPort")]
-  pub target_port: Option<I64>,
-
-  /// The port on the swarm hosts.
-  #[serde(rename = "PublishedPort")]
-  pub published_port: Option<I64>,
-
-  /// The mode in which port is published.  <p><br /></p>  - \"ingress\" makes the target port accessible on every node,   regardless of whether there is a task for the service running on   that node or not. - \"host\" bypasses the routing mesh and publish the port directly on   the swarm node where that service is running.
-  #[serde(rename = "PublishMode")]
-  pub publish_mode: Option<EndpointPortConfigPublishModeEnum>,
-}
-
-#[typeshare]
-#[derive(
-  Debug,
-  Clone,
-  Copy,
-  PartialEq,
-  Eq,
-  PartialOrd,
-  Ord,
-  Default,
-  Serialize,
-  Deserialize,
-)]
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
-pub enum EndpointPortConfigProtocolEnum {
-  #[default]
-  #[serde(rename = "")]
-  EMPTY,
-  #[serde(rename = "tcp")]
-  TCP,
-  #[serde(rename = "udp")]
-  UDP,
-  #[serde(rename = "sctp")]
-  SCTP,
-}
-
-#[typeshare]
-#[derive(
-  Debug,
-  Clone,
-  Copy,
-  PartialEq,
-  Eq,
-  PartialOrd,
-  Ord,
-  Default,
-  Serialize,
-  Deserialize,
-)]
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
-pub enum EndpointPortConfigPublishModeEnum {
-  #[default]
-  #[serde(rename = "")]
-  EMPTY,
-  #[serde(rename = "ingress")]
-  INGRESS,
-  #[serde(rename = "host")]
-  HOST,
-}
-
-/// Information about the issuer of leaf TLS certificates and the trusted root CA certificate.
-#[typeshare]
-#[derive(
-  Debug, Clone, Default, PartialEq, Serialize, Deserialize,
-)]
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
-pub struct TlsInfo {
-  /// The root CA certificate(s) that are used to validate leaf TLS certificates.
-  #[serde(rename = "TrustRoot")]
-  pub trust_root: Option<String>,
-
-  /// The base64-url-safe-encoded raw subject bytes of the issuer.
-  #[serde(rename = "CertIssuerSubject")]
-  pub cert_issuer_subject: Option<String>,
-
-  /// The base64-url-safe-encoded raw public key bytes of the issuer.
-  #[serde(rename = "CertIssuerPublicKey")]
-  pub cert_issuer_public_key: Option<String>,
 }
 
 /// A map of topological domains to topological segments. For in depth details, see documentation for the Topology object in the CSI specification.

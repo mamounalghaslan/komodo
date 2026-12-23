@@ -766,12 +766,13 @@ mod tests {
   /// above, their variables are ignored, and Core starts with both.
   #[test]
   fn the_settings_of_removed_features_do_not_stop_core() {
-    const REMOVED: [(&str, &str); 5] = [
+    const REMOVED: [(&str, &str); 6] = [
       ("disable_init_resources", "true"),
       ("enable_fancy_toml", "true"),
       ("sync_directory", "\"/syncs\""),
       ("action_directory", "\"/action-cache\""),
       ("action_listen_address", "\"127.0.0.1:0\""),
+      ("unhealthy_alert_dwell", "\"1-min\""),
     ];
     let dir = TestDir::new("removed_settings");
     let mut contents = String::from("title = \"Old install\"\n");

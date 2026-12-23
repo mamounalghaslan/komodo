@@ -12,9 +12,8 @@ use komodo_client::{
   api::write::{CreateTag, DeleteTag, RenameTag, UpdateTagColor},
   entities::{
     alerter::Alerter, build::Build, builder::Builder,
-    deployment::Deployment, onboarding_key::OnboardingKey,
-    permission::PermissionLevel, repo::Repo, server::Server,
-    stack::Stack, swarm::Swarm, tag::Tag, user::User,
+    onboarding_key::OnboardingKey, permission::PermissionLevel,
+    repo::Repo, server::Server, tag::Tag, user::User,
   },
 };
 use mogh_error::AddStatusCodeError;
@@ -148,10 +147,7 @@ impl Resolve<WriteArgs> for DeleteTag {
 
     // By the found tag's id: the request may name it instead.
     tokio::try_join!(
-      resource::remove_tag_from_all::<Swarm>(&tag.id),
       resource::remove_tag_from_all::<Server>(&tag.id),
-      resource::remove_tag_from_all::<Stack>(&tag.id),
-      resource::remove_tag_from_all::<Deployment>(&tag.id),
       resource::remove_tag_from_all::<Build>(&tag.id),
       resource::remove_tag_from_all::<Repo>(&tag.id),
       resource::remove_tag_from_all::<Builder>(&tag.id),
@@ -242,17 +238,14 @@ async fn check_tag_use(tag: &Tag, user: &User) -> anyhow::Result<()> {
   }
   let id = tag.id.as_str();
   let beyond_write = tokio::try_join!(
-    tagged_beyond_write::<Swarm>(id, user),
     tagged_beyond_write::<Server>(id, user),
-    tagged_beyond_write::<Stack>(id, user),
-    tagged_beyond_write::<Deployment>(id, user),
     tagged_beyond_write::<Build>(id, user),
     tagged_beyond_write::<Repo>(id, user),
     tagged_beyond_write::<Builder>(id, user),
     tagged_beyond_write::<Alerter>(id, user),
   )?;
-  let (a, b, c, d, e, f, g, h) = beyond_write;
-  tag_use_allowed([a, b, c, d, e, f, g, h])
+  let (a, b, c, d, e) = beyond_write;
+  tag_use_allowed([a, b, c, d, e])
 }
 
 /// The rule of [check_tag_use] for a non admin owner, given for each

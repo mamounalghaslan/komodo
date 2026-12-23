@@ -16,7 +16,7 @@ pub struct Terminal {
   pub name: String,
   /// The target resource of the Terminal.
   pub target: TerminalTarget,
-  /// The name of the target resource (Server / Stack / Deployment).
+  /// The name of the target resource (a Server).
   /// Resolved by Core when listing all terminals for a user.
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub target_name: Option<String>,
@@ -55,20 +55,8 @@ pub enum TerminalSortBy {
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 #[serde(tag = "type", content = "params")]
 pub enum TerminalTarget {
-  Server {
-    server: Option<String>,
-  },
-  Container {
-    server: String,
-    container: String,
-  },
-  Stack {
-    stack: String,
-    service: Option<String>,
-  },
-  Deployment {
-    deployment: String,
-  },
+  Server { server: Option<String> },
+  Container { server: String, container: String },
 }
 
 impl TerminalTarget {
@@ -85,14 +73,6 @@ impl TerminalTarget {
         },
         TerminalTarget::Container { container, .. },
       ) => target == container,
-      (
-        TerminalTarget::Stack { stack: target, .. },
-        TerminalTarget::Stack { stack, .. },
-      ) => target == stack,
-      (
-        TerminalTarget::Deployment { deployment: target },
-        TerminalTarget::Deployment { deployment },
-      ) => target == deployment,
       _ => false,
     }
   }

@@ -6,17 +6,14 @@ use std::{
 use anyhow::{Context, anyhow};
 use database::mungos::{
   by_id::update_one_by_id,
-  find::find_collect,
   mongodb::bson::{doc, to_bson},
 };
 use formatting::format_serror;
-use futures_util::future::join_all;
 use interpolate::Interpolator;
 use komodo_client::{
   api::{
     execute::{
-      BatchExecutionResponse, BatchRunBuild, CancelBuild, Deploy,
-      RunBuild,
+      BatchExecutionResponse, BatchRunBuild, CancelBuild, RunBuild,
     },
     write::RefreshBuildCache,
   },
@@ -26,12 +23,10 @@ use komodo_client::{
     all_logs_success,
     build::{Build, BuildConfig, BuildInfo},
     builder::Builder,
-    deployment::DeploymentState,
     komodo_timestamp, optional_string,
     permission::PermissionLevel,
     repo::Repo,
     update::{Log, Update},
-    user::auto_redeploy_user,
   },
 };
 use mogh_resolver::Resolve;
@@ -46,9 +41,7 @@ use crate::{
     },
     cancel::validate_cancel_run,
     channel::build_cancel_channel,
-    git_token_for,
-    query::get_deployment_state,
-    registry_token,
+    git_token_for, registry_token,
     update::update_update,
   },
   permission::get_check_permissions,
@@ -444,18 +437,7 @@ impl Resolve<ExecuteArgs> for RunBuild {
       );
     }
 
-    let update =
-      end_builder_run(update, &target, false, failure_alert).await?;
-
-    if update.success {
-      // don't hold response up for user
-      let id = build.id;
-      tokio::spawn(async move {
-        handle_post_build_redeploy(&id).await;
-      });
-    }
-
-    Ok(update)
+    Ok(end_builder_run(update, &target, false, failure_alert).await?)
   }
 }
 
@@ -617,71 +599,6 @@ impl Resolve<ExecuteArgs> for CancelBuild {
     });
 
     Ok(update)
-  }
-}
-
-#[instrument("PostBuildRedeploy")]
-async fn handle_post_build_redeploy(build_id: &str) {
-  let Ok(redeploy_deployments) = find_collect(
-    &db_client().deployments,
-    doc! {
-      "config.image.params.build_id": build_id,
-      "config.redeploy_on_build": true
-    },
-    None,
-  )
-  .await
-  else {
-    return;
-  };
-
-  let futures =
-    redeploy_deployments
-      .into_iter()
-      .map(|deployment| async move {
-        let state =
-          get_deployment_state(&deployment).await.unwrap_or_default();
-        if ![
-          DeploymentState::NotDeployed,
-          DeploymentState::Exited,
-          DeploymentState::Unknown,
-        ]
-        .contains(&state)
-        {
-          // A Deploy request: when the image pull fails it still
-          // runs the image on the host, which for a Build without a
-          // registry is the only copy (built there). Only the image
-          // auto update requires the pull.
-          let res = super::run_inline(
-            Deploy {
-              deployment: deployment.id.clone(),
-              stop_signal: None,
-              stop_time: None,
-            },
-            super::ExecuteRequest::Deploy,
-            auto_redeploy_user(),
-          )
-          .await;
-          Some((deployment.id.clone(), res))
-        } else {
-          None
-        }
-      });
-
-  for res in join_all(futures).await {
-    let Some((id, res)) = res else {
-      continue;
-    };
-    match res {
-      Err(e) => {
-        warn!("failed post build redeploy for deployment {id}: {e:#}")
-      }
-      Ok(update) if !update.success => warn!(
-        "post build redeploy for deployment {id} failed, see update {}",
-        update.id
-      ),
-      Ok(_) => {}
-    }
   }
 }
 

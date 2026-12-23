@@ -251,14 +251,13 @@ pub struct PeripheryConfig {
   // ==================
   // = OTHER SETTINGS =
   // ==================
-  /// The directory Komodo will use as the default root for the specific (repo, stack, build) directories.
+  /// The directory Komodo will use as the default root for the specific (repo, build) directories.
   ///
   /// repo: ${root_directory}/repos
-  /// stack: ${root_directory}/stacks
   /// build: ${root_directory}/builds
   ///
   /// Note. These can each be overridden with a specific directory
-  /// by specifying `repo_dir`, `stack_dir`, or `build_dir` explicitly
+  /// by specifying `repo_dir` or `build_dir` explicitly
   ///
   /// Default: `/etc/komodo`
   #[serde(default = "default_root_directory")]
@@ -269,12 +268,6 @@ pub struct PeripheryConfig {
   /// Default: empty
   #[serde(skip_serializing_if = "Option::is_none")]
   pub repo_dir: Option<PathBuf>,
-
-  /// The system directory where stacks will managed.
-  /// If not provided, will default to `${root_directory}/stacks`.
-  /// Default: empty
-  #[serde(skip_serializing_if = "Option::is_none")]
-  pub stack_dir: Option<PathBuf>,
 
   /// The system directory where builds will managed.
   /// If not provided, will default to `${root_directory}/builds`.
@@ -312,7 +305,7 @@ pub struct PeripheryConfig {
   #[serde(default = "default_container_stats_polling_rate")]
   pub container_stats_polling_rate: Timelength,
 
-  /// Whether stack actions should use `docker-compose ...`
+  /// Whether to list compose projects with `docker-compose ...`
   /// instead of `docker compose ...`.
   /// Default: false
   #[serde(default)]
@@ -350,7 +343,7 @@ pub struct PeripheryConfig {
   #[serde(default)]
   pub exclude_disk_mounts: Vec<PathBuf>,
 
-  /// Mapping on local periphery secrets. These can be interpolated into eg. Deployment environment variables.
+  /// Mapping on local periphery secrets. These can be interpolated into eg. the build args of a Build.
   /// Default: none
   #[serde(default)]
   pub secrets: HashMap<String, String>,
@@ -453,7 +446,6 @@ impl Default for PeripheryConfig {
       bind_ip: default_periphery_bind_ip(),
       root_directory: default_root_directory(),
       repo_dir: None,
-      stack_dir: None,
       build_dir: None,
       default_terminal_command: default_default_terminal_command(),
       disable_terminals: Default::default(),
@@ -511,7 +503,6 @@ impl PeripheryConfig {
       bind_ip: self.bind_ip.clone(),
       root_directory: self.root_directory.clone(),
       repo_dir: self.repo_dir.clone(),
-      stack_dir: self.stack_dir.clone(),
       build_dir: self.build_dir.clone(),
       default_terminal_command: self.default_terminal_command.clone(),
       disable_terminals: self.disable_terminals,
@@ -602,14 +593,6 @@ impl PeripheryConfig {
       dir.to_owned()
     } else {
       self.root_directory.join("repos")
-    }
-  }
-
-  pub fn stack_dir(&self) -> PathBuf {
-    if let Some(dir) = &self.stack_dir {
-      dir.to_owned()
-    } else {
-      self.root_directory.join("stacks")
     }
   }
 

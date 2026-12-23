@@ -74,7 +74,7 @@ fn path_locks() -> &'static TimeoutCache<PathBuf, FinishedRun> {
 /// Runs `git_op` (a clone or pull of `run`) holding the lock of the
 /// clone path, which every clone, pull and pull_or_clone of the path
 /// takes (and the writes to it, see [exclusive]). Unlocked, runs
-/// sharing a clone (eg. Stacks linking one Repo, deployed in a batch)
+/// sharing a clone (eg. Builds linking one Repo, run in a batch)
 /// raced: two first clones into one directory, or a clone deleting
 /// the directory another run was cloning into or pulling.
 ///

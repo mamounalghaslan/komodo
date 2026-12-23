@@ -230,14 +230,14 @@ mod tests {
   #[test]
   fn visible_targets_are_kept_until_the_user_is_checked_again() {
     let mut visible = VisibleTargets::default();
-    let stack = ResourceTarget::Stack(String::from("a1"));
+    let server = ResourceTarget::Server(String::from("a1"));
     let build = ResourceTarget::Build(String::from("b2"));
-    assert_eq!(visible.get(&stack), None);
-    visible.insert(stack.clone(), true);
+    assert_eq!(visible.get(&server), None);
+    visible.insert(server.clone(), true);
     visible.insert(build.clone(), false);
-    assert_eq!(visible.get(&stack), Some(true));
+    assert_eq!(visible.get(&server), Some(true));
     assert_eq!(visible.get(&build), Some(false));
     visible.clear();
-    assert_eq!(visible.get(&stack), None);
+    assert_eq!(visible.get(&server), None);
   }
 }

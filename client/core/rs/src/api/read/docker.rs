@@ -3,8 +3,9 @@ use serde::{Deserialize, Serialize};
 use typeshare::typeshare;
 
 use crate::entities::{
-  ResourceTarget, SearchCombinator, U64,
+  SearchCombinator, U64,
   docker::{
+    ComposeProject,
     container::{
       Container, ContainerListItem, ContainerSortBy,
       ContainerStateStatusEnum,
@@ -16,7 +17,6 @@ use crate::entities::{
     network::{Network, NetworkListItem},
     volume::{ServerVolumeListItem, Volume, VolumeListItem},
   },
-  stack::ComposeProject,
   update::Log,
 };
 
@@ -209,43 +209,6 @@ pub struct InspectContainer {
 
 #[typeshare]
 pub type InspectContainerResponse = Container;
-
-//
-
-#[cfg(feature = "utoipa")]
-#[utoipa::path(
-  post,
-  path = "/GetResourceMatchingContainer",
-  description = "Find the attached resource for a container.",
-  request_body(content = GetResourceMatchingContainer),
-  responses(
-    (status = 200, description = "The resource matching the container", body = GetResourceMatchingContainerResponse),
-  ),
-)]
-pub fn get_resource_matching_container() {}
-
-/// Find the attached resource for a container. Either Deployment or Stack. Response: [GetResourceMatchingContainerResponse].
-#[typeshare]
-#[derive(Serialize, Deserialize, Debug, Clone, Resolve)]
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
-#[empty_traits(KomodoReadRequest)]
-#[response(GetResourceMatchingContainerResponse)]
-#[error(mogh_error::Error)]
-pub struct GetResourceMatchingContainer {
-  /// Id or name
-  #[serde(alias = "id", alias = "name")]
-  pub server: String,
-  /// The container name
-  pub container: String,
-}
-
-/// Response for [GetResourceMatchingContainer]. Resource is either Deployment, Stack, or None.
-#[typeshare]
-#[derive(Serialize, Deserialize, Debug, Clone)]
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
-pub struct GetResourceMatchingContainerResponse {
-  pub resource: Option<ResourceTarget>,
-}
 
 //
 

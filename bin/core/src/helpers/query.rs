@@ -13,19 +13,15 @@ use database::{
   },
 };
 use komodo_client::entities::{
-  Operation, ResourceTarget, ResourceTargetVariant, SwarmOrServer,
+  Operation, ResourceTarget, ResourceTargetVariant,
   alerter::Alerter,
   build::Build,
   builder::Builder,
-  deployment::{Deployment, DeploymentState},
   monitor_settings::MonitorSettings,
   permission::{PermissionLevel, PermissionLevelAndSpecifics},
   repo::Repo,
   server::{Server, ServerState},
-  stack::{Stack, StackState},
-  swarm::Swarm,
   tag::{Tag, TagColor},
-  update::UpdateStatus,
   user::{User, admin_service_user},
   user_group::UserGroup,
 };
@@ -35,17 +31,12 @@ use crate::{
   helpers::{
     status::{
       NotFoundContext as _, bad_request, conflict,
-      conflict_on_duplicate, forbidden, unmark_not_found,
+      conflict_on_duplicate, forbidden,
     },
-    swarm::swarm_request,
     update::UpdateRun,
   },
   permission::get_user_permission_on_resource,
-  resource,
-  state::{
-    action_states, db_client, deployment_status_cache,
-    server_status_cache, stack_status_cache,
-  },
+  state::{db_client, server_status_cache},
 };
 
 /// The query operators a non admin's raw query (the `query` of
@@ -296,7 +287,6 @@ fn update_text_refused(field: &str) -> anyhow::Error {
   ))
 }
 
-// user: Id or username
 /// The disk limits and job settings, the defaults while nothing was
 /// changed.
 pub async fn get_monitor_settings() -> anyhow::Result<MonitorSettings>
@@ -309,6 +299,7 @@ pub async fn get_monitor_settings() -> anyhow::Result<MonitorSettings>
   Ok(settings.unwrap_or_default())
 }
 
+/// `user`: id or username.
 pub async fn get_user(user: &str) -> anyhow::Result<User> {
   find_user(user).await?.with_not_found_context(|| {
     format!("No user found matching '{user}'")
@@ -327,41 +318,6 @@ pub async fn find_user(user: &str) -> anyhow::Result<Option<User>> {
     .context("Failed to query mongo for user")
 }
 
-pub async fn get_swarm_reachability(
-  swarm: &Swarm,
-) -> anyhow::Result<()> {
-  swarm_request(
-    &swarm.config.server_ids,
-    periphery_client::api::GetVersion {},
-  )
-  .await
-  .map(|_| ())
-}
-
-pub async fn get_server_with_state(
-  server_id_or_name: &str,
-) -> anyhow::Result<(Server, ServerState)> {
-  let server = resource::get::<Server>(server_id_or_name).await?;
-  let state = get_server_state(&server).await;
-  Ok((server, state))
-}
-
-pub async fn get_server_state(server: &Server) -> ServerState {
-  if !server.config.enabled {
-    return ServerState::Disabled;
-  }
-  let Ok(periphery) = super::periphery_client(server).await else {
-    return ServerState::NotOk;
-  };
-  match periphery
-    .request(periphery_client::api::GetVersion {})
-    .await
-  {
-    Ok(_) => ServerState::Ok,
-    Err(_) => ServerState::NotOk,
-  }
-}
-
 /// The Server state as computed for the server list items,
 /// from the in memory status cache.
 pub async fn get_cached_server_state(id: &String) -> ServerState {
@@ -370,83 +326,6 @@ pub async fn get_cached_server_state(id: &String) -> ServerState {
     .await
     .map(|status| status.state)
     .unwrap_or_default()
-}
-
-/// The Stack state as computed for the stack list items,
-/// from the in memory action states / status cache.
-pub async fn get_cached_stack_state(stack: &Stack) -> StackState {
-  if action_states()
-    .stack
-    .get(&stack.id)
-    .await
-    .map(|s| s.get().map(|s| s.deploying))
-    .transpose()
-    .ok()
-    .flatten()
-    .unwrap_or_default()
-  {
-    return StackState::Deploying;
-  }
-  get_stack_state(stack).await
-}
-
-pub async fn get_deployment_state(
-  deployment: &Deployment,
-) -> anyhow::Result<DeploymentState> {
-  let id = &deployment.id;
-  if action_states()
-    .deployment
-    .get(id)
-    .await
-    .map(|s| s.get().map(|s| s.deploying))
-    .transpose()
-    .ok()
-    .flatten()
-    .unwrap_or_default()
-  {
-    return Ok(DeploymentState::Deploying);
-  }
-  Ok(get_cached_deployment_state(deployment).await)
-}
-
-/// The Deployment's state from its cached status, the deploy in
-/// progress aside (see [get_deployment_state]): NotDeployed without
-/// a Swarm / Server, as nothing updates the status without one, and
-/// the last known state would stick around. For the lists and the
-/// summary to count the same.
-pub async fn get_cached_deployment_state(
-  deployment: &Deployment,
-) -> DeploymentState {
-  if deployment.config.swarm_id.is_empty()
-    && deployment.config.server_id.is_empty()
-  {
-    return DeploymentState::NotDeployed;
-  }
-  deployment_status_cache()
-    .get(&deployment.id)
-    .await
-    .unwrap_or_default()
-    .curr
-    .state
-}
-
-/// The Stack's state from its cached status, the deploy in progress
-/// aside (see [get_cached_stack_state]): Down without a Swarm /
-/// Server, as nothing updates the status without one, and the last
-/// known state would stick around. For the lists and the summary to
-/// count the same.
-pub async fn get_stack_state(stack: &Stack) -> StackState {
-  if stack.config.swarm_id.is_empty()
-    && stack.config.server_id.is_empty()
-  {
-    return StackState::Down;
-  }
-  stack_status_cache()
-    .get(&stack.id)
-    .await
-    .unwrap_or_default()
-    .curr
-    .state
 }
 
 /// Creates a tag owned by `user`. Refused for a non admin while
@@ -586,17 +465,8 @@ pub async fn get_user_permission_on_target(
     } else {
       PermissionLevel::None.into()
     }),
-    ResourceTarget::Swarm(id) => {
-      get_user_permission_on_resource::<Swarm>(user, id).await
-    }
     ResourceTarget::Server(id) => {
       get_user_permission_on_resource::<Server>(user, id).await
-    }
-    ResourceTarget::Stack(id) => {
-      get_user_permission_on_resource::<Stack>(user, id).await
-    }
-    ResourceTarget::Deployment(id) => {
-      get_user_permission_on_resource::<Deployment>(user, id).await
     }
     ResourceTarget::Build(id) => {
       get_user_permission_on_resource::<Build>(user, id).await
@@ -630,8 +500,7 @@ pub fn id_or_username_filter(id_or_username: &str) -> Document {
 /// The latest `limit` Updates of the `operations` on the resource,
 /// newest first, also matching `filter` (eg. a `status`), read as
 /// [UpdateRun]s: how and when each run went, without its logs. The
-/// callers (the resource states, last run times, cancels) need no
-/// more, and a run's logs hold its output: megabytes for a build.
+/// callers (the resource states, cancels) need no more, and a run's logs hold its output: megabytes for a build.
 /// The `{target.type, target.id, operation, start_ts}` index serves
 /// it ([latest_runs_query]).
 pub async fn latest_runs(
@@ -698,18 +567,16 @@ fn latest_runs_query(
   (query, doc! { "start_ts": -1 })
 }
 
-/// Which of a resource's Updates its state (or its last run time) is
-/// read from: the latest `latest` runs of the `operations` on it, of
-/// the completed ones only when `complete_only`. The state refreshes
-/// read them with [StateRuns::read], and Update pruning keeps them
-/// however old (`crate::resource::STATE_RUNS`), so that pruning never
-/// changes what a resource shows.
+/// Which of a resource's Updates its state is read from: the latest
+/// `latest` runs of the `operations` on it. The state refreshes read
+/// them with [StateRuns::read], and Update pruning keeps them however
+/// old (`crate::resource::STATE_RUNS`), so that pruning never changes
+/// what a resource shows.
 #[derive(Debug, PartialEq)]
 pub struct StateRuns {
   pub target: ResourceTargetVariant,
   pub operations: &'static [Operation],
   pub latest: i64,
-  pub complete_only: bool,
 }
 
 impl StateRuns {
@@ -722,20 +589,10 @@ impl StateRuns {
       self.target,
       id,
       self.operations,
-      self.filter(),
+      Document::new(),
       self.latest,
     )
     .await
-  }
-
-  /// What [StateRuns::read] matches besides the resource and the
-  /// operations.
-  pub fn filter(&self) -> Document {
-    if self.complete_only {
-      doc! { "status": UpdateStatus::Complete.as_ref() }
-    } else {
-      Document::new()
-    }
   }
 }
 
@@ -746,50 +603,11 @@ impl StateRuns {
   pub fn read_from(&self, updates: &[UpdateRun]) -> Vec<UpdateRun> {
     updates
       .iter()
-      .filter(|update| {
-        self.operations.contains(&update.operation)
-          && (!self.complete_only
-            || update.status == UpdateStatus::Complete)
-      })
+      .filter(|update| self.operations.contains(&update.operation))
       .take(self.latest as usize)
       .cloned()
       .collect()
   }
-}
-
-/// Get's a resource's assigned swarm or server, with swarm taking precedence.
-/// Makes sure the target is reachable before passing along for commands.
-/// The ids are stored on the resource, so a missing one is no `404`.
-pub async fn get_swarm_or_server(
-  swarm_id: &str,
-  server_id: &str,
-) -> anyhow::Result<SwarmOrServer> {
-  if !swarm_id.is_empty() {
-    let swarm = resource::get_stored::<Swarm>(swarm_id).await?;
-
-    // Errors if not reachable, and returns the error
-    get_swarm_reachability(&swarm).await?;
-
-    return Ok(SwarmOrServer::Swarm(swarm));
-  }
-
-  if server_id.is_empty() {
-    return Ok(SwarmOrServer::None);
-  }
-
-  let (server, state) = get_server_with_state(server_id)
-    .await
-    .map_err(unmark_not_found)?;
-
-  if state != ServerState::Ok {
-    return Err(server_unavailable(
-      "send command",
-      &server.name,
-      state,
-    ));
-  }
-
-  Ok(SwarmOrServer::Server(server))
 }
 
 /// The refusal of a request which needs the Server reachable, while
@@ -825,40 +643,9 @@ pub async fn check_server_reachable(
   }
 }
 
-pub fn find_swarm_or_server(
-  swarm_id: &str,
-  swarms: &[Swarm],
-  server_id: &str,
-  servers: &[Server],
-) -> anyhow::Result<SwarmOrServer> {
-  if !swarm_id.is_empty() {
-    let swarm = swarms
-      .iter()
-      .find(|swarm| swarm.id == swarm_id)
-      .cloned()
-      .with_context(|| {
-        format!("Could not find swarm matching id {swarm_id}")
-      })?;
-    return Ok(SwarmOrServer::Swarm(swarm));
-  }
-
-  if server_id.is_empty() {
-    return Ok(SwarmOrServer::None);
-  }
-
-  let server = servers
-    .iter()
-    .find(|server| server.id == server_id)
-    .cloned()
-    .with_context(|| {
-      format!("Could not find server matching id {server_id}")
-    })?;
-  Ok(SwarmOrServer::Server(server))
-}
-
 #[cfg(test)]
 mod tests {
-  use komodo_client::entities::update::Update;
+  use komodo_client::entities::update::{Update, UpdateStatus};
 
   use crate::helpers::index_use;
 
@@ -895,9 +682,9 @@ mod tests {
         doc! {},
       ),
       latest_runs_query(
-        ResourceTargetVariant::Stack,
-        "s1",
-        &[Operation::DeployStack],
+        ResourceTargetVariant::Build,
+        "b2",
+        &[Operation::RunBuild],
         doc! { "status": UpdateStatus::Complete.as_ref() },
       ),
     ];
@@ -927,7 +714,7 @@ mod tests {
     for (operations, filter) in [
       (&[Operation::RunBuild][..], doc! {}),
       (
-        &[Operation::DeployStack],
+        &[Operation::RunBuild],
         doc! { "status": UpdateStatus::Complete.as_ref() },
       ),
       (&[Operation::CancelBuild], doc! { "success": true }),
@@ -941,7 +728,7 @@ mod tests {
       ),
       // The run a cancel is for (validate_cancel_run).
       (
-        &[Operation::DeployStack, Operation::DeployStackService],
+        &[Operation::BuildRepo, Operation::PullRepo],
         doc! { "status": UpdateStatus::InProgress.as_ref() },
       ),
     ] {
@@ -985,7 +772,7 @@ mod tests {
     // What the UI sends.
     check_user_query(&doc! {
       "$or": [
-        { "target.type": "Stack", "target.id": "a" },
+        { "target.type": "Repo", "target.id": "a" },
         {
           "target.type": "Build",
           "operation": { "$in": ["RunBuild", "CancelBuild"] },
@@ -1034,7 +821,7 @@ mod tests {
     for query in [
       // What the UI sends (getUpdateQuery, NOT_NO_OP_QUERY, the
       // Updates page, the Build / Repo pages).
-      doc! { "target.type": "Stack", "target.id": "a" },
+      doc! { "target.type": "Repo", "target.id": "a" },
       doc! { "no_op": { "$in": [false, null] } },
       doc! {
         "target.type": "Build",
@@ -1043,7 +830,7 @@ mod tests {
         "no_op": { "$in": [false, null] },
       },
       doc! { "$or": [
-        { "target.type": "Deployment", "target.id": "d" },
+        { "target.type": "Server", "target.id": "d" },
         {
           "target.type": "Build",
           "target.id": "b",
@@ -1051,10 +838,10 @@ mod tests {
         },
       ] },
       // The logs by what isn't a text.
-      doc! { "logs.stage": { "$regex": "^Deploy" } },
+      doc! { "logs.stage": { "$regex": "^Docker" } },
       doc! { "logs.0.success": false, "logs.12.end_ts": { "$gt": 1 } },
       doc! { "logs": { "$elemMatch": {
-        "stage": "Compose Config",
+        "stage": "Docker Build",
         "success": false,
         "$or": [{ "start_ts": { "$gt": 1 } }, { "end_ts": null }],
       } } },
@@ -1063,7 +850,7 @@ mod tests {
       doc! { "logs": { "$not": { "$elemMatch": { "success": false } } } },
       doc! { "logs": { "$all": [
         { "$elemMatch": { "stage": "Pull" } },
-        { "$elemMatch": { "stage": "Deploy" } },
+        { "$elemMatch": { "stage": "Build" } },
       ] } },
       doc! { "$nor": [{ "status": "InProgress" }], "version.major": 1 },
       // Fields which only start like a text field.
@@ -1136,7 +923,7 @@ mod tests {
       ),
       (
         doc! { "$or": [
-          { "target.type": "Stack" },
+          { "target.type": "Repo" },
           { "$and": [{ "$nor": [{ "prev_toml": "x" }] }] },
         ] },
         "prev_toml",
@@ -1310,52 +1097,5 @@ mod tests {
       "Cannot get container log: Server 'edge-1' is not reachable"
     );
     assert_eq!(marked_status(e.into()).status, StatusCode::CONFLICT);
-  }
-
-  #[tokio::test]
-  async fn states_without_a_target_are_down_and_not_deployed() {
-    use crate::state::{CachedStackStatus, History};
-    use komodo_client::entities::deployment::DeploymentConfig;
-
-    let stack = Stack {
-      id: String::from("detached-stack"),
-      ..Default::default()
-    };
-    // The status left from before the Stack was detached.
-    stack_status_cache()
-      .insert(
-        stack.id.clone(),
-        History {
-          curr: CachedStackStatus {
-            id: stack.id.clone(),
-            state: StackState::Running,
-            ..Default::default()
-          },
-        }
-        .into(),
-      )
-      .await;
-    assert_eq!(get_stack_state(&stack).await, StackState::Down);
-
-    let deployment = Deployment {
-      id: String::from("detached-deployment"),
-      ..Default::default()
-    };
-    assert_eq!(
-      get_cached_deployment_state(&deployment).await,
-      DeploymentState::NotDeployed
-    );
-    // On a Server: the cached status, Unknown before the first poll.
-    let deployment = Deployment {
-      config: DeploymentConfig {
-        server_id: String::from("server-id"),
-        ..Default::default()
-      },
-      ..deployment
-    };
-    assert_eq!(
-      get_cached_deployment_state(&deployment).await,
-      DeploymentState::Unknown
-    );
   }
 }

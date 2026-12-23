@@ -1,7 +1,7 @@
 use serde::{Deserialize, Serialize};
 use typeshare::typeshare;
 
-/// A non-secret global variable which can be interpolated into deployment
+/// A non-secret global variable which can be interpolated into build
 /// environment variable values and build argument values.
 #[typeshare]
 #[derive(Serialize, Deserialize, Debug, Clone, Default)]

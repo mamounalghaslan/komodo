@@ -278,7 +278,6 @@ mod tests {
     "KOMODO_KEEP_LOGIN_RECORDS_FOR_DAYS" = "7" => |c| c.keep_login_records_for_days == 7;
     "KOMODO_RESOURCE_POLL_INTERVAL" = "5-min" => |c| c.resource_poll_interval == Timelength::FiveMinutes;
     "KOMODO_MONITORING_INTERVAL" = "30-sec" => |c| c.monitoring_interval == Timelength::ThirtySeconds;
-    "KOMODO_UNHEALTHY_ALERT_DWELL" = "2-min" => |c| c.unhealthy_alert_dwell == Timelength::TwoMinutes;
     "KOMODO_KEEP_STATS_FOR_DAYS" = "3" => |c| c.keep_stats_for_days == 3;
     "KOMODO_KEEP_ALERTS_FOR_DAYS" = "4" => |c| c.keep_alerts_for_days == 4;
     "KOMODO_KEEP_UPDATES_FOR_DAYS" = "5" => |c| c.keep_updates_for_days == 5;

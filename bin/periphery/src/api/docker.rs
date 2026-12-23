@@ -1,9 +1,6 @@
-use std::{sync::OnceLock, time::Duration};
-
 use anyhow::Context;
 use command::{CommandOptions, run_komodo_standard_command};
 use komodo_client::entities::{
-  deployment::extract_registry_domain,
   docker::{
     image::{Image, ImageHistoryResponseItem},
     network::Network,
@@ -11,14 +8,10 @@ use komodo_client::entities::{
   },
   update::Log,
 };
-use mogh_cache::TimeoutCache;
 use mogh_resolver::Resolve;
 use periphery_client::api::docker::*;
 
-use crate::{
-  docker::{docker_login, image::get_image_digest_from_registry},
-  state::docker_client,
-};
+use crate::state::docker_client;
 
 // =====
 // IMAGE
@@ -51,100 +44,6 @@ impl Resolve<crate::api::Args> for ImageHistory {
       .next()
       .context("Could not connect to docker client")?;
     client.image_history(&self.name).await
-  }
-}
-
-//
-
-impl Resolve<crate::api::Args> for GetLatestImageDigest {
-  async fn resolve(
-    self,
-    _: &crate::api::Args,
-  ) -> anyhow::Result<GetLatestImageDigestResponse> {
-    let GetLatestImageDigest {
-      name,
-      account,
-      token,
-    } = self;
-    docker_login(
-      &extract_registry_domain(&name)?,
-      account.as_deref().unwrap_or_default(),
-      token.as_deref(),
-    )
-    .await?;
-    let digest = get_image_digest_from_registry(&name).await?;
-    Ok(GetLatestImageDigestResponse { digest })
-  }
-}
-
-//
-
-/// Wait this long after a pull to allow another pull through
-const PULL_TIMEOUT: Duration = Duration::from_secs(5);
-
-/// The cache prunes the entries of images no longer pulled itself.
-fn pull_cache() -> &'static TimeoutCache<String, Log> {
-  static PULL_CACHE: OnceLock<TimeoutCache<String, Log>> =
-    OnceLock::new();
-  PULL_CACHE.get_or_init(|| TimeoutCache::new(PULL_TIMEOUT))
-}
-
-impl Resolve<crate::api::Args> for PullImage {
-  #[instrument(
-    "PullImage",
-    skip_all,
-    fields(
-      id = args.id.to_string(),
-      core = args.core,
-      image = self.name,
-      account = self.account,
-    )
-  )]
-  async fn resolve(
-    self,
-    args: &crate::api::Args,
-  ) -> anyhow::Result<Log> {
-    let PullImage {
-      name,
-      account,
-      token,
-    } = self;
-    // Acquire the image lock
-    let lock = pull_cache().get_lock(name.clone()).await;
-
-    // Lock the image lock, prevents simultaneous pulls by
-    // ensuring simultaneous pulls will wait for first to finish
-    // and checking cached results.
-    let mut locked = lock.lock().await;
-
-    // Early return from cache if lasted pulled with PULL_TIMEOUT
-    if let Some(res) = locked.fresh_res() {
-      return res;
-    }
-
-    let res = async {
-      docker_login(
-        &extract_registry_domain(&name)?,
-        account.as_deref().unwrap_or_default(),
-        token.as_deref(),
-      )
-      .await?;
-      anyhow::Ok(
-        run_komodo_standard_command(
-          "Docker Pull",
-          format!("docker pull -- {name}"),
-          CommandOptions::default(),
-        )
-        .await,
-      )
-    }
-    .await;
-
-    // Set the cache with results. Any other calls waiting on the lock will
-    // then immediately also use this same result.
-    locked.set(&res);
-
-    res
   }
 }
 

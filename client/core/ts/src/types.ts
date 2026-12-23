@@ -73,10 +73,7 @@ export type AlerterEndpoint =
 /** Used to reference a specific resource across all resource types */
 export type ResourceTarget = 
 	| { type: "System", id: string }
-	| { type: "Swarm", id: string }
 	| { type: "Server", id: string }
-	| { type: "Stack", id: string }
-	| { type: "Deployment", id: string }
 	| { type: "Build", id: string }
 	| { type: "Repo", id: string }
 	| { type: "Builder", id: string }
@@ -158,7 +155,7 @@ export type Alerter = Resource<AlerterConfig, undefined>;
 export interface ResourceListItem<Info> {
 	/** The resource id */
 	id: string;
-	/** The resource type, ie `Server` or `Deployment` */
+	/** The resource type, ie `Server` or `Alerter` */
 	type: ResourceTarget["type"];
 	/** The resource name */
 	name: string;
@@ -232,34 +229,6 @@ export interface AlerterQuerySpecifics {
 
 export type AlerterQuery = ResourceQuery<AlerterQuerySpecifics>;
 
-export interface CheckDeploymentForUpdateResponse {
-	/** The deployment ID */
-	deployment: string;
-	/** Whether update is available */
-	update_available: boolean;
-}
-
-export type BatchCheckDeploymentForUpdateResponse = CheckDeploymentForUpdateResponse[];
-
-export interface StackServiceWithUpdate {
-	service: string;
-	/** The service's (current) image */
-	image: string;
-	/** The latest image (if different than current) */
-	latest_image?: string;
-	/** Whether there is a newer image available for this service */
-	update_available: boolean;
-}
-
-export interface CheckStackForUpdateResponse {
-	/** The stack ID */
-	stack: string;
-	/** The stack services with update available status */
-	services: StackServiceWithUpdate[];
-}
-
-export type BatchCheckStackForUpdateResponse = CheckStackForUpdateResponse[];
-
 export type BatchExecutionResponseItem = 
 	| { status: "Ok", data: Update }
 	| { status: "Err", data: BatchExecutionResponseItemErr };
@@ -268,20 +237,6 @@ export type BatchExecutionResponse = BatchExecutionResponseItem[];
 
 export enum Operation {
 	None = "None",
-	CreateSwarm = "CreateSwarm",
-	UpdateSwarm = "UpdateSwarm",
-	RenameSwarm = "RenameSwarm",
-	DeleteSwarm = "DeleteSwarm",
-	RemoveSwarmNodes = "RemoveSwarmNodes",
-	UpdateSwarmNode = "UpdateSwarmNode",
-	RemoveSwarmStacks = "RemoveSwarmStacks",
-	RemoveSwarmServices = "RemoveSwarmServices",
-	CreateSwarmConfig = "CreateSwarmConfig",
-	RotateSwarmConfig = "RotateSwarmConfig",
-	RemoveSwarmConfigs = "RemoveSwarmConfigs",
-	CreateSwarmSecret = "CreateSwarmSecret",
-	RotateSwarmSecret = "RotateSwarmSecret",
-	RemoveSwarmSecrets = "RemoveSwarmSecrets",
 	CreateServer = "CreateServer",
 	UpdateServer = "UpdateServer",
 	UpdateServerKey = "UpdateServerKey",
@@ -311,45 +266,6 @@ export enum Operation {
 	PruneSystem = "PruneSystem",
 	ScanDisk = "ScanDisk",
 	CleanDisk = "CleanDisk",
-	CreateStack = "CreateStack",
-	UpdateStack = "UpdateStack",
-	RenameStack = "RenameStack",
-	DeleteStack = "DeleteStack",
-	WriteStackContents = "WriteStackContents",
-	RefreshStackCache = "RefreshStackCache",
-	PullStack = "PullStack",
-	DeployStack = "DeployStack",
-	CancelStackDeploy = "CancelStackDeploy",
-	StartStack = "StartStack",
-	RestartStack = "RestartStack",
-	PauseStack = "PauseStack",
-	UnpauseStack = "UnpauseStack",
-	StopStack = "StopStack",
-	DestroyStack = "DestroyStack",
-	RunStackService = "RunStackService",
-	CheckStackForUpdate = "CheckStackForUpdate",
-	DeployStackService = "DeployStackService",
-	PullStackService = "PullStackService",
-	StartStackService = "StartStackService",
-	RestartStackService = "RestartStackService",
-	PauseStackService = "PauseStackService",
-	UnpauseStackService = "UnpauseStackService",
-	StopStackService = "StopStackService",
-	DestroyStackService = "DestroyStackService",
-	CreateDeployment = "CreateDeployment",
-	UpdateDeployment = "UpdateDeployment",
-	RenameDeployment = "RenameDeployment",
-	DeleteDeployment = "DeleteDeployment",
-	Deploy = "Deploy",
-	CancelDeploy = "CancelDeploy",
-	PullDeployment = "PullDeployment",
-	StartDeployment = "StartDeployment",
-	RestartDeployment = "RestartDeployment",
-	PauseDeployment = "PauseDeployment",
-	UnpauseDeployment = "UnpauseDeployment",
-	StopDeployment = "StopDeployment",
-	DestroyDeployment = "DestroyDeployment",
-	CheckDeploymentForUpdate = "CheckDeploymentForUpdate",
 	CreateBuild = "CreateBuild",
 	UpdateBuild = "UpdateBuild",
 	RenameBuild = "RenameBuild",
@@ -377,7 +293,6 @@ export enum Operation {
 	SendAlert = "SendAlert",
 	ClearRepoCache = "ClearRepoCache",
 	BackupCoreDatabase = "BackupCoreDatabase",
-	GlobalAutoUpdate = "GlobalAutoUpdate",
 	RotateAllServerKeys = "RotateAllServerKeys",
 	RotateCoreKeys = "RotateCoreKeys",
 	RotateEncryptionKey = "RotateEncryptionKey",
@@ -461,7 +376,7 @@ export interface Update {
 	 * Also can take these values for operations triggered automatically:
 	 * - `Procedure`: The operation was triggered as part of a procedure run (before v3)
 	 * - `Github`: The operation was triggered by a github webhook
-	 * - `Auto Redeploy`: The operation (always `Deploy`) was triggered by an attached build finishing.
+	 * - `Auto Redeploy`: The operation (always `Deploy`) was triggered by an attached build finishing (before v3).
 	 */
 	operator: string;
 	/** The target resource to which this update refers */
@@ -484,7 +399,7 @@ export interface Update {
 	status: UpdateStatus;
 	/**
 	 * Whether the run found nothing to do, eg. a `DeployStackIfChanged`
-	 * which detected no changes. The Update records that the check ran,
+	 * (before v3) which detected no changes. The Update records that the check ran,
 	 * and the lists of what happened (the topbar) leave it out: query
 	 * `{ "no_op": { "$in": [false, null] } }` (`null` matches the Updates
 	 * from before this field existed).
@@ -617,10 +532,7 @@ export interface BuildConfig {
 	build_path: string;
 	/** The path of the dockerfile relative to the build path. */
 	dockerfile_path: string;
-	/**
-	 * Configuration for the registry/s to push the built image to.
-	 * The first registry in this list will be used with attached Deployments.
-	 */
+	/** Configuration for the registry/s to push the built image to. */
 	image_registry?: ImageRegistryConfig[];
 	/**
 	 * Whether to skip the interpolation of Variables and secrets into
@@ -674,7 +586,7 @@ export interface BuildInfo {
 	last_built_at: I64;
 	/** Latest built short commit hash, or null. */
 	built_hash?: string;
-	/** Latest built commit message, or null. Only for repo based stacks */
+	/** Latest built commit message, or null. */
 	built_message?: string;
 	/**
 	 * The last built dockerfile contents.
@@ -753,7 +665,7 @@ export interface BuildListItemInfo {
 	repo_link: string;
 	/** Latest built short commit hash, or null. */
 	built_hash?: string;
-	/** Latest short commit hash, or null. Only for repo based stacks */
+	/** Latest short commit hash, or null. */
 	latest_hash?: string;
 	/** The first listed image registry domain */
 	image_registry_domain?: string;
@@ -1068,7 +980,7 @@ export interface CreateSigningKeyResponse {
 export type CreateSigningKeyForServiceUserResponse = CreateSigningKeyResponse;
 
 /**
- * A non-secret global variable which can be interpolated into deployment
+ * A non-secret global variable which can be interpolated into build
  * environment variable values and build argument values.
  */
 export interface Variable {
@@ -1165,301 +1077,9 @@ export type DeleteUserResponse = User;
 
 export type DeleteVariableResponse = Variable;
 
-export type DeploymentImage = 
-	/** Deploy any external image. */
-	| { type: "Image", params: {
-	/** The docker image, can be from any registry that works with docker and that the host server can reach. */
-	image?: string;
-}}
-	/** Deploy a Komodo Build. */
-	| { type: "Build", params: {
-	/** The id of the Build */
-	build_id?: string;
-	/**
-	 * Use a custom / older version of the image produced by the build.
-	 * if version is 0.0.0, this means `latest` image.
-	 */
-	version?: Version;
-}};
-
-export enum RestartMode {
-	NoRestart = "no",
-	OnFailure = "on-failure",
-	Always = "always",
-	UnlessStopped = "unless-stopped",
-}
-
-export enum TerminationSignal {
-	SigHup = "SIGHUP",
-	SigInt = "SIGINT",
-	SigQuit = "SIGQUIT",
-	SigTerm = "SIGTERM",
-}
-
-export interface DeploymentConfig {
-	/**
-	 * The Swarm to deploy the Deployment on (as a Swarm Service), setting the Deployment into Swarm mode.
-	 * 
-	 * Note. If both swarm_id and server_id are set,
-	 * swarm_id overrides server_id and the Deployment will be in Swarm mode.
-	 */
-	swarm_id?: string;
-	/**
-	 * The Server to deploy the Deployment on, setting the Deployment into Container mode.
-	 * 
-	 * Note. If both swarm_id and server_id are set,
-	 * swarm_id overrides server_id and the Deployment will be in Swarm mode.
-	 */
-	server_id?: string;
-	/**
-	 * Specify a custom container / service name,
-	 * if different from Deployment name.
-	 */
-	custom_name?: string;
-	/**
-	 * The image which the deployment deploys.
-	 * Can either be a user inputted image, or a Komodo Build.
-	 */
-	image?: DeploymentImage;
-	/**
-	 * Configure the account used to pull the image from the registry.
-	 * Used with `docker login`.
-	 * 
-	 * - If the field is empty string, will use the same account config as the build, or none at all if using image.
-	 * - If the field contains an account, a token for the account must be available.
-	 * - Will get the registry domain from the build / image
-	 */
-	image_registry_account?: string;
-	/** Whether to skip secret interpolation into the deployment environment variables. */
-	skip_secret_interp?: boolean;
-	/** Whether to redeploy the deployment whenever the attached build finishes. */
-	redeploy_on_build?: boolean;
-	/** Whether to poll for any updates to the image. */
-	poll_for_updates?: boolean;
-	/**
-	 * Whether to automatically redeploy when
-	 * newer a image is found. Will implicitly
-	 * enable `poll_for_updates`, you don't need to
-	 * enable both.
-	 */
-	auto_update?: boolean;
-	/** Whether to send ContainerStateChange alerts for this deployment. */
-	send_alerts: boolean;
-	/**
-	 * Whether to send ContainerUnhealthy alerts for this deployment,
-	 * opened when the container is running but failing its healthcheck.
-	 */
-	send_unhealthy_alerts: boolean;
-	/** Configure quick links that are displayed in the resource header */
-	links?: string[];
-	/**
-	 * The network attached to the container.
-	 * Default is `host`.
-	 */
-	network: string;
-	/** The restart mode given to the container. */
-	restart?: RestartMode;
-	/**
-	 * This is interpolated at the end of the `docker run` command,
-	 * which means they are either passed to the containers inner process,
-	 * or replaces the container command, depending on use of ENTRYPOINT or CMD in dockerfile.
-	 * Empty is no command.
-	 */
-	command?: string;
-	/**
-	 * The number of replicas for the Service.
-	 * 
-	 * Note. Only used in Swarm mode.
-	 */
-	replicas: number;
-	/** The default termination signal to use to stop the deployment. Defaults to SigTerm (default docker signal). */
-	termination_signal?: TerminationSignal;
-	/** The termination timeout. */
-	termination_timeout: number;
-	/**
-	 * Extra args which are interpolated into the
-	 * `docker run` / `docker service create` command,
-	 * and affect the container configuration.
-	 * 
-	 * - Container ref: https://docs.docker.com/reference/cli/docker/container/run/#options
-	 * - Swarm Service ref: https://docs.docker.com/reference/cli/docker/service/create/#options
-	 */
-	extra_args?: string[];
-	/**
-	 * Labels attached to various termination signal options.
-	 * Used to specify different shutdown functionality depending
-	 * on the termination signal.
-	 */
-	term_signal_labels?: string;
-	/**
-	 * The container port mapping.
-	 * Irrelevant if container network is `host`.
-	 * Maps ports on host to ports on container.
-	 */
-	ports?: string;
-	/**
-	 * The container volume mapping.
-	 * Maps files / folders on host to files / folders in container.
-	 */
-	volumes?: string;
-	/**
-	 * The environment variables passed to the container / service.
-	 * 
-	 * Returned as is to users with Write on the Deployment, masked for
-	 * everyone else (the secrets Komodo knows shown as `<NAME>`).
-	 */
-	environment?: string;
-	/** The docker labels given to the container. */
-	labels?: string;
-}
-
-/**
- * Example:
- * apache/tika@sha256:c0154cb95587cde64be74f35ada1a2bd7892219f3f0ac3c9dc6cab34046b3573
- */
-export type ImageDigest = string;
-
-export interface DeploymentInfo {
-	/**
-	 * Store the latest associated image digest.
-	 * This includes both the image name / tag, and the specific digest hash.
-	 */
-	latest_image_digest?: ImageDigest;
-	/**
-	 * The container / service name used at the time of the last deploy.
-	 * Kept to match the Deployment to its container / service
-	 * even if the name configuration changes before the next deploy.
-	 */
-	deployed_name?: string;
-}
-
-export type Deployment = Resource<DeploymentConfig, DeploymentInfo>;
-
-/**
- * Variants de/serialized from/to snake_case.
- * 
- * Eg.
- * - NotDeployed -> not_deployed
- * - Restarting -> restarting
- * - Running -> running.
- */
-export enum DeploymentState {
-	/** The deployment is currently re/deploying */
-	Deploying = "deploying",
-	/** Container / Service is running */
-	Running = "running",
-	/** Server mode only. Container is created but not running. */
-	Created = "created",
-	/** Server mode only. Container is in restart loop */
-	Restarting = "restarting",
-	/** Server mode only. Container is in the process of stopping */
-	Stopping = "stopping",
-	/** Server mode only. Container is being removed */
-	Removing = "removing",
-	/** Server mode only. Container is paused */
-	Paused = "paused",
-	/**
-	 * Server mode: Container is exited.
-	 * Swarm mode: The service exists, but runs no tasks
-	 * (scaled to 0 replicas, or a job which finished).
-	 */
-	Exited = "exited",
-	/** Server mode only. Container is dead */
-	Dead = "dead",
-	/**
-	 * Swarm mode: Some tasks don't match their desired state.
-	 * Server mode: Container is running, but its healthcheck reports `unhealthy`.
-	 */
-	Unhealthy = "unhealthy",
-	/**
-	 * The deployment is not deployed:
-	 * no matching Container / Service.
-	 */
-	NotDeployed = "not_deployed",
-	/** Server / Swarm not reachable for status */
-	Unknown = "unknown",
-}
-
-export interface DeploymentListItemInfo {
-	/** The state of the deployment / underlying docker container. */
-	state: DeploymentState;
-	/** The status of the docker container (eg. up 12 hours, exited 5 minutes ago.) */
-	status?: string;
-	/**
-	 * The container / service name, if different than
-	 * the deployment name. Uses the currently deployed name
-	 * if deployed, else the configured custom name.
-	 */
-	custom_name: string;
-	/** The image attached to the deployment. */
-	image: string;
-	/** Whether there is a newer image available at the same tag. */
-	update_available: boolean;
-	/** The swarm that deployment is deployed on, when in Swarm mode. */
-	swarm_id: string;
-	/** The name of the swarm that deployment is deployed on, when in Swarm mode. */
-	swarm_name?: string;
-	/** The server that deployment is deployed on, when in Server mode. */
-	server_id: string;
-	/** The name of the server that deployment is deployed on, when in Server mode. */
-	server_name?: string;
-	/** An attached Komodo Build, if it exists. */
-	build_id?: string;
-}
-
-export type DeploymentListItem = ResourceListItem<DeploymentListItemInfo>;
-
-export interface DeploymentQuerySpecifics {
-	/**
-	 * Query only for Deployments on these Servers.
-	 * If empty, does not filter by Server.
-	 * Only accepts Server id (not name).
-	 */
-	server_ids?: string[];
-	/**
-	 * Query only for Deployments on these Swarms.
-	 * If empty, does not filter by Swarm.
-	 * Only accepts Swarm id (not name).
-	 */
-	swarm_ids?: string[];
-	/**
-	 * Query only for Deployments with these Builds attached.
-	 * If empty, does not filter by Build.
-	 * Only accepts Build id (not name).
-	 */
-	build_ids?: string[];
-	/** Query only for Deployments with available image updates. */
-	update_available?: boolean;
-	/**
-	 * Query only for Deployments matching these states.
-	 * If empty, does not filter by state.
-	 */
-	states?: DeploymentState[];
-}
-
-export type DeploymentQuery = ResourceQuery<DeploymentQuerySpecifics>;
-
 export type EndUserSessionsResponse = NoData;
 
 export type FindUserResponse = User;
-
-export interface GenericResourcesInnerNamedResourceSpec {
-	Kind?: string;
-	Value?: string;
-}
-
-export interface GenericResourcesInnerDiscreteResourceSpec {
-	Kind?: string;
-	Value?: I64;
-}
-
-export interface GenericResourcesInner {
-	NamedResourceSpec?: GenericResourcesInnerNamedResourceSpec;
-	DiscreteResourceSpec?: GenericResourcesInnerDiscreteResourceSpec;
-}
-
-/** User-defined resources can be either Integer resources (e.g, `SSD=3`) or String resources (e.g, `GPU=UUID1`). */
-export type GenericResources = GenericResourcesInner[];
 
 /** Severity level of problem. */
 export enum SeverityLevel {
@@ -1498,19 +1118,6 @@ export type AlertData =
 	/** The name of the alerter */
 	name: string;
 }}
-	/**
-	 * A swarm is not healthy: some of its nodes / tasks don't match
-	 * their desired state, all are down, or no manager could be
-	 * reached.
-	 */
-	| { type: "SwarmUnhealthy", data: {
-	/** The id of the swarm */
-	id: string;
-	/** The name of the swarm */
-	name: string;
-	/** The error data */
-	err?: _Serror;
-}}
 	/** A server could not be reached. */
 	| { type: "ServerUnreachable", data: {
 	/** The id of the server */
@@ -1525,9 +1132,7 @@ export type AlertData =
 	/**
 	 * A server's Periphery answers, but Docker on it doesn't list the
 	 * containers (the daemon is stopped or hangs, its socket can't be
-	 * reached, or Periphery has no Docker client), so the states of
-	 * the Stacks and Deployments on it are unknown. Only for a server
-	 * with at least one of them.
+	 * reached, or Periphery has no Docker client).
 	 */
 	| { type: "ServerDockerUnavailable", data: {
 	/** The id of the server */
@@ -1590,159 +1195,6 @@ export type AlertData =
 	server_version: string;
 	/** The core version */
 	core_version: string;
-}}
-	/**
-	 * A container's state has changed unexpectedly.
-	 * For swarms, this refers to swarm service.
-	 */
-	| { type: "ContainerStateChange", data: {
-	/** The id of the deployment */
-	id: string;
-	/** The name of the deployment */
-	name: string;
-	/** The server id of server that the deployment is on */
-	server_id?: string;
-	/** The server name */
-	server_name?: string;
-	/** The swarm id of swarm that the deployment is on */
-	swarm_id?: string;
-	/** The swarm name */
-	swarm_name?: string;
-	/** The previous container state */
-	from: DeploymentState;
-	/** The current container state */
-	to: DeploymentState;
-}}
-	/**
-	 * A Deployment's container is running, but its Docker healthcheck reports unhealthy.
-	 * In Swarm mode, the service's tasks don't match their desired state.
-	 * Opened once the deployment has been continuously unhealthy for `unhealthy_alert_dwell`,
-	 * and resolved once it is healthy again.
-	 */
-	| { type: "ContainerUnhealthy", data: {
-	/** The id of the deployment */
-	id: string;
-	/** The name of the deployment */
-	name: string;
-	/** The server id of server that the deployment is on */
-	server_id?: string;
-	/** The server name */
-	server_name?: string;
-	/** The swarm id of swarm that the deployment is on */
-	swarm_id?: string;
-	/** The swarm name */
-	swarm_name?: string;
-}}
-	/** A Deployment has an image update available */
-	| { type: "DeploymentImageUpdateAvailable", data: {
-	/** The id of the deployment */
-	id: string;
-	/** The name of the deployment */
-	name: string;
-	/** The server id of server that the deployment is on */
-	server_id?: string;
-	/** The server name */
-	server_name?: string;
-	/** The swarm id of swarm that the deployment is on */
-	swarm_id?: string;
-	/** The swarm name */
-	swarm_name?: string;
-	/** The image with update */
-	image: string;
-}}
-	/** A Deployment has an image update available */
-	| { type: "DeploymentAutoUpdated", data: {
-	/** The id of the deployment */
-	id: string;
-	/** The name of the deployment */
-	name: string;
-	/** The server id of server that the deployment is on */
-	server_id?: string;
-	/** The server name */
-	server_name?: string;
-	/** The swarm id of swarm that the deployment is on */
-	swarm_id?: string;
-	/** The swarm name */
-	swarm_name?: string;
-	/** The updated image */
-	image: string;
-}}
-	/** A stack's state has changed unexpectedly. */
-	| { type: "StackStateChange", data: {
-	/** The id of the stack */
-	id: string;
-	/** The name of the stack */
-	name: string;
-	/** The server id of server that the stack is on */
-	server_id?: string;
-	/** The server name */
-	server_name?: string;
-	/** The swarm id of swarm that the stack is on */
-	swarm_id?: string;
-	/** The swarm name */
-	swarm_name?: string;
-	/** The previous stack state */
-	from: StackState;
-	/** The current stack state */
-	to: StackState;
-}}
-	/**
-	 * One or more of a Stack's containers are running, but their Docker healthcheck reports unhealthy.
-	 * In Swarm mode, some services' tasks don't match their desired state.
-	 * Opened once a service has been continuously unhealthy for `unhealthy_alert_dwell`,
-	 * and resolved once all services are healthy again.
-	 */
-	| { type: "StackUnhealthy", data: {
-	/** The id of the stack */
-	id: string;
-	/** The name of the stack */
-	name: string;
-	/** The server id of server that the stack is on */
-	server_id?: string;
-	/** The server name */
-	server_name?: string;
-	/** The swarm id of swarm that the stack is on */
-	swarm_id?: string;
-	/** The swarm name */
-	swarm_name?: string;
-	/** The unhealthy services */
-	services: string[];
-}}
-	/** A Stack has an image update available */
-	| { type: "StackImageUpdateAvailable", data: {
-	/** The id of the stack */
-	id: string;
-	/** The name of the stack */
-	name: string;
-	/** The server id of server that the stack is on */
-	server_id?: string;
-	/** The server name */
-	server_name?: string;
-	/** The swarm id of swarm that the stack is on */
-	swarm_id?: string;
-	/** The swarm name */
-	swarm_name?: string;
-	/** The service name to update */
-	service: string;
-	/** The image with update */
-	image: string;
-}}
-	/** A Stack was auto updated */
-	| { type: "StackAutoUpdated", data: {
-	/** The id of the stack */
-	id: string;
-	/** The name of the stack */
-	name: string;
-	/** The server id of server that the stack is on */
-	server_id?: string;
-	/** The server name */
-	server_name?: string;
-	/** The swarm id of swarm that the stack is on */
-	swarm_id?: string;
-	/** The swarm name */
-	swarm_name?: string;
-	/** One or more images that were updated */
-	images: string[];
 }}
 	/** An AWS builder failed to terminate. */
 	| { type: "AwsBuilderTerminationFailed", data: {
@@ -1815,37 +1267,6 @@ export type GetBuildResponse = Build;
 export type GetBuilderResponse = Builder;
 
 export type GetContainerLogResponse = Log;
-
-export interface DeploymentActionState {
-	pulling: boolean;
-	deploying: boolean;
-	updating: boolean;
-	starting: boolean;
-	restarting: boolean;
-	pausing: boolean;
-	unpausing: boolean;
-	stopping: boolean;
-	destroying: boolean;
-	renaming: boolean;
-}
-
-export type GetDeploymentActionStateResponse = DeploymentActionState;
-
-export type GetDeploymentLogResponse = Log;
-
-export type GetDeploymentResponse = Deployment;
-
-export interface ContainerStats {
-	name: string;
-	cpu_perc: string;
-	mem_perc: string;
-	mem_usage: string;
-	net_io: string;
-	block_io: string;
-	pids: string;
-}
-
-export type GetDeploymentStatsResponse = ContainerStats;
 
 export type GetGitProviderAccountResponse = GitProviderAccount;
 
@@ -2064,7 +1485,7 @@ export interface RepoInfo {
 	last_built_at?: I64;
 	/** Latest built short commit hash, or null. */
 	built_hash?: string;
-	/** Latest built commit message, or null. Only for repo based stacks */
+	/** Latest built commit message, or null. */
 	built_message?: string;
 	/** Latest remote short commit hash, or null. */
 	latest_hash?: string;
@@ -2116,10 +1537,6 @@ export type GetServerActionStateResponse = ServerActionState;
 export interface ServerResourceCounts {
 	/** The Server id, as given. */
 	server_id: string;
-	/** The Stacks on the Server. */
-	stacks: I64;
-	/** The Deployments on the Server. */
-	deployments: I64;
 	/** The Repos on the Server. */
 	repos: I64;
 }
@@ -2163,7 +1580,7 @@ export interface ServerConfig {
 	/**
 	 * Whether a server is enabled.
 	 * If a server is disabled,
-	 * you won't be able to perform any actions on it or see deployment's status.
+	 * you won't be able to perform any actions on it or see its status.
 	 * Default: false
 	 */
 	enabled: boolean;
@@ -2248,505 +1665,6 @@ export interface ServerInfo {
 export type Server = Resource<ServerConfig, ServerInfo>;
 
 export type GetServerResponse = Server;
-
-export interface StackActionState {
-	pulling: boolean;
-	deploying: boolean;
-	starting: boolean;
-	restarting: boolean;
-	pausing: boolean;
-	unpausing: boolean;
-	stopping: boolean;
-	destroying: boolean;
-	/**
-	 * The RunStackService runs in progress. They don't make the Stack
-	 * busy: a run may last as long as its command, and Stop / Destroy
-	 * must still be able to end it.
-	 */
-	running_services?: number;
-}
-
-export type GetStackActionStateResponse = StackActionState;
-
-export type GetStackLogResponse = Log;
-
-/**
- * Additional env file configuration for Stack.
- * Supports backward compatibility with string-only format.
- */
-export interface AdditionalEnvFile {
-	/** File path relative to run directory */
-	path: string;
-	/**
-	 * Whether Komodo should track this file's contents.
-	 * If true (default), Komodo will read, display, diff, and validate.
-	 * If false, only passed to docker compose via --env-file.
-	 * Useful for externally managed files (e.g., sops decrypted files).
-	 */
-	track: boolean;
-}
-
-export enum StackFileRequires {
-	/**
-	 * Diff requires service redeploy.
-	 * 
-	 * A config file lives outside the compose config, so its contents
-	 * do not change `docker compose config` and a plain `compose up`
-	 * would find nothing to do. The redeploy therefore passes
-	 * `--force-recreate` to actually replace the running containers.
-	 */
-	Redeploy = "Redeploy",
-	/** Diff requires service restart */
-	Restart = "Restart",
-	/** Diff requires no action. Default. */
-	None = "None",
-}
-
-/** Configure additional file dependencies of the Stack. */
-export interface StackFileDependency {
-	/** Specify the file */
-	path: string;
-	/** Specify specific service/s */
-	services?: string[];
-	/** Specify */
-	requires?: StackFileRequires;
-}
-
-/** The compose file configuration. */
-export interface StackConfig {
-	/**
-	 * The Swarm to deploy the Stack on, setting the Stack into Swarm mode.
-	 * 
-	 * Note. If both swarm_id and server_id are set,
-	 * swarm_id overrides server_id and the Stack will be in Swarm mode.
-	 */
-	swarm_id?: string;
-	/**
-	 * The Server to deploy the Stack on, setting the Stack into Compose mode.
-	 * 
-	 * Note. If both swarm_id and server_id are set,
-	 * swarm_id overrides server_id and the Stack will be in Swarm mode.
-	 */
-	server_id?: string;
-	/** Configure quick links that are displayed in the resource header */
-	links?: string[];
-	/**
-	 * Optionally specify a custom project name for the stack.
-	 * If this is empty string, it will default to the stack name.
-	 * Used with `docker compose -p {project_name}` / `docker stack deploy {project_name}`.
-	 * 
-	 * Note. Can be used to import pre-existing stacks with names that do not match Stack name.
-	 */
-	project_name?: string;
-	/**
-	 * Whether to automatically `compose pull` before redeploying stack.
-	 * Ensures the latest images are deployed.
-	 * 
-	 * The pull passes `--ignore-buildable`, so services with a `build`
-	 * section are skipped rather than failing the pull. Note this also
-	 * means a service declaring both `image` and `build` is not pulled.
-	 * 
-	 * Note. Auto Update ignores this and always pulls. Without a pull
-	 * `compose up` finds nothing to do, and the same image update
-	 * would be rediscovered on every poll.
-	 * 
-	 * Note. Not used in Swarm mode.
-	 */
-	auto_pull: boolean;
-	/**
-	 * Whether to `docker compose build` before `compose down` / `compose up`.
-	 * Combine with build_extra_args for custom behaviors.
-	 * 
-	 * Note. Not used in Swarm mode.
-	 */
-	run_build?: boolean;
-	/** Whether to poll for any updates to the images. */
-	poll_for_updates?: boolean;
-	/**
-	 * Whether to automatically redeploy when
-	 * newer images are found. Will implicitly
-	 * enable `poll_for_updates`, you don't need to
-	 * enable both.
-	 * 
-	 * The redeploy always pulls, regardless of `auto_pull`.
-	 */
-	auto_update?: boolean;
-	/**
-	 * If auto update is enabled, Komodo will
-	 * by default only update the specific services
-	 * with image updates. If this parameter is set to true,
-	 * Komodo will redeploy the whole Stack (all services).
-	 */
-	auto_update_all_services?: boolean;
-	/**
-	 * Ignore certain services during Global Auto Update polling.
-	 * Services listed here are skipped only in the global auto-update flow.
-	 * Manual checks still include all services.
-	 */
-	auto_update_skip_services?: string[];
-	/**
-	 * Whether to pass `--force-recreate` to `docker compose up`.
-	 * Recreates the containers even if the compose config and images
-	 * are unchanged, eg. to pick up changes to a bind mounted config file.
-	 * 
-	 * Unlike `destroy_before_deploy`, the project network and any
-	 * anonymous volumes are preserved, and services are recreated
-	 * one at a time rather than the whole Stack being taken down first.
-	 * 
-	 * In Swarm mode, every service of the Stack is restarted after
-	 * `docker stack deploy` with `docker service update --force`
-	 * (rolling, following each service's update config).
-	 */
-	force_recreate?: boolean;
-	/**
-	 * Whether to run `docker compose down` before `compose up`.
-	 * 
-	 * Note. A partial (per service) deploy removes just the given
-	 * services (`compose rm -sf`) rather than taking down the whole
-	 * project, so the project network and any services which
-	 * `depends_on` them keep running.
-	 * 
-	 * Note. In Swarm mode this runs `docker stack rm` instead.
-	 */
-	destroy_before_deploy?: boolean;
-	/** Whether to skip secret interpolation into the stack environment variables. */
-	skip_secret_interp?: boolean;
-	/** Choose a Komodo Repo (Resource) to source the compose files. */
-	linked_repo?: string;
-	/** The git provider domain. Default: github.com */
-	git_provider: string;
-	/**
-	 * Whether to use https to clone the repo (versus http). Default: true
-	 * 
-	 * Note. Komodo does not currently support cloning repos via ssh.
-	 */
-	git_https: boolean;
-	/**
-	 * The git account used to access private repos.
-	 * Passing empty string can only clone public repos.
-	 * 
-	 * Note. A token for the account must be available in the core config or the builder server's periphery config
-	 * for the configured git provider.
-	 */
-	git_account?: string;
-	/**
-	 * The repo used as the source of the build.
-	 * {namespace}/{repo_name}
-	 */
-	repo?: string;
-	/** The branch of the repo. */
-	branch: string;
-	/** Optionally set a specific commit hash. */
-	commit?: string;
-	/** Optionally set a specific clone path */
-	clone_path?: string;
-	/**
-	 * By default, the Stack will `git pull` the repo after it is first cloned.
-	 * If this option is enabled, the repo folder will be deleted and recloned instead.
-	 */
-	reclone?: boolean;
-	/** Whether incoming webhooks actually trigger action. */
-	webhook_enabled: boolean;
-	/**
-	 * Optionally provide an alternate webhook secret for this stack.
-	 * If its an empty string, use the default secret from the config.
-	 */
-	webhook_secret?: string;
-	/**
-	 * By default, the Stack will `DeployStackIfChanged`.
-	 * If this option is enabled, will always run `DeployStack` without diffing.
-	 */
-	webhook_force_deploy?: boolean;
-	/**
-	 * If this is checked, the stack will source the files on the host.
-	 * Use `run_directory` and `file_paths` to specify the path on the host.
-	 * This is useful for those who wish to setup their files on the host,
-	 * rather than defining the contents in UI or in a git repo.
-	 */
-	files_on_host?: boolean;
-	/** Directory to change to (`cd`) before running `docker compose up -d`. */
-	run_directory?: string;
-	/**
-	 * Add paths to compose files, relative to the run path.
-	 * If this is empty, will use file `compose.yaml`.
-	 */
-	file_paths?: string[];
-	/**
-	 * The name of the written environment file before `docker compose up`.
-	 * Relative to the run directory root.
-	 * Default: .env
-	 * 
-	 * In Swarm mode, where `docker stack deploy` has no `--env-file`,
-	 * the env files are read the way `docker compose --env-file` reads
-	 * them, and passed as the environment of `docker stack deploy`.
-	 */
-	env_file_path: string;
-	/**
-	 * Add additional env files to attach with `--env-file`.
-	 * Relative to the run directory root. They come before the
-	 * `env_file_path` file, which overrides them.
-	 * 
-	 * In Swarm mode, they are read the way `docker compose --env-file`
-	 * reads them, and passed as the environment of `docker stack deploy`.
-	 * 
-	 * Note. It is already included as an `additional_file`.
-	 * Don't add it again there.
-	 */
-	additional_env_files?: AdditionalEnvFile[];
-	/**
-	 * Add additional config files either in repo or on host to track.
-	 * Can add any files associated with the stack to enable editing them in the UI.
-	 * Doing so will also include diffing these when deciding to deploy in `DeployStackIfChanged`.
-	 * Relative to the run directory.
-	 * 
-	 * Note. If the config file is .env and should be included in compose command
-	 * using `--env-file`, add it to `additional_env_files` instead.
-	 */
-	config_files?: StackFileDependency[];
-	/** Whether to send StackStateChange alerts for this stack. */
-	send_alerts: boolean;
-	/**
-	 * Whether to send StackUnhealthy alerts for this stack,
-	 * opened when a service's container is running but failing its healthcheck.
-	 */
-	send_unhealthy_alerts: boolean;
-	/** Used with `registry_account` to login to a registry before docker compose up. */
-	registry_provider?: string;
-	/** Used with `registry_provider` to login to a registry before docker compose up. */
-	registry_account?: string;
-	/** The optional command to run before the Stack is deployed. */
-	pre_deploy?: SystemCommand;
-	/** The optional command to run after the Stack is deployed. */
-	post_deploy?: SystemCommand;
-	/**
-	 * The extra arguments to pass to the deploy command.
-	 * 
-	 * - For Compose stack, uses `docker compose up -d [EXTRA_ARGS]`.
-	 * - For Swarm mode. `docker stack deploy [EXTRA_ARGS] STACK_NAME`
-	 * 
-	 * If empty, no extra arguments will be passed.
-	 */
-	extra_args?: string[];
-	/**
-	 * The extra arguments to pass after `docker compose build`.
-	 * If empty, no extra build arguments will be passed.
-	 * Only used if `run_build: true`
-	 * 
-	 * Note. Not used in Swarm mode.
-	 */
-	build_extra_args?: string[];
-	/**
-	 * Optional command wrapper for secrets management tools.
-	 * Wraps the docker compose up command with a prefix command.
-	 * Use [[COMPOSE_COMMAND]] as placeholder for the full compose command.
-	 * 
-	 * Examples:
-	 * - "op run -- [[COMPOSE_COMMAND]]" (1password CLI)
-	 * - "sops exec-file --no-fifo /path/to/secret.env '[[COMPOSE_COMMAND]]'" (sops)
-	 */
-	compose_cmd_wrapper?: string;
-	/**
-	 * Which compose subcommands should use the wrapper.
-	 * Valid values for Compose: "config", "build", "pull", "up", "run"
-	 * Valid values for Swarm: "config", "deploy"
-	 * Default: [] (empty). If empty and wrapper is set, defaults to ["up"] (Compose) or ["deploy"] (Swarm).
-	 * Set to ["config", "build", "pull", "up"] for sops exec-file with {} placeholder.
-	 */
-	compose_cmd_wrapper_include: string[];
-	/**
-	 * Ignore certain services declared in the compose file when checking
-	 * the stack status (container state and healthcheck results).
-	 * For example, an init service might be exited, but the
-	 * stack should be healthy. This init service should be in `ignore_services`
-	 */
-	ignore_services?: string[];
-	/**
-	 * The contents of the file directly, for management in the UI.
-	 * If this is empty, it will fall back to checking git config for
-	 * repo based compose file.
-	 * Supports variable / secret interpolation.
-	 * 
-	 * Returned as is to users with Write on the Stack, masked for
-	 * everyone else (the secrets Komodo knows shown as `<NAME>`).
-	 */
-	file_contents?: string;
-	/**
-	 * The environment variables passed to the compose file.
-	 * They will be written to path defined in env_file_path,
-	 * which is given relative to the run directory.
-	 * 
-	 * If it is empty, no file will be written.
-	 * 
-	 * In Swarm mode they are used for interpolation the same way,
-	 * see `env_file_path`.
-	 * 
-	 * Returned as is to users with Write on the Stack, masked for
-	 * everyone else (the secrets Komodo knows shown as `<NAME>`).
-	 */
-	environment?: string;
-}
-
-export interface FileContents {
-	/** The path to the file */
-	path: string;
-	/** The contents of the file */
-	contents: string;
-}
-
-export interface StackServiceNames {
-	/** The name of the service */
-	service_name: string;
-	/**
-	 * Will either be the declared container_name in the compose file,
-	 * or a pattern to match auto named containers.
-	 * 
-	 * Auto named containers are composed of three parts:
-	 * 
-	 * 1. The name of the compose project (top level name field of compose file).
-	 * This defaults to the name of the parent folder of the compose file.
-	 * Komodo will always set it to be the name of the stack, but imported stacks
-	 * will have a different name.
-	 * 2. The service name
-	 * 3. The replica number
-	 * 
-	 * Example: stacko-mongo-1.
-	 * 
-	 * This stores only 1. and 2., ie stacko-mongo.
-	 * Containers will be matched via regex like `^container_name-?[0-9]*$``
-	 * 
-	 * Note. Setting container_name is not supported by Swarm. In Swarm
-	 * mode this is the Swarm service name, `{stack}_{service}`.
-	 */
-	container_name: string;
-	/** The services image. */
-	image?: string;
-	/**
-	 * Store the associated image digest.
-	 * This includes both the image name / tag, and the specific digest hash.
-	 */
-	image_digest?: ImageDigest;
-}
-
-/**
- * Same as [FileContents] with some extra
- * info specific to Stacks.
- */
-export interface StackRemoteFileContents {
-	/** The path to the file */
-	path: string;
-	/** The contents of the file */
-	contents: string;
-	/**
-	 * The services depending on this file,
-	 * or empty for global requirement (eg all compose files and env files).
-	 */
-	services?: string[];
-	/** Whether diff requires Redeploy / Restart / None */
-	requires?: StackFileRequires;
-}
-
-export interface StackInfo {
-	/**
-	 * If any of the expected compose / additional files are missing in the repo,
-	 * they will be stored here.
-	 */
-	missing_files?: string[];
-	/**
-	 * The deployed project name.
-	 * This is updated whenever Komodo successfully deploys the stack.
-	 * If it is present, Komodo will use it for actions over other options,
-	 * to ensure control is maintained after changing the project name (there is no rename compose project api).
-	 */
-	deployed_project_name?: string;
-	/** Deployed short commit hash, or null. Only for repo based stacks. */
-	deployed_hash?: string;
-	/** Deployed commit message, or null. Only for repo based stacks */
-	deployed_message?: string;
-	/**
-	 * The deployed compose / additional file contents.
-	 * This is updated whenever Komodo successfully deploys the stack.
-	 * Returned as is with Write on the Stack, masked with only the
-	 * Inspect permission, null without either (see
-	 * [GetStack][crate::api::read::GetStack]).
-	 */
-	deployed_contents?: FileContents[];
-	/**
-	 * The deployed services: their names, container names and images
-	 * as Komodo last deployed them.
-	 * This is updated whenever Komodo successfully deploys the stack
-	 * (a deploy of only some services updates those services and the
-	 * ones they depend on), and when a destroy of some services takes
-	 * down ones which were removed from its files (dropped; an empty
-	 * list once none is left). Null until a deploy succeeds.
-	 */
-	deployed_services?: StackServiceNames[];
-	/**
-	 * The output of `docker compose config`.
-	 * This is updated whenever Komodo successfully deploys the stack.
-	 * Returned as is with Write on the Stack, masked with only the
-	 * Inspect permission, null without either (see
-	 * [GetStack][crate::api::read::GetStack]).
-	 */
-	deployed_config?: string;
-	/**
-	 * The latest service names.
-	 * This is updated whenever the stack cache refreshes, using the latest file contents (either db defined or remote).
-	 */
-	latest_services?: StackServiceNames[];
-	/**
-	 * The remote compose / additional file contents, whether on host or in repo.
-	 * This is updated whenever Komodo refreshes the stack cache.
-	 * It will be empty if the file is defined directly in the stack config.
-	 * Returned as is with Write on the Stack, masked with only the
-	 * Inspect permission, null without either (see
-	 * [GetStack][crate::api::read::GetStack]).
-	 */
-	remote_contents?: StackRemoteFileContents[];
-	/**
-	 * If there was an error in getting the remote contents, it will be here.
-	 * Returned as is with Write on the Stack, masked with only the
-	 * Inspect permission, null without either (see
-	 * [GetStack][crate::api::read::GetStack]).
-	 */
-	remote_errors?: FileContents[];
-	/** Latest commit hash, or null */
-	latest_hash?: string;
-	/** Latest commit message, or null */
-	latest_message?: string;
-}
-
-export type Stack = Resource<StackConfig, StackInfo>;
-
-export type GetStackResponse = Stack;
-
-export interface SwarmActionState {
-}
-
-export type GetSwarmActionStateResponse = SwarmActionState;
-
-export interface SwarmConfig {
-	/**
-	 * The Servers which are swarm manager nodes.
-	 * If a Server is not reachable or gives error,
-	 * tries the next Server.
-	 */
-	server_ids?: string[];
-	/** Configure quick links that are displayed in the resource header */
-	links?: string[];
-	/** Whether to send alerts about the swarm health. */
-	send_unhealthy_alerts: boolean;
-	/** Scheduled maintenance windows during which alerts will be suppressed. */
-	maintenance_windows?: MaintenanceWindow[];
-}
-
-export interface SwarmInfo {
-}
-
-export type Swarm = Resource<SwarmConfig, SwarmInfo>;
-
-export type GetSwarmResponse = Swarm;
-
-export type GetSwarmServiceLogResponse = Log;
 
 /** System information of a server */
 export interface SystemInformation {
@@ -3531,566 +2449,6 @@ export interface Container {
 
 export type InspectContainerResponse = Container;
 
-export type InspectDeploymentContainerResponse = Container;
-
-/** The service mode. */
-export enum SwarmServiceMode {
-	/**
-	 * Replicated service
-	 * - Run desired number of replicas
-	 */
-	Replicated = "Replicated",
-	/**
-	 * Global service
-	 * - Run once per node
-	 */
-	Global = "Global",
-	/**
-	 * Replicated job
-	 * - Scheduled tasks which run to completion
-	 * - Run desired number of job replicas
-	 */
-	ReplicatedJob = "ReplicatedJob",
-	/**
-	 * Global job
-	 * - Scheduled tasks which run to completion
-	 * - Run one job per node
-	 */
-	GlobalJob = "GlobalJob",
-}
-
-export enum SwarmState {
-	/** All nodes /tasks OK */
-	Healthy = "Healthy",
-	/** Some nodes / tasks don't match desired state */
-	Unhealthy = "Unhealthy",
-	/** All nodes / tasks down. */
-	Down = "Down",
-	/** Unknown case */
-	Unknown = "Unknown",
-}
-
-export type U64 = number;
-
-/** The version number of the object such as node, service, etc. This is needed to avoid conflicting writes. The client must send the version number along with the modified specification when updating these objects.  This approach ensures safe concurrency and determinism in that the change on the object may not be applied if the version number has changed from the last read. In other words, if two update requests specify the same base version, only one of the requests can succeed. As a result, two separate update requests that happen at the same time will not unintentionally overwrite each other. */
-export interface ObjectVersion {
-	Index?: U64;
-}
-
-/** Describes a permission the user has to accept upon installing the plugin. */
-export interface PluginPrivilege {
-	Name?: string;
-	Description?: string;
-	Value?: string[];
-}
-
-/**
- * Plugin spec for the service.
- * *(Experimental release only.)*
- * <p><br /></p>  > **Note**: ContainerSpec, NetworkAttachmentSpec, and PluginSpec are > mutually exclusive. PluginSpec is only used when the Runtime field > is set to `plugin`. NetworkAttachmentSpec is used when the Runtime > field is set to `attachment`.
- */
-export interface TaskSpecPluginSpec {
-	/** The name or 'alias' to use for the plugin. */
-	Name?: string;
-	/** The plugin image reference to use. */
-	Remote?: string;
-	/** Disable the plugin once scheduled. */
-	Disabled?: boolean;
-	PluginPrivilege?: PluginPrivilege[];
-}
-
-/** CredentialSpec for managed service account (Windows only) */
-export interface TaskSpecContainerSpecPrivilegesCredentialSpec {
-	/** Load credential spec from a Swarm Config with the given ID. The specified config must also be present in the Configs field with the Runtime property set.  <p><br /></p>   > **Note**: `CredentialSpec.File`, `CredentialSpec.Registry`, > and `CredentialSpec.Config` are mutually exclusive. */
-	Config?: string;
-	/** Load credential spec from this file. The file is read by the daemon, and must be present in the `CredentialSpecs` subdirectory in the docker data directory, which defaults to `C:\\ProgramData\\Docker\\` on Windows.  For example, specifying `spec.json` loads `C:\\ProgramData\\Docker\\CredentialSpecs\\spec.json`.  <p><br /></p>  > **Note**: `CredentialSpec.File`, `CredentialSpec.Registry`, > and `CredentialSpec.Config` are mutually exclusive. */
-	File?: string;
-	/** Load credential spec from this value in the Windows registry. The specified registry value must be located in:  `HKLM\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Virtualization\\Containers\\CredentialSpecs`  <p><br /></p>   > **Note**: `CredentialSpec.File`, `CredentialSpec.Registry`, > and `CredentialSpec.Config` are mutually exclusive. */
-	Registry?: string;
-}
-
-/** SELinux labels of the container */
-export interface TaskSpecContainerSpecPrivilegesSeLinuxContext {
-	/** Disable SELinux */
-	Disable?: boolean;
-	/** SELinux user label */
-	User?: string;
-	/** SELinux role label */
-	Role?: string;
-	/** SELinux type label */
-	Type?: string;
-	/** SELinux level label */
-	Level?: string;
-}
-
-export enum TaskSpecContainerSpecPrivilegesSeccompModeEnum {
-	EMPTY = "",
-	DEFAULT = "default",
-	UNCONFINED = "unconfined",
-	CUSTOM = "custom",
-}
-
-/** Options for configuring seccomp on the container */
-export interface TaskSpecContainerSpecPrivilegesSeccomp {
-	Mode?: TaskSpecContainerSpecPrivilegesSeccompModeEnum;
-	/** The custom seccomp profile as a json object */
-	Profile?: string;
-}
-
-export enum TaskSpecContainerSpecPrivilegesAppArmorModeEnum {
-	EMPTY = "",
-	DEFAULT = "default",
-	DISABLED = "disabled",
-}
-
-/** Options for configuring AppArmor on the container */
-export interface TaskSpecContainerSpecPrivilegesAppArmor {
-	Mode?: TaskSpecContainerSpecPrivilegesAppArmorModeEnum;
-}
-
-/** Security options for the container */
-export interface TaskSpecContainerSpecPrivileges {
-	CredentialSpec?: TaskSpecContainerSpecPrivilegesCredentialSpec;
-	SELinuxContext?: TaskSpecContainerSpecPrivilegesSeLinuxContext;
-	Seccomp?: TaskSpecContainerSpecPrivilegesSeccomp;
-	AppArmor?: TaskSpecContainerSpecPrivilegesAppArmor;
-	/** Configuration of the no_new_privs bit in the container */
-	NoNewPrivileges?: boolean;
-}
-
-/** Specification for DNS related configurations in resolver configuration file (`resolv.conf`). */
-export interface TaskSpecContainerSpecDnsConfig {
-	/** The IP addresses of the name servers. */
-	Nameservers?: string[];
-	/** A search list for host-name lookup. */
-	Search?: string[];
-	/** A list of internal resolver variables to be modified (e.g., `debug`, `ndots:3`, etc.). */
-	Options?: string[];
-}
-
-/** File represents a specific target that is backed by a file. */
-export interface TaskSpecContainerSpecFile {
-	/** Name represents the final filename in the filesystem. */
-	Name?: string;
-	/** UID represents the file UID. */
-	UID?: string;
-	/** GID represents the file GID. */
-	GID?: string;
-	/** Mode represents the FileMode of the file. */
-	Mode?: number;
-}
-
-export interface TaskSpecContainerSpecSecrets {
-	File?: TaskSpecContainerSpecFile;
-	/** SecretID represents the ID of the specific secret that we're referencing. */
-	SecretID?: string;
-	/** SecretName is the name of the secret that this references, but this is just provided for lookup/display purposes. The secret in the reference will be identified by its ID. */
-	SecretName?: string;
-}
-
-export interface TaskSpecContainerSpecConfigs {
-	File?: TaskSpecContainerSpecFile;
-	/** ConfigID represents the ID of the specific config that we're referencing. */
-	ConfigID?: string;
-	/** ConfigName is the name of the config that this references, but this is just provided for lookup/display purposes. The config in the reference will be identified by its ID. */
-	ConfigName?: string;
-}
-
-export enum TaskSpecContainerSpecIsolationEnum {
-	DEFAULT = "default",
-	PROCESS = "process",
-	HYPERV = "hyperv",
-	EMPTY = "",
-}
-
-/**
- * Container spec for the service.
- * **Note**: ContainerSpec, NetworkAttachmentSpec, and PluginSpec are > mutually exclusive.
- * PluginSpec is only used when the Runtime field > is set to `plugin`.
- * NetworkAttachmentSpec is used when the Runtime > field is set to `attachment`.
- */
-export interface TaskSpecContainerSpec {
-	/** The image name to use for the container */
-	Image?: string;
-	/** User-defined key/value data. */
-	Labels?: Record<string, string>;
-	/** The command to be run in the image. */
-	Command?: string[];
-	/** Arguments to the command. */
-	Args?: string[];
-	/** The hostname to use for the container, as a valid [RFC 1123](https://tools.ietf.org/html/rfc1123) hostname. */
-	Hostname?: string;
-	/** A list of environment variables in the form `VAR=value`. */
-	Env?: string[];
-	/** The working directory for commands to run in. */
-	Dir?: string;
-	/** The user inside the container. */
-	User?: string;
-	/** A list of additional groups that the container process will run as. */
-	Groups?: string[];
-	Privileges?: TaskSpecContainerSpecPrivileges;
-	/** Whether a pseudo-TTY should be allocated. */
-	TTY?: boolean;
-	/** Open `stdin` */
-	OpenStdin?: boolean;
-	/** Mount the container's root filesystem as read only. */
-	ReadOnly?: boolean;
-	/** Specification for mounts to be added to containers created as part of the service. */
-	Mounts?: Mount[];
-	/** Signal to stop the container. */
-	StopSignal?: string;
-	/** Amount of time to wait for the container to terminate before forcefully killing it. */
-	StopGracePeriod?: I64;
-	HealthCheck?: HealthConfig;
-	/** A list of hostname/IP mappings to add to the container's `hosts` file. The format of extra hosts is specified in the [hosts(5)](http://man7.org/linux/man-pages/man5/hosts.5.html) man page:      IP_address canonical_hostname [aliases...] */
-	Hosts?: string[];
-	DNSConfig?: TaskSpecContainerSpecDnsConfig;
-	/** Secrets contains references to zero or more secrets that will be exposed to the service. */
-	Secrets?: TaskSpecContainerSpecSecrets[];
-	/** An integer value containing the score given to the container in order to tune OOM killer preferences. */
-	OomScoreAdj?: I64;
-	/** Configs contains references to zero or more configs that will be exposed to the service. */
-	Configs?: TaskSpecContainerSpecConfigs[];
-	/** Isolation technology of the containers running the service. (Windows only) */
-	Isolation?: TaskSpecContainerSpecIsolationEnum;
-	/** Run an init inside the container that forwards signals and reaps processes. This field is omitted if empty, and the default (as configured on the daemon) is used. */
-	Init?: boolean;
-	/** Set kernel namedspaced parameters (sysctls) in the container. The Sysctls option on services accepts the same sysctls as the are supported on containers. Note that while the same sysctls are supported, no guarantees or checks are made about their suitability for a clustered environment, and it's up to the user to determine whether a given sysctl will work properly in a Service. */
-	Sysctls?: Record<string, string>;
-	/** A list of kernel capabilities to add to the default set for the container. */
-	CapabilityAdd?: string[];
-	/** A list of kernel capabilities to drop from the default set for the container. */
-	CapabilityDrop?: string[];
-	/** A list of resource limits to set in the container. For example: `{\"Name\": \"nofile\", \"Soft\": 1024, \"Hard\": 2048}`\" */
-	Ulimits?: ResourcesUlimits[];
-}
-
-/** Read-only spec type for non-swarm containers attached to swarm overlay networks.  <p><br /></p>  > **Note**: ContainerSpec, NetworkAttachmentSpec, and PluginSpec are > mutually exclusive. PluginSpec is only used when the Runtime field > is set to `plugin`. NetworkAttachmentSpec is used when the Runtime > field is set to `attachment`. */
-export interface TaskSpecNetworkAttachmentSpec {
-	/** ID of the container represented by this task */
-	ContainerID?: string;
-}
-
-/** An object describing a limit on resources which can be requested by a task. */
-export interface Limit {
-	NanoCPUs?: I64;
-	MemoryBytes?: I64;
-	/** Limits the maximum number of PIDs in the container. Set `0` for unlimited. */
-	Pids?: I64;
-}
-
-export interface ResourceObject {
-	NanoCPUs?: I64;
-	MemoryBytes?: I64;
-	GenericResources?: GenericResources;
-}
-
-/** Resource requirements which apply to each individual container created as part of the service. */
-export interface TaskSpecResources {
-	/** Define resources limits. */
-	Limits?: Limit;
-	/** Define resources reservation. */
-	Reservations?: ResourceObject;
-}
-
-export enum TaskSpecRestartPolicyConditionEnum {
-	EMPTY = "",
-	NONE = "none",
-	ON_FAILURE = "on-failure",
-	ANY = "any",
-}
-
-/** Specification for the restart policy which applies to containers created as part of this service. */
-export interface TaskSpecRestartPolicy {
-	/** Condition for restart. */
-	Condition?: TaskSpecRestartPolicyConditionEnum;
-	/** Delay between restart attempts. */
-	Delay?: I64;
-	/** Maximum attempts to restart a given container before giving up (default value is 0, which is ignored). */
-	MaxAttempts?: I64;
-	/** Windows is the time window used to evaluate the restart policy (default value is 0, which is unbounded). */
-	Window?: I64;
-}
-
-export interface TaskSpecPlacementSpread {
-	/** label descriptor, such as `engine.labels.az`. */
-	SpreadDescriptor?: string;
-}
-
-export interface TaskSpecPlacementPreferences {
-	Spread?: TaskSpecPlacementSpread;
-}
-
-export interface Platform {
-	/** Architecture represents the hardware architecture (for example, `x86_64`). */
-	Architecture?: string;
-	/** OS represents the Operating System (for example, `linux` or `windows`). */
-	OS?: string;
-}
-
-export interface TaskSpecPlacement {
-	/** An array of constraint expressions to limit the set of nodes where a task can be scheduled. Constraint expressions can either use a _match_ (`==`) or _exclude_ (`!=`) rule. Multiple constraints find nodes that satisfy every expression (AND match). Constraints can match node or Docker Engine labels as follows:  node attribute       | matches                        | example ---------------------|--------------------------------|----------------------------------------------- `node.id`            | Node ID                        | `node.id==2ivku8v2gvtg4` `node.hostname`      | Node hostname                  | `node.hostname!=node-2` `node.role`          | Node role (`manager`/`worker`) | `node.role==manager` `node.platform.os`   | Node operating system          | `node.platform.os==windows` `node.platform.arch` | Node architecture              | `node.platform.arch==x86_64` `node.labels`        | User-defined node labels       | `node.labels.security==high` `engine.labels`      | Docker Engine's labels         | `engine.labels.operatingsystem==ubuntu-24.04`  `engine.labels` apply to Docker Engine labels like operating system, drivers, etc. Swarm administrators add `node.labels` for operational purposes by using the [`node update endpoint`](#operation/NodeUpdate). */
-	Constraints?: string[];
-	/** Preferences provide a way to make the scheduler aware of factors such as topology. They are provided in order from highest to lowest precedence. */
-	Preferences?: TaskSpecPlacementPreferences[];
-	/** Maximum number of replicas for per node (default value is 0, which is unlimited) */
-	MaxReplicas?: I64;
-	/** Platforms stores all the platforms that the service's image can run on. This field is used in the platform filter for scheduling. If empty, then the platform filter is off, meaning there are no scheduling restrictions. */
-	Platforms?: Platform[];
-}
-
-/** Specifies how a service should be attached to a particular network. */
-export interface NetworkAttachmentConfig {
-	/** The target network for attachment. Must be a network name or ID. */
-	Target?: string;
-	/** Discoverable alternate names for the service on this network. */
-	Aliases?: string[];
-	/** Driver attachment options for the network target. */
-	DriverOpts?: Record<string, string>;
-}
-
-/**
- * Specifies the log driver to use for tasks created from this spec.
- * If not present, the default one for the swarm will be used,
- * finally falling back to the engine default if not specified.
- */
-export interface TaskSpecLogDriver {
-	Name?: string;
-	Options?: Record<string, string>;
-}
-
-/** User modifiable task configuration. */
-export interface TaskSpec {
-	PluginSpec?: TaskSpecPluginSpec;
-	ContainerSpec?: TaskSpecContainerSpec;
-	NetworkAttachmentSpec?: TaskSpecNetworkAttachmentSpec;
-	Resources?: TaskSpecResources;
-	RestartPolicy?: TaskSpecRestartPolicy;
-	Placement?: TaskSpecPlacement;
-	/** A counter that triggers an update even if no relevant parameters have been changed. */
-	ForceUpdate?: U64;
-	/** Runtime is the type of runtime specified for the task executor. */
-	Runtime?: string;
-	/** Specifies which networks the service should attach to. */
-	Networks?: NetworkAttachmentConfig[];
-	LogDriver?: TaskSpecLogDriver;
-}
-
-export interface ServiceSpecModeReplicated {
-	Replicas?: I64;
-}
-
-/** The mode used for services with a finite number of tasks that run to a completed state. */
-export interface ServiceSpecModeReplicatedJob {
-	/** The maximum number of replicas to run simultaneously. */
-	MaxConcurrent?: I64;
-	/** The total number of replicas desired to reach the Completed state. If unset, will default to the value of `MaxConcurrent` */
-	TotalCompletions?: I64;
-}
-
-/** Scheduling mode for the service. */
-export interface ServiceSpecMode {
-	Replicated?: ServiceSpecModeReplicated;
-	Global?: NoData;
-	ReplicatedJob?: ServiceSpecModeReplicatedJob;
-	/** The mode used for services which run a task to the completed state on each valid node. */
-	GlobalJob?: NoData;
-}
-
-export enum ServiceSpecUpdateConfigFailureActionEnum {
-	EMPTY = "",
-	CONTINUE = "continue",
-	PAUSE = "pause",
-	ROLLBACK = "rollback",
-}
-
-export enum ServiceSpecUpdateConfigOrderEnum {
-	EMPTY = "",
-	STOP_FIRST = "stop-first",
-	START_FIRST = "start-first",
-}
-
-/** Specification for the update strategy of the service. */
-export interface ServiceSpecUpdateConfig {
-	/** Maximum number of tasks to be updated in one iteration (0 means unlimited parallelism). */
-	Parallelism?: I64;
-	/** Amount of time between updates, in nanoseconds. */
-	Delay?: I64;
-	/** Action to take if an updated task fails to run, or stops running during the update. */
-	FailureAction?: ServiceSpecUpdateConfigFailureActionEnum;
-	/** Amount of time to monitor each updated task for failures, in nanoseconds. */
-	Monitor?: I64;
-	/** The fraction of tasks that may fail during an update before the failure action is invoked, specified as a floating point number between 0 and 1. */
-	MaxFailureRatio?: number;
-	/** The order of operations when rolling out an updated task. Either the old task is shut down before the new task is started, or the new task is started before the old task is shut down. */
-	Order?: ServiceSpecUpdateConfigOrderEnum;
-}
-
-export enum ServiceSpecRollbackConfigFailureActionEnum {
-	EMPTY = "",
-	CONTINUE = "continue",
-	PAUSE = "pause",
-}
-
-export enum ServiceSpecRollbackConfigOrderEnum {
-	EMPTY = "",
-	STOP_FIRST = "stop-first",
-	START_FIRST = "start-first",
-}
-
-/** Specification for the rollback strategy of the service. */
-export interface ServiceSpecRollbackConfig {
-	/** Maximum number of tasks to be rolled back in one iteration (0 means unlimited parallelism). */
-	Parallelism?: I64;
-	/** Amount of time between rollback iterations, in nanoseconds. */
-	Delay?: I64;
-	/** Action to take if an rolled back task fails to run, or stops running during the rollback. */
-	FailureAction?: ServiceSpecRollbackConfigFailureActionEnum;
-	/** Amount of time to monitor each rolled back task for failures, in nanoseconds. */
-	Monitor?: I64;
-	/** The fraction of tasks that may fail during a rollback before the failure action is invoked, specified as a floating point number between 0 and 1. */
-	MaxFailureRatio?: number;
-	/** The order of operations when rolling back a task. Either the old task is shut down before the new task is started, or the new task is started before the old task is shut down. */
-	Order?: ServiceSpecRollbackConfigOrderEnum;
-}
-
-export enum EndpointSpecModeEnum {
-	EMPTY = "",
-	VIP = "vip",
-	DNSRR = "dnsrr",
-}
-
-export enum EndpointPortConfigProtocolEnum {
-	EMPTY = "",
-	TCP = "tcp",
-	UDP = "udp",
-	SCTP = "sctp",
-}
-
-export enum EndpointPortConfigPublishModeEnum {
-	EMPTY = "",
-	INGRESS = "ingress",
-	HOST = "host",
-}
-
-export interface EndpointPortConfig {
-	Name?: string;
-	Protocol?: EndpointPortConfigProtocolEnum;
-	/** The port inside the container. */
-	TargetPort?: I64;
-	/** The port on the swarm hosts. */
-	PublishedPort?: I64;
-	/** The mode in which port is published.  <p><br /></p>  - \"ingress\" makes the target port accessible on every node,   regardless of whether there is a task for the service running on   that node or not. - \"host\" bypasses the routing mesh and publish the port directly on   the swarm node where that service is running. */
-	PublishMode?: EndpointPortConfigPublishModeEnum;
-}
-
-/** Properties that can be configured to access and load balance a service. */
-export interface EndpointSpec {
-	/** The mode of resolution to use for internal load balancing between tasks. */
-	Mode?: EndpointSpecModeEnum;
-	/** List of exposed ports that this service is accessible on from the outside. Ports can only be provided if `vip` resolution mode is used. */
-	Ports?: EndpointPortConfig[];
-}
-
-/** User modifiable configuration for a service. */
-export interface ServiceSpec {
-	/** Name of the service. */
-	Name?: string;
-	/** User-defined key/value metadata. */
-	Labels?: Record<string, string>;
-	TaskTemplate?: TaskSpec;
-	Mode?: ServiceSpecMode;
-	UpdateConfig?: ServiceSpecUpdateConfig;
-	RollbackConfig?: ServiceSpecRollbackConfig;
-	/** Specifies which networks the service should attach to.  Deprecated: This field is deprecated since v1.44. The Networks field in TaskSpec should be used instead. */
-	Networks?: NetworkAttachmentConfig[];
-	EndpointSpec?: EndpointSpec;
-}
-
-export interface ServiceEndpointVirtualIps {
-	NetworkID?: string;
-	Addr?: string;
-}
-
-export interface ServiceEndpoint {
-	Spec?: EndpointSpec;
-	Ports?: EndpointPortConfig[];
-	VirtualIPs?: ServiceEndpointVirtualIps[];
-}
-
-export enum ServiceUpdateStatusStateEnum {
-	EMPTY = "",
-	UPDATING = "updating",
-	PAUSED = "paused",
-	COMPLETED = "completed",
-	ROLLBACK_STARTED = "rollback_started",
-	ROLLBACK_PAUSED = "rollback_paused",
-	ROLLBACK_COMPLETED = "rollback_completed",
-}
-
-/** The status of a service update. */
-export interface ServiceUpdateStatus {
-	State?: ServiceUpdateStatusStateEnum;
-	StartedAt?: string;
-	CompletedAt?: string;
-	Message?: string;
-}
-
-/** The status of the service's tasks. Provided only when requested as part of a ServiceList operation. */
-export interface ServiceServiceStatus {
-	/** The number of tasks for the service currently in the Running state. */
-	RunningTasks?: U64;
-	/**
-	 * The number of tasks for the service desired to be running.
-	 * For replicated services, this is the replica count from the service spec.
-	 * For global services, this is computed by taking count of all tasks for the service with a Desired State other than Shutdown.
-	 */
-	DesiredTasks?: U64;
-	/**
-	 * The number of tasks for a job that are in the Completed state.
-	 * This field must be cross-referenced with the service type, as the value of 0 may mean the service is not in a job mode,
-	 * or it may mean the job-mode service has no tasks yet Completed.
-	 */
-	CompletedTasks?: U64;
-}
-
-/** The status of the service when it is in one of ReplicatedJob or GlobalJob modes. Absent on Replicated and Global mode services. The JobIteration is an ObjectVersion, but unlike the Service's version, does not need to be sent with an update request. */
-export interface ServiceJobStatus {
-	/** JobIteration is a value increased each time a Job is executed, successfully or otherwise. \"Executed\", in this case, means the job as a whole has been started, not that an individual Task has been launched. A job is \"Executed\" when its ServiceSpec is updated. JobIteration can be used to disambiguate Tasks belonging to different executions of a job.  Though JobIteration will increase with each subsequent execution, it may not necessarily increase by 1, and so JobIteration should not be used to */
-	JobIteration?: ObjectVersion;
-	/** The last time, as observed by the server, that this job was started. */
-	LastExecution?: string;
-}
-
-/** Swarm service details. */
-export interface SwarmService {
-	ID?: string;
-	/** The service mode. */
-	Mode?: SwarmServiceMode;
-	/** Number of replicas (in a replicated mode) */
-	Replicas?: I64;
-	/** Max concurrent tasks (in a replicated job mode) */
-	MaxConcurrent?: I64;
-	/**
-	 * Swarm service state.
-	 * - Healthy if all associated tasks match their desired state (or report no desired state)
-	 * - Unhealthy otherwise
-	 * 
-	 * Not included in docker cli return, computed by Komodo
-	 */
-	State: SwarmState;
-	Version?: ObjectVersion;
-	CreatedAt?: string;
-	UpdatedAt?: string;
-	Spec?: ServiceSpec;
-	Endpoint?: ServiceEndpoint;
-	UpdateStatus?: ServiceUpdateStatus;
-	ServiceStatus?: ServiceServiceStatus;
-	JobStatus?: ServiceJobStatus;
-}
-
-export type InspectDeploymentSwarmServiceResponse = SwarmService;
-
 /** Describes the platform which the image in the manifest runs on, as defined in the [OCI Image Index Specification](https://github.com/opencontainers/image-spec/blob/v1.0.1/image-index.md). */
 export interface OciPlatform {
 	/** The CPU architecture, for example `amd64` or `ppc64`. */
@@ -4294,496 +2652,17 @@ export interface Network {
 
 export type InspectNetworkResponse = Network;
 
-export type InspectStackContainerResponse = Container;
-
-/** Swarm service list item. */
-export interface SwarmServiceListItem {
-	ID?: string;
-	/** Name of the service. */
-	Name?: string;
-	/**
-	 * The Swarm stack the service is of (its
-	 * `com.docker.stack.namespace` label), empty for a service which
-	 * isn't of a stack. `null` when reported by an older Periphery,
-	 * which doesn't tell.
-	 */
-	Stack?: string;
-	/** The image associated with service */
-	Image?: string;
-	/** Runtime is the type of runtime specified for the task executor. */
-	Runtime?: string;
-	/** Condition for restart. */
-	Restart?: TaskSpecRestartPolicyConditionEnum;
-	/** The service mode. */
-	Mode?: SwarmServiceMode;
-	/** Number of replicas (in a replicated mode) */
-	Replicas?: I64;
-	/** Max concurrent tasks (in a replicated job mode) */
-	MaxConcurrent?: I64;
-	/** Attached config names */
-	Configs: string[];
-	/** Attached secret names */
-	Secrets: string[];
-	/** The number of tasks for the service currently in the Running state. */
-	RunningTasks?: U64;
-	/**
-	 * The number of tasks for the service desired to be running.
-	 * - For replicated services, this is the replica count from the service spec.
-	 * - For global services, this is computed by taking count of all tasks for the
-	 * service with a Desired State other than Shutdown.
-	 */
-	DesiredTasks?: U64;
-	/**
-	 * The number of tasks for a job that are in the Completed state.
-	 * This field must be cross-referenced with the service type,
-	 * as the value of 0 may mean the service is not in a job mode,
-	 * or it may mean the job-mode service has no tasks yet Completed.
-	 */
-	CompletedTasks?: U64;
-	/**
-	 * Swarm service state.
-	 * - Healthy if all associated tasks match their desired state (or report no desired state)
-	 * - Unhealthy otherwise
-	 * 
-	 * Not included in docker cli return, computed by Komodo
-	 */
-	State: SwarmState;
-	CreatedAt?: string;
-	UpdatedAt?: string;
-}
-
-export enum TaskState {
-	NEW = "new",
-	ALLOCATED = "allocated",
-	PENDING = "pending",
-	ASSIGNED = "assigned",
-	ACCEPTED = "accepted",
-	PREPARING = "preparing",
-	READY = "ready",
-	STARTING = "starting",
-	RUNNING = "running",
-	COMPLETE = "complete",
-	SHUTDOWN = "shutdown",
-	FAILED = "failed",
-	REJECTED = "rejected",
-	REMOVE = "remove",
-	ORPHANED = "orphaned",
-}
-
-/** Swarm task list item. */
-export interface SwarmTaskListItem {
-	/** The ID of the task. */
-	ID?: string;
-	/** Name of the task. */
-	Name?: string;
-	/** The ID of the node that this task is on. */
-	NodeID?: string;
-	/** The ID of the service this task is part of. */
-	ServiceID?: string;
-	/** The ID of container associated with this task. */
-	ContainerID?: string;
-	State?: TaskState;
-	DesiredState?: TaskState;
-	/** Attached config names */
-	Configs: string[];
-	/** Attached secret names */
-	Secrets: string[];
-	CreatedAt?: string;
-	UpdatedAt?: string;
-}
-
-/**
- * All entities related to docker stack available over CLI.
- * Returned by:
- * ```shell
- * docker stack services --format json <STACK>
- * docker stack ps --format json <STACK>
- * ```
- */
-export interface SwarmStack {
-	/** Swarm stack name. */
-	Name: string;
-	/**
-	 * Swarm stack state.
-	 * - Healthy if all associated tasks match their desired state (or report no desired state)
-	 * - Unhealthy otherwise
-	 * 
-	 * Not included in docker cli return, computed by Komodo
-	 */
-	State: SwarmState;
-	/** Services part of the stack */
-	Services: SwarmServiceListItem[];
-	/** Tasks part of the stack */
-	Tasks: SwarmTaskListItem[];
-}
-
-export type InspectStackSwarmInfoResponse = SwarmStack;
-
-export type InspectStackSwarmServiceResponse = SwarmService;
-
-/** Driver represents a driver (network, logging, secrets). */
-export interface Driver {
-	/** Name of the driver. */
-	Name: string;
-	/** Key/value map of driver-specific options. */
-	Options?: Record<string, string>;
-}
-
-export interface ConfigSpec {
-	/** User-defined name of the config. */
-	Name?: string;
-	/** User-defined key/value metadata. */
-	Labels?: Record<string, string>;
-	/**
-	 * Data is the data to store as a config, formatted as a Base64-url-safe-encoded ([RFC 4648](https://tools.ietf.org/html/rfc4648#section-5)) string.
-	 * It must be empty if the Driver field is set, in which case the data is loaded from an external secret store.
-	 * The maximum allowed size is 500KB, as defined in [MaxSecretSize](https://pkg.go.dev/github.com/moby/swarmkit/v2@v2.0.0-20250103191802-8c1959736554/api/validation#MaxSecretSize).
-	 */
-	Data?: string;
-	/** Templating driver, if applicable  Templating controls whether and how to evaluate the config payload as a template. If no driver is set, no templating is used. */
-	Templating?: Driver;
-}
-
-/**
- * Swarm config details.
- * 
- * This would be just "SwarmConfig", but that would
- * conflict with the Swarm (Komodo resource) Config type,
- * which is also SwarmConfig.
- */
-export interface SwarmConfigDetails {
-	ID?: string;
-	Version?: ObjectVersion;
-	CreatedAt?: string;
-	UpdatedAt?: string;
-	Spec?: ConfigSpec;
-}
-
-export type InspectSwarmConfigResponse = SwarmConfigDetails;
-
-export enum NodeSpecRoleEnum {
-	EMPTY = "",
-	WORKER = "worker",
-	MANAGER = "manager",
-}
-
-export enum NodeSpecAvailabilityEnum {
-	EMPTY = "",
-	ACTIVE = "active",
-	PAUSE = "pause",
-	DRAIN = "drain",
-}
-
-export interface NodeSpec {
-	/** Name for the node. */
-	Name?: string;
-	/** User-defined key/value metadata. */
-	Labels?: Record<string, string>;
-	/** Role of the node. */
-	Role?: NodeSpecRoleEnum;
-	/** Availability of the node. */
-	Availability?: NodeSpecAvailabilityEnum;
-}
-
-export interface EngineDescriptionPlugins {
-	Type?: string;
-	Name?: string;
-}
-
-/** EngineDescription provides information about an engine. */
-export interface EngineDescription {
-	EngineVersion?: string;
-	Labels?: Record<string, string>;
-	Plugins?: EngineDescriptionPlugins[];
-}
-
-/** Information about the issuer of leaf TLS certificates and the trusted root CA certificate. */
-export interface TlsInfo {
-	/** The root CA certificate(s) that are used to validate leaf TLS certificates. */
-	TrustRoot?: string;
-	/** The base64-url-safe-encoded raw subject bytes of the issuer. */
-	CertIssuerSubject?: string;
-	/** The base64-url-safe-encoded raw public key bytes of the issuer. */
-	CertIssuerPublicKey?: string;
-}
-
-export interface NodeDescription {
-	Hostname?: string;
-	Platform?: Platform;
-	Resources?: ResourceObject;
-	Engine?: EngineDescription;
-	TLSInfo?: TlsInfo;
-}
-
-/** NodeState represents the state of a node. */
-export enum NodeState {
-	UNKNOWN = "unknown",
-	DOWN = "down",
-	READY = "ready",
-	DISCONNECTED = "disconnected",
-}
-
-/** NodeStatus represents the status of a node.  It provides the current status of the node, as seen by the manager. */
-export interface NodeStatus {
-	State?: NodeState;
-	Message?: string;
-	/** IP address of the node. */
-	Addr?: string;
-}
-
-/** Reachability represents the reachability of a node. */
-export enum NodeReachability {
-	UNKNOWN = "unknown",
-	UNREACHABLE = "unreachable",
-	REACHABLE = "reachable",
-}
-
-/** ManagerStatus represents the status of a manager.  It provides the current status of a node's manager component, if the node is a manager. */
-export interface ManagerStatus {
-	Leader?: boolean;
-	Reachability?: NodeReachability;
-	/** The IP address and port at which the manager is reachable. */
-	Addr?: string;
-}
-
-/** Swarm node details. */
-export interface SwarmNode {
-	ID?: string;
-	Version?: ObjectVersion;
-	/** Date and time at which the node was added to the swarm in [RFC 3339](https://www.ietf.org/rfc/rfc3339.txt) format with nano-seconds. */
-	CreatedAt?: string;
-	/** Date and time at which the node was last updated in [RFC 3339](https://www.ietf.org/rfc/rfc3339.txt) format with nano-seconds. */
-	UpdatedAt?: string;
-	Spec?: NodeSpec;
-	Description?: NodeDescription;
-	Status?: NodeStatus;
-	ManagerStatus?: ManagerStatus;
-}
-
-export type InspectSwarmNodeResponse = SwarmNode;
-
-/** Orchestration configuration. */
-export interface SwarmSpecOrchestration {
-	/**
-	 * The number of historic tasks to keep per instance or node.
-	 * If negative, never remove completed or failed tasks.
-	 */
-	TaskHistoryRetentionLimit?: I64;
-}
-
-/** Raft configuration. */
-export interface SwarmSpecRaft {
-	/** The number of log entries between snapshots. */
-	SnapshotInterval?: U64;
-	/** The number of snapshots to keep beyond the current snapshot. */
-	KeepOldSnapshots?: U64;
-	/** The number of log entries to keep around to sync up slow followers after a snapshot is created. */
-	LogEntriesForSlowFollowers?: U64;
-	/** The number of ticks that a follower will wait for a message from the leader before becoming a candidate and starting an election. `ElectionTick` must be greater than `HeartbeatTick`.  A tick currently defaults to one second, so these translate directly to seconds currently, but this is NOT guaranteed. */
-	ElectionTick?: I64;
-	/**
-	 * The number of ticks between heartbeats.
-	 * Every HeartbeatTick ticks, the leader will send a heartbeat to the followers.
-	 * A tick currently defaults to one second, so these translate directly to seconds currently, but this is NOT guaranteed.
-	 */
-	HeartbeatTick?: I64;
-}
-
-/** Dispatcher configuration. */
-export interface SwarmSpecDispatcher {
-	/** The delay for an agent to send a heartbeat to the dispatcher. */
-	HeartbeatPeriod?: I64;
-}
-
-export enum SwarmSpecCaConfigExternalCasProtocolEnum {
-	EMPTY = "",
-	CFSSL = "cfssl",
-}
-
-export interface SwarmSpecCaConfigExternalCas {
-	/** Protocol for communication with the external CA (currently only `cfssl` is supported). */
-	Protocol?: SwarmSpecCaConfigExternalCasProtocolEnum;
-	/** URL where certificate signing requests should be sent. */
-	URL?: string;
-	/** An object with key/value pairs that are interpreted as protocol-specific options for the external CA driver. */
-	Options?: Record<string, string>;
-	/** The root CA certificate (in PEM format) this external CA uses to issue TLS certificates (assumed to be to the current swarm root CA certificate if not provided). */
-	CACert?: string;
-}
-
-/** CA configuration. */
-export interface SwarmSpecCaConfig {
-	/** The duration node certificates are issued for. */
-	NodeCertExpiry?: I64;
-	/** Configuration for forwarding signing requests to an external certificate authority. */
-	ExternalCAs?: SwarmSpecCaConfigExternalCas[];
-	/** The desired signing CA certificate for all swarm node TLS leaf certificates, in PEM format. */
-	SigningCACert?: string;
-	/** The desired signing CA key for all swarm node TLS leaf certificates, in PEM format. */
-	SigningCAKey?: string;
-	/** An integer whose purpose is to force swarm to generate a new signing CA certificate and key, if none have been specified in `SigningCACert` and `SigningCAKey` */
-	ForceRotate?: U64;
-}
-
-/** Parameters related to encryption-at-rest. */
-export interface SwarmSpecEncryptionConfig {
-	/** If set, generate a key and use it to lock data stored on the managers. */
-	AutoLockManagers?: boolean;
-}
-
-/** The log driver to use for tasks created in the orchestrator if unspecified by a service.  Updating this value only affects new tasks. Existing tasks continue to use their previously configured log driver until recreated. */
-export interface SwarmSpecTaskDefaultsLogDriver {
-	/** The log driver to use as a default for new tasks. */
-	Name?: string;
-	/** Driver-specific options for the selected log driver, specified as key/value pairs. */
-	Options?: Record<string, string>;
-}
-
-/** Defaults for creating tasks in this cluster. */
-export interface SwarmSpecTaskDefaults {
-	LogDriver?: SwarmSpecTaskDefaultsLogDriver;
-}
-
-/** User modifiable swarm configuration. */
-export interface SwarmSpec {
-	/** Name of the swarm. */
-	Name?: string;
-	/** User-defined key/value metadata. */
-	Labels?: Record<string, string>;
-	Orchestration?: SwarmSpecOrchestration;
-	Raft?: SwarmSpecRaft;
-	Dispatcher?: SwarmSpecDispatcher;
-	CAConfig?: SwarmSpecCaConfig;
-	EncryptionConfig?: SwarmSpecEncryptionConfig;
-	TaskDefaults?: SwarmSpecTaskDefaults;
-}
-
-/** JoinTokens contains the tokens workers and managers need to join the swarm. */
-export interface JoinTokens {
-	/** The token workers can use to join the swarm. */
-	Worker?: string;
-	/** The token managers can use to join the swarm. */
-	Manager?: string;
-}
-
-/** Docker-level information about the Swarm. */
-export interface SwarmInspectInfo {
-	/** The (Docker) ID of the swarm. */
-	ID?: string;
-	Version?: ObjectVersion;
-	/** Date and time at which the swarm was initialised in [RFC 3339](https://www.ietf.org/rfc/rfc3339.txt) format with nano-seconds. */
-	CreatedAt?: string;
-	/** Date and time at which the swarm was last updated in [RFC 3339](https://www.ietf.org/rfc/rfc3339.txt) format with nano-seconds. */
-	UpdatedAt?: string;
-	Spec?: SwarmSpec;
-	TLSInfo?: TlsInfo;
-	/** Whether there is currently a root CA rotation in progress for the swarm */
-	RootRotationInProgress?: boolean;
-	/** DataPathPort specifies the data path port number for data traffic. Acceptable port range is 1024 to 49151. If no port is set or is set to 0, the default port (4789) is used. */
-	DataPathPort?: number;
-	/** Default Address Pool specifies default subnet pools for global scope networks. */
-	DefaultAddrPool?: string[];
-	/** SubnetSize specifies the subnet size of the networks created from the default subnet pool. */
-	SubnetSize?: number;
-	/**
-	 * The tokens to join the swarm as a worker or a manager. Komodo
-	 * returns them ([InspectSwarm][crate::api::read::InspectSwarm])
-	 * only to admins and users with Write on the Swarm: null for
-	 * everyone else.
-	 */
-	JoinTokens?: JoinTokens;
-}
-
-export type InspectSwarmResponse = SwarmInspectInfo;
-
-export interface SecretSpec {
-	/** User-defined name of the secret. */
-	Name?: string;
-	/** User-defined key/value metadata. */
-	Labels?: Record<string, string>;
-	/**
-	 * Data is the data to store as a secret, formatted as a Base64-url-safe-encoded ([RFC 4648](https://tools.ietf.org/html/rfc4648#section-5)) string.
-	 * It must be empty if the Driver field is set, in which case the data is loaded from an external secret store.
-	 * The maximum allowed size is 500KB, as defined in [MaxSecretSize](https://pkg.go.dev/github.com/moby/swarmkit/v2@v2.0.0-20250103191802-8c1959736554/api/validation#MaxSecretSize).
-	 * This field is only used to _create_ a secret, and is not returned by other endpoints.
-	 */
-	Data?: string;
-	/** Name of the secrets driver used to fetch the secret's value from an external secret store. */
-	Driver?: Driver;
-	/**
-	 * Templating driver, if applicable  Templating controls whether and how to evaluate the config payload as a template.
-	 * If no driver is set, no templating is used.
-	 */
-	Templating?: Driver;
-}
-
-/** Swarm secret details. */
-export interface SwarmSecret {
-	ID?: string;
-	Version?: ObjectVersion;
-	CreatedAt?: string;
-	UpdatedAt?: string;
-	Spec?: SecretSpec;
-}
-
-export type InspectSwarmSecretResponse = SwarmSecret;
-
-export type InspectSwarmServiceResponse = SwarmService;
-
-export type InspectSwarmStackResponse = SwarmStack;
-
-/** represents the status of a container. */
-export interface ContainerStatus {
-	ContainerID?: string;
-	PID?: I64;
-	ExitCode?: I64;
-}
-
-/** represents the port status of a task's host ports whose service has published host ports */
-export interface PortStatus {
-	Ports?: EndpointPortConfig[];
-}
-
-/** represents the status of a task. */
-export interface TaskStatus {
-	Timestamp?: string;
-	State?: TaskState;
-	Message?: string;
-	Err?: string;
-	ContainerStatus?: ContainerStatus;
-	PortStatus?: PortStatus;
-}
-
-/** Swarm task details. */
-export interface SwarmTask {
-	/** The ID of the task. */
-	ID?: string;
-	Version?: ObjectVersion;
-	CreatedAt?: string;
-	UpdatedAt?: string;
-	/** Name of the task. */
-	Name?: string;
-	/** User-defined key/value metadata. */
-	Labels?: Record<string, string>;
-	Spec?: TaskSpec;
-	/** The ID of the service this task is part of. */
-	ServiceID?: string;
-	Slot?: I64;
-	/** The ID of the node that this task is on. */
-	NodeID?: string;
-	AssignedGenericResources?: GenericResources;
-	Status?: TaskStatus;
-	DesiredState?: TaskState;
-	/** If the Service this Task belongs to is a job-mode service, contains the JobIteration of the Service this Task was created for. Absent if the Task was created for a Replicated or Global Service. */
-	JobIteration?: ObjectVersion;
-}
-
-export type InspectSwarmTaskResponse = SwarmTask;
-
 export enum VolumeScopeEnum {
 	Empty = "",
 	Local = "local",
 	Global = "global",
+}
+
+export type U64 = number;
+
+/** The version number of the object such as node, service, etc. This is needed to avoid conflicting writes. The client must send the version number along with the modified specification when updating these objects.  This approach ensures safe concurrency and determinism in that the change on the object may not be applied if the version number has changed from the last read. In other words, if two update requests specify the same base version, only one of the requests can succeed. As a result, two separate update requests that happen at the same time will not unintentionally overwrite each other. */
+export interface ObjectVersion {
+	Index?: U64;
 }
 
 export enum ClusterVolumeSpecAccessModeScopeEnum {
@@ -4950,6 +2829,16 @@ export interface Port {
 	Type?: PortTypeEnum;
 }
 
+export interface ContainerStats {
+	name: string;
+	cpu_perc: string;
+	mem_perc: string;
+	mem_usage: string;
+	net_io: string;
+	block_io: string;
+	pids: string;
+}
+
 /** Container summary returned by container list apis. */
 export interface ContainerListItem {
 	/** The Server which hosts the container. */
@@ -5030,72 +2919,6 @@ export interface ServerImageListItem {
 export type ListAllImagesResponse = ServerImageListItem[];
 
 /**
- * Combined state options for
- * both Server and Swarm based Stacks.
- */
-export enum StackServiceState {
-	/** (Swarm) All tasks OK */
-	Healthy = "Healthy",
-	/**
-	 * (Swarm) Some tasks don't match desired state.
-	 * (Container) Container is running, but its healthcheck reports `unhealthy`.
-	 */
-	Unhealthy = "Unhealthy",
-	/** (Swarm) All tasks down. */
-	Down = "Down",
-	/** (Container) Container is running */
-	Running = "Running",
-	/** (Container) Container is created */
-	Created = "Created",
-	/** (Container) Container is paused */
-	Paused = "Paused",
-	/** (Container) Container is restarting */
-	Restarting = "Restarting",
-	/** (Container) Container is exited */
-	Exited = "Exited",
-	/** (Container) Container is stopping */
-	Stopping = "Stopping",
-	/** (Container) Container is removing */
-	Removing = "Removing",
-	/** (Container) Container is dead */
-	Dead = "Dead",
-	/** Unknown case */
-	Unknown = "Unknown",
-}
-
-/** A stack service, whether server or swarm based. */
-export interface StackService {
-	/** The stack which the service is a part of. */
-	stack_id: string;
-	/** The name of the stack which the service is a part of. */
-	stack_name?: string;
-	/** The service name */
-	service: string;
-	/** The service image */
-	image: string;
-	/** The container (Server mode) */
-	container?: ContainerListItem;
-	/** The service (Swarm mode) */
-	swarm_service?: SwarmServiceListItem;
-	/** The service state */
-	state: StackServiceState;
-	/** The service image digests */
-	image_digests?: ImageDigest[];
-	/**
-	 * Whether the latest files declare the service, but no deploy of
-	 * the Stack brought it up (eg. it was just added to the files, or
-	 * is of an inactive profile). Such a service is listed without
-	 * counting for the state of the Stack, shows no image update, and
-	 * auto update doesn't deploy it: Komodo's deploys don't touch it.
-	 * False for the services of a Stack Komodo never deployed (eg. an
-	 * imported one), which are all taken as deployed.
-	 */
-	not_deployed?: boolean;
-}
-
-export type ListAllStackServicesResponse = StackService[];
-
-/**
  * A volume in the list of all servers: a [VolumeListItem], with where
  * it is and what uses it.
  */
@@ -5167,12 +2990,7 @@ export type ListBuildsResponse = BuildListItem[];
 
 export type ListCommonBuildExtraArgsResponse = string[];
 
-export type ListCommonDeploymentExtraArgsResponse = string[];
-
-export type ListCommonStackBuildExtraArgsResponse = string[];
-
-export type ListCommonStackExtraArgsResponse = string[];
-
+/** A compose project, as `docker compose ls` lists it. */
 export interface ComposeProject {
 	/** The compose project name. */
 	name: string;
@@ -5185,8 +3003,6 @@ export interface ComposeProject {
 export type ListComposeProjectsResponse = ComposeProject[];
 
 export type ListContainersResponse = ContainerListItem[];
-
-export type ListDeploymentsResponse = DeploymentListItem[];
 
 /** What one scan of the past found, for the chart of them. */
 export interface DiskScanPoint {
@@ -5206,15 +3022,9 @@ export type ListFullBuildersResponse = Builder[];
 
 export type ListFullBuildsResponse = Build[];
 
-export type ListFullDeploymentsResponse = Deployment[];
-
 export type ListFullReposResponse = Repo[];
 
 export type ListFullServersResponse = Server[];
-
-export type ListFullStacksResponse = Stack[];
-
-export type ListFullSwarmsResponse = Swarm[];
 
 export type ListGitProviderAccountsResponse = GitProviderAccount[];
 
@@ -5620,8 +3430,7 @@ export interface ServerListItemInfo {
 	/**
 	 * The error reaching the server (its state is then `NotOk`), or
 	 * the error of its Docker failing to list the containers: the
-	 * server is then still `Ok` (its stats and the rest still work),
-	 * while its Stacks / Deployments are `Unknown`.
+	 * server is then still `Ok` (its stats and the rest still work).
 	 */
 	err?: _Serror;
 	/** System stats, if available */
@@ -5742,213 +3551,6 @@ export type ListSigningKeysForServiceUserResponse = SigningKey[];
 
 export type ListSigningKeysResponse = SigningKey[];
 
-export type ListStackServicesResponse = StackService[];
-
-export enum StackState {
-	/** The stack is currently re/deploying */
-	Deploying = "deploying",
-	/** All containers are running. */
-	Running = "running",
-	/** All containers are paused */
-	Paused = "paused",
-	/**
-	 * All containers are stopped. In Swarm mode: the stack's
-	 * services exist, but run no tasks (scaled to 0, or finished jobs).
-	 */
-	Stopped = "stopped",
-	/** All containers are created */
-	Created = "created",
-	/** All containers are restarting */
-	Restarting = "restarting",
-	/** All containers are dead */
-	Dead = "dead",
-	/** All containers are removing */
-	Removing = "removing",
-	/**
-	 * The containers are in a mix of states, a service is missing its container,
-	 * or a running container's healthcheck reports `unhealthy`.
-	 */
-	Unhealthy = "unhealthy",
-	/** The stack is not deployed */
-	Down = "down",
-	/** Server not reachable for status */
-	Unknown = "unknown",
-}
-
-export interface StackListItemInfo {
-	/** The swarm that stack is deployed on, when in Swarm mode. */
-	swarm_id: string;
-	/** The name of the swarm that stack is deployed on, when in Swarm mode. */
-	swarm_name?: string;
-	/** The server that stack is deployed on, when in Server mode. */
-	server_id: string;
-	/** The name of the server that stack is deployed on, when in Server mode. */
-	server_name?: string;
-	/** Whether stack is using files on host mode */
-	files_on_host: boolean;
-	/** Whether stack has file contents defined. */
-	file_contents: boolean;
-	/** Linked repo, if one is attached. */
-	linked_repo: string;
-	/** The name of the linked repo, if one is attached. */
-	linked_repo_name?: string;
-	/** The git provider domain */
-	git_provider: string;
-	/** The configured repo */
-	repo: string;
-	/** The configured branch */
-	branch: string;
-	/** Full link to the repo. */
-	repo_link: string;
-	/** The stack state */
-	state: StackState;
-	/** A string given by docker conveying the status of the stack. */
-	status?: string;
-	/**
-	 * The services that are part of the stack: every service its
-	 * latest files declare (`latest_services`), and the
-	 * `deployed_services` they don't declare. With none of its
-	 * deployed services on the host, only the `latest_services`.
-	 */
-	services: StackServiceWithUpdate[];
-	/** Whether stack has auto_update_all_services enabled. */
-	auto_update_all_services: boolean;
-	/**
-	 * Whether the compose project is missing on the host.
-	 * Ie, it does not show up in `docker compose ls`.
-	 * If true, and the stack is not Down, this is an unhealthy state.
-	 */
-	project_missing: boolean;
-	/**
-	 * If any compose files are missing in the repo, the path will be here.
-	 * If there are paths here, this is an unhealthy state, and deploying will fail.
-	 */
-	missing_files: string[];
-	/** Deployed short commit hash, or null. Only for repo based stacks. */
-	deployed_hash?: string;
-	/** Latest short commit hash, or null. Only for repo based stacks */
-	latest_hash?: string;
-}
-
-export type StackListItem = ResourceListItem<StackListItemInfo>;
-
-export type ListStacksResponse = StackListItem[];
-
-/**
- * Swarm config list item.
- * Returned by `docker config ls --format json`
- */
-export interface SwarmConfigListItem {
-	/** User-defined name of the config. */
-	Name?: string;
-	ID?: string;
-	/** Whether the config is in use by any service */
-	InUse?: boolean;
-	CreatedAt?: string;
-	UpdatedAt?: string;
-	/**
-	 * User-defined key/value metadata, formatted as a string:
-	 * `"lab1=val1,lab2=val2"`.
-	 */
-	Labels?: string;
-}
-
-export type ListSwarmConfigsResponse = SwarmConfigListItem[];
-
-export type ListSwarmNetworksResponse = NetworkListItem[];
-
-/** Swarm node list item. */
-export interface SwarmNodeListItem {
-	ID?: string;
-	/** Name for the node. */
-	Name?: string;
-	/** Node hostname, more commonly used than Name */
-	Hostname?: string;
-	/** Role of the node. */
-	Role?: NodeSpecRoleEnum;
-	/** Availability of the node. */
-	Availability?: NodeSpecAvailabilityEnum;
-	/** Labels of the node */
-	Labels?: Record<string, string>;
-	/** State of the node */
-	State?: NodeState;
-	/** For manager nodes, include the manager addr. */
-	ManagerAddr?: string;
-	/** Date and time at which the node was added to the swarm in [RFC 3339](https://www.ietf.org/rfc/rfc3339.txt) format with nano-seconds. */
-	CreatedAt?: string;
-	/** Date and time at which the node was last updated in [RFC 3339](https://www.ietf.org/rfc/rfc3339.txt) format with nano-seconds. */
-	UpdatedAt?: string;
-}
-
-export type ListSwarmNodesResponse = SwarmNodeListItem[];
-
-/** Swarm secret list item. */
-export interface SwarmSecretListItem {
-	ID?: string;
-	/** User-defined name of the secret. */
-	Name?: string;
-	/** Name of the secrets driver used to fetch the secret's value from an external secret store. */
-	Driver?: string;
-	/**
-	 * Templating driver, if applicable  Templating controls whether and how to evaluate the config payload as a template.
-	 * If no driver is set, no templating is used.
-	 */
-	Templating?: string;
-	/** Whether the secret is in use by any service */
-	InUse: boolean;
-	CreatedAt?: string;
-	UpdatedAt?: string;
-}
-
-export type ListSwarmSecretsResponse = SwarmSecretListItem[];
-
-export type ListSwarmServicesResponse = SwarmServiceListItem[];
-
-/**
- * Swarm stack list item.
- * Returned by `docker stack ls --format json`
- * 
- * https://docs.docker.com/reference/cli/docker/stack/ls/#format
- */
-export interface SwarmStackListItem {
-	/** Swarm stack name. */
-	Name?: string;
-	/**
-	 * Swarm stack state.
-	 * - Healthy if all associated tasks match their desired state
-	 * - Unhealthy otherwise
-	 * 
-	 * Not included in docker cli return, computed by Komodo
-	 */
-	State?: SwarmState;
-	/** Number of services which are part of the stack */
-	Services?: string;
-	/** The stack orchestrator */
-	Orchestrator?: string;
-	/** The stack namespace */
-	Namespace?: string;
-}
-
-export type ListSwarmStacksResponse = SwarmStackListItem[];
-
-export type ListSwarmTasksResponse = SwarmTaskListItem[];
-
-export interface SwarmListItemInfo {
-	/** Servers part of the swarm */
-	server_ids: string[];
-	/** The Swarm state */
-	state: SwarmState;
-	/**
-	 * If there is an error reaching
-	 * Swarm, message will be given here.
-	 */
-	err?: _Serror;
-}
-
-export type SwarmListItem = ResourceListItem<SwarmListItemInfo>;
-
-export type ListSwarmsResponse = SwarmListItem[];
-
 /** Information about a process on the system. */
 export interface SystemProcess {
 	/** The process PID */
@@ -5986,13 +3588,6 @@ export type TerminalTarget =
 	| { type: "Container", params: {
 	server: string;
 	container: string;
-}}
-	| { type: "Stack", params: {
-	stack: string;
-	service?: string;
-}}
-	| { type: "Deployment", params: {
-	deployment: string;
 }};
 
 /**
@@ -6005,7 +3600,7 @@ export interface Terminal {
 	/** The target resource of the Terminal. */
 	target: TerminalTarget;
 	/**
-	 * The name of the target resource (Server / Stack / Deployment).
+	 * The name of the target resource (a Server).
 	 * Resolved by Core when listing all terminals for a user.
 	 */
 	target_name?: string;
@@ -6069,12 +3664,6 @@ export type RepoQuery = ResourceQuery<RepoQuerySpecifics>;
 
 export type SearchContainerLogResponse = Log;
 
-export type SearchDeploymentLogResponse = Log;
-
-export type SearchStackLogResponse = Log;
-
-export type SearchSwarmServiceLogResponse = Log;
-
 export interface ServerQuerySpecifics {
 	/**
 	 * Query only for Servers matching these states.
@@ -6087,44 +3676,6 @@ export interface ServerQuerySpecifics {
 export type ServerQuery = ResourceQuery<ServerQuerySpecifics>;
 
 export type SetLastSeenUpdateResponse = NoData;
-
-export interface StackQuerySpecifics {
-	/**
-	 * Query only for Stacks on these Servers.
-	 * If empty, does not filter by Server.
-	 * Only accepts Server id (not name).
-	 */
-	server_ids?: string[];
-	/**
-	 * Query only for Stacks on these Swarms.
-	 * If empty, does not filter by Swarm.
-	 * Only accepts Swarm id (not name).
-	 */
-	swarm_ids?: string[];
-	/**
-	 * Query only for Stacks with these linked repos.
-	 * Only accepts Repo id (not name).
-	 */
-	linked_repos?: string[];
-	/** Filter syncs by their repo. */
-	repos?: string[];
-	/** Query only for Stack with available image updates. */
-	update_available?: boolean;
-	/**
-	 * Query only for Stacks matching these states.
-	 * If empty, does not filter by state.
-	 */
-	states?: StackState[];
-}
-
-export type StackQuery = ResourceQuery<StackQuerySpecifics>;
-
-export interface SwarmQuerySpecifics {
-	/** Filter swarms by server ids. */
-	servers: string[];
-}
-
-export type SwarmQuery = ResourceQuery<SwarmQuerySpecifics>;
 
 /** The updated api key, without its secret. */
 export type UpdateApiKeyResponse = ApiKey;
@@ -6164,8 +3715,6 @@ export type _PartialBuildConfig = Partial<BuildConfig>;
 
 export type _PartialBuilderConfig = Partial<BuilderConfig>;
 
-export type _PartialDeploymentConfig = Partial<DeploymentConfig>;
-
 export type _PartialGitProviderAccount = Partial<GitProviderAccount>;
 
 export type _PartialImageRegistryAccount = Partial<ImageRegistryAccount>;
@@ -6175,10 +3724,6 @@ export type _PartialRepoConfig = Partial<RepoConfig>;
 export type _PartialServerBuilderConfig = Partial<ServerBuilderConfig>;
 
 export type _PartialServerConfig = Partial<ServerConfig>;
-
-export type _PartialStackConfig = Partial<StackConfig>;
-
-export type _PartialSwarmConfig = Partial<SwarmConfig>;
 
 export type _PartialTag = Partial<Tag>;
 
@@ -6291,79 +3836,6 @@ export interface BatchBuildRepo {
 	tags?: string[];
 }
 
-/** Checks for newer image than what is deployed. Response: [BatchCheckDeploymentForUpdateResponse] */
-export interface BatchCheckDeploymentForUpdate {
-	/**
-	 * Id or name or wildcard pattern or regex.
-	 * Supports multiline and comma delineated combinations of the above.
-	 * 
-	 * Example:
-	 * ```text
-	 * # match all foo-* deployments
-	 * foo-*
-	 * # add some more
-	 * extra-deployment-1, extra-deployment-2
-	 * ```
-	 */
-	pattern: string;
-	/**
-	 * Filter matches by tag.
-	 * If empty, skips tag filtering.
-	 */
-	tags?: string[];
-	/**
-	 * Normally resources with 'auto_update' will be
-	 * redeployed immediately if updates are found.
-	 * With this enabled, convert this into an UpdateAvailable alert.
-	 */
-	skip_auto_update?: boolean;
-	/**
-	 * If check triggers auto deploy,
-	 * whether this call should wait on the auto deploy,
-	 * or run it in the background.
-	 */
-	wait_for_auto_update?: boolean;
-}
-
-/** Checks for new images. Response: [BatchCheckStackForUpdateResponse] */
-export interface BatchCheckStackForUpdate {
-	/**
-	 * Id or name or wildcard pattern or regex.
-	 * Supports multiline and comma delineated combinations of the above.
-	 * 
-	 * Example:
-	 * ```text
-	 * # match all foo-* stacks
-	 * foo-*
-	 * # add some more
-	 * extra-stack-1, extra-stack-2
-	 * ```
-	 */
-	pattern: string;
-	/**
-	 * Filter matches by tag.
-	 * If empty, skips tag filtering.
-	 */
-	tags?: string[];
-	/**
-	 * Normally resources with 'auto_update' will be
-	 * redeployed immediately if updates are found.
-	 * With this enabled, convert this into an UpdateAvailable alert.
-	 */
-	skip_auto_update?: boolean;
-	/**
-	 * If check triggers auto deploy,
-	 * whether this call should wait on the auto deploy,
-	 * or run it in the background.
-	 */
-	wait_for_auto_update?: boolean;
-	/**
-	 * Usually will refresh the stack cache before checking for updates.
-	 * Skip with this option.
-	 */
-	skip_cache_refresh?: boolean;
-}
-
 /** Clones multiple Repos in parallel that match pattern. Response: [BatchExecutionResponse]. */
 export interface BatchCloneRepo {
 	/**
@@ -6395,146 +3867,6 @@ export interface BatchDeleteAllTerminals {
 	query?: ServerQuery;
 }
 
-/** Deploys multiple Deployments in parallel that match pattern. Response: [BatchExecutionResponse]. */
-export interface BatchDeploy {
-	/**
-	 * Id or name or wildcard pattern or regex.
-	 * Supports multiline and comma delineated combinations of the above.
-	 * 
-	 * Example:
-	 * ```text
-	 * # match all foo-* deployments
-	 * foo-*
-	 * # add some more
-	 * extra-deployment-1, extra-deployment-2
-	 * ```
-	 */
-	pattern: string;
-	/**
-	 * Filter matches by tag.
-	 * If empty, skips tag filtering.
-	 */
-	tags?: string[];
-}
-
-/** Deploys multiple Stacks in parallel that match pattern. Response: [BatchExecutionResponse]. */
-export interface BatchDeployStack {
-	/**
-	 * Id or name or wildcard pattern or regex.
-	 * Supports multiline and comma delineated combinations of the above.
-	 * 
-	 * Example:
-	 * ```text
-	 * # match all foo-* stacks
-	 * foo-*
-	 * # add some more
-	 * extra-stack-1, extra-stack-2
-	 * ```
-	 */
-	pattern: string;
-	/**
-	 * Filter matches by tag.
-	 * If empty, skips tag filtering.
-	 */
-	tags?: string[];
-	/**
-	 * Override the Stack's `auto_pull` for this run only.
-	 * If null, the Stack config is used.
-	 */
-	auto_pull?: boolean;
-	/**
-	 * Override the Stack's `force_recreate` for this run only.
-	 * If null, the Stack config is used.
-	 */
-	force_recreate?: boolean;
-	/**
-	 * Override the Stack's `destroy_before_deploy` for this run only.
-	 * If null, the Stack config is used.
-	 */
-	destroy_before_deploy?: boolean;
-}
-
-/** Deploys multiple Stacks if changed in parallel that match pattern. Response: [BatchExecutionResponse]. */
-export interface BatchDeployStackIfChanged {
-	/**
-	 * Id or name or wildcard pattern or regex.
-	 * Supports multiline and comma delineated combinations of the above.
-	 * 
-	 * Example:
-	 * ```text
-	 * # match all foo-* stacks
-	 * foo-*
-	 * # add some more
-	 * extra-stack-1, extra-stack-2
-	 * ```
-	 */
-	pattern: string;
-	/**
-	 * Filter matches by tag.
-	 * If empty, skips tag filtering.
-	 */
-	tags?: string[];
-	/**
-	 * Override the Stack's `auto_pull` for this run only.
-	 * If null, the Stack config is used.
-	 */
-	auto_pull?: boolean;
-	/**
-	 * Override the Stack's `force_recreate` for this run only.
-	 * If null, the Stack config is used.
-	 */
-	force_recreate?: boolean;
-	/**
-	 * Override the Stack's `destroy_before_deploy` for this run only.
-	 * If null, the Stack config is used.
-	 */
-	destroy_before_deploy?: boolean;
-}
-
-/** Destroys multiple Deployments in parallel that match pattern. Response: [BatchExecutionResponse]. */
-export interface BatchDestroyDeployment {
-	/**
-	 * Id or name or wildcard pattern or regex.
-	 * Supports multiline and comma delineated combinations of the above.
-	 * 
-	 * Example:
-	 * ```text
-	 * # match all foo-* deployments
-	 * foo-*
-	 * # add some more
-	 * extra-deployment-1, extra-deployment-2
-	 * ```
-	 */
-	pattern: string;
-	/**
-	 * Filter matches by tag.
-	 * If empty, skips tag filtering.
-	 */
-	tags?: string[];
-}
-
-/** Destroys multiple Stacks in parallel that match pattern. Response: [BatchExecutionResponse]. */
-export interface BatchDestroyStack {
-	/**
-	 * Id or name or wildcard pattern or regex.
-	 * Supports multiline and comma delineated combinations of the above.
-	 * 
-	 * Example:
-	 * ```text
-	 * # match all foo-* stacks
-	 * foo-*
-	 * # add some more
-	 * extra-stack-1, extra-stack-2
-	 * ```
-	 */
-	pattern: string;
-	/**
-	 * Filter matches by tag.
-	 * If empty, skips tag filtering.
-	 */
-	tags?: string[];
-}
-
 export interface BatchExecutionResponseItemErr {
 	name: string;
 	error: _Serror;
@@ -6552,28 +3884,6 @@ export interface BatchPullRepo {
 	 * foo-*
 	 * # add some more
 	 * extra-repo-1, extra-repo-2
-	 * ```
-	 */
-	pattern: string;
-	/**
-	 * Filter matches by tag.
-	 * If empty, skips tag filtering.
-	 */
-	tags?: string[];
-}
-
-/** Pulls multiple Stacks in parallel that match pattern. Response: [BatchExecutionResponse]. */
-export interface BatchPullStack {
-	/**
-	 * Id or name or wildcard pattern or regex.
-	 * Supports multiline and comma delineated combinations of the above.
-	 * 
-	 * Example:
-	 * ```text
-	 * # match all foo-* stacks
-	 * foo-*
-	 * # add some more
-	 * extra-stack-1, extra-stack-2
 	 * ```
 	 */
 	pattern: string;
@@ -6641,29 +3951,6 @@ export interface CancelBuild {
 }
 
 /**
- * Cancels the deploy of the target Deployment ([Deploy]).
- * Only does anything if the Deployment is `deploying` when called.
- * Response: [Update]
- * 
- * The step the deploy is on is stopped: its processes get `SIGTERM`,
- * and `SIGKILL` after 10 seconds if they still run. The steps after
- * it don't run. What it did until then stays as it
- * is: a deploy cancelled during the image pull leaves the running
- * container as it is, one cancelled while that container is stopped
- * and removed leaves the Deployment without a running one. The
- * deploy's Update shows the steps which ran.
- * 
- * The Update of the cancel completes once the deploy is over (the
- * Deployment can be deployed again), successful when it stopped the
- * deploy. Needs Periphery v2.4.0 or newer on the Server: with an
- * older one the cancel fails, and the deploy goes on.
- */
-export interface CancelDeploy {
-	/** Name or id */
-	deployment: string;
-}
-
-/**
  * Cancels the target repo build.
  * Only does anything if the repo build is `building` when called.
  * Response: [Update]
@@ -6671,88 +3958,6 @@ export interface CancelDeploy {
 export interface CancelRepoBuild {
 	/** Can be id or name */
 	repo: string;
-}
-
-/**
- * Cancels the deploy of the target stack
- * ([DeployStack] / [DeployStackIfChanged]).
- * Only does anything if the stack is `deploying` when called.
- * Response: [Update]
- * 
- * The step the deploy is on is stopped: its processes get `SIGTERM`,
- * and `SIGKILL` after 10 seconds if they still run. The steps after
- * it don't run. Nothing is rolled back:
- * - Cancelled during the pre deploy command, `docker compose build`
- * or `pull`, the running services are left as they are.
- * - Cancelled during `docker compose up`, services can be left
- * down. Compose replaces the changed services one by one (stops
- * and removes each old container) before it starts them: one it
- * created or replaced but did not start yet is left with a new
- * container which does not run, the one it was replacing with its
- * old container stopped, and one it did not get to keeps its old
- * container. Compose leaves the new container of the one it was
- * replacing under a temporary name (`<id>_<container name>`),
- * which the deploy removes, so that the next deploy brings the
- * service up under its own name. With `destroy_before_deploy`,
- * the services are down already when `docker compose up` starts.
- * - Cancelled during the post deploy command, the services run the
- * new version and are recorded as deployed. The deploy still ends
- * as cancelled.
- * - In Swarm mode, cancelled while the old stack is removed (with
- * `destroy_before_deploy`, or when the project name changed), the
- * stack is left removed.
- * 
- * The deploy's Update shows the steps which ran.
- * 
- * The Update of the cancel completes once the deploy is over (the
- * stack can be deployed again), successful when it stopped the
- * deploy. Needs Periphery v2.4.0 or newer on the Server: with an
- * older one the cancel fails, and the deploy goes on.
- */
-export interface CancelStackDeploy {
-	/** Id or name */
-	stack: string;
-}
-
-/** Checks for newer image than what is deployed. Response: [CheckDeploymentForUpdateResponse] */
-export interface CheckDeploymentForUpdate {
-	/** Name or id */
-	deployment: string;
-	/**
-	 * Normally resources with 'auto_update' will be
-	 * redeployed immediately if updates are found.
-	 * With this enabled, convert this into an UpdateAvailable alert.
-	 */
-	skip_auto_update?: boolean;
-	/**
-	 * If check triggers auto deploy,
-	 * whether this call should wait on the auto deploy,
-	 * or run it in the background.
-	 */
-	wait_for_auto_update?: boolean;
-}
-
-/** Checks for new images. Response: [CheckStackForUpdateResponse] */
-export interface CheckStackForUpdate {
-	/** Name or id */
-	stack: string;
-	/**
-	 * Normally resources with 'auto_update' will be
-	 * redeployed immediately if updates are found.
-	 * With this enabled, convert this into an UpdateAvailable alert.
-	 */
-	skip_auto_update?: boolean;
-	/**
-	 * If check triggers auto deploy,
-	 * whether this call should wait on the auto deploy,
-	 * or run it in the background.
-	 */
-	wait_for_auto_update?: boolean;
-	/**
-	 * Usually will refresh the stack cache before checking for updates.
-	 * Skip with this option.
-	 */
-	skip_cache_refresh?: boolean;
 }
 
 /** Names an item of a scan. */
@@ -7079,13 +4284,6 @@ export interface ContainerStorageStats {
 	write_size_bytes?: U64;
 }
 
-export interface Conversion {
-	/** reference on the server. */
-	local: string;
-	/** reference in the container. */
-	container: string;
-}
-
 /**
  * Creates a new alerter with given `name` and the configuration
  * of the alerter at the given `id`. Response: [Alerter].
@@ -7120,17 +4318,6 @@ export interface CopyBuilder {
 }
 
 /**
- * Creates a new deployment with given `name` and the configuration
- * of the deployment at the given `id`. Response: [Deployment]
- */
-export interface CopyDeployment {
-	/** The name of the new deployment. */
-	name: string;
-	/** The id of the deployment to copy. */
-	id: string;
-}
-
-/**
  * Creates a new repo with given `name` and the configuration
  * of the repo at the given `id`. Response: [Repo].
  */
@@ -7159,28 +4346,6 @@ export interface CopyServer {
 	 * (`409`).
 	 */
 	public_key?: string;
-}
-
-/**
- * Creates a new stack with given `name` and the configuration
- * of the stack at the given `id`. Response: [Stack].
- */
-export interface CopyStack {
-	/** The name of the new stack. */
-	name: string;
-	/** The id of the stack to copy. */
-	id: string;
-}
-
-/**
- * Creates a new Swarm with given `name` and the configuration
- * of the Swarm at the given `id`. Response: [Swarm].
- */
-export interface CopySwarm {
-	/** The name of the new swarm. */
-	name: string;
-	/** The id of the swarm to copy. */
-	id: string;
 }
 
 /** Create an alerter. Response: [Alerter]. */
@@ -7233,29 +4398,6 @@ export interface CreateBuilder {
 	name: string;
 	/** Optional partial config to initialize the builder with. */
 	config?: PartialBuilderConfig;
-}
-
-/** Create a deployment. Response: [Deployment]. */
-export interface CreateDeployment {
-	/** The name given to newly created deployment. */
-	name: string;
-	/** Optional partial config to initialize the deployment with. */
-	config?: _PartialDeploymentConfig;
-}
-
-/**
- * Create a Deployment from an existing container. Response: [Deployment].
- * 
- * Needs the Inspect and Attach permissions on the Server. The
- * container is copied as the user can inspect it: for users without
- * Write on the Server (admins aside), every secret Komodo knows is
- * copied as its `<NAME>`.
- */
-export interface CreateDeploymentFromContainer {
-	/** The name or id of the existing container. */
-	name: string;
-	/** The server id or name on which container exists. */
-	server: string;
 }
 
 /**
@@ -7436,67 +4578,6 @@ export interface CreateSigningKeyForServiceUser {
 	public_key?: string;
 }
 
-/** Create a stack. Response: [Stack]. */
-export interface CreateStack {
-	/** The name given to newly created stack. */
-	name: string;
-	/** Optional partial config to initialize the stack with. */
-	config?: _PartialStackConfig;
-}
-
-/** Create a Swarm. Response: [Swarm]. */
-export interface CreateSwarm {
-	/** The name given to newly created swarm. */
-	name: string;
-	/** Optional partial config to initialize the swarm with. */
-	config?: _PartialSwarmConfig;
-}
-
-/**
- * `docker config create [OPTIONS] CONFIG file|-`
- * 
- * https://docs.docker.com/reference/cli/docker/config/create/
- */
-export interface CreateSwarmConfig {
-	/** Name or id */
-	swarm: string;
-	/** The name of the config to create */
-	name: string;
-	/**
-	 * The data to store in the config, exactly as given: nothing is
-	 * trimmed or added, eg. no trailing newline. Cannot be empty.
-	 */
-	data: string;
-	/** Docker labels to give the config */
-	labels?: string[];
-	/** Optional custom template driver */
-	template_driver?: string;
-}
-
-/**
- * `docker secret create [OPTIONS] SECRET [file|-]`
- * 
- * https://docs.docker.com/reference/cli/docker/secret/create/
- */
-export interface CreateSwarmSecret {
-	/** Name or id */
-	swarm: string;
-	/** The name of the secret to create */
-	name: string;
-	/**
-	 * The data to store in the secret, exactly as given: nothing is
-	 * trimmed or added, eg. no trailing newline. Must be empty with a
-	 * `driver`, and cannot be empty without one.
-	 */
-	data: string;
-	/** Optional custom secret driver, which provides the value. */
-	driver?: string;
-	/** Docker labels to give the secret */
-	labels?: string[];
-	/** Optional custom template driver */
-	template_driver?: string;
-}
-
 /** Create a tag. Response: [Tag]. */
 export interface CreateTag {
 	/** The name of the tag. */
@@ -7532,7 +4613,7 @@ export interface CreateTerminal {
 	 * 
 	 * Default
 	 * - Server: ignored
-	 * - Container / Stack / Deployment: `exec`
+	 * - Container: `exec`
 	 */
 	mode?: ContainerTerminalMode;
 	/** Default: `Never` */
@@ -7604,18 +4685,6 @@ export interface DeleteBuild {
  */
 export interface DeleteBuilder {
 	/** The id or name of the builder to delete. */
-	id: string;
-}
-
-/**
- * Deletes the deployment at the given id, and returns the deleted deployment.
- * Response: [Deployment].
- * 
- * Note. If the associated container is running, it will be deleted as part of
- * the deployment clean up.
- */
-export interface DeleteDeployment {
-	/** The id or name of the deployment to delete. */
 	id: string;
 }
 
@@ -7700,24 +4769,6 @@ export interface DeleteSigningKeyForServiceUser {
 }
 
 /**
- * Deletes the stack at the given id, and returns the deleted stack.
- * Response: [Stack]
- */
-export interface DeleteStack {
-	/** The id or name of the stack to delete. */
-	id: string;
-}
-
-/**
- * Deletes the Swarm at the given id, and returns the deleted Swarm.
- * Response: [Swarm]
- */
-export interface DeleteSwarm {
-	/** The id or name of the swarm to delete. */
-	id: string;
-}
-
-/**
  * Delete a tag, and return the deleted tag. Response: [Tag].
  * 
  * Note. Will also remove this tag from all attached resources.
@@ -7732,7 +4783,7 @@ export interface DeleteTag {
  * Response: [NoData]
  */
 export interface DeleteTerminal {
-	/** Server / Container / Stack / Deployment */
+	/** Server / Container */
 	target: TerminalTarget;
 	/** The name of the Terminal to delete. */
 	terminal: string;
@@ -7773,92 +4824,11 @@ export interface DeleteVolume {
 	name: string;
 }
 
-/**
- * Deploys the container / swarm service for the target Deployment. Response: [Update].
- * 
- * For Server based Deployments (just a container):
- * 1. Pulls the image onto the target server.
- * 2. If the container is already running,
- * it will be stopped and removed using `docker container rm ${container_name}`.
- * 3. The container will be run using `docker run {...params}`,
- * where params are determined by the deployment's configuration.
- */
-export interface Deploy {
-	/** Name or id */
-	deployment: string;
-	/**
-	 * Override the default termination signal specified in the deployment.
-	 * Only used when deployment needs to be taken down before redeploy.
-	 */
-	stop_signal?: TerminationSignal;
-	/**
-	 * Override the default termination max time.
-	 * Only used when deployment needs to be taken down before redeploy.
-	 */
-	stop_time?: number;
-}
-
-/** Deploys the target stack. `docker compose up`. Response: [Update] */
-export interface DeployStack {
-	/** Id or name */
-	stack: string;
-	/**
-	 * Filter to only deploy specific services.
-	 * If empty, will deploy all services.
-	 * 
-	 * Note. For Swarm mode Stacks, this field is not supported and will be ignored.
-	 */
-	services?: string[];
-	/**
-	 * Override the default termination max time.
-	 * Only used if the stack needs to be taken down first.
-	 */
-	stop_time?: number;
-	/**
-	 * Override the Stack's `auto_pull` for this run only.
-	 * If null, the Stack config is used.
-	 */
-	auto_pull?: boolean;
-	/**
-	 * Override the Stack's `force_recreate` for this run only.
-	 * If null, the Stack config is used.
-	 */
-	force_recreate?: boolean;
-	/**
-	 * Override the Stack's `destroy_before_deploy` for this run only.
-	 * If null, the Stack config is used.
-	 */
-	destroy_before_deploy?: boolean;
-}
-
-/**
- * Checks deployed contents vs latest contents,
- * and only if any changes found
- * will `docker compose up`. Response: [Update]
- */
-export interface DeployStackIfChanged {
-	/** Id or name */
-	stack: string;
-	/**
-	 * Override the default termination max time.
-	 * Only used if the stack needs to be taken down first.
-	 */
-	stop_time?: number;
-	/**
-	 * Override the Stack's `auto_pull` for this run only.
-	 * If null, the Stack config is used.
-	 */
-	auto_pull?: boolean;
-	/**
-	 * Override the Stack's `force_recreate` for this run only.
-	 * If null, the Stack config is used.
-	 */
-	force_recreate?: boolean;
-	/**
-	 * Override the Stack's `destroy_before_deploy` for this run only.
-	 * If null, the Stack config is used.
-	 */
-	destroy_before_deploy?: boolean;
+export enum TerminationSignal {
+	SigHup = "SIGHUP",
+	SigInt = "SIGINT",
+	SigQuit = "SIGQUIT",
+	SigTerm = "SIGTERM",
 }
 
 /**
@@ -7876,36 +4846,6 @@ export interface DestroyContainer {
 	signal?: TerminationSignal;
 	/** Override the default termination max time. */
 	time?: number;
-}
-
-/**
- * Stops and destroys the container for the target deployment.
- * Reponse: [Update].
- * 
- * 1. The container is stopped and removed using `docker container rm ${container_name}`.
- */
-export interface DestroyDeployment {
-	/** Name or id. */
-	deployment: string;
-	/** Override the default termination signal specified in the deployment. */
-	signal?: TerminationSignal;
-	/** Override the default termination max time. */
-	time?: number;
-}
-
-/** Destoys the target stack. `docker compose down`. Response: [Update] */
-export interface DestroyStack {
-	/** Id or name */
-	stack: string;
-	/**
-	 * Filter to only destroy specific services.
-	 * If empty, will destroy all services.
-	 */
-	services?: string[];
-	/** Pass `--remove-orphans` */
-	remove_orphans?: boolean;
-	/** Override the default termination max time. */
-	stop_time?: number;
 }
 
 /** Configuration for a Discord alerter. */
@@ -7961,6 +4901,13 @@ export interface ExecuteTerminalBody {
 	 * for when the terminal doesn't already exist.
 	 */
 	init?: InitTerminal;
+}
+
+export interface FileContents {
+	/** The path to the file */
+	path: string;
+	/** The contents of the file */
+	contents: string;
 }
 
 /**
@@ -8207,93 +5154,6 @@ export interface GetCoreInfoResponse {
 	default_pagination_limit: U64;
 }
 
-/** Get a specific deployment by name or id. Response: [Deployment]. */
-export interface GetDeployment {
-	/** Id or name */
-	deployment: string;
-}
-
-/**
- * Get current action state for the deployment.
- * Response: [DeploymentActionState].
- */
-export interface GetDeploymentActionState {
-	/** Id or name */
-	deployment: string;
-}
-
-/**
- * Get the container, including image / status, of the target deployment.
- * Response: [GetDeploymentContainerResponse].
- * 
- * Note. This does not hit the server directly. The status comes from an
- * in memory cache on the core, which hits the server periodically
- * to keep it up to date.
- */
-export interface GetDeploymentContainer {
-	/** Id or name */
-	deployment: string;
-}
-
-/** Response for [GetDeploymentContainer]. */
-export interface GetDeploymentContainerResponse {
-	state: DeploymentState;
-	container?: ContainerListItem;
-}
-
-/**
- * Get the deployment log's tail, split by stdout/stderr.
- * Response: [Log].
- * 
- * Note. This call will hit the underlying server directly for most up to date log.
- */
-export interface GetDeploymentLog {
-	/** Id or name */
-	deployment: string;
-	/**
-	 * The number of lines of the log tail to include.
-	 * Default: 100.
-	 * Max: 5000.
-	 */
-	tail: U64;
-	/** Enable `--timestamps` */
-	timestamps?: boolean;
-}
-
-/**
- * Get the deployment container's stats using `docker stats`.
- * Response: [GetDeploymentStatsResponse].
- * 
- * Note. This call will hit the underlying server directly for most up to date stats.
- */
-export interface GetDeploymentStats {
-	/** Id or name */
-	deployment: string;
-}
-
-/**
- * Gets a summary of data relating to all deployments.
- * Response: [GetDeploymentsSummaryResponse].
- */
-export interface GetDeploymentsSummary {
-}
-
-/** Response for [GetDeploymentsSummary]. */
-export interface GetDeploymentsSummaryResponse {
-	/** The total number of Deployments */
-	total: I64;
-	/** The number of Deployments with Running state */
-	running: I64;
-	/** The number of Deployments with Stopped or Paused state */
-	stopped: I64;
-	/** The number of Deployments with NotDeployed state */
-	not_deployed: I64;
-	/** The number of Deployments with Restarting or Dead or Created (other) state */
-	unhealthy: I64;
-	/** The number of Deployments with Unknown state */
-	unknown: I64;
-}
-
 /**
  * Get a specific git provider account.
  * Response: [GetGitProviderAccountResponse].
@@ -8455,19 +5315,6 @@ export interface GetReposSummaryResponse {
 	unknown: number;
 }
 
-/** Find the attached resource for a container. Either Deployment or Stack. Response: [GetResourceMatchingContainerResponse]. */
-export interface GetResourceMatchingContainer {
-	/** Id or name */
-	server: string;
-	/** The container name */
-	container: string;
-}
-
-/** Response for [GetResourceMatchingContainer]. Resource is either Deployment, Stack, or None. */
-export interface GetResourceMatchingContainerResponse {
-	resource?: ResourceTarget;
-}
-
 /** Get a specific server. Response: [Server]. */
 export interface GetServer {
 	/** Id or name */
@@ -8481,10 +5328,9 @@ export interface GetServerActionState {
 }
 
 /**
- * Counts the Stacks, Deployments and Repos on each of the given
- * Servers (their `server_id`), of those the user can read: what
- * `ListStacks`, `ListDeployments` and `ListRepos` list for the
- * Server (`server_ids`), without listing them.
+ * Counts the Repos on each of the given Servers (their `server_id`),
+ * of those the user can read: what `ListRepos` lists for the Server
+ * (`server_ids`), without listing them.
  * Response: [GetServerResourceCountsResponse].
  */
 export interface GetServerResourceCounts {
@@ -8523,132 +5369,6 @@ export interface GetServersSummaryResponse {
 	unhealthy: I64;
 	/** The number of disabled servers. */
 	disabled: I64;
-}
-
-/**
- * Get a specific stack. Response: [Stack].
- * 
- * The cached file contents on `info` (`deployed_contents`,
- * `deployed_config`, `remote_contents`, `remote_errors`) are a
- * permission outcome: as they are for admins and users with Write
- * on the Stack, masked for users with only the Inspect permission
- * (the secrets Komodo knows replaced by their `<NAME>`, so not to be
- * written back as they are), and null for everyone else.
- */
-export interface GetStack {
-	/** Id or name */
-	stack: string;
-}
-
-/** Get current action state for the stack. Response: [StackActionState]. */
-export interface GetStackActionState {
-	/** Id or name */
-	stack: string;
-}
-
-/**
- * Get a stack's logs. Filter down included services. Response: [GetStackLogResponse].
- * 
- * Note. This call will hit the underlying server directly for most up to date log.
- */
-export interface GetStackLog {
-	/** Id or name */
-	stack: string;
-	/**
-	 * Filter the logs to only ones from specific services.
-	 * If empty, will include logs from all services.
-	 */
-	services: string[];
-	/**
-	 * The number of lines of the log tail to include.
-	 * Default: 100.
-	 * Max: 5000.
-	 */
-	tail: U64;
-	/** Enable `--timestamps` */
-	timestamps?: boolean;
-}
-
-/**
- * Gets a summary of data relating to all syncs.
- * Response: [GetStacksSummaryResponse].
- */
-export interface GetStacksSummary {
-}
-
-/** Response for [GetStacksSummary] */
-export interface GetStacksSummaryResponse {
-	/** The total number of stacks */
-	total: number;
-	/** The number of stacks with Running state. */
-	running: number;
-	/** The number of stacks with Stopped or Paused state. */
-	stopped: number;
-	/** The number of stacks with Down state. */
-	down: number;
-	/** The number of stacks with Unhealthy or Restarting or Dead or Created or Removing state. */
-	unhealthy: number;
-	/** The number of stacks with Unknown state. */
-	unknown: number;
-}
-
-/** Get a specific swarm. Response: [Swarm]. */
-export interface GetSwarm {
-	/** Id or name */
-	swarm: string;
-}
-
-/** Get current action state for the swarm. Response: [SwarmActionState]. */
-export interface GetSwarmActionState {
-	/** Id or name */
-	swarm: string;
-}
-
-/**
- * Get a swarm service's logs. Response: [GetSwarmServiceLogResponse].
- * 
- * Note. This call will hit the underlying server directly for most up to date log.
- */
-export interface GetSwarmServiceLog {
-	/** Id or name */
-	swarm: string;
-	/** Select the swarm service to get logs for. */
-	service: string;
-	/**
-	 * The number of lines of the log tail to include.
-	 * Default: 100.
-	 * Max: 5000.
-	 */
-	tail: U64;
-	/** Enable `--timestamps` */
-	timestamps?: boolean;
-	/** Enable `--no-task-ids` */
-	no_task_ids?: boolean;
-	/** Enable `--no-resolve` */
-	no_resolve?: boolean;
-	/** Enable `--details` */
-	details?: boolean;
-}
-
-/**
- * Gets a summary of data relating to all swarms.
- * Response: [GetSwarmsSummaryResponse].
- */
-export interface GetSwarmsSummary {
-}
-
-/** Response for [GetSwarmsSummary] */
-export interface GetSwarmsSummaryResponse {
-	/** The total number of Swarms */
-	total: number;
-	/** The number of Swarms with Healthy state. */
-	healthy: number;
-	/** The number of Swarms with Unhealthy state */
-	unhealthy: number;
-	/** The number of Swarms with Down state */
-	down: number;
-	/** The number of Swarms with Unknown state */
-	unknown: number;
 }
 
 /**
@@ -8748,25 +5468,6 @@ export interface GetVersionResponse {
 }
 
 /**
- * **Admin only.** Trigger a global poll for image updates on Stacks and Deployments
- * with `poll_for_updates` or `auto_update` enabled.
- * Response: [Update].
- * 
- * 1. Run CheckStackForUpdate / CheckDeploymentForUpdate any Stacks / Deployments with `poll_for_updates` or `auto_update` enabled.
- * This will pick up any available updates.
- * 2. Redeploy Stacks / Deployments that have updates found and 'auto_update' enabled.
- * - Skip this using 'skip_auto_update', preferring to only alert even for 'auto_update' resources.
- */
-export interface GlobalAutoUpdate {
-	/**
-	 * Normally resources with 'auto_update' will be
-	 * redeployed immediately if updates are found.
-	 * With this enabled, convert this into an UpdateAvailable alert.
-	 */
-	skip_auto_update?: boolean;
-}
-
-/**
  * Inspect a container on the server. Response: [Container].
  * 
  * Needs the Inspect permission on the Server. The answer holds the
@@ -8784,44 +5485,6 @@ export interface InspectContainer {
 	server: string;
 	/** The container name */
 	container: string;
-}
-
-/**
- * Inspect the docker container associated with the Deployment.
- * Response: [Container].
- * 
- * Needs the Inspect permission on the Deployment. The answer holds the
- * environment as deployed, with the secrets interpolated: for users
- * without Write on the Deployment (admins aside), every secret Komodo
- * knows is masked as its `<NAME>` in every text of the answer
- * (environment, command, args, entrypoint, labels, healthcheck,
- * mounts), as in the Deployment's config. A keyword of the answer (eg. a
- * container state) stays as it is, also when a secret has the same
- * value: it is no secret. The Server's and the Swarm's own inspect
- * requests mask the same way, by Write on the Server / Swarm.
- */
-export interface InspectDeploymentContainer {
-	/** Id or name */
-	deployment: string;
-}
-
-/**
- * Inspect the swarm service associated with the Deployment.
- * Response: [SwarmService].
- * 
- * Needs the Inspect permission on the Deployment. The answer holds the
- * environment as deployed, with the secrets interpolated: for users
- * without Write on the Deployment (admins aside), every secret Komodo
- * knows is masked as its `<NAME>` in every text of the answer
- * (environment, command, args, entrypoint, labels, healthcheck,
- * mounts), as in the Deployment's config. A keyword of the answer (eg. a
- * container state) stays as it is, also when a secret has the same
- * value: it is no secret. The Server's and the Swarm's own inspect
- * requests mask the same way, by Write on the Server / Swarm.
- */
-export interface InspectDeploymentSwarmService {
-	/** Id or name */
-	deployment: string;
 }
 
 /**
@@ -8859,172 +5522,6 @@ export interface InspectNetwork {
 }
 
 /**
- * Inspect a docker container associated with a Stack.
- * Response: [Container].
- * 
- * Needs the Inspect permission on the Stack. The answer holds the
- * environment as deployed, with the secrets interpolated: for users
- * without Write on the Stack (admins aside), every secret Komodo
- * knows is masked as its `<NAME>` in every text of the answer
- * (environment, command, args, entrypoint, labels, healthcheck,
- * mounts), as in the Stack's config. A keyword of the answer (eg. a
- * container state) stays as it is, also when a secret has the same
- * value: it is no secret. The Server's and the Swarm's own inspect
- * requests mask the same way, by Write on the Server / Swarm.
- */
-export interface InspectStackContainer {
-	/** Id or name */
-	stack: string;
-	/** The service name to inspect */
-	service: string;
-}
-
-/**
- * Inspect swarm info associated with a Stack.
- * Response: [SwarmStack].
- * 
- * Needs the Inspect permission on the Stack. For users without
- * Write on the Stack (admins aside), every secret Komodo knows is
- * masked as its `<NAME>` in every text of the answer, as
- * `InspectStackSwarmService` masks it.
- */
-export interface InspectStackSwarmInfo {
-	/** Id or name */
-	stack: string;
-}
-
-/**
- * Inspect a swarm service associated with a Stack.
- * Response: [SwarmService].
- * 
- * Needs the Inspect permission on the Stack. The answer holds the
- * environment as deployed, with the secrets interpolated: for users
- * without Write on the Stack (admins aside), every secret Komodo
- * knows is masked as its `<NAME>` in every text of the answer
- * (environment, command, args, entrypoint, labels, healthcheck,
- * mounts), as in the Stack's config. A keyword of the answer (eg. a
- * container state) stays as it is, also when a secret has the same
- * value: it is no secret. The Server's and the Swarm's own inspect
- * requests mask the same way, by Write on the Server / Swarm.
- */
-export interface InspectStackSwarmService {
-	/** Id or name */
-	stack: string;
-	/** The service name to inspect */
-	service: string;
-}
-
-/**
- * Inspect information about the swarm.
- * Response: [SwarmInspectInfo].
- * 
- * Needs Read and the Inspect permission on the Swarm. The
- * `JoinTokens`, which let a machine join the swarm (as a manager
- * with the manager token), are only returned to admins and users
- * with Write on the Swarm: for everyone else they are null, which
- * says nothing about the swarm's tokens. For them, every secret
- * Komodo knows is also masked as its `<NAME>` in every text of the
- * answer.
- */
-export interface InspectSwarm {
-	/** Id or name */
-	swarm: string;
-}
-
-/**
- * Inspect a config on the target Swarm.
- * Response: [InspectSwarmConfigResponse].
- * 
- * Needs the Inspect permission on the Swarm. For users without
- * Write on the Swarm (admins aside), every secret Komodo knows is
- * masked as its `<NAME>` in every text of the answer
- * (its data and labels).
- */
-export interface InspectSwarmConfig {
-	/** Id or name */
-	swarm: string;
-	/** Swarm config ID or Name */
-	config: string;
-}
-
-/**
- * Inspect a Swarm node.
- * Response: [SwarmNode].
- * 
- * Needs the Inspect permission on the Swarm. For users without
- * Write on the Swarm (admins aside), every secret Komodo knows is
- * masked as its `<NAME>` in every text of the answer.
- */
-export interface InspectSwarmNode {
-	/** Id or name */
-	swarm: string;
-	/** Node id */
-	node: string;
-}
-
-/**
- * Inspect a Swarm secret.
- * Response: [SwarmSecret].
- * 
- * Needs the Inspect permission on the Swarm. For users without
- * Write on the Swarm (admins aside), every secret Komodo knows is
- * masked as its `<NAME>` in every text of the answer.
- */
-export interface InspectSwarmSecret {
-	/** Id or name */
-	swarm: string;
-	/** Secret id */
-	secret: string;
-}
-
-/**
- * Inspect a Swarm service.
- * Response: [SwarmService].
- * 
- * Needs the Inspect permission on the Swarm. For users without
- * Write on the Swarm (admins aside), every secret Komodo knows is
- * masked as its `<NAME>` in every text of the answer
- * (environment, command, args, labels, healthcheck, mounts).
- */
-export interface InspectSwarmService {
-	/** Id or name */
-	swarm: string;
-	/** Service id */
-	service: string;
-}
-
-/**
- * Inspect a stack on the target Swarm.
- * Response: [SwarmStackLists].
- * 
- * Needs the Inspect permission on the Swarm. For users without
- * Write on the Swarm (admins aside), every secret Komodo knows is
- * masked as its `<NAME>` in every text of the answer.
- */
-export interface InspectSwarmStack {
-	/** Id or name */
-	swarm: string;
-	/** Swarm stack name */
-	stack: string;
-}
-
-/**
- * Inspect a Swarm task.
- * Response: [SwarmTask].
- * 
- * Needs the Inspect permission on the Swarm. For users without
- * Write on the Swarm (admins aside), every secret Komodo knows is
- * masked as its `<NAME>` in every text of the answer
- * (environment, command, args, labels, healthcheck, mounts).
- */
-export interface InspectSwarmTask {
-	/** Id or name */
-	swarm: string;
-	/** Task id */
-	task: string;
-}
-
-/**
  * Inspect a container volume on the server. Response: [Volume].
  * 
  * Needs the Inspect permission on the Server. For users without
@@ -9052,73 +5549,18 @@ export interface LatestCommit {
  * Response: [ListActiveResourcesResponse].
  * 
  * Includes:
- * - Stacks: `Deploying`, `Restarting`, `Removing`
- * - Deployments: `Deploying`, `Restarting`, `Removing`
  * - Builds: `Building`
  * - Repos: `Cloning`, `Pulling`, `Building`
- * - In progress `GlobalAutoUpdate` updates (admins only)
  */
 export interface ListActiveResources {
 }
 
-/** Minimal representation of an action performed by Komodo. */
-export interface UpdateListItem {
-	/** The id of the update */
-	id: string;
-	/** Which operation was run */
-	operation: Operation;
-	/** The starting time of the operation */
-	start_ts: I64;
-	/** Whether the operation was successful */
-	success: boolean;
-	/** The username of the user performing update */
-	username: string;
-	/**
-	 * The user id that triggered the update.
-	 * 
-	 * Also can take these values for operations triggered automatically:
-	 * - `Procedure`: The operation was triggered as part of a procedure run (before v3)
-	 * - `Github`: The operation was triggered by a github webhook
-	 * - `Auto Redeploy`: The operation (always `Deploy`) was triggered by an attached build finishing.
-	 */
-	operator: string;
-	/** The target resource to which this update refers */
-	target: ResourceTarget;
-	/**
-	 * The name the target had, if it is of a removed type and its old
-	 * collection still has it.
-	 */
-	target_name?: string;
-	/**
-	 * The status of the update
-	 * - `Queued`
-	 * - `InProgress`
-	 * - `Complete`
-	 */
-	status: UpdateStatus;
-	/** Whether the run found nothing to do (see [Update::no_op]). */
-	no_op?: boolean;
-	/** An optional version on the update, ie build version or deployed version. */
-	version?: Version;
-	/** Some unstructured, operation specific data. Not for general usage. */
-	other_data?: string;
-}
-
 /** Response for [ListActiveResources]. */
 export interface ListActiveResourcesResponse {
-	/** Stacks which are `Deploying`, `Restarting`, or `Removing`. */
-	stacks: StackListItem[];
-	/** Deployments which are `Deploying`, `Restarting`, or `Removing`. */
-	deployments: DeploymentListItem[];
 	/** Builds which are `Building`. */
 	builds: BuildListItem[];
 	/** Repos which are `Cloning`, `Pulling`, or `Building`. */
 	repos: RepoListItem[];
-	/**
-	 * `GlobalAutoUpdate` updates which are `InProgress`.
-	 * Only populated for admins.
-	 */
-	global_auto_updates: UpdateListItem[];
 }
 
 export enum AlerterSortBy {
@@ -9281,40 +5723,6 @@ export interface ListAllImages {
 }
 
 /**
- * List all stack services part of the target stacks.
- * Response: [ListStackServicesResponse].
- */
-export interface ListAllStackServices {
-	/** Filter by stack name. */
-	stacks?: string[];
-	/** Filter stacks by tag. */
-	tags?: string[];
-	/**
-	 * Filter by service name.
-	 * Returned services have names which contain all terms.
-	 */
-	terms?: string[];
-	/** Filter by service state. */
-	state?: StackServiceState[];
-	/**
-	 * Retrieve more results by incrementing the page.
-	 * `page: 0` is default.
-	 */
-	page?: U64;
-	/**
-	 * Set the limit for number of services per-page.
-	 * If not provided, uses the Core config
-	 * `default_pagination_limit` (default: 50).
-	 * 
-	 * Passing `limit: 0` returns all results (unlimited).
-	 * 
-	 * Note: the page logic relies on this being consistent
-	 * across queries for more pages.
-	 */
-	limit?: U64;
-}
-
-/**
  * List the volumes of all servers. A server which can't be
  * reached is left out. Response: [ListAllVolumesResponse].
  */
@@ -9444,33 +5852,6 @@ export interface ListCommonBuildExtraArgs {
 }
 
 /**
- * Gets a list of existing values used as extra args across other deployments.
- * Useful to offer suggestions. Response: [ListCommonDeploymentExtraArgsResponse]
- */
-export interface ListCommonDeploymentExtraArgs {
-	/** optional structured query to filter deployments. */
-	query?: DeploymentQuery;
-}
-
-/**
- * Gets a list of existing values used as build extra args across other stacks.
- * Useful to offer suggestions. Response: [ListCommonStackBuildExtraArgsResponse]
- */
-export interface ListCommonStackBuildExtraArgs {
-	/** optional structured query to filter stacks. */
-	query?: StackQuery;
-}
-
-/**
- * Gets a list of existing values used as extra args across other stacks.
- * Useful to offer suggestions. Response: [ListCommonStackExtraArgsResponse]
- */
-export interface ListCommonStackExtraArgs {
-	/** optional structured query to filter stacks. */
-	query?: StackQuery;
-}
-
-/**
  * List all compose projects on the target server.
  * Response: [ListComposeProjectsResponse].
  */
@@ -9488,50 +5869,6 @@ export interface ListComposeProjects {
 export interface ListContainers {
 	/** Id or name */
 	server: string;
-}
-
-export enum DeploymentSortBy {
-	/** Sort by name. Default. */
-	Name = "Name",
-	/** Sort by image. */
-	Image = "Image",
-	/** Sort by host Server / Swarm name. */
-	Host = "Host",
-	/** Sort by state. */
-	State = "State",
-}
-
-/**
- * List deployments matching optional query.
- * Response: [ListDeploymentsResponse].
- */
-export interface ListDeployments {
-	/** optional structured query to filter deployments. */
-	query?: DeploymentQuery;
-	/**
-	 * Retrieve more results by incrementing the page.
-	 * `page: 0` is default.
-	 */
-	page?: U64;
-	/**
-	 * Set the limit for number of resources per-page.
-	 * If not provided, uses the Core config
-	 * `default_pagination_limit` (default: 50).
-	 * 
-	 * Passing `limit: 0` returns all results (unlimited).
-	 * 
-	 * Note: the page logic relies on this being consistent
-	 * across queries for more pages.
-	 */
-	limit?: U64;
-	/**
-	 * Sort the results by this field.
-	 * Defaults to Name. Non-Name sorts are applied in memory
-	 * after querying all matching resources.
-	 */
-	sort_by?: DeploymentSortBy;
-	/** Reverse the sort direction. */
-	sort_desc?: boolean;
 }
 
 /**
@@ -9616,31 +5953,6 @@ export interface ListFullBuilds {
 	limit?: U64;
 }
 
-/**
- * List deployments matching optional query.
- * Response: [ListFullDeploymentsResponse].
- */
-export interface ListFullDeployments {
-	/** optional structured query to filter deployments. */
-	query?: DeploymentQuery;
-	/**
-	 * Retrieve more results by incrementing the page.
-	 * `page: 0` is default.
-	 */
-	page?: U64;
-	/**
-	 * Set the limit for number of resources per-page.
-	 * If not provided, uses the Core config
-	 * `default_pagination_limit` (default: 50).
-	 * 
-	 * Passing `limit: 0` returns all results (unlimited).
-	 * 
-	 * Note: the page logic relies on this being consistent
-	 * across queries for more pages.
-	 */
-	limit?: U64;
-}
-
 /** List repos matching optional query. Response: [ListFullReposResponse]. */
 export interface ListFullRepos {
 	/** optional structured query to filter repos. */
@@ -9667,55 +5979,6 @@ export interface ListFullRepos {
 export interface ListFullServers {
 	/** optional structured query to filter servers. */
 	query?: ServerQuery;
-	/**
-	 * Retrieve more results by incrementing the page.
-	 * `page: 0` is default.
-	 */
-	page?: U64;
-	/**
-	 * Set the limit for number of resources per-page.
-	 * If not provided, uses the Core config
-	 * `default_pagination_limit` (default: 50).
-	 * 
-	 * Passing `limit: 0` returns all results (unlimited).
-	 * 
-	 * Note: the page logic relies on this being consistent
-	 * across queries for more pages.
-	 */
-	limit?: U64;
-}
-
-/**
- * List stacks matching optional query. Response: [ListFullStacksResponse].
- * 
- * As [GetStack], each one's cached file contents on `info`
- * depend on the user's permission on it.
- */
-export interface ListFullStacks {
-	/** optional structured query to filter stacks. */
-	query?: StackQuery;
-	/**
-	 * Retrieve more results by incrementing the page.
-	 * `page: 0` is default.
-	 */
-	page?: U64;
-	/**
-	 * Set the limit for number of resources per-page.
-	 * If not provided, uses the Core config
-	 * `default_pagination_limit` (default: 50).
-	 * 
-	 * Passing `limit: 0` returns all results (unlimited).
-	 * 
-	 * Note: the page logic relies on this being consistent
-	 * across queries for more pages.
-	 */
-	limit?: U64;
-}
-
-/** List Swarms matching optional query. Response: [ListFullSwarmsResponse]. */
-export interface ListFullSwarms {
-	/** optional structured query to filter swarms. */
-	query?: SwarmQuery;
 	/**
 	 * Retrieve more results by incrementing the page.
 	 * `page: 0` is default.
@@ -10087,155 +6350,6 @@ export interface ListSigningKeysForServiceUser {
 	user: string;
 }
 
-/** Lists a specific stacks services (the containers). Response: [ListStackServicesResponse]. */
-export interface ListStackServices {
-	/** Id or name */
-	stack: string;
-}
-
-export enum StackSortBy {
-	/** Sort by name. Default. */
-	Name = "Name",
-	/** Sort by source repo. */
-	Source = "Source",
-	/** Sort by host Server / Swarm name. */
-	Host = "Host",
-	/** Sort by state. */
-	State = "State",
-}
-
-/** List stacks matching optional query. Response: [ListStacksResponse]. */
-export interface ListStacks {
-	/** optional structured query to filter stacks. */
-	query?: StackQuery;
-	/**
-	 * Retrieve more results by incrementing the page.
-	 * `page: 0` is default.
-	 */
-	page?: U64;
-	/**
-	 * Set the limit for number of resources per-page.
-	 * If not provided, uses the Core config
-	 * `default_pagination_limit` (default: 50).
-	 * 
-	 * Passing `limit: 0` returns all results (unlimited).
-	 * 
-	 * Note: the page logic relies on this being consistent
-	 * across queries for more pages.
-	 */
-	limit?: U64;
-	/**
-	 * Sort the results by this field.
-	 * Defaults to Name. Non-Name sorts are applied in memory
-	 * after querying all matching resources.
-	 */
-	sort_by?: StackSortBy;
-	/** Reverse the sort direction. */
-	sort_desc?: boolean;
-}
-
-/**
- * List configs on the target Swarm.
- * Response: [ListSwarmConfigsResponse].
- */
-export interface ListSwarmConfigs {
-	/** Id or name */
-	swarm: string;
-}
-
-/**
- * List the networks on the swarm. Response: [ListSwarmNetworksResponse].
- * 
- * This only includes the overlay networks.
- * They will be the same across all nodes in the swarm.
- */
-export interface ListSwarmNetworks {
-	/** Id or name */
-	swarm: string;
-}
-
-/**
- * List nodes part of the target Swarm.
- * Response: [ListSwarmNodesResponse].
- */
-export interface ListSwarmNodes {
-	/** Id or name */
-	swarm: string;
-}
-
-/**
- * List secrets on the target Swarm.
- * Response: [ListSwarmSecretsResponse].
- */
-export interface ListSwarmSecrets {
-	/** Id or name */
-	swarm: string;
-}
-
-/**
- * List services on the target Swarm.
- * Response: [ListSwarmServicesResponse].
- */
-export interface ListSwarmServices {
-	/** Id or name */
-	swarm: string;
-}
-
-/**
- * List stacks on the target Swarm.
- * Response: [ListSwarmStacksResponse].
- */
-export interface ListSwarmStacks {
-	/** Id or name */
-	swarm: string;
-}
-
-/**
- * List tasks on the target Swarm.
- * Response: [ListSwarmTasksResponse].
- */
-export interface ListSwarmTasks {
-	/** Id or name */
-	swarm: string;
-}
-
-export enum SwarmSortBy {
-	/** Sort by name. Default. */
-	Name = "Name",
-	/** Sort by state. */
-	State = "State",
-}
-
-/** List Swarms matching optional query. Response: [ListSwarmsResponse]. */
-export interface ListSwarms {
-	/** Optional structured query to filter Swarms. */
-	query?: SwarmQuery;
-	/**
-	 * Retrieve more results by incrementing the page.
-	 * `page: 0` is default.
-	 */
-	page?: U64;
-	/**
-	 * Set the limit for number of resources per-page.
-	 * If not provided, uses the Core config
-	 * `default_pagination_limit` (default: 50).
-	 * 
-	 * Passing `limit: 0` returns all results (unlimited).
-	 * 
-	 * Note: the page logic relies on this being consistent
-	 * across queries for more pages.
-	 */
-	limit?: U64;
-	/**
-	 * Sort the results by this field.
-	 * Defaults to Name. Non-Name sorts are applied in memory
-	 * after querying all matching resources.
-	 */
-	sort_by?: SwarmSortBy;
-	/** Reverse the sort direction. */
-	sort_desc?: boolean;
-}
-
 /**
  * List the processes running on the target server.
  * Response: [ListSystemProcessesResponse].
@@ -10345,6 +6459,49 @@ export interface ListUpdates {
 	page?: number;
 }
 
+/** Minimal representation of an action performed by Komodo. */
+export interface UpdateListItem {
+	/** The id of the update */
+	id: string;
+	/** Which operation was run */
+	operation: Operation;
+	/** The starting time of the operation */
+	start_ts: I64;
+	/** Whether the operation was successful */
+	success: boolean;
+	/** The username of the user performing update */
+	username: string;
+	/**
+	 * The user id that triggered the update.
+	 * 
+	 * Also can take these values for operations triggered automatically:
+	 * - `Procedure`: The operation was triggered as part of a procedure run (before v3)
+	 * - `Github`: The operation was triggered by a github webhook
+	 * - `Auto Redeploy`: The operation (always `Deploy`) was triggered by an attached build finishing (before v3).
+	 */
+	operator: string;
+	/** The target resource to which this update refers */
+	target: ResourceTarget;
+	/**
+	 * The name the target had, if it is of a removed type and its old
+	 * collection still has it.
+	 */
+	target_name?: string;
+	/**
+	 * The status of the update
+	 * - `Queued`
+	 * - `InProgress`
+	 * - `Complete`
+	 */
+	status: UpdateStatus;
+	/** Whether the run found nothing to do (see [Update::no_op]). */
+	no_op?: boolean;
+	/** An optional version on the update, ie build version or deployed version. */
+	version?: Version;
+	/** Some unstructured, operation specific data. Not for general usage. */
+	other_data?: string;
+}
+
 /** Response for [ListUpdates]. */
 export interface ListUpdatesResponse {
 	/** The page of updates, sorted by timestamp descending. */
@@ -10451,27 +6608,6 @@ export interface PauseContainer {
 }
 
 /**
- * Pauses the container for the target deployment. Response: [Update]
- * 
- * 1. Runs `docker pause ${container_name}`.
- */
-export interface PauseDeployment {
-	/** Name or id */
-	deployment: string;
-}
-
-/** Pauses the target stack. `docker compose pause`. Response: [Update] */
-export interface PauseStack {
-	/** Id or name */
-	stack: string;
-	/**
-	 * Filter to only pause specific services.
-	 * If empty, will pause all services.
-	 */
-	services?: string[];
-}
-
-/**
  * Prunes the docker buildx cache on the target server. Response: [Update].
  * 
  * 1. Runs `docker buildx prune -a -f`.
@@ -10541,12 +6677,6 @@ export interface PruneVolumes {
 	server: string;
 }
 
-/** Pulls the image for the target deployment. Response: [Update] */
-export interface PullDeployment {
-	/** Name or id */
-	deployment: string;
-}
-
 /**
  * Pulls the target repo. Response: [Update].
  * 
@@ -10558,22 +6688,6 @@ export interface PullDeployment {
 export interface PullRepo {
 	/** Id or name */
 	repo: string;
-}
-
-/**
- * Pulls images for the target stack. `docker compose pull`. Response: [Update]
- * 
- * Passes `--ignore-buildable`, so services with a `build` section
- * are skipped rather than failing the pull.
- */
-export interface PullStack {
-	/** Id or name */
-	stack: string;
-	/**
-	 * Filter to only pull specific services.
-	 * If empty, will pull all services.
-	 */
-	services?: string[];
 }
 
 /**
@@ -10601,81 +6715,6 @@ export interface RefreshBuildCache {
 export interface RefreshRepoCache {
 	/** Id or name */
 	repo: string;
-}
-
-/**
- * Trigger a refresh of the cached compose file contents.
- * Refreshes:
- * - Whether the remote file is missing
- * - The latest json, and for repos, the remote contents, hash, and message.
- */
-export interface RefreshStackCache {
-	/** Id or name */
-	stack: string;
-}
-
-/**
- * `docker config rm CONFIG [CONFIG...]`
- * 
- * https://docs.docker.com/reference/cli/docker/config/rm/
- */
-export interface RemoveSwarmConfigs {
-	/** Name or id */
-	swarm: string;
-	/** Config names or ids */
-	configs: string[];
-}
-
-/**
- * `docker node rm [OPTIONS] NODE [NODE...]`
- * 
- * https://docs.docker.com/reference/cli/docker/node/rm/
- */
-export interface RemoveSwarmNodes {
-	/** Name or id */
-	swarm: string;
-	/** Node names or ids to remove */
-	nodes: string[];
-	/** Force remove a node from the swarm */
-	force?: boolean;
-}
-
-/**
- * `docker secret rm SECRET [SECRET...]`
- * 
- * https://docs.docker.com/reference/cli/docker/secret/rm/
- */
-export interface RemoveSwarmSecrets {
-	/** Name or id */
-	swarm: string;
-	/** Secret names or ids */
-	secrets: string[];
-}
-
-/**
- * `docker service rm SERVICE [SERVICE...]`
- * 
- * https://docs.docker.com/reference/cli/docker/service/rm/
- */
-export interface RemoveSwarmServices {
-	/** Name or id */
-	swarm: string;
-	/** Service names or ids */
-	services: string[];
-}
-
-/**
- * `docker stack rm [OPTIONS] STACK [STACK...]`
- * 
- * https://docs.docker.com/reference/cli/docker/stack/rm/
- */
-export interface RemoveSwarmStacks {
-	/** Name or id */
-	swarm: string;
-	/** Node names to remove */
-	stacks: string[];
-	/** Do not wait for stack removal */
-	detach: boolean;
 }
 
 /** **Admin only.** Remove a user from a user group. Response: [UserGroup] */
@@ -10720,19 +6759,6 @@ export interface RenameBuilder {
 }
 
 /**
- * Rename the deployment at id to the given name. Response: [Update].
- * 
- * Note. If a container is created for the deployment, it will be renamed using
- * `docker rename ...`.
- */
-export interface RenameDeployment {
-	/** The id of the deployment to rename. */
-	id: string;
-	/** The new name. */
-	name: string;
-}
-
-/**
  * Rename the Repo at id to the given name.
  * Response: [Update].
  */
@@ -10749,25 +6775,6 @@ export interface RenameRepo {
  */
 export interface RenameServer {
 	/** The id or name of the Server to rename. */
-	id: string;
-	/** The new name. */
-	name: string;
-}
-
-/** Rename the stack at id to the given name. Response: [Update]. */
-export interface RenameStack {
-	/** The id of the stack to rename. */
-	id: string;
-	/** The new name. */
-	name: string;
-}
-
-/**
- * Rename the Swarm at id to the given name.
- * Response: [Update].
- */
-export interface RenameSwarm {
-	/** The id or name of the Swarm to rename. */
 	id: string;
 	/** The new name. */
 	name: string;
@@ -10790,8 +6797,6 @@ export interface RenameUserGroup {
 }
 
 export enum DefaultRepoFolder {
-	/** /${root_directory}/stacks */
-	Stacks = "Stacks",
 	/** /${root_directory}/builds */
 	Builds = "Builds",
 	/** /${root_directory}/repos */
@@ -10860,27 +6865,6 @@ export interface RestartContainer {
 }
 
 /**
- * Restarts the container for the target deployment. Response: [Update]
- * 
- * 1. Runs `docker restart ${container_name}`.
- */
-export interface RestartDeployment {
-	/** Name or id */
-	deployment: string;
-}
-
-/** Restarts the target stack. `docker compose restart`. Response: [Update] */
-export interface RestartStack {
-	/** Id or name */
-	stack: string;
-	/**
-	 * Filter to only restart specific services.
-	 * If empty, will restart all services.
-	 */
-	services?: string[];
-}
-
-/**
  * **Admin only.** Rotates all connected Server keys.
  * Response: [Update].
  */
@@ -10937,61 +6921,6 @@ export interface RotateServerKeys {
 }
 
 /**
- * https://docs.docker.com/engine/swarm/configs/#example-rotate-a-config
- * 
- * Swarm configs / secrets are immutable after creation.
- * This making updating values awkward when you have services actively using them.
- * The following steps allows for config rotation while minimizing downtime.
- * 
- * 1. Query for all services using the config
- * - If not in use by any services, can simply `remove` and `create` the config.
- * - Otherwise, continue with following steps
- * 2. `Create` config `{config}-tmp` using provided data
- * 3. `Update` services to use `tmp` config
- * 4. `Remove` and `create` the actual config. This is now possible because services are using the tmp config.
- * 5. `Update` services to use actual (not `tmp`) config again.
- */
-export interface RotateSwarmConfig {
-	/** Name or id */
-	swarm: string;
-	/** Config name */
-	config: string;
-	/**
-	 * The new config data, stored exactly as given: nothing is trimmed
-	 * or added, eg. no trailing newline. Cannot be empty.
-	 */
-	data: string;
-}
-
-/**
- * https://docs.docker.com/engine/swarm/secrets/#example-rotate-a-secret
- * 
- * Swarm configs / secrets are immutable after creation.
- * This making updating values awkward when you have services actively using them.
- * The following steps allows for secret rotation while minimizing downtime.
- * 
- * 1. Query for all services using the secret
- * - If not in use by any services, can simply `remove` and `create` the secret.
- * - Otherwise, continue with following steps
- * 2. `Create` secret `{secret}-tmp` using provided data
- * 3. `Update` services to use `tmp` secret
- * 4. `Remove` and `create` the actual secret. This is now possible because services are using the tmp secret.
- * 5. `Update` services to use actual (not `tmp`) secret again.
- */
-export interface RotateSwarmSecret {
-	/** Name or id */
-	swarm: string;
-	/** Secret name */
-	secret: string;
-	/**
-	 * The new secret data, stored exactly as given: nothing is trimmed
-	 * or added, eg. no trailing newline. Must be empty for a secret
-	 * with a driver, and cannot be empty otherwise.
-	 */
-	data: string;
-}
-
-/**
  * Runs the target build. Response: [Update].
  * 
  * 1. Get a handle to the builder. If using AWS builder, this means starting a builder ec2 instance.
@@ -11003,44 +6932,10 @@ export interface RotateSwarmSecret {
  * 4. If a docker registry is configured, the build will be pushed to the registry.
  * 
  * 5. If using AWS builder, destroy the builder ec2 instance.
- * 
- * 6. Deploy any Deployments with *Redeploy on Build* enabled.
  */
 export interface RunBuild {
 	/** Can be build id or name */
 	build: string;
-}
-
-/**
- * Runs a one-time command against a service using `docker compose run`.
- * Requires Execute on the Stack and Terminal permission.
- * Response: [Update]
- */
-export interface RunStackService {
-	/** Id or name */
-	stack: string;
-	/** Service to run */
-	service: string;
-	/** Command and args to pass to the service container */
-	command?: string[];
-	/** Do not allocate TTY */
-	no_tty?: boolean;
-	/** Do not start linked services */
-	no_deps?: boolean;
-	/** Detach container on run */
-	detach?: boolean;
-	/** Map service ports to the host */
-	service_ports?: boolean;
-	/** Extra environment variables for the run */
-	env?: Record<string, string>;
-	/** Working directory inside the container */
-	workdir?: string;
-	/** User to run as inside the container */
-	user?: string;
-	/** Override the default entrypoint */
-	entrypoint?: string;
-	/** Pull the image before running */
-	pull?: boolean;
 }
 
 /**
@@ -11087,91 +6982,6 @@ export interface SearchContainerLog {
 	invert?: boolean;
 	/** Enable `--timestamps` */
 	timestamps?: boolean;
-}
-
-/**
- * Search the deployment log's tail using `grep`. All lines go to stdout.
- * Response: [Log].
- * 
- * Note. This call will hit the underlying server directly for most up to date log.
- */
-export interface SearchDeploymentLog {
-	/** Id or name */
-	deployment: string;
-	/** The terms to search for. */
-	terms: string[];
-	/**
-	 * When searching for multiple terms, can use `AND` or `OR` combinator.
-	 * 
-	 * - `AND`: Only include lines with **all** terms present in that line.
-	 * - `OR`: Include lines that have one or more matches in the terms.
-	 */
-	combinator?: SearchCombinator;
-	/** Invert the results, ie return all lines that DON'T match the terms / combinator. */
-	invert?: boolean;
-	/** Enable `--timestamps` */
-	timestamps?: boolean;
-}
-
-/**
- * Search the stack log's tail using `grep`. All lines go to stdout.
- * Response: [SearchStackLogResponse].
- * 
- * Note. This call will hit the underlying server directly for most up to date log.
- */
-export interface SearchStackLog {
-	/** Id or name */
-	stack: string;
-	/**
-	 * Filter the logs to only ones from specific services.
-	 * If empty, will include logs from all services.
-	 */
-	services: string[];
-	/** The terms to search for. */
-	terms: string[];
-	/**
-	 * When searching for multiple terms, can use `AND` or `OR` combinator.
-	 * 
-	 * - `AND`: Only include lines with **all** terms present in that line.
-	 * - `OR`: Include lines that have one or more matches in the terms.
-	 */
-	combinator?: SearchCombinator;
-	/** Invert the results, ie return all lines that DON'T match the terms / combinator. */
-	invert?: boolean;
-	/** Enable `--timestamps` */
-	timestamps?: boolean;
-}
-
-/**
- * Search the swarm service log's tail using `grep`. All lines go to stdout.
- * Response: [SearchSwarmServiceLogResponse].
- * 
- * Note. This call will hit the underlying server directly for most up to date log.
- */
-export interface SearchSwarmServiceLog {
-	/** Id or name */
-	swarm: string;
-	/** Select the swarm service to get logs for. */
-	service: string;
-	/** The terms to search for. */
-	terms: string[];
-	/**
-	 * When searching for multiple terms, can use `AND` or `OR` combinator.
-	 * 
-	 * - `AND`: Only include lines with **all** terms present in that line.
-	 * - `OR`: Include lines that have one or more matches in the terms.
-	 */
-	combinator?: SearchCombinator;
-	/** Invert the results, ie return all lines that DON'T match the terms / combinator. */
-	invert?: boolean;
-	/** Enable `--timestamps` */
-	timestamps?: boolean;
-	/** Enable `--no-task-ids` */
-	no_task_ids?: boolean;
-	/** Enable `--no-resolve` */
-	no_resolve?: boolean;
-	/** Enable `--details` */
-	details?: boolean;
 }
 
 /** Send a custom alert message to configured Alerters. Response: [Update]. */
@@ -11264,27 +7074,6 @@ export interface StartContainer {
 	container: string;
 }
 
-/**
- * Starts the container for the target deployment. Response: [Update]
- * 
- * 1. Runs `docker start ${container_name}`.
- */
-export interface StartDeployment {
-	/** Name or id */
-	deployment: string;
-}
-
-/** Starts the target stack. `docker compose start`. Response: [Update] */
-export interface StartStack {
-	/** Id or name */
-	stack: string;
-	/**
-	 * Filter to only start specific services.
-	 * If empty, will start all services.
-	 */
-	services?: string[];
-}
-
 /** Stops all containers on the target server. Response: [Update] */
 export interface StopAllContainers {
 	/** Name or id */
@@ -11307,68 +7096,10 @@ export interface StopContainer {
 	time?: number;
 }
 
-/**
- * Stops the container for the target deployment. Response: [Update]
- * 
- * 1. Runs `docker stop ${container_name}`.
- */
-export interface StopDeployment {
-	/** Name or id */
-	deployment: string;
-	/** Override the default termination signal specified in the deployment. */
-	signal?: TerminationSignal;
-	/** Override the default termination max time. */
-	time?: number;
-}
-
-/** Stops the target stack. `docker compose stop`. Response: [Update] */
-export interface StopStack {
-	/** Id or name */
-	stack: string;
-	/** Override the default termination max time. */
-	stop_time?: number;
-	/**
-	 * Filter to only stop specific services.
-	 * If empty, will stop all services.
-	 */
-	services?: string[];
-}
-
-/**
- * Swarm stack service list item.
- * Returned by `docker stack services --format json <NAME>`
- * 
- * https://docs.docker.com/reference/cli/docker/stack/services/#format
- */
-export interface SwarmStackServiceListItem {
-	/** The *short* swarm service ID */
-	ID?: string;
-}
-
-/**
- * Swarm stack task list item.
- * Returned by `docker stack ps --format json <NAME>`
- * 
- * https://docs.docker.com/reference/cli/docker/stack/ps/#format
- */
-export interface SwarmStackTaskListItem {
-	/** The task ID */
-	ID?: string;
-	/** The task current state. Matches 'DesiredState' when healthy. */
-	CurrentState?: string;
-	/** The task desired state. Matches 'CurrentState' when healthy. */
-	DesiredState?: string;
-}
-
 /** JSON structure to send new terminal window dimensions */
 export interface TerminalResizeMessage {
 	rows: number;
 	cols: number;
-}
-
-export interface TerminationSignalLabel {
-	signal: TerminationSignal;
-	label: string;
 }
 
 /** Tests an Alerters ability to reach the configured endpoint. Response: [Update] */
@@ -11415,33 +7146,6 @@ export interface UnpauseContainer {
 	server: string;
 	/** The container name */
 	container: string;
-}
-
-/**
- * Unpauses the container for the target deployment. Response: [Update]
- * 
- * 1. Runs `docker unpause ${container_name}`.
- * 
- * Note. This is the only way to restart a paused container.
- */
-export interface UnpauseDeployment {
-	/** Name or id */
-	deployment: string;
-}
-
-/**
- * Unpauses the target stack. `docker compose unpause`. Response: [Update].
- * 
- * Note. This is the only way to restart a paused container.
- */
-export interface UnpauseStack {
-	/** Id or name */
-	stack: string;
-	/**
-	 * Filter to only unpause specific services.
-	 * If empty, will unpause all services.
-	 */
-	services?: string[];
 }
 
 /**
@@ -11535,26 +7239,6 @@ export interface UpdateBuilder {
 }
 
 /**
- * Update the deployment at the given id, and return the updated deployment.
- * Response: [Deployment].
- * 
- * Note. If the attached server for the deployment changes,
- * the deployment will be deleted / cleaned up on the old server.
- * 
- * Note. This method updates only the fields which are set in the [_PartialDeploymentConfig],
- * effectively merging diffs into the final document.
- * This is helpful when multiple users are using
- * the same resources concurrently by ensuring no unintentional
- * field changes occur from out of date local state.
- */
-export interface UpdateDeployment {
-	/** The deployment id to update. */
-	id: string;
-	/** The partial config update. */
-	config: _PartialDeploymentConfig;
-}
-
-/**
  * **Admin only.** Set the disk limits of every server without a rule
  * of its own. They apply from the next poll of the servers, also to
  * the open alerts.
@@ -11642,7 +7326,7 @@ export interface UpdateOnboardingKey {
 export interface UpdatePermissionOnResourceType {
 	/** Specify the user or user group. */
 	user_target: UserTarget;
-	/** The resource type: eg. Server, Build, Deployment, etc. */
+	/** The resource type: eg. Server, Build, Repo, etc. */
 	resource_type: ResourceTarget["type"];
 	/** The base permission level. */
 	permission: PermissionLevelAndSpecifics | PermissionLevel;
@@ -11821,66 +7505,6 @@ export interface UpdateSigningKey {
 	cidr_whitelist?: string[];
 }
 
-/**
- * Update the stack at the given id, and return the updated stack.
- * Response: [Stack].
- * 
- * Note. If the attached server for the stack changes,
- * the stack will be deleted / cleaned up on the old server.
- * 
- * Note. This method updates only the fields which are set in the [_PartialStackConfig],
- * merging diffs into the final document.
- * This is helpful when multiple users are using
- * the same resources concurrently by ensuring no unintentional
- * field changes occur from out of date local state.
- */
-export interface UpdateStack {
-	/** The id of the Stack to update. */
-	id: string;
-	/** The partial config update to apply. */
-	config: _PartialStackConfig;
-}
-
-/**
- * Update the Swarm at the given id, and return the updated Swarm.
- * Response: [Swarm].
- * 
- * Note. If the attached server for the Swarm changes,
- * the Swarm will be deleted / cleaned up on the old server.
- * 
- * Note. This method updates only the fields which are set in the [_PartialSwarmConfig],
- * effectively merging diffs into the final document.
- * This is helpful when multiple users are using
- * the same resources concurrently by ensuring no unintentional
- * field changes occur from out of date local state.
- */
-export interface UpdateSwarm {
-	/** The id of the swarm to update. */
-	id: string;
-	/** The partial config update to apply. */
-	config: _PartialSwarmConfig;
-}
-
-/**
- * `docker node update [OPTIONS] NODE`
- * 
- * https://docs.docker.com/reference/cli/docker/node/update/
- */
-export interface UpdateSwarmNode {
-	/** Name or id */
-	swarm: string;
-	/** Node hostname or id */
-	node: string;
-	/** Update the node's availability: 'active', 'pause', or 'drain' */
-	availability?: NodeSpecAvailabilityEnum;
-	/** Add labels to node (`key=value`). */
-	label_add?: string[];
-	/** Add labels to node (`key=value`). */
-	label_rm?: string[];
-	/** Update the node's role: 'worker' or 'manager' */
-	role?: NodeSpecRoleEnum;
-}
-
 /** Update color for tag. Response: [Tag]. */
 export interface UpdateTagColor {
 	/** The name or id of the tag to update. */
@@ -11974,19 +7598,6 @@ export interface WriteBuildFileContents {
 	contents: string;
 }
 
-/** Update file contents in Files on Server or Git Repo mode. Response: [Update]. */
-export interface WriteStackFileContents {
-	/** The name or id of the target Stack. */
-	stack: string;
-	/**
-	 * The file path relative to the stack run directory,
-	 * or absolute path.
-	 */
-	file_path: string;
-	/** The contents to write. */
-	contents: string;
-}
-
 /**
  * Days of the week. Parses the full names (as the UI and the
  * serialized form write them), lowercase names and abbreviations.
@@ -12002,32 +7613,6 @@ export enum DayOfWeek {
 }
 
 export type ExecuteRequest = 
-	| { type: "DeployStack", params: DeployStack }
-	| { type: "BatchDeployStack", params: BatchDeployStack }
-	| { type: "DeployStackIfChanged", params: DeployStackIfChanged }
-	| { type: "BatchDeployStackIfChanged", params: BatchDeployStackIfChanged }
-	| { type: "CancelStackDeploy", params: CancelStackDeploy }
-	| { type: "PullStack", params: PullStack }
-	| { type: "BatchPullStack", params: BatchPullStack }
-	| { type: "StartStack", params: StartStack }
-	| { type: "RestartStack", params: RestartStack }
-	| { type: "StopStack", params: StopStack }
-	| { type: "PauseStack", params: PauseStack }
-	| { type: "UnpauseStack", params: UnpauseStack }
-	| { type: "DestroyStack", params: DestroyStack }
-	| { type: "BatchDestroyStack", params: BatchDestroyStack }
-	| { type: "RunStackService", params: RunStackService }
-	| { type: "Deploy", params: Deploy }
-	| { type: "BatchDeploy", params: BatchDeploy }
-	| { type: "CancelDeploy", params: CancelDeploy }
-	| { type: "PullDeployment", params: PullDeployment }
-	| { type: "StartDeployment", params: StartDeployment }
-	| { type: "RestartDeployment", params: RestartDeployment }
-	| { type: "PauseDeployment", params: PauseDeployment }
-	| { type: "UnpauseDeployment", params: UnpauseDeployment }
-	| { type: "StopDeployment", params: StopDeployment }
-	| { type: "DestroyDeployment", params: DestroyDeployment }
-	| { type: "BatchDestroyDeployment", params: BatchDestroyDeployment }
 	| { type: "RunBuild", params: RunBuild }
 	| { type: "BatchRunBuild", params: BatchRunBuild }
 	| { type: "CancelBuild", params: CancelBuild }
@@ -12063,19 +7648,8 @@ export type ExecuteRequest =
 	| { type: "PruneSystem", params: PruneSystem }
 	| { type: "ScanDisk", params: ScanDisk }
 	| { type: "CleanDisk", params: CleanDisk }
-	| { type: "RemoveSwarmNodes", params: RemoveSwarmNodes }
-	| { type: "UpdateSwarmNode", params: UpdateSwarmNode }
-	| { type: "RemoveSwarmStacks", params: RemoveSwarmStacks }
-	| { type: "RemoveSwarmServices", params: RemoveSwarmServices }
-	| { type: "CreateSwarmConfig", params: CreateSwarmConfig }
-	| { type: "RotateSwarmConfig", params: RotateSwarmConfig }
-	| { type: "RemoveSwarmConfigs", params: RemoveSwarmConfigs }
-	| { type: "CreateSwarmSecret", params: CreateSwarmSecret }
-	| { type: "RotateSwarmSecret", params: RotateSwarmSecret }
-	| { type: "RemoveSwarmSecrets", params: RemoveSwarmSecrets }
 	| { type: "ClearRepoCache", params: ClearRepoCache }
 	| { type: "BackupCoreDatabase", params: BackupCoreDatabase }
-	| { type: "GlobalAutoUpdate", params: GlobalAutoUpdate }
 	| { type: "RotateAllServerKeys", params: RotateAllServerKeys }
 	| { type: "RotateCoreKeys", params: RotateCoreKeys }
 	| { type: "RotateEncryptionKey", params: RotateEncryptionKey };
@@ -12178,27 +7752,6 @@ export type ReadRequest =
 	| { type: "ListGitProvidersFromConfig", params: ListGitProvidersFromConfig }
 	| { type: "ListImageRegistriesFromConfig", params: ListImageRegistriesFromConfig }
 	| { type: "ListActiveResources", params: ListActiveResources }
-	| { type: "GetSwarmsSummary", params: GetSwarmsSummary }
-	| { type: "GetSwarm", params: GetSwarm }
-	| { type: "GetSwarmActionState", params: GetSwarmActionState }
-	| { type: "ListSwarms", params: ListSwarms }
-	| { type: "InspectSwarm", params: InspectSwarm }
-	| { type: "ListFullSwarms", params: ListFullSwarms }
-	| { type: "ListSwarmNodes", params: ListSwarmNodes }
-	| { type: "InspectSwarmNode", params: InspectSwarmNode }
-	| { type: "ListSwarmConfigs", params: ListSwarmConfigs }
-	| { type: "InspectSwarmConfig", params: InspectSwarmConfig }
-	| { type: "ListSwarmSecrets", params: ListSwarmSecrets }
-	| { type: "InspectSwarmSecret", params: InspectSwarmSecret }
-	| { type: "ListSwarmStacks", params: ListSwarmStacks }
-	| { type: "InspectSwarmStack", params: InspectSwarmStack }
-	| { type: "ListSwarmTasks", params: ListSwarmTasks }
-	| { type: "InspectSwarmTask", params: InspectSwarmTask }
-	| { type: "ListSwarmServices", params: ListSwarmServices }
-	| { type: "InspectSwarmService", params: InspectSwarmService }
-	| { type: "GetSwarmServiceLog", params: GetSwarmServiceLog }
-	| { type: "SearchSwarmServiceLog", params: SearchSwarmServiceLog }
-	| { type: "ListSwarmNetworks", params: ListSwarmNetworks }
 	| { type: "GetServersSummary", params: GetServersSummary }
 	| { type: "GetServerResourceCounts", params: GetServerResourceCounts }
 	| { type: "GetServer", params: GetServer }
@@ -12212,7 +7765,6 @@ export type ReadRequest =
 	| { type: "ListAllContainers", params: ListAllContainers }
 	| { type: "ListContainers", params: ListContainers }
 	| { type: "InspectContainer", params: InspectContainer }
-	| { type: "GetResourceMatchingContainer", params: GetResourceMatchingContainer }
 	| { type: "GetContainerLog", params: GetContainerLog }
 	| { type: "SearchContainerLog", params: SearchContainerLog }
 	| { type: "ListComposeProjects", params: ListComposeProjects }
@@ -12229,32 +7781,6 @@ export type ReadRequest =
 	| { type: "GetSystemStats", params: GetSystemStats }
 	| { type: "GetHistoricalServerStats", params: GetHistoricalServerStats }
 	| { type: "ListSystemProcesses", params: ListSystemProcesses }
-	| { type: "GetStacksSummary", params: GetStacksSummary }
-	| { type: "GetStack", params: GetStack }
-	| { type: "GetStackActionState", params: GetStackActionState }
-	| { type: "GetStackLog", params: GetStackLog }
-	| { type: "SearchStackLog", params: SearchStackLog }
-	| { type: "InspectStackContainer", params: InspectStackContainer }
-	| { type: "InspectStackSwarmService", params: InspectStackSwarmService }
-	| { type: "InspectStackSwarmInfo", params: InspectStackSwarmInfo }
-	| { type: "ListStacks", params: ListStacks }
-	| { type: "ListFullStacks", params: ListFullStacks }
-	| { type: "ListStackServices", params: ListStackServices }
-	| { type: "ListAllStackServices", params: ListAllStackServices }
-	| { type: "ListCommonStackExtraArgs", params: ListCommonStackExtraArgs }
-	| { type: "ListCommonStackBuildExtraArgs", params: ListCommonStackBuildExtraArgs }
-	| { type: "GetDeploymentsSummary", params: GetDeploymentsSummary }
-	| { type: "GetDeployment", params: GetDeployment }
-	| { type: "GetDeploymentContainer", params: GetDeploymentContainer }
-	| { type: "GetDeploymentActionState", params: GetDeploymentActionState }
-	| { type: "GetDeploymentStats", params: GetDeploymentStats }
-	| { type: "GetDeploymentLog", params: GetDeploymentLog }
-	| { type: "SearchDeploymentLog", params: SearchDeploymentLog }
-	| { type: "InspectDeploymentContainer", params: InspectDeploymentContainer }
-	| { type: "InspectDeploymentSwarmService", params: InspectDeploymentSwarmService }
-	| { type: "ListDeployments", params: ListDeployments }
-	| { type: "ListFullDeployments", params: ListFullDeployments }
-	| { type: "ListCommonDeploymentExtraArgs", params: ListCommonDeploymentExtraArgs }
 	| { type: "GetBuildsSummary", params: GetBuildsSummary }
 	| { type: "GetBuild", params: GetBuild }
 	| { type: "GetBuildActionState", params: GetBuildActionState }
@@ -12318,36 +7844,26 @@ export enum SpecificPermission {
 	/**
 	 * On **Server**
 	 * - Access the terminal apis
-	 * On **Stack / Deployment**
-	 * - Access the container exec Apis
 	 */
 	Terminal = "Terminal",
 	/**
 	 * On **Server**
-	 * - Allowed to attach Stacks, Deployments, Repos, Builders to the Server
+	 * - Allowed to attach Repos, Builders to the Server
 	 * On **Builder**
 	 * - Allowed to attach Builds to the Builder
-	 * On **Build**
-	 * - Allowed to attach Deployments to the Build
 	 */
 	Attach = "Attach",
 	/**
 	 * On **Server**
 	 * - Access the `docker inspect` apis: containers, images (and their history),
 	 * networks and volumes
-	 * On **Stack / Deployment**
-	 * - Access `container inspect` apis for associated containers
-	 * On **Stack / Build**
-	 * - See the file contents cached on the info: a Stack's remote / deployed
-	 * files and resolved compose config, a Build's dockerfile
-	 * (users with Write see them too)
+	 * On **Build**
+	 * - See the dockerfile cached on the info (users with Write see it too)
 	 */
 	Inspect = "Inspect",
 	/**
 	 * On **Server**
 	 * - Read all container logs on the server
-	 * On **Stack / Deployment**
-	 * - Read the container logs
 	 */
 	Logs = "Logs",
 	/**
@@ -12357,18 +7873,8 @@ export enum SpecificPermission {
 	Processes = "Processes",
 }
 
-export enum StackWebhookAction {
-	Refresh = "Refresh",
-	Deploy = "Deploy",
-}
-
 export type WriteRequest = 
 	| { type: "UpdateResourceMeta", params: UpdateResourceMeta }
-	| { type: "CreateSwarm", params: CreateSwarm }
-	| { type: "CopySwarm", params: CopySwarm }
-	| { type: "DeleteSwarm", params: DeleteSwarm }
-	| { type: "UpdateSwarm", params: UpdateSwarm }
-	| { type: "RenameSwarm", params: RenameSwarm }
 	| { type: "CreateServer", params: CreateServer }
 	| { type: "CopyServer", params: CopyServer }
 	| { type: "DeleteServer", params: DeleteServer }
@@ -12381,23 +7887,6 @@ export type WriteRequest =
 	| { type: "DeleteTerminal", params: DeleteTerminal }
 	| { type: "DeleteAllTerminals", params: DeleteAllTerminals }
 	| { type: "BatchDeleteAllTerminals", params: BatchDeleteAllTerminals }
-	| { type: "CreateStack", params: CreateStack }
-	| { type: "CopyStack", params: CopyStack }
-	| { type: "DeleteStack", params: DeleteStack }
-	| { type: "UpdateStack", params: UpdateStack }
-	| { type: "RenameStack", params: RenameStack }
-	| { type: "WriteStackFileContents", params: WriteStackFileContents }
-	| { type: "RefreshStackCache", params: RefreshStackCache }
-	| { type: "CheckStackForUpdate", params: CheckStackForUpdate }
-	| { type: "BatchCheckStackForUpdate", params: BatchCheckStackForUpdate }
-	| { type: "CreateDeployment", params: CreateDeployment }
-	| { type: "CopyDeployment", params: CopyDeployment }
-	| { type: "CreateDeploymentFromContainer", params: CreateDeploymentFromContainer }
-	| { type: "DeleteDeployment", params: DeleteDeployment }
-	| { type: "UpdateDeployment", params: UpdateDeployment }
-	| { type: "RenameDeployment", params: RenameDeployment }
-	| { type: "CheckDeploymentForUpdate", params: CheckDeploymentForUpdate }
-	| { type: "BatchCheckDeploymentForUpdate", params: BatchCheckDeploymentForUpdate }
 	| { type: "CreateBuild", params: CreateBuild }
 	| { type: "CopyBuild", params: CopyBuild }
 	| { type: "DeleteBuild", params: DeleteBuild }

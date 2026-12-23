@@ -4,9 +4,8 @@
 
 use komodo_client::entities::{
   Operation, ResourceTarget, alerter::Alerter, build::Build,
-  deployment::Deployment, permission::PermissionLevel, repo::Repo,
-  server::Server, stack::Stack, swarm::Swarm, update::Update,
-  user::User,
+  permission::PermissionLevel, repo::Repo, server::Server,
+  update::Update, user::User,
 };
 
 use crate::{
@@ -31,8 +30,8 @@ pub async fn init_execution_update(
 /// The [Operation] and [ResourceTarget] of an execution, `None` for
 /// the batch executions (they have no Update of their own).
 ///
-/// Checks the user may run it: `Execute` on the target resource
-/// (and `Terminal` for RunStackService), or admin for the
+/// Checks the user may run it: `Execute` on the target resource, or
+/// admin for the
 /// maintenance executions. The execution checks this itself too,
 /// but only after its Update is created, and the caller of
 /// `/execute` only ever sees that Update. Checking first answers
@@ -45,7 +44,6 @@ pub async fn check_execution_target(
     (
       resource: [$(($Variant:ident, $ResType:ident, $field:ident)),* $(,)?],
       batch: [$($BatchVariant:ident),* $(,)?],
-      stack_service: [$(($StackVariant:ident, $ServiceOp:ident)),* $(,)?],
       system: [$($SysVariant:ident),* $(,)?],
       admin: [$($AdminVariant:ident),* $(,)?],
     ) => {
@@ -70,51 +68,6 @@ pub async fn check_execution_target(
           }
         )*
         $(
-          ExecuteRequest::$StackVariant(data) => (
-            if !data.services.is_empty() {
-              Operation::$ServiceOp
-            } else {
-              Operation::$StackVariant
-            },
-            ResourceTarget::Stack(
-              get_check_permissions::<Stack>(
-                &data.stack,
-                user,
-                PermissionLevel::Execute.into(),
-              )
-              .await?
-              .id,
-            ),
-          ),
-        )*
-        // DeployStackIfChanged doesn't have a service variant
-        ExecuteRequest::DeployStackIfChanged(data) => (
-          Operation::DeployStack,
-          ResourceTarget::Stack(
-            get_check_permissions::<Stack>(
-              &data.stack,
-              user,
-              PermissionLevel::Execute.into(),
-            )
-            .await?
-            .id,
-          ),
-        ),
-        // RunStackService runs a command in the container,
-        // it needs Terminal too.
-        ExecuteRequest::RunStackService(data) => (
-          Operation::RunStackService,
-          ResourceTarget::Stack(
-            get_check_permissions::<Stack>(
-              &data.stack,
-              user,
-              PermissionLevel::Execute.terminal(),
-            )
-            .await?
-            .id,
-          ),
-        ),
-        $(
           ExecuteRequest::$SysVariant(_data) => {
             (Operation::$SysVariant, ResourceTarget::system())
           }
@@ -133,17 +86,6 @@ pub async fn check_execution_target(
 
   let (operation, target) = init_execution_match!(
     resource: [
-      // Swarm
-      (RemoveSwarmNodes, Swarm, swarm),
-      (UpdateSwarmNode, Swarm, swarm),
-      (RemoveSwarmStacks, Swarm, swarm),
-      (RemoveSwarmServices, Swarm, swarm),
-      (CreateSwarmConfig, Swarm, swarm),
-      (RotateSwarmConfig, Swarm, swarm),
-      (RemoveSwarmConfigs, Swarm, swarm),
-      (CreateSwarmSecret, Swarm, swarm),
-      (RotateSwarmSecret, Swarm, swarm),
-      (RemoveSwarmSecrets, Swarm, swarm),
       // Server
       (StartContainer, Server, server),
       (RestartContainer, Server, server),
@@ -168,18 +110,6 @@ pub async fn check_execution_target(
       (PruneSystem, Server, server),
       (ScanDisk, Server, server),
       (CleanDisk, Server, server),
-      // Deployment
-      (Deploy, Deployment, deployment),
-      (CancelDeploy, Deployment, deployment),
-      (PullDeployment, Deployment, deployment),
-      (StartDeployment, Deployment, deployment),
-      (RestartDeployment, Deployment, deployment),
-      (PauseDeployment, Deployment, deployment),
-      (UnpauseDeployment, Deployment, deployment),
-      (StopDeployment, Deployment, deployment),
-      (DestroyDeployment, Deployment, deployment),
-      // Stack
-      (CancelStackDeploy, Stack, stack),
       // Build
       (RunBuild, Build, build),
       (CancelBuild, Build, build),
@@ -192,26 +122,10 @@ pub async fn check_execution_target(
       (TestAlerter, Alerter, alerter),
     ],
     batch: [
-      BatchDeploy,
-      BatchDestroyDeployment,
       BatchRunBuild,
       BatchCloneRepo,
       BatchPullRepo,
       BatchBuildRepo,
-      BatchDeployStack,
-      BatchDeployStackIfChanged,
-      BatchPullStack,
-      BatchDestroyStack,
-    ],
-    stack_service: [
-      (DeployStack, DeployStackService),
-      (PullStack, PullStackService),
-      (StartStack, StartStackService),
-      (RestartStack, RestartStackService),
-      (PauseStack, PauseStackService),
-      (UnpauseStack, UnpauseStackService),
-      (StopStack, StopStackService),
-      (DestroyStack, DestroyStackService),
     ],
     // Needs no permission on a resource: validate_request checks
     // it has Alerters to send to, which the user may Execute.
@@ -219,7 +133,6 @@ pub async fn check_execution_target(
     admin: [
       ClearRepoCache,
       BackupCoreDatabase,
-      GlobalAutoUpdate,
       RotateAllServerKeys,
       RotateCoreKeys,
       RotateEncryptionKey,

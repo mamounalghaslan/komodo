@@ -53,7 +53,7 @@ pub struct CreateTerminal {
   ///
   /// Default
   ///  - Server: ignored
-  ///  - Container / Stack / Deployment: `exec`
+  ///  - Container: `exec`
   pub mode: Option<ContainerTerminalMode>,
   /// Default: `Never`
   #[serde(default)]
@@ -83,7 +83,7 @@ pub fn delete_terminal() {}
 #[response(NoData)]
 #[error(mogh_error::Error)]
 pub struct DeleteTerminal {
-  /// Server / Container / Stack / Deployment
+  /// Server / Container
   pub target: TerminalTarget,
   /// The name of the Terminal to delete.
   pub terminal: String,

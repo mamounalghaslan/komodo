@@ -1,24 +1,19 @@
-use std::{fmt::Write as _, sync::OnceLock, time::Duration};
+use std::{fmt::Write as _, sync::OnceLock};
 
 use anyhow::{Context, anyhow};
 use database::{
-  bson::{Document, doc},
-  encryption::updates::UpdatesRewrap,
+  bson::Document, encryption::updates::UpdatesRewrap,
   mungos::find::find_collect,
 };
 use formatting::{bold, format_serror};
 use futures_util::{StreamExt, stream::FuturesOrdered};
 use komodo_client::{
   api::execute::{
-    BackupCoreDatabase, ClearRepoCache, GlobalAutoUpdate,
-    RotateAllServerKeys, RotateCoreKeys, RotateEncryptionKey,
+    BackupCoreDatabase, ClearRepoCache, RotateAllServerKeys,
+    RotateCoreKeys, RotateEncryptionKey,
   },
   entities::{
-    SwarmOrServer,
-    deployment::DeploymentState,
     server::{Server, ServerState},
-    stack::StackState,
-    swarm::{Swarm, SwarmState},
     update::Update,
   },
 };
@@ -26,12 +21,7 @@ use mogh_resolver::Resolve;
 use tokio::sync::Mutex;
 
 use crate::{
-  api::{
-    execute::ExecuteArgs,
-    write::{
-      check_deployment_for_update_inner, check_stack_for_update_inner,
-    },
-  },
+  api::execute::ExecuteArgs,
   config::{core_config, core_keys},
   encryption::{self, KeptAt, RemainingValues, RotationReport},
   helpers::{
@@ -39,17 +29,13 @@ use crate::{
       CoreKeyRotation, CoreKeyRotationPlan, PeripherySteps,
       check_key_file_outside_docker_secrets, rotate_core_keys,
     },
-    query::find_swarm_or_server,
     status::NotFound,
     update::update_update,
   },
   resource::{
     self, ServerKeyRotation, lock_key_rotation, rotate_server_keys,
   },
-  state::{
-    db_client, deployment_status_cache, server_status_cache,
-    stack_status_cache, swarm_status_cache,
-  },
+  state::{db_client, server_status_cache},
 };
 
 /// Makes sure the method can only be called once at a time
@@ -169,258 +155,6 @@ impl Resolve<ExecuteArgs> for BackupCoreDatabase {
 
     Ok(update)
   }
-}
-
-//
-
-/// Makes sure the method can only be called once at a time
-fn global_update_lock() -> &'static Mutex<()> {
-  static LOCK: OnceLock<Mutex<()>> = OnceLock::new();
-  LOCK.get_or_init(Default::default)
-}
-
-/// How long GlobalAutoUpdate waits on a Stack / Deployment, which
-/// includes waiting for its auto update deploy to finish. An execution
-/// which never finishes mustn't hold `global_update_lock` forever,
-/// failing every later run. It goes on, it's just not waited for.
-const AUTO_UPDATE_CHECK_TIMEOUT: Duration =
-  Duration::from_secs(60 * 60);
-
-impl Resolve<ExecuteArgs> for GlobalAutoUpdate {
-  #[instrument(
-    "GlobalAutoUpdate",
-    skip_all,
-    fields(
-      task_id = task_id.to_string(),
-      operator = user.id,
-      update_id = update.id,
-    )
-  )]
-  async fn resolve(
-    self,
-    ExecuteArgs {
-      user,
-      update,
-      task_id,
-    }: &ExecuteArgs,
-  ) -> Result<Self::Response, Self::Error> {
-    let _lock = global_update_lock()
-      .try_lock()
-      .context("Global update already in progress...")?;
-
-    let mut update = update.clone();
-
-    update_update(update.clone()).await?;
-
-    // This is all done in sequence because there is no rush,
-    // the pulls / deploys happen spaced out to ease the load on system.
-    let query = doc! {
-      "$or": [
-        { "config.poll_for_updates": true },
-        { "config.auto_update": true }
-      ]
-    };
-
-    let stacks =
-      find_collect(&db_client().stacks, query.clone(), None)
-        .await
-        .context("Failed to query for stacks from database")?;
-
-    let stack_status_cache = stack_status_cache();
-
-    // Will be edited later at update.logs[0]
-    update.push_simple_log("Auto Pull", String::new());
-
-    let targets = AutoUpdateTargets::load().await?;
-    for stack in stacks {
-      let Some(status) = stack_status_cache.get(&stack.id).await
-      else {
-        continue;
-      };
-
-      // Only check running stacks (ignoring healthcheck results).
-      if status.curr.lifecycle_state != StackState::Running {
-        continue;
-      }
-
-      let Some(swarm_or_server) = targets.find(
-        &format!("Check Stack {}", stack.name),
-        &stack.config.swarm_id,
-        &stack.config.server_id,
-        &mut update,
-      ) else {
-        continue;
-      };
-
-      if !reachable(&swarm_or_server).await {
-        continue;
-      }
-
-      let check = check_stack_for_update_inner(
-        stack.id,
-        &swarm_or_server,
-        self.skip_auto_update,
-        true,
-        false,
-      );
-      if let Err(e) =
-        tokio::time::timeout(AUTO_UPDATE_CHECK_TIMEOUT, check)
-          .await
-          .unwrap_or_else(|_| Err(auto_update_check_timed_out()))
-      {
-        update.push_error_log(
-          &format!("Check Stack {}", stack.name),
-          format_serror(&e.into()),
-        );
-      } else {
-        if !update.logs[0].stdout.is_empty() {
-          update.logs[0].stdout.push('\n');
-        }
-
-        update.logs[0].stdout.push_str(&format!(
-          "Checked Stack {} ✅",
-          bold(&stack.name)
-        ));
-      }
-    }
-
-    let deployment_status_cache = deployment_status_cache();
-    let deployments =
-      find_collect(&db_client().deployments, query, None)
-        .await
-        .context("Failed to query for deployments from database")?;
-
-    // Read again: the Stack phase can take hours (each check waits
-    // for its auto update deploy), and a Server / Swarm created or
-    // assigned meanwhile must be found.
-    let targets = AutoUpdateTargets::load().await?;
-    for deployment in deployments {
-      let Some(status) =
-        deployment_status_cache.get(&deployment.id).await
-      else {
-        continue;
-      };
-
-      // Only check running deployments (ignoring healthcheck results).
-      if status.curr.lifecycle_state != DeploymentState::Running {
-        continue;
-      }
-
-      let Some(swarm_or_server) = targets.find(
-        &format!("Check Deployment {}", deployment.name),
-        &deployment.config.swarm_id,
-        &deployment.config.server_id,
-        &mut update,
-      ) else {
-        continue;
-      };
-
-      if !reachable(&swarm_or_server).await {
-        continue;
-      }
-
-      let name = deployment.name.clone();
-
-      let check = check_deployment_for_update_inner(
-        deployment,
-        &swarm_or_server,
-        self.skip_auto_update,
-        true,
-      );
-      if let Err(e) =
-        tokio::time::timeout(AUTO_UPDATE_CHECK_TIMEOUT, check)
-          .await
-          .unwrap_or_else(|_| Err(auto_update_check_timed_out()))
-      {
-        update.push_error_log(
-          &format!("Check Deployment {name}"),
-          format_serror(&e.into()),
-        );
-      } else {
-        if !update.logs[0].stdout.is_empty() {
-          update.logs[0].stdout.push('\n');
-        }
-        update.logs[0]
-          .stdout
-          .push_str(&format!("Checked Deployment {} ✅", bold(name)));
-      }
-    }
-
-    update.finalize();
-    update_update(update.clone()).await?;
-
-    Ok(update)
-  }
-}
-
-/// The Servers and Swarms a phase of GlobalAutoUpdate finds the
-/// targets of its Stacks / Deployments in, read right before the
-/// phase.
-struct AutoUpdateTargets {
-  servers: Vec<Server>,
-  swarms: Vec<Swarm>,
-}
-
-impl AutoUpdateTargets {
-  async fn load() -> anyhow::Result<AutoUpdateTargets> {
-    let servers = find_collect(&db_client().servers, None, None)
-      .await
-      .context("Failed to query for servers from database")?;
-    let swarms = find_collect(&db_client().swarms, None, None)
-      .await
-      .context("Failed to query for swarms from database")?;
-    Ok(AutoUpdateTargets { servers, swarms })
-  }
-
-  /// The Swarm / Server of a Stack / Deployment. One which can't be
-  /// found (eg. created after the read) is an error log under
-  /// `stage` and None: that resource isn't checked, and the run goes
-  /// on with the others, as for a check which fails.
-  fn find(
-    &self,
-    stage: &str,
-    swarm_id: &str,
-    server_id: &str,
-    update: &mut Update,
-  ) -> Option<SwarmOrServer> {
-    find_swarm_or_server(
-      swarm_id,
-      &self.swarms,
-      server_id,
-      &self.servers,
-    )
-    .inspect_err(|e| {
-      update.push_error_log(stage, format_serror(&e.into()))
-    })
-    .ok()
-  }
-}
-
-/// Whether GlobalAutoUpdate checks the Stacks / Deployments on the
-/// target: a Server which is Ok, or a Swarm which answers (Healthy
-/// or Unhealthy).
-async fn reachable(swarm_or_server: &SwarmOrServer) -> bool {
-  match swarm_or_server {
-    SwarmOrServer::None => false,
-    SwarmOrServer::Server(server) => server_status_cache()
-      .get(&server.id)
-      .await
-      .map(|s| matches!(s.state, ServerState::Ok))
-      .unwrap_or_default(),
-    SwarmOrServer::Swarm(swarm) => swarm_status_cache()
-      .get(&swarm.id)
-      .await
-      .map(|s| {
-        matches!(s.state, SwarmState::Healthy | SwarmState::Unhealthy)
-      })
-      .unwrap_or_default(),
-  }
-}
-
-fn auto_update_check_timed_out() -> anyhow::Error {
-  anyhow!(
-    "Still running after {AUTO_UPDATE_CHECK_TIMEOUT:?}, moved on without waiting for it"
-  )
 }
 
 //
@@ -1261,52 +995,6 @@ mod tests {
       "{}",
       step.stderr
     );
-  }
-
-  /// A Stack / Deployment whose Server or Swarm isn't in the phase's
-  /// read is logged and skipped, the run goes on (K3-5): it used to
-  /// end the whole run with an error.
-  #[test]
-  fn auto_update_skips_a_target_it_cannot_find() {
-    let targets = AutoUpdateTargets {
-      servers: vec![Server {
-        id: String::from("server-1"),
-        ..Default::default()
-      }],
-      swarms: vec![Swarm {
-        id: String::from("swarm-1"),
-        ..Default::default()
-      }],
-    };
-    let mut update = Update::default();
-
-    let found =
-      targets.find("Check Stack web", "", "server-1", &mut update);
-    assert!(matches!(found, Some(SwarmOrServer::Server(_))));
-    let found =
-      targets.find("Check Stack swarmed", "swarm-1", "", &mut update);
-    assert!(matches!(found, Some(SwarmOrServer::Swarm(_))));
-    assert!(update.logs.is_empty());
-
-    assert!(
-      targets
-        .find("Check Deployment api", "", "server-new", &mut update)
-        .is_none()
-    );
-    assert!(
-      targets
-        .find("Check Stack moved", "swarm-new", "", &mut update)
-        .is_none()
-    );
-    assert_eq!(update.logs.len(), 2);
-    assert_eq!(update.logs[0].stage, "Check Deployment api");
-    assert!(!update.logs[0].success);
-    assert!(
-      update.logs[0].stderr.contains("server-new"),
-      "{}",
-      update.logs[0].stderr
-    );
-    assert_eq!(update.logs[1].stage, "Check Stack moved");
   }
 
   /// K-C-4: an aborted Core key rotation names the ways out which

@@ -7,6 +7,7 @@ use std::{
   time::Duration,
 };
 
+use anyhow::Context as _;
 use database::mungos::mongodb::bson::{doc, oid::ObjectId};
 use encoding::{
   CastBytes as _, Decode as _, Encode as _, EncodedChannel,
@@ -38,9 +39,7 @@ use crate::{
     write::WriteArgs,
   },
   connection::{PeripheryConnection, PeripheryConnectionArgs},
-  helpers::{
-    status::marked_status, update::poll_update_until_complete,
-  },
+  helpers::{status::marked_status, update::find_update},
   resource::{self, ServerKeyRotation},
   state::{
     CachedServerStatus, db_client, init_test_db_client,
@@ -61,8 +60,10 @@ enum Answer {
 }
 
 #[derive(Default)]
-struct Agent {
+pub(crate) struct Agent {
   answers: Mutex<VecDeque<Answer>>,
+  /// The answer to every poll. While `None`, polls fail.
+  pub(crate) poll: Mutex<Option<Value>>,
   /// The scans and cleanups it was asked for.
   asked: Mutex<Vec<Value>>,
   /// While set, no answer is given.
@@ -79,7 +80,7 @@ impl Agent {
   }
 
   /// Connects as the agent of the server.
-  async fn connect(server: &Server) -> Arc<Agent> {
+  pub(crate) async fn connect(server: &Server) -> Arc<Agent> {
     let agent = Arc::new(Agent::default());
     let (connection, mut receiver) = periphery_connections()
       .insert(
@@ -126,6 +127,14 @@ impl Agent {
           .unwrap();
         connection.handle_incoming_message(message).await;
       };
+    let poll = self.poll.lock().unwrap().clone();
+    if request["type"] == "PollStatus"
+      && let Some(answer) = poll
+    {
+      let json =
+        EncodedJsonMessage::from_vec(answer.to_string().into_bytes());
+      return send(Response::Ok(json).encode()).await;
+    }
     // The refresh of the server after a cleanup.
     if !["ScanDisk", "CleanDisk"]
       .contains(&request["type"].as_str().unwrap())
@@ -175,6 +184,21 @@ async fn server(name: &str) -> Server {
 
 fn admin() -> User {
   system_user().to_owned()
+}
+
+/// Waits for the Update to complete, then reads it.
+async fn poll_update_until_complete(
+  update_id: &str,
+) -> anyhow::Result<Update> {
+  loop {
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    let update = find_update(update_id)
+      .await?
+      .context("No update found at given ID")?;
+    if update.status == UpdateStatus::Complete {
+      return Ok(update);
+    }
+  }
 }
 
 /// The finished Update, or the error the caller of `/execute` gets.

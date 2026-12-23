@@ -3476,27 +3476,23 @@ mod tests {
     use crate::helpers::status::marked_status;
     init_test_keys();
     let value = "enc:v1:0123456789abcdef:AA:AA:AA:AA";
-    let e = seal(value, STACK_ENVIRONMENT, "id").unwrap_err();
+    let e = seal(value, REPO_ENVIRONMENT, "id").unwrap_err();
     let message = format!("{e:#}");
-    assert!(
-      message.contains("Stack.config.environment"),
-      "{message}"
-    );
+    assert!(message.contains("Repo.config.environment"), "{message}");
     assert!(message.contains("already encrypted value"), "{message}");
     assert!(!message.contains("0123456789abcdef"), "{message}");
     assert_eq!(
-      marked_status(e.context("Failed to update Stack").into())
-        .status,
+      marked_status(e.context("Failed to update Repo").into()).status,
       mogh_error::StatusCode::BAD_REQUEST
     );
-    let sealed = seal_any(value, STACK_ENVIRONMENT, "id").unwrap();
+    let sealed = seal_any(value, REPO_ENVIRONMENT, "id").unwrap();
     assert_eq!(
-      open(&sealed, STACK_ENVIRONMENT, "id").unwrap().as_str(),
+      open(&sealed, REPO_ENVIRONMENT, "id").unwrap().as_str(),
       value
     );
-    assert!(sealed_for(&sealed, STACK_ENVIRONMENT, "id"));
-    assert!(!sealed_for(&sealed, STACK_ENVIRONMENT, "other"));
-    assert!(!sealed_for(value, STACK_ENVIRONMENT, "id"));
+    assert!(sealed_for(&sealed, REPO_ENVIRONMENT, "id"));
+    assert!(!sealed_for(&sealed, REPO_ENVIRONMENT, "other"));
+    assert!(!sealed_for(value, REPO_ENVIRONMENT, "id"));
   }
 
   #[test]

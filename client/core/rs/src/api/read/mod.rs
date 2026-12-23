@@ -9,7 +9,6 @@ mod alert;
 mod alerter;
 mod build;
 mod builder;
-mod deployment;
 mod disk;
 mod docker;
 mod onboarding_key;
@@ -18,8 +17,6 @@ mod provider;
 mod repo;
 mod server;
 mod settings;
-mod stack;
-mod swarm;
 mod tag;
 mod terminal;
 mod update;
@@ -31,7 +28,6 @@ pub use alert::*;
 pub use alerter::*;
 pub use build::*;
 pub use builder::*;
-pub use deployment::*;
 pub use disk::*;
 pub use docker::*;
 pub use onboarding_key::*;
@@ -40,8 +36,6 @@ pub use provider::*;
 pub use repo::*;
 pub use server::*;
 pub use settings::*;
-pub use stack::*;
-pub use swarm::*;
 pub use tag::*;
 pub use terminal::*;
 pub use update::*;
@@ -53,10 +47,7 @@ use crate::entities::{
   ResourceTarget, Timelength, U64,
   build::BuildListItem,
   config::{GitProvider, ImageRegistry},
-  deployment::DeploymentListItem,
   repo::RepoListItem,
-  stack::StackListItem,
-  update::UpdateListItem,
 };
 
 pub trait KomodoReadRequest: HasResponse {}
@@ -294,11 +285,8 @@ pub fn list_active_resources() {}
 /// Response: [ListActiveResourcesResponse].
 ///
 /// Includes:
-///   - Stacks: `Deploying`, `Restarting`, `Removing`
-///   - Deployments: `Deploying`, `Restarting`, `Removing`
 ///   - Builds: `Building`
 ///   - Repos: `Cloning`, `Pulling`, `Building`
-///   - In progress `GlobalAutoUpdate` updates (admins only)
 #[typeshare]
 #[derive(Serialize, Deserialize, Debug, Clone, Default, Resolve)]
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
@@ -312,18 +300,6 @@ pub struct ListActiveResources {}
 #[derive(Serialize, Deserialize, Debug, Clone, Default)]
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 pub struct ListActiveResourcesResponse {
-  /// Stacks which are `Deploying`, `Restarting`, or `Removing`.
-  #[cfg_attr(
-    feature = "utoipa",
-    schema(value_type = Vec<crate::entities::stack::StackListItemSchema>)
-  )]
-  pub stacks: Vec<StackListItem>,
-  /// Deployments which are `Deploying`, `Restarting`, or `Removing`.
-  #[cfg_attr(
-    feature = "utoipa",
-    schema(value_type = Vec<crate::entities::deployment::DeploymentListItemSchema>)
-  )]
-  pub deployments: Vec<DeploymentListItem>,
   /// Builds which are `Building`.
   #[cfg_attr(
     feature = "utoipa",
@@ -336,7 +312,4 @@ pub struct ListActiveResourcesResponse {
     schema(value_type = Vec<crate::entities::repo::RepoListItemSchema>)
   )]
   pub repos: Vec<RepoListItem>,
-  /// `GlobalAutoUpdate` updates which are `InProgress`.
-  /// Only populated for admins.
-  pub global_auto_updates: Vec<UpdateListItem>,
 }

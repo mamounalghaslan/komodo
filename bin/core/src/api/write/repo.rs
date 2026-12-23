@@ -1,5 +1,4 @@
 use anyhow::Context;
-use database::bson::Document;
 use formatting::format_serror;
 use komodo_client::{
   api::write::*,
@@ -169,8 +168,7 @@ impl Resolve<WriteArgs> for RenameRepo {
 
     // A taken name is refused here (409), before the directory is
     // renamed.
-    resource::write_name::<Repo>(&repo.id, &name, Document::new())
-      .await?;
+    resource::write_name::<Repo>(&repo.id, &name).await?;
     resource::refresh_all_resources_cache().await;
 
     let log = match periphery

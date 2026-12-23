@@ -34,7 +34,7 @@ use crate::{
 pub mod store;
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;
 
 const SCAN_STAGE: &str = "Scan Disk";
 const CLEAN_STAGE: &str = "Clean Disk";

@@ -179,7 +179,7 @@ impl<T> NotFoundContext<T> for Option<T> {
 }
 
 /// The error without its [NotFound] marker, same messages: for a
-/// lookup of an id Core stored (eg. a Stack's linked Repo) rather
+/// lookup of an id Core stored (eg. a Build's linked Repo) rather
 /// than one the request names. What it finds missing is Core's data
 /// being inconsistent, which stays `500`.
 pub fn unmark_not_found(e: anyhow::Error) -> anyhow::Error {
@@ -234,14 +234,14 @@ mod tests {
     let deep: anyhow::Result<()> = Err(forbidden("admin only"));
     let e = deep
       .context("Failed to validate config")
-      .context("Failed to update Stack")
+      .context("Failed to update Repo")
       .unwrap_err();
     let e = marked_status(e.into());
     assert_eq!(e.status, StatusCode::FORBIDDEN);
     // The message stays as it was.
     assert_eq!(
       format!("{:#}", e.error),
-      "Failed to update Stack: Failed to validate config: admin only"
+      "Failed to update Repo: Failed to validate config: admin only"
     );
   }
 
@@ -322,12 +322,12 @@ mod tests {
 
   #[test]
   fn conflict_anywhere_in_the_chain_is_409() {
-    let e = conflict("Stack busy").context("Failed to update Stack");
+    let e = conflict("Repo busy").context("Failed to update Repo");
     let e = marked_status(e.into());
     assert_eq!(e.status, StatusCode::CONFLICT);
     assert_eq!(
       format!("{:#}", e.error),
-      "Failed to update Stack: Stack busy"
+      "Failed to update Repo: Repo busy"
     );
     // A refusal wins over it.
     let e = conflict("busy").context(Forbidden(String::from("no")));

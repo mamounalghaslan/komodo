@@ -1,8 +1,8 @@
 //! Where Core decides what of a secret its users see: a secret
 //! Variable's value in the read API ([mask_variable_value]), and the
-//! secret values in the texts users read ([SecretMasker]): the Stack
-//! files and the execution logs (every secret Core knows, each as
-//! its `<NAME>`).
+//! secret values in the texts users read ([SecretMasker]): the
+//! execution logs, of the Stacks of earlier versions among them (every
+//! secret Core knows, each as its `<NAME>`).
 
 use std::collections::HashMap;
 
@@ -347,12 +347,10 @@ impl SecretMasker {
 }
 
 /// Masks the logs of an execution (eg. the ones Periphery returns for
-/// a Stack), before they are stored on the Update, which every user
+/// a Build), before they are stored on the Update, which every user
 /// with Read on its target can see. Periphery only sanitizes the
-/// secrets interpolated into the Stack, but the logs can show any
-/// secret in plaintext: the 'Compose Config' log is the whole
-/// resolved compose config (with the env files in a repo / on the
-/// host), and the compose output can quote it.
+/// secrets interpolated into the Build, but the logs can show any
+/// secret in plaintext: the output can quote a file in the repo.
 ///
 /// `masker` is loaded once for the execution. When it failed to load,
 /// the logs are kept as they are, with a warning log after them,
@@ -395,8 +393,8 @@ fn multi_line_forms(value: &str) -> Vec<(String, bool)> {
   forms
 }
 
-/// The forms a secret value takes in the Stack files and logs: as it
-/// is, and re-encoded, as `docker compose config` (the deployed
+/// The forms a secret value takes in the logs: as it is, and (in the
+/// Stack logs of earlier versions) re-encoded, as `docker compose config` (the deployed
 /// config) writes YAML: single quoted (`'` doubled), double quoted
 /// (escaped the same as JSON and double quoted env values, and as
 /// go-yaml escapes it), or for a multi-line value, a block scalar with
@@ -888,7 +886,7 @@ mod tests {
   }
 
   #[test]
-  fn masks_stack_logs() {
+  fn masks_logs() {
     let masker = Ok(masker(&[("DB_PASSWORD", "hunter2")]));
     let mut logs = vec![Log {
       stage: String::from(

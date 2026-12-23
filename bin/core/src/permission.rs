@@ -4,33 +4,23 @@ use anyhow::Context;
 use database::{
   bson::Document, mongo_indexed::doc, mungos::find::find_collect,
 };
-use futures_util::{TryStreamExt, future::BoxFuture};
-use indexmap::IndexSet;
-use komodo_client::{
-  api::read::GetPermission,
-  entities::{
-    Operation, ResourceTarget,
-    alerter::Alerter,
-    build::Build,
-    builder::Builder,
-    deployment::Deployment,
-    permission::SpecificPermission,
-    permission::{
-      Permission, PermissionLevel, PermissionLevelAndSpecifics,
-    },
-    repo::Repo,
-    resource::Resource,
-    server::Server,
-    stack::Stack,
-    swarm::Swarm,
-    user::User,
-    user_group::UserGroup,
+use futures_util::TryStreamExt;
+use komodo_client::entities::{
+  Operation, ResourceTarget,
+  alerter::Alerter,
+  build::Build,
+  builder::Builder,
+  permission::{
+    Permission, PermissionLevel, PermissionLevelAndSpecifics,
   },
+  repo::Repo,
+  resource::Resource,
+  server::Server,
+  user::User,
+  user_group::UserGroup,
 };
-use mogh_resolver::Resolve;
 
 use crate::{
-  api::read::ReadArgs,
   config::core_config,
   helpers::{
     all_resources::AllResourcesById,
@@ -95,103 +85,88 @@ fn required_specifics_for_log(
   }
 }
 
-pub fn get_user_permission_on_resource<'a, T: KomodoResource>(
-  user: &'a User,
-  resource_id: &'a str,
-) -> BoxFuture<'a, anyhow::Result<PermissionLevelAndSpecifics>> {
-  Box::pin(async move {
-    // Admin returns early with max permissions
-    if user.admin {
-      return Ok(PermissionLevel::Write.all());
-    }
-    let resource = get::<T>(resource_id).await?;
-    user_permission_on_loaded::<T>(user, &resource).await
-  })
+pub async fn get_user_permission_on_resource<T: KomodoResource>(
+  user: &User,
+  resource_id: &str,
+) -> anyhow::Result<PermissionLevelAndSpecifics> {
+  // Admin returns early with max permissions
+  if user.admin {
+    return Ok(PermissionLevel::Write.all());
+  }
+  let resource = get::<T>(resource_id).await?;
+  user_permission_on_loaded::<T>(user, &resource).await
 }
 
 /// [get_user_permission_on_resource] for a resource already loaded.
-fn user_permission_on_loaded<'a, T: KomodoResource>(
-  user: &'a User,
-  resource: &'a Resource<T::Config, T::Info>,
-) -> BoxFuture<'a, anyhow::Result<PermissionLevelAndSpecifics>> {
-  Box::pin(async move {
-    // Admin returns early with max permissions
-    if user.admin {
-      return Ok(PermissionLevel::Write.all());
-    }
+async fn user_permission_on_loaded<T: KomodoResource>(
+  user: &User,
+  resource: &Resource<T::Config, T::Info>,
+) -> anyhow::Result<PermissionLevelAndSpecifics> {
+  // Admin returns early with max permissions
+  if user.admin {
+    return Ok(PermissionLevel::Write.all());
+  }
 
-    let resource_type = T::resource_type();
-    let resource_id = resource.id.as_str();
-    let initial_specific = if let Some(additional_target) =
-      T::inherit_specific_permissions_from(resource)
-      // Ensure target is actually assigned
-      && !additional_target.is_empty()
-    {
-      inherited_specific(user, additional_target).await?
+  let resource_type = T::resource_type();
+  let resource_id = resource.id.as_str();
+  let mut permission = PermissionLevelAndSpecifics {
+    level: if core_config().transparent_mode {
+      PermissionLevel::Read
     } else {
-      IndexSet::new()
-    };
+      PermissionLevel::None
+    },
+    specific: Default::default(),
+  };
 
-    let mut permission = PermissionLevelAndSpecifics {
-      level: if core_config().transparent_mode {
-        PermissionLevel::Read
-      } else {
-        PermissionLevel::None
-      },
-      specific: initial_specific,
-    };
+  // Add in the resource level global base permissions
+  if resource.base_permission.level > permission.level {
+    permission.level = resource.base_permission.level;
+  }
+  permission
+    .specific
+    .extend(resource.base_permission.specific.iter().cloned());
 
-    // Add in the resource level global base permissions
-    if resource.base_permission.level > permission.level {
-      permission.level = resource.base_permission.level;
+  // Overlay users base on resource variant
+  if let Some(user_permission) = user.all.get(&resource_type).cloned()
+  {
+    if user_permission.level > permission.level {
+      permission.level = user_permission.level;
     }
-    permission
-      .specific
-      .extend(resource.base_permission.specific.iter().cloned());
+    permission.specific.extend(user_permission.specific);
+  }
 
-    // Overlay users base on resource variant
-    if let Some(user_permission) =
-      user.all.get(&resource_type).cloned()
+  // Overlay any user groups base on resource variant
+  let groups = get_user_user_groups(&user.id).await?;
+  for group in &groups {
+    if let Some(group_permission) =
+      group.all.get(&resource_type).cloned()
     {
-      if user_permission.level > permission.level {
-        permission.level = user_permission.level;
+      if group_permission.level > permission.level {
+        permission.level = group_permission.level;
       }
-      permission.specific.extend(user_permission.specific);
+      permission.specific.extend(group_permission.specific);
     }
+  }
 
-    // Overlay any user groups base on resource variant
-    let groups = get_user_user_groups(&user.id).await?;
-    for group in &groups {
-      if let Some(group_permission) =
-        group.all.get(&resource_type).cloned()
-      {
-        if group_permission.level > permission.level {
-          permission.level = group_permission.level;
-        }
-        permission.specific.extend(group_permission.specific);
-      }
-    }
-
-    // Overlay any specific permissions
-    let permission = find_collect(
-      &db_client().permissions,
-      doc! {
-        "$or": user_target_query(&user.id, &groups)?,
-        "resource_target.type": resource_type.as_ref(),
-        "resource_target.id": resource_id
-      },
-      None,
-    )
-    .await
-    .context("failed to query db for permissions")?
-    .into_iter()
-    // get the max resource permission user has between personal / any user groups
-    .fold(permission, |mut permission, resource_permission| {
-      permission.elevate(&resource_permission);
-      permission
-    });
-    Ok(permission)
-  })
+  // Overlay any specific permissions
+  let permission = find_collect(
+    &db_client().permissions,
+    doc! {
+      "$or": user_target_query(&user.id, &groups)?,
+      "resource_target.type": resource_type.as_ref(),
+      "resource_target.id": resource_id
+    },
+    None,
+  )
+  .await
+  .context("failed to query db for permissions")?
+  .into_iter()
+  // get the max resource permission user has between personal / any user groups
+  .fold(permission, |mut permission, resource_permission| {
+    permission.elevate(&resource_permission);
+    permission
+  });
+  Ok(permission)
 }
 
 /// Combines the permission table rows of a user on resources of one
@@ -214,31 +189,6 @@ fn combine_permission_rows(
   combined
 }
 
-/// The user's specific permissions on the target a resource inherits
-/// them from (see [KomodoResource::inherit_specific_permissions_from]).
-/// A target which is gone (eg. a deleted Swarm still attached to a
-/// Stack) passes on none.
-async fn inherited_specific(
-  user: &User,
-  target: ResourceTarget,
-) -> anyhow::Result<IndexSet<SpecificPermission>> {
-  match (GetPermission { target })
-    .resolve(&ReadArgs { user: user.clone() })
-    .await
-  {
-    Ok(permission) => Ok(permission.specific),
-    Err(e) if e.error.downcast_ref::<NotFound>().is_some() => {
-      debug!("Inheriting no permissions | {:#}", e.error);
-      Ok(IndexSet::new())
-    }
-    Err(e) => {
-      Err(e.error.context(
-        "failed to get user permission on additional target",
-      ))
-    }
-  }
-}
-
 /// Precomputed user permissions for listing resources of a type.
 /// Load with [load_list_permits], then check visibility of
 /// each resource with [ListPermits::permitted].
@@ -248,7 +198,7 @@ pub enum ListPermits {
   Unrestricted,
   /// Visibility must be checked per-resource
   /// against the permissions table.
-  Fine(Box<FineListPermits>),
+  Fine(FineListPermits),
 }
 
 pub struct FineListPermits {
@@ -256,9 +206,6 @@ pub struct FineListPermits {
   base: PermissionLevelAndSpecifics,
   permission_by_resource_id:
     HashMap<String, PermissionLevelAndSpecifics>,
-  additional_specific_cache:
-    HashMap<ResourceTarget, IndexSet<SpecificPermission>>,
-  user: User,
 }
 
 pub async fn load_list_permits<T: KomodoResource>(
@@ -339,26 +286,21 @@ async fn load_list_permits_with_groups<T: KomodoResource>(
   let permission_by_resource_id =
     combine_permission_rows(permissions);
 
-  Ok(ListPermits::Fine(
-    FineListPermits {
-      required,
-      base,
-      permission_by_resource_id,
-      additional_specific_cache: Default::default(),
-      user: user.clone(),
-    }
-    .into(),
-  ))
+  Ok(ListPermits::Fine(FineListPermits {
+    required,
+    base,
+    permission_by_resource_id,
+  }))
 }
 
 impl ListPermits {
   /// Check whether the user can see the given resource.
-  pub async fn permitted<T: KomodoResource>(
-    &mut self,
+  pub fn permitted<T: KomodoResource>(
+    &self,
     resource: &Resource<T::Config, T::Info>,
-  ) -> anyhow::Result<bool> {
+  ) -> bool {
     let ListPermits::Fine(fine) = self else {
-      return Ok(true);
+      return true;
     };
 
     let mut perm = if let Some(perm) =
@@ -371,43 +313,7 @@ impl ListPermits {
     // Add in the resource level base permissions,
     // matching [get_user_permission_on_resource].
     perm.elevate(&resource.base_permission);
-    // Check if already fulfils
-    if perm.fulfills(&fine.required) {
-      return Ok(true);
-    }
-    // Inherited permissions only add specifics,
-    // they can't make up for a missing level.
-    if perm.level < fine.required.level {
-      return Ok(false);
-    }
-
-    // Also check if fulfills with inherited specific
-    let additional_target = if let Some(additional_target) =
-      T::inherit_specific_permissions_from(resource)
-      && !additional_target.is_empty()
-    {
-      additional_target
-    } else {
-      return Ok(false);
-    };
-    let additional_specific = match fine
-      .additional_specific_cache
-      .get(&additional_target)
-      .cloned()
-    {
-      Some(specific) => specific,
-      None => {
-        let specific =
-          inherited_specific(&fine.user, additional_target.clone())
-            .await?;
-        fine
-          .additional_specific_cache
-          .insert(additional_target, specific.clone());
-        specific
-      }
-    };
-    perm.specific.extend(additional_specific);
-    Ok(perm.fulfills(&fine.required))
+    perm.fulfills(&fine.required)
   }
 }
 
@@ -418,14 +324,14 @@ pub async fn list_resources_for_user<T: KomodoResource>(
   user: &User,
   permission: PermissionLevelAndSpecifics,
 ) -> anyhow::Result<Vec<Resource<T::Config, T::Info>>> {
-  let mut permits = load_list_permits::<T>(user, permission).await?;
+  let permits = load_list_permits::<T>(user, permission).await?;
 
   if let ListPermits::Unrestricted = permits {
     return list_all_resources::<T>(filters, limit, skip).await;
   }
 
   list_resources_with_permits::<T, _>(
-    &mut permits,
+    &permits,
     filters.into(),
     limit.into(),
     skip.into(),
@@ -444,7 +350,7 @@ pub async fn list_resources_for_user<T: KomodoResource>(
 /// `filter` receives each resource by value, and returns
 /// `Some(resource)` to keep it in the results, or `None` to drop it.
 pub async fn list_resources_with_permits<T: KomodoResource, F>(
-  permits: &mut ListPermits,
+  permits: &ListPermits,
   filters: Option<Document>,
   limit: Option<i64>,
   skip: Option<u64>,
@@ -471,7 +377,7 @@ where
     .await
     .context("Failed to pull next resource from db cursor")?
   {
-    if !permits.permitted::<T>(&resource).await? {
+    if !permits.permitted::<T>(&resource) {
       continue;
     }
     crate::resource::contents::open_config::<T>(
@@ -507,7 +413,7 @@ pub async fn list_resource_ids_for_user<T: KomodoResource>(
   user: &User,
   permission: PermissionLevelAndSpecifics,
 ) -> anyhow::Result<Option<Vec<String>>> {
-  let mut permits = load_list_permits::<T>(user, permission).await?;
+  let permits = load_list_permits::<T>(user, permission).await?;
 
   if let ListPermits::Unrestricted = permits {
     return Ok(None);
@@ -515,13 +421,11 @@ pub async fn list_resource_ids_for_user<T: KomodoResource>(
 
   let Some(filters) = filters else {
     let all = all_resources_cache().load_full();
-    return readable_ids::<T>(&mut permits, T::cached(&all))
-      .await
-      .map(Some);
+    return Ok(Some(readable_ids::<T>(&permits, T::cached(&all))));
   };
 
   let ids = list_resources_with_permits::<T, _>(
-    &mut permits,
+    &permits,
     Some(filters),
     None,
     None,
@@ -589,23 +493,17 @@ pub async fn user_resource_target_query(
       None => visible,
     }))
   } else {
-    // The groups are shared by the eleven lookups.
+    // The groups are shared by the lookups.
     let groups = get_user_user_groups(&user.id).await?;
     let groups = groups.as_slice();
     let (
-      swarm_query,
       server_query,
-      stack_query,
-      deployment_query,
       build_query,
       repo_query,
       builder_query,
       alerter_query,
     ) = tokio::try_join!(
-      readable_target_query::<Swarm>(user, groups),
       readable_target_query::<Server>(user, groups),
-      readable_target_query::<Stack>(user, groups),
-      readable_target_query::<Deployment>(user, groups),
       readable_target_query::<Build>(user, groups),
       readable_target_query::<Repo>(user, groups),
       readable_target_query::<Builder>(user, groups),
@@ -614,10 +512,7 @@ pub async fn user_resource_target_query(
 
     let visible = doc! {
       "$or": [
-        swarm_query,
         server_query,
-        stack_query,
-        deployment_query,
         build_query,
         repo_query,
         builder_query,
@@ -642,13 +537,13 @@ pub async fn user_resource_target_query(
 /// (reloaded after every write and every 15 s), not read from the
 /// database: every non admin's ListUpdates / ListAlerts (refetched
 /// on each update the UI's socket gets) streamed every document of
-/// the 11 resource collections, configs included, for their ids.
+/// the resource collections, configs included, for their ids.
 async fn readable_target_query<T: KomodoResource>(
   user: &User,
   groups: &[UserGroup],
 ) -> anyhow::Result<Document> {
   let resource_type = T::resource_type();
-  let mut permits = load_list_permits_with_groups::<T>(
+  let permits = load_list_permits_with_groups::<T>(
     user,
     PermissionLevel::Read.into(),
     Some(groups),
@@ -658,7 +553,7 @@ async fn readable_target_query<T: KomodoResource>(
     return Ok(doc! { "target.type": resource_type.as_ref() });
   }
   let all = all_resources_cache().load_full();
-  let ids = readable_ids::<T>(&mut permits, T::cached(&all)).await?;
+  let ids = readable_ids::<T>(&permits, T::cached(&all));
   Ok(doc! {
     "target.type": resource_type.as_ref(),
     "target.id": { "$in": ids },
@@ -676,10 +571,10 @@ pub async fn cached_resources_for_user<'a, T: KomodoResource>(
   user: &User,
   permission: PermissionLevelAndSpecifics,
 ) -> anyhow::Result<Vec<&'a Resource<T::Config, T::Info>>> {
-  let mut permits = load_list_permits::<T>(user, permission).await?;
+  let permits = load_list_permits::<T>(user, permission).await?;
   let mut resources = Vec::new();
   for resource in T::cached(all).values() {
-    if permits.permitted::<T>(resource).await? {
+    if permits.permitted::<T>(resource) {
       resources.push(resource);
     }
   }
@@ -687,17 +582,17 @@ pub async fn cached_resources_for_user<'a, T: KomodoResource>(
 }
 
 /// The ids of the `resources` the permits allow.
-async fn readable_ids<T: KomodoResource>(
-  permits: &mut ListPermits,
+fn readable_ids<T: KomodoResource>(
+  permits: &ListPermits,
   resources: &HashMap<String, Resource<T::Config, T::Info>>,
-) -> anyhow::Result<Vec<String>> {
+) -> Vec<String> {
   let mut ids = Vec::new();
   for resource in resources.values() {
-    if permits.permitted::<T>(resource).await? {
+    if permits.permitted::<T>(resource) {
       ids.push(resource.id.clone());
     }
   }
-  Ok(ids)
+  ids
 }
 
 /// Check the user's access to the target stored on an Update or
@@ -713,17 +608,8 @@ pub async fn check_user_target_access(
     ResourceTarget::System(_) => Err(forbidden(
       "User must be admin to view System updates and alerts",
     )),
-    ResourceTarget::Swarm(id) => {
-      check_target::<Swarm>(id, user, required).await
-    }
     ResourceTarget::Server(id) => {
       check_target::<Server>(id, user, required).await
-    }
-    ResourceTarget::Stack(id) => {
-      check_target::<Stack>(id, user, required).await
-    }
-    ResourceTarget::Deployment(id) => {
-      check_target::<Deployment>(id, user, required).await
     }
     ResourceTarget::Build(id) => {
       check_target::<Build>(id, user, required).await
@@ -797,20 +683,22 @@ async fn check_target<T: KomodoResource>(
 
 #[cfg(test)]
 mod tests {
-  use komodo_client::entities::permission::UserTarget;
+  use komodo_client::entities::permission::{
+    SpecificPermission, UserTarget,
+  };
 
   use super::*;
 
   fn row(
     user_target: UserTarget,
-    stack: &str,
+    repo: &str,
     level: PermissionLevel,
     specific: &[SpecificPermission],
   ) -> Permission {
     Permission {
       id: Default::default(),
       user_target,
-      resource_target: ResourceTarget::Stack(stack.to_string()),
+      resource_target: ResourceTarget::Repo(repo.to_string()),
       level,
       specific: specific.iter().cloned().collect(),
     }
@@ -818,9 +706,9 @@ mod tests {
 
   /// The readable ids come from the cached resources: a permission
   /// row, or the resource's own base permission, makes one readable.
-  #[tokio::test]
-  async fn readable_ids_are_checked_on_the_cached_resources() {
-    let stack = |id: &str, base: PermissionLevel| Stack {
+  #[test]
+  fn readable_ids_are_checked_on_the_cached_resources() {
+    let repo = |id: &str, base: PermissionLevel| Repo {
       id: id.to_string(),
       name: id.to_string(),
       base_permission: base.into(),
@@ -828,40 +716,28 @@ mod tests {
     };
     let cached = HashMap::from(
       [
-        stack("granted", PermissionLevel::None),
-        stack("hidden", PermissionLevel::None),
-        stack("public", PermissionLevel::Read),
+        repo("granted", PermissionLevel::None),
+        repo("hidden", PermissionLevel::None),
+        repo("public", PermissionLevel::Read),
       ]
-      .map(|stack| (stack.id.clone(), stack)),
+      .map(|repo| (repo.id.clone(), repo)),
     );
-    let mut permits = ListPermits::Fine(
-      FineListPermits {
-        required: PermissionLevel::Read.into(),
-        base: PermissionLevel::None.into(),
-        permission_by_resource_id: combine_permission_rows([row(
-          UserTarget::User(String::from("alice")),
-          "granted",
-          PermissionLevel::Read,
-          &[],
-        )]),
-        additional_specific_cache: Default::default(),
-        user: User::default(),
-      }
-      .into(),
-    );
-    let mut ids =
-      readable_ids::<Stack>(&mut permits, &cached).await.unwrap();
+    let permits = ListPermits::Fine(FineListPermits {
+      required: PermissionLevel::Read.into(),
+      base: PermissionLevel::None.into(),
+      permission_by_resource_id: combine_permission_rows([row(
+        UserTarget::User(String::from("alice")),
+        "granted",
+        PermissionLevel::Read,
+        &[],
+      )]),
+    });
+    let mut ids = readable_ids::<Repo>(&permits, &cached);
     ids.sort();
     assert_eq!(ids, ["granted", "public"]);
     // Unrestricted lists need no ids at all.
-    let mut all = ListPermits::Unrestricted;
-    assert_eq!(
-      readable_ids::<Stack>(&mut all, &cached)
-        .await
-        .unwrap()
-        .len(),
-      3
-    );
+    let all = ListPermits::Unrestricted;
+    assert_eq!(readable_ids::<Repo>(&all, &cached).len(), 3);
   }
 
   #[test]

@@ -10,7 +10,7 @@ use anyhow::anyhow;
 use axum::{Router, extract::Path, http::HeaderMap, routing::post};
 use database::mungos::mongodb::bson::oid::ObjectId;
 use komodo_client::entities::{
-  build::Build, repo::Repo, resource::Resource, stack::Stack,
+  build::Build, repo::Repo, resource::Resource,
 };
 use mogh_auth_server::request_ip::RequestIp;
 use mogh_error::AddStatusCodeError;
@@ -27,8 +27,7 @@ use crate::{
 use super::{
   CustomSecret, ExtractBranch, VerifySecret,
   resources::{
-    RepoWebhookOption, StackWebhookOption, handle_build_webhook,
-    handle_repo_webhook, handle_stack_webhook,
+    RepoWebhookOption, handle_build_webhook, handle_repo_webhook,
   },
 };
 
@@ -99,34 +98,6 @@ pub fn router<P: VerifySecret + ExtractBranch>() -> Router {
         },
       ),
     )
-    .route(
-      "/stack/{id}/{option}",
-      post(
-        |Path(IdAndOption::<StackWebhookOption> { id, option }),
-         RequestIp(ip),
-         headers: HeaderMap,
-         body: String| async move {
-          let stack =
-            auth_webhook::<P, Stack>(&id, &headers, ip, &body)
-              .await?;
-          tokio::spawn(async move {
-            let span = info_span!("StackWebhook", id);
-            async {
-              let res =
-                handle_stack_webhook::<P>(option, stack, body).await;
-              if let Err(e) = res {
-                warn!(
-                  "Failed at running webhook for stack {id} | {e:#}"
-                );
-              }
-            }
-            .instrument(span)
-            .await
-          });
-          mogh_error::Result::Ok(())
-        },
-      ),
-    )
 }
 
 /// The failed webhooks per client ip and resource, apart from the auth
@@ -134,7 +105,7 @@ pub fn router<P: VerifySecret + ExtractBranch>() -> Router {
 /// `auth_rate_limit_*`). Git hosts send every webhook from one ip (a
 /// self hosted Gitea / GitLab) or a small shared pool (GitHub): keyed
 /// by the ip alone, one stale or misconfigured webhook (a deleted
-/// Stack's, a rotated secret) blocked the valid webhooks of every
+/// Repo's, a rotated secret) blocked the valid webhooks of every
 /// repo on the host, and the logins of the users behind the ip. A
 /// guessed secret stays bounded per ip and resource. Keyed by the
 /// resource alone, anyone could block a resource's webhooks by sending
@@ -303,12 +274,12 @@ fn failed_webhook_message(e: &mogh_error::Error) -> String {
 mod tests {
   use std::net::Ipv4Addr;
 
-  use komodo_client::entities::stack::Stack;
+  use komodo_client::entities::repo::Repo;
 
   use super::*;
 
-  fn stack(id: &str, name: &str) -> Stack {
-    Stack {
+  fn repo(id: &str, name: &str) -> Repo {
+    Repo {
       id: id.to_string(),
       name: name.to_string(),
       ..Default::default()
@@ -319,15 +290,15 @@ mod tests {
   /// name by itself, trimmed.
   #[test]
   fn webhooks_are_keyed_by_the_resource_they_name() {
-    let stacks = HashMap::from([
-      (String::from("a1"), stack("a1", "web")),
-      (String::from("b2"), stack("b2", "db")),
+    let repos = HashMap::from([
+      (String::from("a1"), repo("a1", "web")),
+      (String::from("b2"), repo("b2", "db")),
     ]);
-    assert_eq!(resource_key(&stacks, "a1"), "a1");
-    assert_eq!(resource_key(&stacks, "web"), "a1");
-    assert_eq!(resource_key(&stacks, "db"), "b2");
-    assert_eq!(resource_key(&stacks, "deleted"), "deleted");
-    assert_eq!(resource_key(&stacks, " deleted "), "deleted");
+    assert_eq!(resource_key(&repos, "a1"), "a1");
+    assert_eq!(resource_key(&repos, "web"), "a1");
+    assert_eq!(resource_key(&repos, "db"), "b2");
+    assert_eq!(resource_key(&repos, "deleted"), "deleted");
+    assert_eq!(resource_key(&repos, " deleted "), "deleted");
   }
 
   /// Every spelling of an id is keyed as the id (K-B-1): the lookup
@@ -346,14 +317,13 @@ mod tests {
         crate::helpers::query::id_or_name_filter(id),
       );
     }
-    let stacks =
-      HashMap::from([(String::from(id), stack(id, "web"))]);
+    let repos = HashMap::from([(String::from(id), repo(id, "web"))]);
     for spelling in [id, upper.as_str(), mixed, "web"] {
-      assert_eq!(resource_key(&stacks, spelling), id, "{spelling}");
+      assert_eq!(resource_key(&repos, spelling), id, "{spelling}");
     }
     let unknown = "65f0c0ffee65f0c0ffee65fc";
     assert_eq!(
-      resource_key(&stacks, &unknown.to_uppercase()),
+      resource_key(&repos, &unknown.to_uppercase()),
       unknown
     );
 
@@ -365,7 +335,7 @@ mod tests {
       attempt(
         &limiter,
         guesser,
-        resource_key(&stacks, id_or_name),
+        resource_key(&repos, id_or_name),
         false,
       )
     };
@@ -498,9 +468,9 @@ mod tests {
   /// them ([resource_key]).
   #[tokio::test]
   async fn spent_budgets_tell_nothing_about_other_names() {
-    let stacks = HashMap::from([
-      (String::from("a1"), stack("a1", "postgres")),
-      (String::from("b2"), stack("b2", "web")),
+    let repos = HashMap::from([
+      (String::from("a1"), repo("a1", "postgres")),
+      (String::from("b2"), repo("b2", "web")),
     ]);
     let limiter: Arc<KeyedRateLimiter<String>> =
       KeyedRateLimiter::new(false, 2, Duration::from_secs(60));
@@ -509,7 +479,7 @@ mod tests {
       attempt(
         &limiter,
         prober,
-        resource_key(&stacks, id_or_name),
+        resource_key(&repos, id_or_name),
         false,
       )
     };

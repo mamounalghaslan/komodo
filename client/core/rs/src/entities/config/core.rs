@@ -708,13 +708,6 @@ pub struct CoreConfig {
   #[serde(default = "default_monitoring_interval")]
   pub monitoring_interval: Timelength,
 
-  /// How long a container must be continuously unhealthy (failing its Docker healthcheck)
-  /// before a `ContainerUnhealthy` / `StackUnhealthy` alert is opened.
-  /// Dampens alerts from healthchecks which flap between healthy and unhealthy.
-  /// Default: `1-min`
-  #[serde(default = "default_unhealthy_alert_dwell")]
-  pub unhealthy_alert_dwell: Timelength,
-
   // ===================
   // = Cloud Providers =
   // ===================
@@ -773,7 +766,7 @@ pub struct CoreConfig {
   #[serde(default = "default_ssl_cert_file")]
   pub ssl_cert_file: String,
 
-  /// Specify the directory used to clone stack / repo / build repos, for latest hash / contents.
+  /// Specify the directory used to clone repo / build repos, for latest hash / contents.
   /// The default is fine when using a container.
   /// Default: `/repo-cache`
   #[serde(default = "default_repo_directory")]
@@ -976,10 +969,6 @@ fn default_monitoring_interval() -> Timelength {
   Timelength::FifteenSeconds
 }
 
-fn default_unhealthy_alert_dwell() -> Timelength {
-  Timelength::OneMinute
-}
-
 fn default_ssl_key_file() -> String {
   "/config/ssl/key.pem".to_string()
 }
@@ -1072,7 +1061,6 @@ impl Default for CoreConfig {
       max_backups: default_max_backups(),
       resource_poll_interval: default_poll_interval(),
       monitoring_interval: default_monitoring_interval(),
-      unhealthy_alert_dwell: default_unhealthy_alert_dwell(),
       aws: Default::default(),
       git_providers: Default::default(),
       image_registries: Default::default(),
@@ -1146,7 +1134,6 @@ impl CoreConfig {
       internet_interface: config.internet_interface,
       resource_poll_interval: config.resource_poll_interval,
       monitoring_interval: config.monitoring_interval,
-      unhealthy_alert_dwell: config.unhealthy_alert_dwell,
       keep_stats_for_days: config.keep_stats_for_days,
       keep_alerts_for_days: config.keep_alerts_for_days,
       keep_updates_for_days: config.keep_updates_for_days,

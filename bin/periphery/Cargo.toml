@@ -36,8 +36,6 @@ async_timing_util.workspace = true
 mogh_resolver.workspace = true
 # external
 hickory-resolver.workspace = true
-serde_yaml_ng.workspace = true
-data-encoding.workspace = true
 futures-util.workspace = true
 nvml-wrapper.workspace = true
 portable-pty.workspace = true
@@ -63,7 +61,5 @@ tokio.workspace = true
 axum.workspace = true
 clap.workspace = true
 jiff.workspace = true
-sha2.workspace = true
 uuid.workspace = true
-hex.workspace = true
 zeroize.workspace = true

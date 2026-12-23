@@ -59,7 +59,7 @@ pub struct Update {
   /// Also can take these values for operations triggered automatically:
   /// - `Procedure`: The operation was triggered as part of a procedure run (before v3)
   /// - `Github`: The operation was triggered by a github webhook
-  /// - `Auto Redeploy`: The operation (always `Deploy`) was triggered by an attached build finishing.
+  /// - `Auto Redeploy`: The operation (always `Deploy`) was triggered by an attached build finishing (before v3).
   pub operator: String,
 
   /// The target resource to which this update refers
@@ -78,7 +78,7 @@ pub struct Update {
   #[cfg_attr(feature = "mongo", index)]
   pub status: UpdateStatus,
   /// Whether the run found nothing to do, eg. a `DeployStackIfChanged`
-  /// which detected no changes. The Update records that the check ran,
+  /// (before v3) which detected no changes. The Update records that the check ran,
   /// and the lists of what happened (the topbar) leave it out: query
   /// `{ "no_op": { "$in": [false, null] } }` (`null` matches the Updates
   /// from before this field existed).
@@ -153,7 +153,7 @@ pub struct UpdateListItem {
   /// Also can take these values for operations triggered automatically:
   /// - `Procedure`: The operation was triggered as part of a procedure run (before v3)
   /// - `Github`: The operation was triggered by a github webhook
-  /// - `Auto Redeploy`: The operation (always `Deploy`) was triggered by an attached build finishing.
+  /// - `Auto Redeploy`: The operation (always `Deploy`) was triggered by an attached build finishing (before v3).
   pub operator: String,
   /// The target resource to which this update refers
   pub target: ResourceTarget,
@@ -179,7 +179,8 @@ pub struct UpdateListItem {
 
 /// The stages of the logs which quote file contents: a Stack's
 /// resolved compose config (each deploy), a file written to a Stack's
-/// repo / host, a Build's dockerfile written to its repo / host. Core
+/// repo / host (both before v3, which has no Stacks: history keeps
+/// them), a Build's dockerfile written to its repo / host. Core
 /// returns their output only to users with Write or the Inspect
 /// permission on the Update's target, as it does the files cached on
 /// the resource (the writers name their logs with these, so the list

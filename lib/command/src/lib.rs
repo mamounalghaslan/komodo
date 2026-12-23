@@ -242,7 +242,7 @@ async fn run_command(
     env,
   } = options;
 
-  // The steps of a cancelled run (a build, a deploy) share its token:
+  // The steps of a cancelled run (a build) share its token:
   // the ones after the step which was killed don't start, rather
   // than run for the moment it takes to kill them.
   if cancel.as_ref().is_some_and(CancellationToken::is_cancelled) {

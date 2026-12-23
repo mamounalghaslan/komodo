@@ -44,8 +44,7 @@ pub struct ServerListItemInfo {
   pub state: ServerState,
   /// The error reaching the server (its state is then `NotOk`), or
   /// the error of its Docker failing to list the containers: the
-  /// server is then still `Ok` (its stats and the rest still work),
-  /// while its Stacks / Deployments are `Unknown`.
+  /// server is then still `Ok` (its stats and the rest still work).
   pub err: Option<_Serror>,
   /// System stats, if available
   pub stats: Option<MinimalSystemStats>,
@@ -167,7 +166,7 @@ pub struct ServerConfig {
 
   /// Whether a server is enabled.
   /// If a server is disabled,
-  /// you won't be able to perform any actions on it or see deployment's status.
+  /// you won't be able to perform any actions on it or see its status.
   /// Default: false
   #[serde(default = "default_enabled")]
   #[builder(default = "default_enabled()")]

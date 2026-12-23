@@ -9,10 +9,8 @@ use komodo_client::{
   api::execute::*,
   entities::{
     Operation,
-    deployment::Deployment,
     permission::PermissionLevel,
     resource::ResourceQuery,
-    stack::Stack,
     update::{Log, Update},
     user::User,
   },
@@ -32,29 +30,23 @@ use crate::{
   helpers::{
     cancel::CancelRefusal,
     query::get_all_tags,
-    status::{bad_request, marked_status},
+    status::marked_status,
     update::{
       find_update, handle_resolve_result, mask_secrets,
       push_masked_error_log, update_update,
     },
   },
-  resource::{
-    self, KomodoResource, list_full_for_user_using_pattern,
-  },
+  resource::{KomodoResource, list_full_for_user_using_pattern},
 };
 
 mod alerter;
 mod build;
-mod deployment;
 mod disk;
 mod maintenance;
 mod repo;
 mod server;
-mod stack;
-mod swarm;
 mod target;
 
-pub use deployment::spawn_auto_update_deploy;
 use disk::DiskWork;
 
 pub use target::{
@@ -100,36 +92,6 @@ pub struct ExecuteArgs {
 #[error(mogh_error::Error)]
 #[serde(tag = "type", content = "params")]
 pub enum ExecuteRequest {
-  // ==== STACK ====
-  DeployStack(DeployStack),
-  BatchDeployStack(BatchDeployStack),
-  DeployStackIfChanged(DeployStackIfChanged),
-  BatchDeployStackIfChanged(BatchDeployStackIfChanged),
-  CancelStackDeploy(CancelStackDeploy),
-  PullStack(PullStack),
-  BatchPullStack(BatchPullStack),
-  StartStack(StartStack),
-  RestartStack(RestartStack),
-  StopStack(StopStack),
-  PauseStack(PauseStack),
-  UnpauseStack(UnpauseStack),
-  DestroyStack(DestroyStack),
-  BatchDestroyStack(BatchDestroyStack),
-  RunStackService(RunStackService),
-
-  // ==== DEPLOYMENT ====
-  Deploy(Deploy),
-  BatchDeploy(BatchDeploy),
-  CancelDeploy(CancelDeploy),
-  PullDeployment(PullDeployment),
-  StartDeployment(StartDeployment),
-  RestartDeployment(RestartDeployment),
-  PauseDeployment(PauseDeployment),
-  UnpauseDeployment(UnpauseDeployment),
-  StopDeployment(StopDeployment),
-  DestroyDeployment(DestroyDeployment),
-  BatchDestroyDeployment(BatchDestroyDeployment),
-
   // ==== BUILD ====
   RunBuild(RunBuild),
   BatchRunBuild(BatchRunBuild),
@@ -175,22 +137,9 @@ pub enum ExecuteRequest {
   ScanDisk(ScanDisk),
   CleanDisk(CleanDisk),
 
-  // ==== SWARM ====
-  RemoveSwarmNodes(RemoveSwarmNodes),
-  UpdateSwarmNode(UpdateSwarmNode),
-  RemoveSwarmStacks(RemoveSwarmStacks),
-  RemoveSwarmServices(RemoveSwarmServices),
-  CreateSwarmConfig(CreateSwarmConfig),
-  RotateSwarmConfig(RotateSwarmConfig),
-  RemoveSwarmConfigs(RemoveSwarmConfigs),
-  CreateSwarmSecret(CreateSwarmSecret),
-  RotateSwarmSecret(RotateSwarmSecret),
-  RemoveSwarmSecrets(RemoveSwarmSecrets),
-
   // ==== MAINTENANCE ====
   ClearRepoCache(ClearRepoCache),
   BackupCoreDatabase(BackupCoreDatabase),
-  GlobalAutoUpdate(GlobalAutoUpdate),
   RotateAllServerKeys(RotateAllServerKeys),
   RotateCoreKeys(RotateCoreKeys),
   RotateEncryptionKey(RotateEncryptionKey),
@@ -274,8 +223,6 @@ pub fn inner_handler(
     // This ensures no double update created if Cancel is called more than once for the same request.
     build::validate_cancel_build(&request).await?;
     repo::validate_cancel_repo_build(&request).await?;
-    stack::validate_cancel_stack_deploy(&request).await?;
-    deployment::validate_cancel_deploy(&request).await?;
 
     // Last, as it keeps the Server from here on. Given back when it is
     // dropped, also when anything below fails.
@@ -433,7 +380,7 @@ async fn task(
 /// with the error should the execution return one, as the handler's
 /// monitor (which doesn't watch inline runs) does, so it is never
 /// left In Progress. `wrap` is the request's [ExecuteRequest]
-/// variant, eg. `run_inline(deploy, ExecuteRequest::Deploy, user)`.
+/// variant, eg. `run_inline(scan, ExecuteRequest::ScanDisk, user)`.
 /// Returns the finished Update, a failed one included: Err only when
 /// no Update could be made, or the failed one not be finalized.
 pub async fn run_inline<R>(
@@ -465,90 +412,15 @@ where
 /// inside the resolver only fails the Update the caller already has,
 /// so its status never reaches the caller. The resolvers keep their
 /// own checks. Covers SendAlert without an Alerter to send to (`403` /
-/// `400`) and the executions which don't exist in Swarm mode (`400`).
+/// `400`).
 pub async fn validate_request(
   request: &ExecuteRequest,
   user: &User,
 ) -> anyhow::Result<()> {
   if let ExecuteRequest::SendAlert(request) = request {
     alerter::send_alert_targets(request, user).await?;
-    return Ok(());
   }
-  let Some((target, refusal)) = swarm_mode_refusal(request) else {
-    return Ok(());
-  };
-  let swarm_id = match target {
-    SwarmModeTarget::Stack(stack) => {
-      resource::get::<Stack>(stack).await?.config.swarm_id
-    }
-    SwarmModeTarget::Deployment(deployment) => {
-      resource::get::<Deployment>(deployment)
-        .await?
-        .config
-        .swarm_id
-    }
-  };
-  if swarm_id.is_empty() {
-    Ok(())
-  } else {
-    Err(bad_request(refusal))
-  }
-}
-
-enum SwarmModeTarget<'a> {
-  Stack(&'a str),
-  Deployment(&'a str),
-}
-
-/// The requests refused for a target in Swarm mode (a Swarm id set,
-/// which takes precedence over a Server), with the refusal.
-fn swarm_mode_refusal(
-  request: &ExecuteRequest,
-) -> Option<(SwarmModeTarget<'_>, String)> {
-  use ExecuteRequest as R;
-  use SwarmModeTarget::{Deployment, Stack};
-  let method = ExecuteRequestMethod::from(request);
-  let target = match request {
-    // `docker stack deploy` / `rm` always apply to the whole Stack.
-    R::DeployStack(req) if !req.services.is_empty() => {
-      return Some((
-        Stack(&req.stack),
-        String::from(
-          "Cannot deploy specific Stack services when in Swarm mode.",
-        ),
-      ));
-    }
-    R::DestroyStack(req) if !req.services.is_empty() => {
-      return Some((
-        Stack(&req.stack),
-        String::from(
-          "Cannot destroy specific Stack services when in Swarm mode.",
-        ),
-      ));
-    }
-    R::PullStack(req) => Stack(&req.stack),
-    R::StartStack(req) => Stack(&req.stack),
-    R::RestartStack(req) => Stack(&req.stack),
-    R::PauseStack(req) => Stack(&req.stack),
-    R::UnpauseStack(req) => Stack(&req.stack),
-    R::StopStack(req) => Stack(&req.stack),
-    R::RunStackService(req) => Stack(&req.stack),
-    R::PullDeployment(req) => Deployment(&req.deployment),
-    R::StartDeployment(req) => Deployment(&req.deployment),
-    R::RestartDeployment(req) => Deployment(&req.deployment),
-    R::PauseDeployment(req) => Deployment(&req.deployment),
-    R::UnpauseDeployment(req) => Deployment(&req.deployment),
-    R::StopDeployment(req) => Deployment(&req.deployment),
-    _ => return None,
-  };
-  let kind = match target {
-    Stack(_) => "Stack",
-    Deployment(_) => "Deployment",
-  };
-  Some((
-    target,
-    format!("{method} is not available for a {kind} in Swarm mode."),
-  ))
+  Ok(())
 }
 
 /// A batch execution: the single execution it runs on each resource
@@ -640,6 +512,8 @@ mod tests {
   use anyhow::anyhow;
   use serde_json::json;
 
+  use crate::helpers::status::bad_request;
+
   use super::*;
 
   async fn variant_error(
@@ -663,7 +537,7 @@ mod tests {
       anyhow::Error::new(CancelRefusal::AlreadyCancelled("Build"))
         .context("Failed to validate cancel");
     assert_eq!(execute_error(e).status, StatusCode::CONFLICT);
-    let e = bad_request("Cannot deploy specific Stack services");
+    let e = bad_request("Nothing to send the alert to");
     assert_eq!(execute_error(e).status, StatusCode::BAD_REQUEST);
     let e = anyhow!("database down");
     assert_eq!(
@@ -672,63 +546,11 @@ mod tests {
     );
   }
 
-  #[test]
-  fn swarm_mode_refusals_are_checked_up_front() {
-    let refused = |request: ExecuteRequest| {
-      swarm_mode_refusal(&request).map(|(target, refusal)| {
-        let target = match target {
-          SwarmModeTarget::Stack(stack) => format!("stack {stack}"),
-          SwarmModeTarget::Deployment(deployment) => {
-            format!("deployment {deployment}")
-          }
-        };
-        format!("{target}: {refusal}")
-      })
-    };
-    let deploy = |services: &[&str]| {
-      ExecuteRequest::DeployStack(DeployStack {
-        stack: String::from("app"),
-        services: services.iter().map(|s| s.to_string()).collect(),
-        stop_time: None,
-        auto_pull: None,
-        force_recreate: None,
-        destroy_before_deploy: None,
-      })
-    };
-    // A whole Stack deploys in Swarm mode too.
-    assert_eq!(refused(deploy(&[])), None);
-    assert_eq!(
-      refused(deploy(&["web"])).as_deref(),
-      Some(
-        "stack app: Cannot deploy specific Stack services when in Swarm mode."
-      )
-    );
-    assert_eq!(
-      refused(ExecuteRequest::StopDeployment(StopDeployment {
-        deployment: String::from("api"),
-        signal: None,
-        time: None,
-      }))
-      .as_deref(),
-      Some(
-        "deployment api: StopDeployment is not available for a Deployment in Swarm mode."
-      )
-    );
-    assert_eq!(
-      refused(ExecuteRequest::Deploy(Deploy {
-        deployment: String::from("api"),
-        stop_signal: None,
-        stop_time: None,
-      })),
-      None
-    );
-  }
-
   /// Each batch type runs its single execution on the matched
-  /// resource, the per run overrides included (K3-7).
+  /// resource.
   #[test]
   fn batches_run_the_single_request_on_each_target() {
-    fn single<E>(batch: serde_json::Value) -> serde_json::Value
+    fn single<E>(batch: serde_json::Value)
     where
       E: BatchExecute + serde::de::DeserializeOwned,
     {
@@ -744,34 +566,12 @@ mod tests {
           .any(|value| value == "target"),
         "{request}"
       );
-      request
     }
     let plain = json!({ "pattern": "*", "tags": ["prod"] });
-    let overrides = json!({
-      "pattern": "*",
-      "tags": ["prod"],
-      "auto_pull": false,
-      "force_recreate": true,
-      "destroy_before_deploy": true,
-    });
     single::<BatchRunBuild>(plain.clone());
     single::<BatchCloneRepo>(plain.clone());
     single::<BatchPullRepo>(plain.clone());
-    single::<BatchBuildRepo>(plain.clone());
-    single::<BatchDeploy>(plain.clone());
-    single::<BatchDestroyDeployment>(plain.clone());
-    single::<BatchPullStack>(plain.clone());
-    single::<BatchDestroyStack>(plain);
-    for request in [
-      single::<BatchDeployStack>(overrides.clone()),
-      single::<BatchDeployStackIfChanged>(overrides),
-    ] {
-      let params = &request["params"];
-      assert_eq!(params["stack"], "target");
-      assert_eq!(params["auto_pull"], false);
-      assert_eq!(params["force_recreate"], true);
-      assert_eq!(params["destroy_before_deploy"], true);
-    }
+    single::<BatchBuildRepo>(plain);
   }
 
   /// An unknown method and params which don't parse are both the

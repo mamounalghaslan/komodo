@@ -159,30 +159,20 @@ impl Default for &PermissionLevel {
 pub enum SpecificPermission {
   /// On **Server**
   ///   - Access the terminal apis
-  /// On **Stack / Deployment**
-  ///   - Access the container exec Apis
   Terminal,
   /// On **Server**
-  ///   - Allowed to attach Stacks, Deployments, Repos, Builders to the Server
+  ///   - Allowed to attach Repos, Builders to the Server
   /// On **Builder**
   ///   - Allowed to attach Builds to the Builder
-  /// On **Build**
-  ///   - Allowed to attach Deployments to the Build
   Attach,
   /// On **Server**
   ///   - Access the `docker inspect` apis: containers, images (and their history),
   ///     networks and volumes
-  /// On **Stack / Deployment**
-  ///   - Access `container inspect` apis for associated containers
-  /// On **Stack / Build**
-  ///   - See the file contents cached on the info: a Stack's remote / deployed
-  ///     files and resolved compose config, a Build's dockerfile
-  ///     (users with Write see them too)
+  /// On **Build**
+  ///   - See the dockerfile cached on the info (users with Write see it too)
   Inspect,
   /// On **Server**
   ///   - Read all container logs on the server
-  /// On **Stack / Deployment**
-  ///   - Read the container logs
   Logs,
   /// On **Server**
   ///   - Read all the processes on the host

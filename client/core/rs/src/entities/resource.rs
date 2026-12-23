@@ -17,7 +17,7 @@ use super::{
 };
 
 /// Generates a utoipa schema type for a type alias of a generic type,
-/// eg. `Stack = Resource<StackConfig, StackInfo>`.
+/// eg. `Server = Resource<ServerConfig, ServerInfo>`.
 ///
 /// Utoipa's default handling resolves alias schema names at runtime using
 /// [`std::any::type_name`], which erases aliases and strips generics. All
@@ -149,7 +149,7 @@ impl<C: Default, I: Default> Default for Resource<C, I> {
 pub struct ResourceListItem<Info> {
   /// The resource id
   pub id: String,
-  /// The resource type, ie `Server` or `Deployment`
+  /// The resource type, ie `Server` or `Alerter`
   #[serde(rename = "type")]
   pub resource_type: ResourceTargetVariant,
   /// The resource name

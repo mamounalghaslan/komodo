@@ -23,7 +23,6 @@ mod alerter;
 mod build;
 mod builder;
 mod credential;
-mod deployment;
 mod onboarding;
 mod permissions;
 mod provider;
@@ -32,18 +31,11 @@ mod resource;
 mod server;
 mod service_user;
 mod settings;
-mod stack;
-mod swarm;
 mod tag;
 mod terminal;
 mod user;
 mod user_group;
 mod variable;
-
-pub use {
-  deployment::check_deployment_for_update_inner,
-  stack::check_stack_for_update_inner,
-};
 
 pub struct WriteArgs {
   pub user: User,
@@ -77,13 +69,6 @@ pub enum WriteRequest {
   // ==== RESOURCE ====
   UpdateResourceMeta(UpdateResourceMeta),
 
-  // ==== SWARM ====
-  CreateSwarm(CreateSwarm),
-  CopySwarm(CopySwarm),
-  DeleteSwarm(DeleteSwarm),
-  UpdateSwarm(UpdateSwarm),
-  RenameSwarm(RenameSwarm),
-
   // ==== SERVER ====
   CreateServer(CreateServer),
   CopyServer(CopyServer),
@@ -99,27 +84,6 @@ pub enum WriteRequest {
   DeleteTerminal(DeleteTerminal),
   DeleteAllTerminals(DeleteAllTerminals),
   BatchDeleteAllTerminals(BatchDeleteAllTerminals),
-
-  // ==== STACK ====
-  CreateStack(CreateStack),
-  CopyStack(CopyStack),
-  DeleteStack(DeleteStack),
-  UpdateStack(UpdateStack),
-  RenameStack(RenameStack),
-  WriteStackFileContents(WriteStackFileContents),
-  RefreshStackCache(RefreshStackCache),
-  CheckStackForUpdate(CheckStackForUpdate),
-  BatchCheckStackForUpdate(BatchCheckStackForUpdate),
-
-  // ==== DEPLOYMENT ====
-  CreateDeployment(CreateDeployment),
-  CopyDeployment(CopyDeployment),
-  CreateDeploymentFromContainer(CreateDeploymentFromContainer),
-  DeleteDeployment(DeleteDeployment),
-  UpdateDeployment(UpdateDeployment),
-  RenameDeployment(RenameDeployment),
-  CheckDeploymentForUpdate(CheckDeploymentForUpdate),
-  BatchCheckDeploymentForUpdate(BatchCheckDeploymentForUpdate),
 
   // ==== BUILD ====
   CreateBuild(CreateBuild),

@@ -7,23 +7,17 @@ pub mod openapi;
 
 mod alerter;
 mod build;
-mod deployment;
 mod disk;
 mod maintenance;
 mod repo;
 mod server;
-mod stack;
-mod swarm;
 
 pub use alerter::*;
 pub use build::*;
-pub use deployment::*;
 pub use disk::*;
 pub use maintenance::*;
 pub use repo::*;
 pub use server::*;
-pub use stack::*;
-pub use swarm::*;
 
 use crate::entities::{_Serror, update::Update};
 

@@ -4,7 +4,7 @@ use anyhow::Context;
 use database::encryption::FieldId;
 use database::mungos::mongodb::{
   Collection,
-  bson::{Bson, Document, doc},
+  bson::{Document, doc},
 };
 use formatting::format_serror;
 use indexmap::IndexSet;
@@ -54,7 +54,7 @@ impl super::KomodoResource for Repo {
     ResourceTargetVariant::Repo
   }
 
-  /// The creator needs Attach to attach the Repo to Stacks and Builds.
+  /// The creator needs Attach to attach the Repo to Builds.
   fn creator_specific_permissions() -> IndexSet<SpecificPermission> {
     [SpecificPermission::Attach].into_iter().collect()
   }
@@ -233,14 +233,20 @@ impl super::KomodoResource for Repo {
     repo: &Resource<Self::Config, Self::Info>,
     update: &mut Update,
   ) -> anyhow::Result<()> {
-    // Resources linked to a deleted Repo fail every refresh and
-    // deploy, and show their own (empty) git source.
-    let detached =
-      detach_linked_repo(repo.id.as_str().into()).await?;
-    if !detached.is_empty() {
+    // Builds linked to a deleted Repo fail every refresh, and show
+    // their own (empty) git source.
+    let (filter, detach) =
+      detach_linked_repo_update(repo.id.as_str());
+    let detached = db_client()
+      .builds
+      .update_many(filter, detach)
+      .await
+      .context("Failed to detach the Repo from Builds")?
+      .modified_count;
+    if detached > 0 {
       update.push_simple_log(
         "Detach Repo",
-        format!("Detached the Repo from {}.", detached.join(", ")),
+        format!("Detached the Repo from {detached} Build(s)."),
       );
     }
 
@@ -303,59 +309,20 @@ impl super::KomodoResource for Repo {
   }
 }
 
-/// The filter and the update detaching the Repo(s) `linked_repo`
-/// matches (an id, or eg. `{ "$in": [..] }`) from the Stacks and
-/// Builds linking them.
-pub fn detach_linked_repo_update(
-  linked_repo: Bson,
-) -> (Document, Document) {
+/// The filter and the update detaching a deleted Repo from the Builds
+/// linking it.
+fn detach_linked_repo_update(repo_id: &str) -> (Document, Document) {
   (
-    doc! { "config.linked_repo": linked_repo },
+    doc! { "config.linked_repo": repo_id },
     doc! { "$set": { "config.linked_repo": "" } },
-  )
-}
-
-/// Detaches the Repo(s) `linked_repo` matches from the Stacks and
-/// Builds linking them ([detach_linked_repo_update]): a
-/// Repo delete, and the startup sweep of the Repos deleted before
-/// 2.4. Returns what was detached, eg. "2 Stack(s)".
-pub async fn detach_linked_repo(
-  linked_repo: Bson,
-) -> anyhow::Result<Vec<String>> {
-  let db = db_client();
-  let (filter, detach) = detach_linked_repo_update(linked_repo);
-  let (stacks, builds) = tokio::try_join!(
-    async {
-      db.stacks
-        .update_many(filter.clone(), detach.clone())
-        .await
-        .context("Failed to detach the Repo from Stacks")
-    },
-    async {
-      db.builds
-        .update_many(filter.clone(), detach.clone())
-        .await
-        .context("Failed to detach the Repo from Builds")
-    },
-  )?;
-  Ok(
-    [
-      (stacks.modified_count, "Stack(s)"),
-      (builds.modified_count, "Build(s)"),
-    ]
-    .into_iter()
-    .filter(|(count, _)| *count > 0)
-    .map(|(count, what)| format!("{count} {what}"))
-    .collect(),
   )
 }
 
 const CLEANUP_STAGE: &str = "Delete Repo on Periphery";
 
 /// The Server to remove a deleted Repo's clone from, or None, with
-/// why on the Update. Removing the clone is best effort, like the
-/// teardown of a Stack / Deployment: a Server which is gone or
-/// disabled (or, see the caller, an inbound one not connected)
+/// why on the Update. Removing the clone is best effort: a Server
+/// which is gone or disabled (or, see the caller, an inbound one not connected)
 /// mustn't keep its Repos from being deleted, eg. while it is
 /// decommissioned.
 fn server_for_cleanup(
@@ -527,7 +494,6 @@ pub const REPO_RUNS: StateRuns = StateRuns {
     Operation::BuildRepo,
   ],
   latest: 2,
-  complete_only: false,
 };
 
 /// ... and its latest build cancel, which tells whether the latest
@@ -536,7 +502,6 @@ pub const REPO_CANCELS: StateRuns = StateRuns {
   target: ResourceTargetVariant::Repo,
   operations: &[Operation::CancelRepoBuild],
   latest: 1,
-  complete_only: false,
 };
 
 async fn get_repo_state_from_db(id: &str) -> RepoState {
@@ -617,8 +582,7 @@ mod tests {
 
   #[test]
   fn linked_repos_are_detached_by_id() {
-    let (filter, update) =
-      detach_linked_repo_update(Bson::from("repo-id"));
+    let (filter, update) = detach_linked_repo_update("repo-id");
     assert_eq!(filter, doc! { "config.linked_repo": "repo-id" });
     assert_eq!(update, doc! { "$set": { "config.linked_repo": "" } });
   }

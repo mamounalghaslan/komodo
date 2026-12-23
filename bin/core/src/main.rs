@@ -28,7 +28,6 @@ mod periphery;
 mod permission;
 mod recovery;
 mod resource;
-mod stack;
 mod startup;
 mod state;
 mod supporter;
@@ -152,9 +151,6 @@ async fn app() -> anyhow::Result<()> {
     startup::migrate_v2_user_logins().await.context(
       "[FATAL] Failed to migrate user logins to external logins",
     )?;
-    // Before the encryption sweep: the environments it seals
-    // must be strings, not the lists stored before v1.13.
-    startup::migrate_legacy_pair_lists().await;
     // Must run before anything reads or writes encrypted values.
     encryption::init()
       .await
@@ -176,7 +172,7 @@ async fn app() -> anyhow::Result<()> {
     startup::on_startup().await;
 
     // Spawn background tasks
-    monitor::spawn_monitoring_loops();
+    monitor::spawn_monitoring_loop();
     resource::spawn_resource_refresh_loop();
     resource::spawn_all_resources_cache_refresh_loop();
     resource::spawn_build_state_refresh_loop();

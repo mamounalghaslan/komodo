@@ -1,9 +1,8 @@
-//! Reads the files of Stacks and Builds, capped in size.
+//! Reads the files of Builds, capped in size.
 //!
-//! Their contents are kept on the resource (a Stack's remote and
-//! deployed contents, a Build's Dockerfile), which every read, list
-//! and cache reload then carries, and the files come from repos (or
-//! host paths) the resource's writers choose. Read whole, a file of
+//! Their contents (the Dockerfile) are kept on the resource, which
+//! every read, list and cache reload then carries, and the files come
+//! from repos (or host paths) the resource's writers choose. Read whole, a file of
 //! gigabytes would be held in memory by Core, or by Periphery and then
 //! sent to Core, before being refused anywhere.
 
@@ -11,11 +10,10 @@ use std::path::Path;
 
 use anyhow::{Context as _, anyhow};
 
-/// The most bytes Core and Periphery read from a Dockerfile, a Stack's
-/// compose / env / config file.
+/// The most bytes Core and Periphery read from a Dockerfile.
 pub const MAX_READ_FILE_BYTES: u64 = 1024 * 1024;
 
-/// Reads a Dockerfile or a Stack file. Only a regular file is read (a
+/// Reads a Dockerfile. Only a regular file is read (a
 /// symlink is followed to the file it points to), and one over
 /// [MAX_READ_FILE_BYTES] is refused before reading. The read itself
 /// stops past the cap, so a file which grew meanwhile is refused too.
@@ -23,9 +21,6 @@ pub const MAX_READ_FILE_BYTES: u64 = 1024 * 1024;
 ///
 /// Core reads at a path [contained_path][crate::contained_path]
 /// resolved, Periphery at the configured path as it is.
-///
-/// The error of a missing file keeps the io error
-/// ([is_not_found] finds it).
 pub async fn read_capped_file(path: &Path) -> anyhow::Result<String> {
   use tokio::io::AsyncReadExt as _;
   let metadata = tokio::fs::metadata(path)
@@ -42,12 +37,6 @@ pub async fn read_capped_file(path: &Path) -> anyhow::Result<String> {
     .await
     .with_context(|| read_failed(path))?;
   capped_contents(path, bytes)
-}
-
-/// Whether a [read_capped_file] error is about a missing file.
-pub fn is_not_found(e: &anyhow::Error) -> bool {
-  e.downcast_ref::<std::io::Error>()
-    .is_some_and(|e| e.kind() == std::io::ErrorKind::NotFound)
 }
 
 fn read_failed(path: &Path) -> String {
@@ -132,12 +121,9 @@ mod tests {
     let e = format!("{e:#}");
     assert!(e.contains("is not a file"), "{e}");
 
-    // The Stack reader lists missing files by this.
     let e = read_capped_file(&missing).await.unwrap_err();
-    assert!(is_not_found(&e));
-    assert!(!is_not_found(
-      &read_capped_file(&over_cap).await.unwrap_err()
-    ));
+    let e = format!("{e:#}");
+    assert!(e.contains("Failed to read file contents"), "{e}");
   }
 
   /// A device (or a fifo) is no regular file: reading `/dev/zero`

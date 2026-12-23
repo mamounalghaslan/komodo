@@ -11,15 +11,12 @@ use futures_util::future::join_all;
 use komodo_client::{
   api::write::{CreateBuilder, CreateServer},
   entities::{
-    ResourceTargetVariant,
+    ResourceTarget,
     alert::{Alert, AlertDataVariant},
     builder::{PartialBuilderConfig, PartialServerBuilderConfig},
     config::core::CoreConfig,
-    deployment::{Deployment, DeploymentInfo},
     komodo_timestamp,
     server::{PartialServerConfig, Server, ServerInfo},
-    stack::Stack,
-    swarm::Swarm,
     update::Log,
     user::system_user,
   },
@@ -31,23 +28,15 @@ use mogh_auth_server::{
 use mogh_resolver::Resolve;
 
 use crate::{
-  api::write::WriteArgs,
-  auth::KomodoAuthImpl,
-  config::core_config,
-  helpers::status::NotFound,
-  network,
-  resource::{self, KomodoResource},
-  state::db_client,
+  api::write::WriteArgs, auth::KomodoAuthImpl, config::core_config,
+  helpers::status::NotFound, network, resource, state::db_client,
 };
 
-mod dangling_references;
 mod external_logins;
 mod init_admin;
-mod legacy_pairs;
 mod upgrade;
 
 pub use external_logins::migrate_v2_user_logins;
-pub use legacy_pairs::migrate_legacy_pair_lists;
 pub use upgrade::upgrade_to_v3;
 
 /// The longest one of Core's git commands which reach the remote
@@ -67,10 +56,8 @@ pub async fn on_startup() {
 
   // Run legacy database fixes
   tokio::join!(
-    v2_init_missing_resource_info(),
-    dangling_references::clean_up_dangling_references(),
+    v2_init_missing_server_info(),
     remove_legacy_passkeys(),
-    clear_projects_of_failed_deploys(),
   );
 
   // Standard startup tasks
@@ -185,20 +172,7 @@ async fn open_alert_cleanup() {
     return;
   };
   let futures = alerts.into_iter().map(|alert| async move {
-    let (variant, id) = monitored_alert_target(&alert)?;
-    let gone = match variant {
-      ResourceTargetVariant::Server => {
-        target_gone::<Server>(id).await
-      }
-      ResourceTargetVariant::Swarm => target_gone::<Swarm>(id).await,
-      // Their unhealthy alerts stay open while still unhealthy.
-      ResourceTargetVariant::Stack => target_gone::<Stack>(id).await,
-      ResourceTargetVariant::Deployment => {
-        target_gone::<Deployment>(id).await
-      }
-      _ => false,
-    };
-    if !gone {
+    if !server_gone(monitored_server(&alert)?).await {
       return None;
     }
     ObjectId::from_str(&alert.id)
@@ -234,33 +208,21 @@ async fn open_alert_cleanup() {
   }
 }
 
-/// The resource of an open alert of a kind the monitoring derives
-/// again (the disks of a Server) or used to (the other Server / Swarm
-/// / Stack / Deployment states): the startup cleanup resolves it when
-/// that resource is gone, as nothing would resolve it then. None for
-/// every other open alert, which is left open: eg. a failed AWS
-/// builder termination, kept open until an admin closes it, as the
-/// instance may still run (and be billed).
-fn monitored_alert_target(
-  alert: &Alert,
-) -> Option<(ResourceTargetVariant, &str)> {
+/// The Server of an open alert of a kind the monitoring derives again
+/// (its disks) or used to (its other states): the startup cleanup
+/// resolves it when that Server is gone, as nothing would resolve it
+/// then. None for every other open alert, which is left open: eg. a
+/// failed AWS builder termination, kept open until an admin closes
+/// it, as the instance may still run (and be billed).
+fn monitored_server(alert: &Alert) -> Option<&str> {
   use AlertDataVariant::*;
-  let monitored = match AlertDataVariant::from(&alert.data) {
+  match AlertDataVariant::from(&alert.data) {
     ServerUnreachable
     | ServerDockerUnavailable
     | ServerCpu
     | ServerMem
     | ServerDisk
-    | ServerVersionMismatch => ResourceTargetVariant::Server,
-    SwarmUnhealthy => ResourceTargetVariant::Swarm,
-    StackStateChange
-    | StackUnhealthy
-    | StackImageUpdateAvailable
-    | StackAutoUpdated => ResourceTargetVariant::Stack,
-    ContainerStateChange
-    | ContainerUnhealthy
-    | DeploymentImageUpdateAvailable
-    | DeploymentAutoUpdated => ResourceTargetVariant::Deployment,
+    | ServerVersionMismatch => {}
     None
     | Test
     | AwsBuilderTerminationFailed
@@ -269,14 +231,16 @@ fn monitored_alert_target(
     | Custom
     | Removed => return Option::None,
   };
-  let (variant, id) = alert.target.extract_variant_id();
-  (variant == monitored).then_some((variant, id.as_str()))
+  match &alert.target {
+    ResourceTarget::Server(id) => Some(id),
+    _ => Option::None,
+  }
 }
 
-/// Whether the target of an open alert no longer exists. A failed
-/// query (eg. the database briefly unavailable) isn't a deleted target.
-async fn target_gone<T: KomodoResource>(id: &str) -> bool {
-  match resource::get::<T>(id).await {
+/// Whether the Server of an open alert no longer exists. A failed
+/// query (eg. the database briefly unavailable) isn't a deleted one.
+async fn server_gone(id: &str) -> bool {
+  match resource::get::<Server>(id).await {
     Ok(_) => false,
     Err(e) => e.downcast_ref::<NotFound>().is_some(),
   }
@@ -508,60 +472,9 @@ async fn remove_legacy_passkeys() {
   }
 }
 
-/// Before v2.4, every deploy attempt of a Stack wrote the project it
-/// went to (`info.deployed_project_name`), failed ones included, and
-/// only a successful one its services (`info.deployed_services`).
-/// v2.4 reads a deployed project as "Komodo deployed this Stack": the
-/// monitor then finds its containers only by what a deploy recorded,
-/// and its executions don't count it as claiming another Stack's
-/// project. So a Stack whose deploys all failed before the upgrade
-/// (eg. an imported project, where Deploy was tried once) is made one
-/// Komodo never deployed: found by the services its files declare,
-/// within its compose project, until a deploy succeeds.
-///
-/// Only a Core before v2.4 leaves that shape: v2.4 writes both on a
-/// successful deploy, and keeps an emptied record as an empty list.
-/// One could also leave it after a Stack's first successful deploy,
-/// when a cache refresh overlapped the deploy and wrote back what it
-/// had read before it: that Stack is read the same way, until its
-/// next deploy records it again. Runs on every start, and changes
-/// nothing once done.
-async fn clear_projects_of_failed_deploys() {
-  match clear_failed_deploy_projects(&db_client().stacks).await {
-    Ok(0) => {}
-    Ok(cleared) => info!(
-      "Cleared the deployed project name of {cleared} Stack(s) without a successful deploy (as Komodo wrote it before v2.4): they are treated as never deployed by Komodo"
-    ),
-    Err(e) => error!(
-      "Failed to clear the deployed project name of the Stacks without a successful deploy | {e:#}"
-    ),
-  }
-}
-
-/// [clear_projects_of_failed_deploys] on `stacks`: how many Stacks it
-/// changed.
-async fn clear_failed_deploy_projects(
-  stacks: &database::mungos::mongodb::Collection<Stack>,
-) -> anyhow::Result<u64> {
-  let res = stacks
-    .update_many(
-      doc! {
-        "info.deployed_project_name": { "$type": "string" },
-        "$or": [
-          { "info.deployed_services": null },
-          { "info.deployed_services": { "$exists": false } },
-        ],
-      },
-      doc! { "$unset": { "info.deployed_project_name": "" } },
-    )
-    .await
-    .context("Failed to update the Stacks")?;
-  Ok(res.modified_count)
-}
-
-/// v2 adds ServerInfo to ServerSchema and DeploymentInfo to DeploymentSchema.
+/// v2 adds ServerInfo to ServerSchema.
 /// Need to ensure it is initialized from null to avoid de/serialization issues.
-async fn v2_init_missing_resource_info() {
+async fn v2_init_missing_server_info() {
   let default_server_info = match to_bson(&ServerInfo::default()) {
     Ok(info) => info,
     Err(e) => {
@@ -579,123 +492,13 @@ async fn v2_init_missing_resource_info() {
   {
     error!("Failed to migrate ServerInfo to v2 | {e:?}");
   }
-  let default_deployment_info =
-    match to_bson(&DeploymentInfo::default()) {
-      Ok(info) => info,
-      Err(e) => {
-        error!("Failed to serialize DeploymentInfo to bson | {e:?}");
-        return;
-      }
-    };
-  if let Err(e) = db_client()
-    .deployments
-    .update_many(
-      doc! { "info": null },
-      doc! { "$set": { "info": default_deployment_info } },
-    )
-    .await
-  {
-    error!("Failed to migrate DeploymentInfo to v2 | {e:?}");
-  }
 }
 
 #[cfg(test)]
 mod tests {
-  use komodo_client::entities::{ResourceTarget, alert::AlertData};
+  use komodo_client::entities::alert::AlertData;
 
   use super::*;
-
-  /// On a real MongoDB: the deployed project name is cleared on the
-  /// Stacks a Core before v2.4 left with one but without a record of
-  /// deployed services (every deploy failed), and on no other. Run
-  /// again, it changes nothing.
-  #[tokio::test]
-  #[ignore = "needs a throwaway MongoDB at KOMODO_TEST_MONGO_URI"]
-  async fn projects_of_failed_deploys_are_cleared_on_mongodb() {
-    use futures_util::TryStreamExt as _;
-    let db = crate::helpers::index_use::live_database(
-      "failed_deploy_projects",
-    )
-    .await;
-    let client =
-      database::Client::from_database(db.clone()).await.unwrap();
-    let raw = client.stacks.clone_with_type::<Document>();
-    let service = doc! {
-      "service_name": "web",
-      "container_name": "deployed-web",
-      "image": "web:1",
-    };
-    raw
-      .insert_many([
-        // Every deploy failed (before v2.4).
-        doc! { "name": "failed", "info": {
-          "deployed_project_name": "failed",
-        } },
-        doc! { "name": "failed-null", "info": {
-          "deployed_project_name": "failed-null",
-          "deployed_services": null,
-        } },
-        // Deployed: a record, also one emptied by destroys (v2.4).
-        doc! { "name": "deployed", "info": {
-          "deployed_project_name": "deployed",
-          "deployed_services": [service],
-        } },
-        doc! { "name": "emptied", "info": {
-          "deployed_project_name": "emptied",
-          "deployed_services": [],
-        } },
-        // Never deployed at all.
-        doc! { "name": "never", "info": {} },
-        doc! { "name": "never-null", "info": {
-          "deployed_project_name": null,
-        } },
-      ])
-      .await
-      .unwrap();
-    assert_eq!(
-      clear_failed_deploy_projects(&client.stacks).await.unwrap(),
-      2
-    );
-    let mut projects = raw
-      .find(doc! {})
-      .await
-      .unwrap()
-      .try_collect::<Vec<_>>()
-      .await
-      .unwrap()
-      .into_iter()
-      .map(|stack| {
-        let name = stack.get_str("name").unwrap().to_string();
-        let info = stack.get_document("info").unwrap();
-        // Present or not, as stored.
-        let project = info.get("deployed_project_name").map(|p| {
-          p.as_str().map(str::to_string).unwrap_or_default()
-        });
-        (name, project)
-      })
-      .collect::<Vec<_>>();
-    projects.sort();
-    let project = |name: &str, project: Option<&str>| {
-      (name.to_string(), project.map(str::to_string))
-    };
-    assert_eq!(
-      projects,
-      [
-        project("deployed", Some("deployed")),
-        project("emptied", Some("emptied")),
-        project("failed", None),
-        project("failed-null", None),
-        project("never", None),
-        // A null stays as it is: there is nothing to clear.
-        project("never-null", Some("")),
-      ]
-    );
-    assert_eq!(
-      clear_failed_deploy_projects(&client.stacks).await.unwrap(),
-      0
-    );
-    db.drop().await.unwrap();
-  }
 
   /// K4-1: the startup cleanup resolves only the open alerts the
   /// monitoring derives again, once their resource is gone; a failed
@@ -715,12 +518,12 @@ mod tests {
       err: None,
     };
     assert_eq!(
-      monitored_alert_target(&alert(server(), unreachable())),
-      Some((ResourceTargetVariant::Server, "server-1"))
+      monitored_server(&alert(server(), unreachable())),
+      Some("server-1")
     );
     // K-B-6: re-derived by the monitoring as well.
     assert_eq!(
-      monitored_alert_target(&alert(
+      monitored_server(&alert(
         server(),
         AlertData::ServerDockerUnavailable {
           id: String::from("server-1"),
@@ -729,22 +532,7 @@ mod tests {
           err: None,
         },
       )),
-      Some((ResourceTargetVariant::Server, "server-1"))
-    );
-    assert_eq!(
-      monitored_alert_target(&alert(
-        ResourceTarget::Stack(String::from("stack-1")),
-        AlertData::StackUnhealthy {
-          id: String::from("stack-1"),
-          name: String::from("app"),
-          server_id: None,
-          server_name: None,
-          swarm_id: None,
-          swarm_name: None,
-          services: Vec::new(),
-        },
-      )),
-      Some((ResourceTargetVariant::Stack, "stack-1"))
+      Some("server-1")
     );
     // Kept open whatever the target: never re-derived.
     let termination = || AlertData::AwsBuilderTerminationFailed {
@@ -752,18 +540,18 @@ mod tests {
       message: String::from("UnauthorizedOperation"),
     };
     assert_eq!(
-      monitored_alert_target(&alert(
+      monitored_server(&alert(
         ResourceTarget::system(),
         termination()
       )),
       None
     );
     assert_eq!(
-      monitored_alert_target(&alert(server(), termination())),
+      monitored_server(&alert(server(), termination())),
       None
     );
     assert_eq!(
-      monitored_alert_target(&alert(
+      monitored_server(&alert(
         ResourceTarget::Build(String::from("build-1")),
         AlertData::Custom {
           message: String::from("custom"),
@@ -774,7 +562,7 @@ mod tests {
     );
     // A monitored kind on a target it isn't about is left alone too.
     assert_eq!(
-      monitored_alert_target(&alert(
+      monitored_server(&alert(
         ResourceTarget::system(),
         unreachable()
       )),

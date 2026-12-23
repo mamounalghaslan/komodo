@@ -142,8 +142,7 @@ impl Resolve<WriteArgs> for RenameBuild {
 /// The log of the dockerfile WriteBuildFileContents writes. Anyone
 /// who can read the Build sees the Update (with the Inspect
 /// permission: the log is hidden without it, see
-/// [file_contents_stage]), so the secrets Core knows are masked, as
-/// in the Stack file logs.
+/// [file_contents_stage]), so the secrets Core knows are masked.
 fn dockerfile_to_write_log(
   masker: &SecretMasker,
   contents: &str,

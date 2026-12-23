@@ -1,10 +1,9 @@
 use std::fmt::Write;
 
-use anyhow::{Context, anyhow};
+use anyhow::Context;
 use database::mongo_indexed::Document;
 use database::mungos::mongodb::bson::{Bson, doc};
 use indexmap::IndexSet;
-use komodo_client::entities::SwarmOrServer;
 use komodo_client::entities::{
   ResourceTarget,
   permission::{
@@ -15,11 +14,7 @@ use komodo_client::entities::{
   server::{Server, ServerState},
   user::User,
 };
-use mogh_resolver::HasResponse;
-use serde::Serialize;
-use serde::de::DeserializeOwned;
 
-use crate::helpers::swarm::{SwarmRequest, swarm_request};
 use crate::{
   config::core_config,
   connection::PeripheryConnectionArgs,
@@ -36,7 +31,6 @@ pub mod channel;
 pub mod contents;
 pub mod core_key_rotation;
 pub mod docker_secrets;
-pub mod image_digest;
 #[cfg(test)]
 pub mod index_use;
 pub mod log_search;
@@ -48,7 +42,6 @@ pub mod query;
 pub mod refusal;
 pub mod source_file;
 pub mod status;
-pub mod swarm;
 pub mod terminal;
 pub mod timezone;
 pub mod update;
@@ -127,7 +120,7 @@ pub async fn git_token(
   )
 }
 
-/// [git_token] for a Stack, Build or Repo source: the linked Repo's
+/// [git_token] for a Build or Repo source: the linked Repo's
 /// provider and account when there is one (`repo`), else the
 /// resource's own (`provider`, `account`; a Repo's own executions
 /// pass `repo: None`). Sets the `git_https` of the source used
@@ -312,27 +305,6 @@ pub fn repo_link(
   res
 }
 
-pub async fn swarm_or_server_request<T>(
-  swarm_or_server: &SwarmOrServer,
-  request: T,
-) -> anyhow::Result<T::Response>
-where
-  T: std::fmt::Debug + Clone + Serialize + HasResponse + SwarmRequest,
-  T::Response: DeserializeOwned,
-{
-  match swarm_or_server {
-    SwarmOrServer::Swarm(swarm) => {
-      swarm_request(&swarm.config.server_ids, request).await
-    }
-    SwarmOrServer::Server(server) => {
-      periphery_client(server).await?.request(request).await
-    }
-    SwarmOrServer::None => {
-      Err(anyhow!("Resource has neither swarm nor server attached."))
-    }
-  }
-}
-
 #[cfg(test)]
 mod tests {
   use komodo_client::entities::RepoExecutionArgs;
@@ -343,7 +315,7 @@ mod tests {
   /// from: an emptied provider is cloned from github.com, so its
   /// account's token is that provider's. A Repo's own executions
   /// (CloneRepo / PullRepo / BuildRepo) look it up by the Repo's
-  /// fields, a Stack / Build by its linked Repo's when it has one.
+  /// fields, a Build by its linked Repo's when it has one.
   #[test]
   fn git_tokens_are_looked_up_by_the_clone_provider() {
     for (stored, expected) in
@@ -368,7 +340,7 @@ mod tests {
       *https = false;
       assert!(!repo.config.git_https);
 
-      // A Stack / Build with a linked Repo: the Repo's source.
+      // A Build with a linked Repo: the Repo's source.
       let mut own_https = true;
       let mut linked = Repo::default();
       linked.config.git_provider = stored.to_string();

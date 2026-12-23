@@ -101,9 +101,7 @@ impl DockerClient {
             })
             .unwrap_or_default(),
           // Told to Core in place of the labels, which aren't sent
-          // with the list: it takes a container for a service the
-          // files of a Stack declare only when it is of the Stack's
-          // project.
+          // with the list.
           compose_project: Some(
             container
               .labels

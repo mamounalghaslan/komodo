@@ -46,23 +46,20 @@ pub(super) fn message(
   let mut blocks = Vec::new();
   // The lines of the section below the header.
   let mut lines = Vec::new();
-  match content.level {
-    Some(level) if content.level_header => {
-      blocks.push(Block::header(fmt_level(level)));
-      lines.push(&content.title);
-    }
-    _ => {
-      // A headline over the limit is cut short in the header,
-      // and given whole (up to the section limit) below it.
-      let header = content.headline(Markup::Plain);
-      if HEADER_LIMIT.len(&header) > HEADER_LIMIT.max() {
-        blocks.push(Block::header(
-          content.headline_within(Markup::Plain, HEADER_LIMIT),
-        ));
-        blocks.push(Block::section(text.clone()));
-      } else {
-        blocks.push(Block::header(header));
-      }
+  if content.level_header {
+    blocks.push(Block::header(fmt_level(content.level)));
+    lines.push(&content.title);
+  } else {
+    // A headline over the limit is cut short in the header,
+    // and given whole (up to the section limit) below it.
+    let header = content.headline(Markup::Plain);
+    if HEADER_LIMIT.len(&header) > HEADER_LIMIT.max() {
+      blocks.push(Block::header(
+        content.headline_within(Markup::Plain, HEADER_LIMIT),
+      ));
+      blocks.push(Block::section(text.clone()));
+    } else {
+      blocks.push(Block::header(header));
     }
   }
   lines.extend(&content.details);

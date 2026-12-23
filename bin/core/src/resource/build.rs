@@ -2,12 +2,8 @@ use std::time::Duration;
 
 use anyhow::Context;
 use database::encryption::FieldId;
-use database::mungos::mongodb::{
-  Collection,
-  bson::{Bson, Document, doc},
-};
+use database::mungos::mongodb::{Collection, bson::doc};
 use formatting::format_serror;
-use indexmap::IndexSet;
 use komodo_client::entities::{
   EnvironmentVar, Operation, ResourceTarget, ResourceTargetVariant,
   build::{
@@ -17,7 +13,7 @@ use komodo_client::entities::{
   },
   builder::Builder,
   environment_vars_from_str, optional_string,
-  permission::{PermissionLevel, SpecificPermission},
+  permission::PermissionLevel,
   repo::Repo,
   resource::Resource,
   to_docker_compatible_name,
@@ -55,11 +51,6 @@ impl super::KomodoResource for Build {
 
   fn resource_type() -> ResourceTargetVariant {
     ResourceTargetVariant::Build
-  }
-
-  /// The creator needs Attach to attach the Build to Deployments.
-  fn creator_specific_permissions() -> IndexSet<SpecificPermission> {
-    [SpecificPermission::Attach].into_iter().collect()
   }
 
   fn resource_target(id: impl Into<String>) -> ResourceTarget {
@@ -288,25 +279,9 @@ impl super::KomodoResource for Build {
   }
 
   async fn pre_delete(
-    build: &Resource<Self::Config, Self::Info>,
-    update: &mut Update,
+    _build: &Resource<Self::Config, Self::Info>,
+    _update: &mut Update,
   ) -> anyhow::Result<()> {
-    // Deployments of a deleted Build couldn't deploy, and would
-    // show its image as unknown.
-    let (filter, detach) =
-      detach_build_update(build.id.as_str().into());
-    let detached = db_client()
-      .deployments
-      .update_many(filter, detach)
-      .await
-      .context("Failed to detach the Build from Deployments")?
-      .modified_count;
-    if detached > 0 {
-      update.push_simple_log(
-        "Detach Build",
-        format!("Detached the Build from {detached} Deployment(s)."),
-      );
-    }
     Ok(())
   }
 
@@ -317,28 +292,6 @@ impl super::KomodoResource for Build {
     build_state_cache().remove(&resource.id).await;
     Ok(())
   }
-}
-
-/// The filter and the update detaching the Build(s) `build_id`
-/// matches (an id, or eg. `{ "$in": [..] }`) from the Deployments
-/// deploying them: a Build delete, and the startup sweep of the
-/// Builds deleted before 2.4. Older Deployments store the id as
-/// `build`, which `build_id` reads as an alias: it is removed, as a
-/// Deployment with both no longer reads.
-pub fn detach_build_update(build_id: Bson) -> (Document, Document) {
-  (
-    doc! {
-      "config.image.type": "Build",
-      "$or": [
-        { "config.image.params.build_id": build_id.clone() },
-        { "config.image.params.build": build_id },
-      ],
-    },
-    doc! {
-      "$set": { "config.image.params.build_id": "" },
-      "$unset": { "config.image.params.build": "" },
-    },
-  )
 }
 
 pub fn spawn_build_state_refresh_loop() {
@@ -458,9 +411,9 @@ async fn validate_config(
   if let Some(extra_args) = &mut config.extra_args {
     extra_args.retain(|v| !empty_or_only_spaces(v))
   }
-  // These go into the image the attached Deployments run, which is
-  // passed to docker on their hosts. Write on the Build must give no
-  // way to put anything but an image reference there.
+  // These go into the image reference passed to docker on the
+  // Builder's host. Write on the Build must give no way to put
+  // anything but an image reference there.
   if let Some(image_name) = &config.image_name
     && !image_name.is_empty()
   {
@@ -508,7 +461,6 @@ pub const BUILD_RUNS: StateRuns = StateRuns {
   target: ResourceTargetVariant::Build,
   operations: &[Operation::RunBuild],
   latest: 2,
-  complete_only: false,
 };
 
 /// ... and its latest cancel, which tells whether the latest build
@@ -517,7 +469,6 @@ pub const BUILD_CANCELS: StateRuns = StateRuns {
   target: ResourceTargetVariant::Build,
   operations: &[Operation::CancelBuild],
   latest: 1,
-  complete_only: false,
 };
 
 async fn get_build_state_from_db(id: &str) -> BuildState {

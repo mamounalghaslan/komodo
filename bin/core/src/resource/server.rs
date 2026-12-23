@@ -275,45 +275,6 @@ impl super::KomodoResource for Server {
       .await
       .context("failed to detach server from legacy builders")?;
 
-    db.swarms
-      .update_many(
-        doc! { "config.server_ids": &id },
-        doc! { "$pull": { "config.server_ids": &id } },
-      )
-      .await
-      .context("failed to detach server from swarms")?;
-
-    // The Stacks / Deployments in Swarm mode only lose a server_id
-    // they don't use, the others are detached from any monitoring.
-    let detached = super::stack_and_deployment_targets(doc! {
-      "config.server_id": &id,
-      "$or": [
-        { "config.swarm_id": "" },
-        { "config.swarm_id": { "$exists": false } },
-      ],
-    })
-    .await?;
-
-    db.deployments
-      .update_many(
-        doc! { "config.server_id": &id },
-        doc! { "$set": { "config.server_id": "" } },
-      )
-      .await
-      .context("failed to detach server from deployments")?;
-
-    db.stacks
-      .update_many(
-        doc! { "config.server_id": &id },
-        doc! { "$set": { "config.server_id": "" } },
-      )
-      .await
-      .context("failed to detach server from stacks")?;
-
-    for target in detached {
-      super::clear_detached_status(target).await;
-    }
-
     db.repos
       .update_many(
         doc! { "config.server_id": &id },

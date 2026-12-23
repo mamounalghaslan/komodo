@@ -280,7 +280,6 @@ fn default_folder(
   default_folder: DefaultRepoFolder,
 ) -> anyhow::Result<PathBuf> {
   match default_folder {
-    DefaultRepoFolder::Stacks => Ok(periphery_config().stack_dir()),
     DefaultRepoFolder::Builds => Ok(periphery_config().build_dir()),
     DefaultRepoFolder::Repos => Ok(periphery_config().repo_dir()),
     DefaultRepoFolder::NotApplicable => Err(anyhow!(

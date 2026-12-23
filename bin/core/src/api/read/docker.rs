@@ -1,12 +1,9 @@
 use std::cmp;
 
 use anyhow::Context as _;
-use database::bson::doc;
 use komodo_client::{
   api::read::*,
   entities::{
-    ResourceTarget,
-    deployment::Deployment,
     docker::{
       DockerLists,
       container::{
@@ -19,7 +16,6 @@ use komodo_client::{
     },
     permission::PermissionLevel,
     server::{Server, ServerQuery},
-    stack::{Stack, StackServiceNames, StackState},
     update::Log,
     user::User,
   },
@@ -35,11 +31,9 @@ use crate::{
     query::{check_server_reachable, get_all_tags},
     reachable_periphery_client,
   },
-  monitor::read_hosted_stacks,
-  permission::{get_check_permissions, load_list_permits},
+  permission::get_check_permissions,
   resource,
-  stack::state::service_container_matches,
-  state::{db_client, server_status_cache, stack_status_cache},
+  state::server_status_cache,
 };
 
 impl Resolve<ReadArgs> for GetContainersSummary {
@@ -237,126 +231,6 @@ impl Resolve<ReadArgs> for InspectContainer {
       .await?,
     )
   }
-}
-
-impl Resolve<ReadArgs> for GetResourceMatchingContainer {
-  async fn resolve(
-    self,
-    ReadArgs { user }: &ReadArgs,
-  ) -> mogh_error::Result<GetResourceMatchingContainerResponse> {
-    let server = get_check_permissions::<Server>(
-      &self.server,
-      user,
-      PermissionLevel::Read.into(),
-    )
-    .await?;
-
-    // First check deployments with a matching deployed / custom container name.
-    // The empty check is required to avoid matching
-    // deployments with no custom name configured.
-    if !self.container.is_empty()
-      && let Ok(Some(deployment)) = db_client()
-        .deployments
-        .find_one(doc! {
-          "config.server_id": &server.id,
-          "$or": [
-            { "info.deployed_name": &self.container },
-            { "config.custom_name": &self.container },
-          ]
-        })
-        .await
-      // Only reveal deployments the user can read.
-      && get_check_permissions::<Deployment>(
-        &deployment.id,
-        user,
-        PermissionLevel::Read.into(),
-      )
-      .await
-      .is_ok()
-    {
-      return Ok(GetResourceMatchingContainerResponse {
-        resource: ResourceTarget::Deployment(deployment.id).into(),
-      });
-    }
-
-    // Then check deployments matching by name
-    if let Ok(deployment) = get_check_permissions::<Deployment>(
-      &self.container,
-      user,
-      PermissionLevel::Read.into(),
-    )
-    .await
-      && deployment.config.server_id == server.id
-      && deployment.custom_name() == self.container
-    {
-      return Ok(GetResourceMatchingContainerResponse {
-        resource: ResourceTarget::Deployment(deployment.id).into(),
-      });
-    }
-
-    // Then check the services of the Stacks on the Server, read
-    // without their contents (a container page polls this).
-    let mut permits =
-      load_list_permits::<Stack>(user, PermissionLevel::Read.into())
-        .await?;
-    let stacks =
-      read_hosted_stacks(doc! { "config.server_id": &server.id })
-        .await?;
-    let mut permitted = Vec::new();
-    for stack in stacks {
-      if permits.permitted::<Stack>(&stack).await? {
-        permitted.push(stack);
-      }
-    }
-
-    Ok(GetResourceMatchingContainerResponse {
-      resource: stack_of_container(&permitted, &self.container)
-        .await
-        .map(ResourceTarget::Stack),
-    })
-  }
-}
-
-/// The id of the Stack, of `stacks` (those on the Server the user may
-/// read), which the container named `container` is of: the one the
-/// monitor attributed the container to (`monitor::resources`, by its
-/// name and its compose project), as the Stack's Services tab lists
-/// it. Not one whose files merely declare a service named like it.
-/// A Stack whose status isn't known (just after a Core start, or its
-/// Server unreachable) is matched by the services its deploys
-/// recorded, by name ([service_container_matches]), after the others.
-async fn stack_of_container(
-  stacks: &[Stack],
-  container: &str,
-) -> Option<String> {
-  let mut by_record = None;
-  for stack in stacks {
-    let status = stack_status_cache()
-      .get(&stack.id)
-      .await
-      .filter(|status| status.curr.state != StackState::Unknown);
-    if let Some(status) = status {
-      if status.curr.services.iter().any(|service| {
-        service
-          .container
-          .as_ref()
-          .is_some_and(|c| c.name == container)
-      }) {
-        return Some(stack.id.clone());
-      }
-    } else if by_record.is_none()
-      && stack.info.deployed_services.as_deref().is_some_and(
-        |services: &[StackServiceNames]| {
-          services.iter().any(|service| {
-            service_container_matches(service, container)
-          })
-        },
-      )
-    {
-      by_record = Some(stack.id.clone());
-    }
-  }
-  by_record
 }
 
 const MAX_LOG_LENGTH: u64 = 5000;
@@ -734,10 +608,6 @@ impl Resolve<ReadArgs> for InspectVolume {
 
 #[cfg(test)]
 mod tests {
-  use komodo_client::entities::stack::{StackInfo, StackService};
-
-  use crate::state::{CachedStackStatus, History};
-
   use super::*;
 
   /// By the image's id, not its name: a container keeps using the
@@ -786,121 +656,5 @@ mod tests {
     let volumes = server_volumes(&server, &docker);
     assert_eq!(volumes[0].used_by, ["a", "b"]);
     assert_eq!(volumes[1].used_by, Vec::<String>::new());
-  }
-
-  /// A Stack whose files declare `proxy` with `container_name:
-  /// traefik`, which a deploy recorded when `deployed_traefik`. Its
-  /// status, written as the monitor would, is `state` (none when
-  /// None), with the container `traefik` taken for `proxy` when
-  /// `attributed`.
-  async fn stack(
-    id: &str,
-    deployed_traefik: bool,
-    state: Option<StackState>,
-    attributed: bool,
-  ) -> Stack {
-    let stack = Stack {
-      id: format!("matching-container-{id}"),
-      info: StackInfo {
-        deployed_services: deployed_traefik.then(|| {
-          vec![StackServiceNames {
-            service_name: String::from("proxy"),
-            container_name: String::from("traefik"),
-            ..Default::default()
-          }]
-        }),
-        // Every one of them declares it.
-        latest_services: vec![StackServiceNames {
-          service_name: String::from("proxy"),
-          container_name: String::from("traefik"),
-          ..Default::default()
-        }],
-        ..Default::default()
-      },
-      ..Default::default()
-    };
-    if let Some(state) = state {
-      stack_status_cache()
-        .insert(
-          stack.id.clone(),
-          History {
-            curr: CachedStackStatus {
-              id: stack.id.clone(),
-              state,
-              lifecycle_state: state,
-              services: vec![StackService {
-                stack_id: stack.id.clone(),
-                service: String::from("proxy"),
-                container: attributed.then(|| ContainerListItem {
-                  name: String::from("traefik"),
-                  ..Default::default()
-                }),
-                ..Default::default()
-              }],
-            },
-          }
-          .into(),
-        )
-        .await;
-    }
-    stack
-  }
-
-  /// A container is of the Stack the monitor attributed it to, as
-  /// that Stack lists it. Not of one whose files merely declare a
-  /// service named like it (eg. `container_name: traefik`, while
-  /// `traefik` is of another compose project): the monitor doesn't
-  /// list it for that one. Without a known status, by the record.
-  #[tokio::test]
-  async fn container_is_of_the_stack_the_monitor_attributed_it_to() {
-    let running = Some(StackState::Running);
-    let declares = stack("declares", false, running, false).await;
-    let owner = stack("owner", true, running, true).await;
-    let id = |stack: &Stack| Some(stack.id.clone());
-    assert_eq!(
-      stack_of_container(
-        &[declares.clone(), owner.clone()],
-        "traefik"
-      )
-      .await,
-      id(&owner)
-    );
-    // Only declaring it isn't owning it.
-    assert_eq!(
-      stack_of_container(std::slice::from_ref(&declares), "traefik")
-        .await,
-      None
-    );
-    // Neither is recording it, when the monitor didn't take it.
-    let not_taken = stack("not-taken", true, running, false).await;
-    assert_eq!(
-      stack_of_container(&[not_taken], "traefik").await,
-      None
-    );
-    // Without a status, or an Unknown one: by the record.
-    let unknown = Some(StackState::Unknown);
-    for recorded in [
-      stack("no-status", true, None, false).await,
-      stack("unknown", true, unknown, false).await,
-    ] {
-      assert_eq!(
-        stack_of_container(
-          &[declares.clone(), recorded.clone()],
-          "traefik"
-        )
-        .await,
-        id(&recorded)
-      );
-    }
-    // After a Stack the monitor attributed it to.
-    let no_status = stack("no-status-later", true, None, false).await;
-    assert_eq!(
-      stack_of_container(&[no_status, owner.clone()], "traefik")
-        .await,
-      id(&owner)
-    );
-    // A container of a recorded `container_name` is matched exactly.
-    let exact = stack("exact", true, None, false).await;
-    assert_eq!(stack_of_container(&[exact], "traefik2").await, None);
   }
 }

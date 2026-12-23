@@ -214,7 +214,7 @@ test("requests are signed as the user, the auth and terminal apis included", asy
     const client = signingKey(komodo.url);
     assert.equal(await client.core_version(), "2.4.0");
     await client.write("UpdateBuild", { id: "b", config: {} });
-    await client.execute("DeployStack", { stack: "s" });
+    await client.execute("RunBuild", { build: "b" });
     assert.deepEqual(await client.getUser(), { username: "u" });
     await client.auth.manage("GetUserId", {});
     const lines = [];
@@ -231,7 +231,7 @@ test("requests are signed as the user, the auth and terminal apis included", asy
       [
         ["POST", "/read/GetVersion"],
         ["POST", "/write/UpdateBuild"],
-        ["POST", "/execute/DeployStack"],
+        ["POST", "/execute/RunBuild"],
         ["GET", "/user"],
         ["POST", "/auth/manage/GetUserId"],
         ["POST", "/terminal/execute"],

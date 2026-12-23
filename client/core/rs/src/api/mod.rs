@@ -19,10 +19,10 @@
 //! To call the api, construct JSON bodies following
 //! the schemas in [read], [mod@write], [execute], and so on.
 //!
-//! For example, this is an example body for [read::GetDeployment]:
+//! For example, this is an example body for [read::GetServer]:
 //! ```json
 //! {
-//!   "deployment": "my-deployment"
+//!   "server": "my-server"
 //! }
 //! ```
 //!

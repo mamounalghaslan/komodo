@@ -739,11 +739,7 @@ export function KomodoClient(url: string, options: InitOptions) {
     execute_terminal_stream,
     execute_server_terminal,
     execute_container_terminal,
-    execute_stack_service_terminal,
-    execute_deployment_terminal,
     execute_container_exec,
-    execute_deployment_exec,
-    execute_stack_exec,
   } = terminal_methods(url, state);
 
   return {
@@ -774,8 +770,8 @@ export function KomodoClient(url: string, options: InitOptions) {
      * Call the `/read` api.
      *
      * ```
-     * const stack = await komodo.read("GetStack", {
-     *   stack: "my-stack"
+     * const server = await komodo.read("GetServer", {
+     *   server: "my-server"
      * });
      * ```
      *
@@ -801,8 +797,8 @@ export function KomodoClient(url: string, options: InitOptions) {
      * Call the `/execute` api.
      *
      * ```
-     * const update = await komodo.execute("DeployStack", {
-     *   stack: "my-stack"
+     * const update = await komodo.execute("RunBuild", {
+     *   build: "my-build"
      * });
      * ```
      *
@@ -816,8 +812,8 @@ export function KomodoClient(url: string, options: InitOptions) {
      * Call the `/execute` api, and poll the update until the task has completed.
      *
      * ```
-     * const update = await komodo.execute_and_poll("DeployStack", {
-     *   stack: "my-stack"
+     * const update = await komodo.execute_and_poll("RunBuild", {
+     *   build: "my-build"
      * });
      * ```
      *
@@ -981,53 +977,6 @@ export function KomodoClient(url: string, options: InitOptions) {
      */
     execute_container_terminal,
     /**
-     * Executes a command on a given Stack / service / terminal,
-     * and gives callbacks to handle the output as it comes in.
-     *
-     * ```ts
-     * await komodo.execute_stack_service_terminal(
-     *   {
-     *     stack: "my-stack",
-     *     service: "my-service",
-     *     terminal: "name",
-     *     command: 'for i in {1..3}; do echo "$i"; sleep 1; done',
-     *     init: {
-     *       command: "bash",
-     *       recreate: Types.TerminalRecreateMode.Always
-     *     }
-     *   },
-     *   {
-     *     onLine: (line) => console.log(line),
-     *     onFinish: (code) => console.log("Finished:", code),
-     *   }
-     * );
-     * ```
-     */
-    execute_stack_service_terminal,
-    /**
-     * Executes a command on a given Deployment / terminal,
-     * and gives callbacks to handle the output as it comes in.
-     *
-     * ```ts
-     * await komodo.execute_deployment_terminal(
-     *   {
-     *     deployment: "my-deployemnt",
-     *     terminal: "name",
-     *     command: 'for i in {1..3}; do echo "$i"; sleep 1; done',
-     *     init: {
-     *       command: "bash",
-     *       recreate: Types.TerminalRecreateMode.Always
-     *     }
-     *   },
-     *   {
-     *     onLine: (line) => console.log(line),
-     *     onFinish: (code) => console.log("Finished:", code),
-     *   }
-     * );
-     * ```
-     */
-    execute_deployment_terminal,
-    /**
      * Executes a command on a given Server / Container / terminal,
      * and gives callbacks to handle the output as it comes in.
      *
@@ -1049,48 +998,5 @@ export function KomodoClient(url: string, options: InitOptions) {
      * ```
      */
     execute_container_exec,
-    /**
-     * Executes a command on a given Deployment / terminal,
-     * and gives callbacks to handle the output as it comes in.
-     *
-     * ```ts
-     * await komodo.execute_deployment_exec(
-     *   {
-     *     deployment: "my-deployemnt",
-     *     command: 'for i in {1..3}; do echo "$i"; sleep 1; done',
-     *     shell: "bash",
-     *     terminal: "name",
-     *     recreate: Types.TerminalRecreateMode.Always,
-     *   },
-     *   {
-     *     onLine: (line) => console.log(line),
-     *     onFinish: (code) => console.log("Finished:", code),
-     *   }
-     * );
-     * ```
-     */
-    execute_deployment_exec,
-    /**
-     * Executes a command on a given Stack / service / terminal,
-     * and gives callbacks to handle the output as it comes in.
-     *
-     * ```ts
-     * await komodo.execute_stack_exec(
-     *   {
-     *     stack: "my-stack",
-     *     service: "my-service",
-     *     command: 'for i in {1..3}; do echo "$i"; sleep 1; done',
-     *     shell: "bash",
-     *     terminal: "name",
-     *     recreate: Types.TerminalRecreateMode.Always
-     *   },
-     *   {
-     *     onLine: (line) => console.log(line),
-     *     onFinish: (code) => console.log("Finished:", code),
-     *   }
-     * );
-     * ```
-     */
-    execute_stack_exec,
   };
 }

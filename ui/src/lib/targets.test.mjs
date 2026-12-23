@@ -36,13 +36,13 @@ function alertTypes() {
 
 test("every Operation of the generated types has its target type", () => {
   const generated = operationValues();
-  assert.ok(generated.length > 100);
+  assert.ok(generated.length > 50);
   assert.deepEqual(Object.keys(OPERATION_TARGETS).sort(), generated.sort());
 });
 
 test("every alert type of the generated types has its target types", () => {
   const generated = alertTypes();
-  assert.equal(generated.length, 21);
+  assert.equal(generated.length, 12);
   assert.deepEqual(Object.keys(ALERT_TYPE_TARGETS).sort(), generated.sort());
 });
 
@@ -53,7 +53,7 @@ test("the filters offer what a target type has", () => {
     "RenameBuilder",
     "DeleteBuilder",
   ]);
-  assert.ok(operationsOf("Stack").includes("PullStack"));
+  assert.ok(operationsOf("Server").includes("CleanDisk"));
   assert.ok(operationsOf(undefined).includes("CreateVariable"));
   assert.ok(!operationsOf(undefined).includes("None"));
   assert.deepEqual(alertTypesOf("Repo"), ["RepoBuildFailed"]);

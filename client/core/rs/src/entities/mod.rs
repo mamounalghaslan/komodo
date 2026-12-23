@@ -6,9 +6,8 @@ use std::{
 use anyhow::{Context, anyhow};
 use async_timing_util::unix_timestamp_ms;
 use indexmap::IndexMap;
-use mogh_error::{AddStatusCodeError, Serror};
+use mogh_error::Serror;
 use rand::RngExt as _;
-use reqwest::StatusCode;
 use serde::{
   Deserialize, Serialize,
   de::{Visitor, value::MapAccessDeserializer},
@@ -33,8 +32,6 @@ pub mod build;
 pub mod builder;
 /// [core config][config::core] and [periphery config][config::periphery]
 pub mod config;
-/// Subtypes of [Deployment][deployment::Deployment].
-pub mod deployment;
 /// What Docker keeps on a server's disk without using it.
 pub mod disk_scan;
 /// Networks, Images, Containers.
@@ -62,12 +59,8 @@ pub mod resource;
 pub mod server;
 /// Subtypes of [SigningKey][signing_key::SigningKey].
 pub mod signing_key;
-/// Subtypes of [Stack][stack::Stack]
-pub mod stack;
 /// Subtypes for server stats reporting.
 pub mod stats;
-/// Subtypes of [Swarm][swarm::Swarm].
-pub mod swarm;
 /// Subtypes of [Tag][tag::Tag].
 pub mod tag;
 /// Subtypes of [Terminal][terminal::Terminal].
@@ -128,7 +121,7 @@ pub fn all_logs_success(logs: &[update::Log]) -> bool {
   true
 }
 
-/// The default git provider of the Stack, Build and Repo
+/// The default git provider of the Build and Repo
 /// configs (and the Core / Periphery git providers), one
 /// place for all of them, with [default_git_https], [default_branch]
 /// and [default_webhook_enabled], so they can't drift apart.
@@ -227,36 +220,13 @@ pub fn validate_safe_path(
   Ok(())
 }
 
-/// Enforce docker container / service naming rules:
-/// [a-zA-Z0-9][a-zA-Z0-9_.-]*
-/// Any other characters are replaced with '_',
-/// and leading non-alphanumeric characters are stripped.
-/// This also guards against shell injection through the name,
-/// as it is passed to shell commands like 'docker stop {name}'.
-pub fn to_container_compatible_name(name: &str) -> String {
-  name
-    .trim()
-    .chars()
-    .map(|c| {
-      if c.is_ascii_alphanumeric() || matches!(c, '_' | '.' | '-') {
-        c
-      } else {
-        '_'
-      }
-    })
-    .collect::<String>()
-    .trim_start_matches(|c: char| !c.is_ascii_alphanumeric())
-    .to_string()
-}
-
 /// Enforce common docker naming rules, such as only lowercase, and no '.':
 /// [a-z0-9][a-z0-9_-]*
 /// Any other characters are replaced with '_',
 /// and leading non-alphanumeric characters are stripped.
 /// This also guards against shell injection through the name,
-/// as it is passed to shell commands like 'docker compose -p {name}'.
+/// as it is passed to shell commands like 'docker build -t {name}'.
 /// These apply to:
-///   - Stacks (docker project name)
 ///   - Builds (docker image name)
 ///   - Networks
 ///   - Volumes
@@ -500,93 +470,6 @@ pub struct FileContents {
   pub contents: String,
 }
 
-/// Example:
-/// apache/tika@sha256:c0154cb95587cde64be74f35ada1a2bd7892219f3f0ac3c9dc6cab34046b3573
-#[typeshare]
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
-pub struct ImageDigest(String);
-
-impl ImageDigest {
-  pub fn new(image: &str, digest: &str) -> Self {
-    Self(format!("{image}@{digest}"))
-  }
-
-  /// Handles incoming forms:
-  /// - image-name@sha256:HASH
-  /// - sha256:HASH
-  pub fn parse(digest: &str) -> Option<Self> {
-    if digest.contains('@') {
-      Some(Self(digest.to_string()))
-    } else if digest.starts_with("sha256:") {
-      Some(Self(format!("__unknown__@{digest}")))
-    } else {
-      None
-    }
-  }
-
-  /// Handles incoming forms:
-  /// - image-name@sha256:HASH
-  /// - sha256:HASH (replaces image with __unknown__)
-  pub fn vec(image_digests: &[String]) -> Vec<Self> {
-    image_digests
-      .iter()
-      .filter_map(|digest| ImageDigest::parse(digest))
-      .collect()
-  }
-
-  pub fn into_inner(self) -> String {
-    self.0
-  }
-
-  pub fn as_str(&self) -> &str {
-    self.0.as_str()
-  }
-
-  /// Assumes this ImageDigest represents latest.
-  /// Checks all the digests against latest, if none are equal
-  /// then there is an update available.
-  pub fn update_available(
-    &self,
-    current_digests: &[ImageDigest],
-  ) -> bool {
-    let Some(latest_digest) = self.digest() else {
-      return false;
-    };
-    let digests = current_digests
-      .iter()
-      .filter_map(|digest| digest.digest())
-      .collect::<Vec<_>>();
-    // No valid digests to compare to,
-    // avoid potentially false positive
-    if digests.is_empty() {
-      return false;
-    }
-    // If the image digests do not contain latest
-    // digest, then there is update available.
-    !digests.contains(&latest_digest)
-  }
-
-  pub fn is_empty(&self) -> bool {
-    self.0.is_empty()
-  }
-
-  /// Returns (image, digest)
-  pub fn image_digest(&self) -> Option<(&str, &str)> {
-    self.0.split_once('@')
-  }
-
-  /// Get the image part of the digest
-  pub fn image(&self) -> Option<&str> {
-    self.image_digest().map(|(image, _)| image)
-  }
-
-  /// Get the image part of the digest
-  pub fn digest(&self) -> Option<&str> {
-    self.image_digest().map(|(_, digest)| digest)
-  }
-}
-
 /// Represents a scheduled maintenance window
 #[typeshare]
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
@@ -636,8 +519,6 @@ fn default_enabled() -> bool {
 )]
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 pub enum DefaultRepoFolder {
-  /// /${root_directory}/stacks
-  Stacks,
   /// /${root_directory}/builds
   Builds,
   /// /${root_directory}/repos
@@ -755,7 +636,7 @@ impl RepoExecutionArgs {
   }
 }
 
-/// The git source fields of a resource config (Stack / Build / Repo),
+/// The git source fields of a resource config (Build / Repo),
 /// as configured.
 pub struct GitSource<'a> {
   pub provider: &'a str,
@@ -788,25 +669,6 @@ impl RepoExecutionArgs {
       destination: optional_string(destination),
       default_folder,
     }
-  }
-}
-
-impl From<&self::stack::Stack> for RepoExecutionArgs {
-  fn from(stack: &self::stack::Stack) -> Self {
-    let config = &stack.config;
-    RepoExecutionArgs::new(
-      &stack.name,
-      GitSource {
-        provider: &config.git_provider,
-        https: config.git_https,
-        account: &config.git_account,
-        repo: &config.repo,
-        branch: &config.branch,
-        commit: &config.commit,
-      },
-      &config.clone_path,
-      DefaultRepoFolder::Stacks,
-    )
   }
 }
 
@@ -1342,22 +1204,6 @@ pub enum Operation {
   #[default]
   None,
 
-  // Swarm
-  CreateSwarm,
-  UpdateSwarm,
-  RenameSwarm,
-  DeleteSwarm,
-  RemoveSwarmNodes,
-  UpdateSwarmNode,
-  RemoveSwarmStacks,
-  RemoveSwarmServices,
-  CreateSwarmConfig,
-  RotateSwarmConfig,
-  RemoveSwarmConfigs,
-  CreateSwarmSecret,
-  RotateSwarmSecret,
-  RemoveSwarmSecrets,
-
   // Server
   CreateServer,
   UpdateServer,
@@ -1388,51 +1234,6 @@ pub enum Operation {
   PruneSystem,
   ScanDisk,
   CleanDisk,
-
-  // Stack
-  CreateStack,
-  UpdateStack,
-  RenameStack,
-  DeleteStack,
-  WriteStackContents,
-  RefreshStackCache,
-  PullStack,
-  DeployStack,
-  CancelStackDeploy,
-  StartStack,
-  RestartStack,
-  PauseStack,
-  UnpauseStack,
-  StopStack,
-  DestroyStack,
-  RunStackService,
-  CheckStackForUpdate,
-
-  // Stack (Service)
-  DeployStackService,
-  PullStackService,
-  StartStackService,
-  RestartStackService,
-  PauseStackService,
-  UnpauseStackService,
-  StopStackService,
-  DestroyStackService,
-
-  // Deployment
-  CreateDeployment,
-  UpdateDeployment,
-  RenameDeployment,
-  DeleteDeployment,
-  Deploy,
-  CancelDeploy,
-  PullDeployment,
-  StartDeployment,
-  RestartDeployment,
-  PauseDeployment,
-  UnpauseDeployment,
-  StopDeployment,
-  DestroyDeployment,
-  CheckDeploymentForUpdate,
 
   // Build
   CreateBuild,
@@ -1470,7 +1271,6 @@ pub enum Operation {
   // Maintenance
   ClearRepoCache,
   BackupCoreDatabase,
-  GlobalAutoUpdate,
   RotateAllServerKeys,
   RotateCoreKeys,
   RotateEncryptionKey,
@@ -1610,10 +1410,7 @@ pub enum TerminationSignal {
 #[serde(tag = "type", content = "id")]
 pub enum ResourceTarget {
   System(String),
-  Swarm(String),
   Server(String),
-  Stack(String),
-  Deployment(String),
   Build(String),
   Repo(String),
   Builder(String),
@@ -1645,10 +1442,7 @@ impl ResourceTarget {
   pub fn is_empty(&self) -> bool {
     match self {
       ResourceTarget::System(id) => id.is_empty(),
-      ResourceTarget::Swarm(id) => id.is_empty(),
       ResourceTarget::Server(id) => id.is_empty(),
-      ResourceTarget::Stack(id) => id.is_empty(),
-      ResourceTarget::Deployment(id) => id.is_empty(),
       ResourceTarget::Build(id) => id.is_empty(),
       ResourceTarget::Repo(id) => id.is_empty(),
       ResourceTarget::Builder(id) => id.is_empty(),
@@ -1675,12 +1469,9 @@ impl ResourceTarget {
   ) -> (ResourceTargetVariant, &String) {
     let id = match self {
       ResourceTarget::System(id) => id,
-      ResourceTarget::Swarm(id) => id,
       ResourceTarget::Server(id) => id,
-      ResourceTarget::Stack(id) => id,
       ResourceTarget::Build(id) => id,
       ResourceTarget::Builder(id) => id,
-      ResourceTarget::Deployment(id) => id,
       ResourceTarget::Repo(id) => id,
       ResourceTarget::Alerter(id) => id,
       ResourceTarget::Removed { id, .. } => id,
@@ -1692,18 +1483,6 @@ impl ResourceTarget {
 impl From<&server::Server> for ResourceTarget {
   fn from(server: &server::Server) -> Self {
     Self::Server(server.id.clone())
-  }
-}
-
-impl From<&stack::Stack> for ResourceTarget {
-  fn from(stack: &stack::Stack) -> Self {
-    Self::Stack(stack.id.clone())
-  }
-}
-
-impl From<&deployment::Deployment> for ResourceTarget {
-  fn from(deployment: &deployment::Deployment) -> Self {
-    Self::Deployment(deployment.id.clone())
   }
 }
 
@@ -1757,10 +1536,7 @@ impl ResourceTargetVariant {
   pub fn toml_header(&self) -> &'static str {
     match self {
       ResourceTargetVariant::System => "system",
-      ResourceTargetVariant::Swarm => "swarm",
       ResourceTargetVariant::Server => "server",
-      ResourceTargetVariant::Stack => "stack",
-      ResourceTargetVariant::Deployment => "deployment",
       ResourceTargetVariant::Build => "build",
       ResourceTargetVariant::Repo => "repo",
       ResourceTargetVariant::Builder => "builder",
@@ -1795,15 +1571,8 @@ pub fn resource_link(
   let path = match resource_type {
     // System has no page of its own: its Updates are listed there.
     ResourceTargetVariant::System => String::from("/updates"),
-    ResourceTargetVariant::Swarm => format!("/swarms/{id}"),
     ResourceTargetVariant::Server => {
       format!("/servers/{id}")
-    }
-    ResourceTargetVariant::Stack => {
-      format!("/stacks/{id}")
-    }
-    ResourceTargetVariant::Deployment => {
-      format!("/deployments/{id}")
     }
     ResourceTargetVariant::Build => format!("/builds/{id}"),
     ResourceTargetVariant::Repo => format!("/repos/{id}"),
@@ -1819,73 +1588,25 @@ pub fn resource_link(
   format!("{host}{path}")
 }
 
-#[allow(clippy::large_enum_variant)]
-pub enum SwarmOrServer {
-  Swarm(swarm::Swarm),
-  Server(server::Server),
-  None,
-}
-
-impl SwarmOrServer {
-  pub fn verify_has_target(&self) -> mogh_error::Result<()> {
-    if let Self::None = self {
-      Err(
-        anyhow!("Must attach either swarm or server")
-          .status_code(StatusCode::BAD_REQUEST),
-      )
-    } else {
-      Ok(())
-    }
-  }
-
-  pub fn swarm_id(&self) -> Option<&str> {
-    let Self::Swarm(swarm) = self else {
-      return None;
-    };
-    Some(&swarm.id)
-  }
-
-  pub fn swarm_name(&self) -> Option<&str> {
-    let Self::Swarm(swarm) = self else {
-      return None;
-    };
-    Some(&swarm.name)
-  }
-
-  pub fn server_id(&self) -> Option<&str> {
-    let Self::Server(server) = self else {
-      return None;
-    };
-    Some(&server.id)
-  }
-
-  pub fn server_name(&self) -> Option<&str> {
-    let Self::Server(server) = self else {
-      return None;
-    };
-    Some(&server.name)
-  }
-}
-
 #[cfg(test)]
 mod tests {
   use super::{DayOfWeek, to_path_compatible_name};
   use std::path::Path;
 
-  /// The four resources with a repo fill the clone args alike,
+  /// The resources with a repo fill the clone args alike,
   /// empty fields left unset or at their default.
   #[test]
   fn repo_execution_args_fill_the_defaults() {
     use super::*;
-    let mut stack = stack::Stack {
+    let mut repo = repo::Repo {
       name: String::from("app"),
       ..Default::default()
     };
-    stack.config.repo = String::from("team/app");
-    stack.config.git_provider = String::new();
-    stack.config.branch = String::new();
-    stack.config.clone_path = String::from("/srv/app");
-    let args = RepoExecutionArgs::from(&stack);
+    repo.config.repo = String::from("team/app");
+    repo.config.git_provider = String::new();
+    repo.config.branch = String::new();
+    repo.config.path = String::from("/srv/app");
+    let args = RepoExecutionArgs::from(&repo);
     assert_eq!(args.name, "app");
     assert_eq!(args.provider, "github.com");
     assert_eq!(args.branch, "main");
@@ -1893,7 +1614,7 @@ mod tests {
     assert_eq!(args.account, None);
     assert_eq!(args.commit, None);
     assert_eq!(args.destination.as_deref(), Some("/srv/app"));
-    assert!(matches!(args.default_folder, DefaultRepoFolder::Stacks));
+    assert!(matches!(args.default_folder, DefaultRepoFolder::Repos));
     let mut build = build::Build::default();
     build.config.git_provider = String::from("git.example.com");
     build.config.branch = String::from("dev");
@@ -1918,13 +1639,6 @@ mod tests {
       "git.example.com"
     );
     for provider in ["", "git.example.com"] {
-      let mut stack = stack::Stack::default();
-      stack.config.git_provider = provider.to_string();
-      stack.config.repo = String::from("team/app");
-      assert_eq!(
-        RepoExecutionArgs::from(&stack).provider,
-        git_clone_provider(provider)
-      );
       let mut build = build::Build::default();
       build.config.git_provider = provider.to_string();
       assert_eq!(
@@ -1955,10 +1669,10 @@ mod tests {
     assert_eq!(
       resource_link(
         "https://komodo",
-        ResourceTargetVariant::Stack,
+        ResourceTargetVariant::Server,
         "id"
       ),
-      "https://komodo/stacks/id"
+      "https://komodo/servers/id"
     );
   }
 

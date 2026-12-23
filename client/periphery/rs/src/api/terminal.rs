@@ -51,7 +51,7 @@ pub struct CreateContainerExecTerminal {
   /// A name for the terminal session.
   /// If not provided, a default will be used.
   pub name: Option<String>,
-  /// The target for the terminal sessions (Container, Stack, Deployment).
+  /// The target for the terminal sessions.
   pub target: TerminalTarget,
   /// The name of the container to connect to
   pub container: String,
@@ -73,7 +73,7 @@ pub struct CreateContainerAttachTerminal {
   /// A name for the terminal session
   /// If not provided, a default will be used.
   pub name: Option<String>,
-  /// The target for the terminal sessions (Container, Stack, Deployment).
+  /// The target for the terminal sessions.
   pub target: TerminalTarget,
   /// The name of the container to attach to
   pub container: String,

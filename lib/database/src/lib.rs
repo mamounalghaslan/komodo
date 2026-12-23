@@ -8,7 +8,6 @@ use komodo_client::entities::{
   build::Build,
   builder::Builder,
   config::DatabaseConfig,
-  deployment::Deployment,
   disk_scan::DiskScan,
   login_provider::LoginProvider,
   login_record::LoginRecord,
@@ -19,9 +18,7 @@ use komodo_client::entities::{
   repo::Repo,
   server::Server,
   signing_key::SigningKey,
-  stack::Stack,
   stats::SystemStatsRecord,
-  swarm::Swarm,
   tag::Tag,
   trusted_issuer::TrustedIssuerRecord,
   update::Update,
@@ -76,14 +73,11 @@ pub struct Client {
   /// One document per finished step of an upgrade of the database.
   pub upgrades: Collection<Document>,
   // RESOURCES
-  pub swarms: Collection<Swarm>,
   pub servers: Collection<Server>,
-  pub deployments: Collection<Deployment>,
   pub builds: Collection<Build>,
   pub builders: Collection<Builder>,
   pub repos: Collection<Repo>,
   pub alerters: Collection<Alerter>,
-  pub stacks: Collection<Stack>,
   //
   pub db: Database,
 }
@@ -120,14 +114,11 @@ impl Client {
       login_providers,
       trusted_issuers,
       login_records,
-      swarms,
       servers,
-      deployments,
       builds,
       builders,
       repos,
       alerters,
-      stacks,
     ) = tokio::try_join!(
       indexed_collection(&db),
       indexed_collection(&db),
@@ -146,14 +137,11 @@ impl Client {
       indexed_collection(&db),
       indexed_collection(&db),
       indexed_collection(&db),
-      resource_collection(&db, "Swarm"),
       resource_collection(&db, "Server"),
-      resource_collection(&db, "Deployment"),
       resource_collection(&db, "Build"),
       resource_collection(&db, "Builder"),
       resource_collection(&db, "Repo"),
       resource_collection(&db, "Alerter"),
-      resource_collection(&db, "Stack"),
     )?;
     Ok(Client {
       users,
@@ -173,14 +161,11 @@ impl Client {
       login_providers,
       trusted_issuers,
       login_records,
-      swarms,
       servers,
-      deployments,
       builds,
       builders,
       repos,
       alerters,
-      stacks,
       // Read by their `_id` only, so they need no index of their own.
       settings: db.collection("MonitorSettings"),
       upgrades: db.collection("Upgrade"),
@@ -632,11 +617,9 @@ fn resource_indexes() -> Vec<IndexModel> {
   vec![
     index_model(doc! { "name": 1 }, true, false),
     index_model(doc! { "tags": 1 }, false, false),
-    // The status refresh of one Server / Swarm (eg. forced after a
-    // deploy) reads its Stacks / Deployments / Repos by these.
-    // Harmless for resource types without these fields.
+    // The status refresh of one Server reads its Repos by this.
+    // Harmless for resource types without the field.
     index_model(doc! { "config.server_id": 1 }, false, false),
-    index_model(doc! { "config.swarm_id": 1 }, false, false),
   ]
 }
 
@@ -872,14 +855,9 @@ mod tests {
         ],
       ),
       (
-        "Swarm, Server, Stack, ... (every resource)",
+        "Server, Build, Repo, ... (every resource)",
         specs(resource_indexes()),
-        &[
-          "name_1 unique",
-          "tags_1",
-          "config.server_id_1",
-          "config.swarm_id_1",
-        ],
+        &["name_1 unique", "tags_1", "config.server_id_1"],
       ),
     ];
     for (collection, declared, expected) in expected {

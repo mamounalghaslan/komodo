@@ -11,12 +11,6 @@ use crate::api::write;
     write::delete_onboarding_key,
     // resource
     write::update_resource_meta,
-    // swarm
-    write::create_swarm,
-    write::copy_swarm,
-    write::delete_swarm,
-    write::update_swarm,
-    write::rename_swarm,
     // server
     write::create_server,
     write::copy_server,
@@ -26,25 +20,6 @@ use crate::api::write;
     write::create_network,
     write::update_server_public_key,
     write::rotate_server_keys,
-    // stack
-    write::create_stack,
-    write::copy_stack,
-    write::delete_stack,
-    write::update_stack,
-    write::rename_stack,
-    write::write_stack_file_contents,
-    write::refresh_stack_cache,
-    write::check_stack_for_update,
-    write::batch_check_stack_for_update,
-    // deployment
-    write::create_deployment,
-    write::copy_deployment,
-    write::create_deployment_from_container,
-    write::delete_deployment,
-    write::update_deployment,
-    write::rename_deployment,
-    write::check_deployment_for_update,
-    write::batch_check_deployment_for_update,
     // build
     write::create_build,
     write::copy_build,

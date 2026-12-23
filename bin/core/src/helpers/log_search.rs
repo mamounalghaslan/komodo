@@ -1,6 +1,5 @@
-//! The search terms of a log search (SearchStackLog,
-//! SearchContainerLog, SearchDeploymentLog, SearchSwarmServiceLog),
-//! as Core sends them to Periphery.
+//! The search terms of a log search (SearchContainerLog), as Core
+//! sends them to Periphery.
 
 use komodo_client::entities::SearchCombinator;
 

@@ -17,12 +17,12 @@ const komodo = KomodoClient("https://demo.komo.do", {
   },
 });
 
-// Inferred as Types.StackListItem[]
-const stacks = await komodo.read("ListStacks", {});
+// Inferred as Types.ServerListItem[]
+const servers = await komodo.read("ListServers", {});
 
-// Inferred as Types.Stack
-const stack = await komodo.read("GetStack", {
-  stack: stacks[0].name,
+// Inferred as Types.Server
+const server = await komodo.read("GetServer", {
+  server: servers[0].name,
 });
 ```
 

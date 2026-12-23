@@ -109,7 +109,7 @@ pub fn validate_build_secret_name(name: &str) -> anyhow::Result<()> {
   Ok(())
 }
 
-/// Containment of the user given Stack and Build file paths in the
+/// Containment of the user given Build file paths in the
 /// directory Core reads / writes them in (a repo clone). These are
 /// checked when the file is accessed, not when the resource config is
 /// saved.
@@ -118,13 +118,12 @@ pub fn validate_build_secret_name(name: &str) -> anyhow::Result<()> {
 /// writes and commits.
 pub use git::{contained_path, contained_write_path};
 
-/// Dockerfiles and compose files are read up to
+/// Dockerfiles are read up to
 /// [MAX_READ_FILE_BYTES][git::MAX_READ_FILE_BYTES] (1 MiB): their
 /// contents are kept on the resource, and the files come from repos
 /// the resource's writers choose. Implemented in the `git` crate,
-/// which Periphery reads the Stack and Build files on its host with
-/// too.
-pub use git::{is_not_found, read_capped_file};
+/// which Periphery reads the Build files on its host with too.
+pub use git::read_capped_file;
 
 #[cfg(test)]
 mod tests {

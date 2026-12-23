@@ -29,9 +29,8 @@ pub struct PollStatusResponse {
   pub docker: Option<DockerLists>,
   /// Why the Docker lists are missing although Periphery has a Docker
   /// client: listing the containers failed (eg. the daemon restarts,
-  /// or hangs past the request timeout). The containers are what Core
-  /// reads the Stack / Deployment states from, so it marks them
-  /// unknown then, rather than taking "no containers" for the truth.
+  /// or hangs past the request timeout). Core shows it on the Server,
+  /// rather than taking "no containers" for the truth.
   /// Never set by a Periphery before v2.4, and ignored by a Core
   /// before it.
   #[serde(default)]

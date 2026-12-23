@@ -31,8 +31,6 @@ pub fn run_build() {}
 /// 4. If a docker registry is configured, the build will be pushed to the registry.
 ///
 /// 5. If using AWS builder, destroy the builder ec2 instance.
-///
-/// 6. Deploy any Deployments with *Redeploy on Build* enabled.
 #[typeshare]
 #[derive(
   Debug, Clone, PartialEq, Serialize, Deserialize, Resolve,

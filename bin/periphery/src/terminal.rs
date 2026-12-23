@@ -153,8 +153,6 @@ pub async fn create_terminal(
 enum TerminalKey {
   Server(String),
   Container(String, String),
-  Stack(String, String),
-  Deployment(String, String),
 }
 
 impl TerminalKey {
@@ -164,12 +162,6 @@ impl TerminalKey {
       TerminalTarget::Server { .. } => TerminalKey::Server(name),
       TerminalTarget::Container { container, .. } => {
         TerminalKey::Container(container.clone(), name)
-      }
-      TerminalTarget::Stack { stack, .. } => {
-        TerminalKey::Stack(stack.clone(), name)
-      }
-      TerminalTarget::Deployment { deployment } => {
-        TerminalKey::Deployment(deployment.clone(), name)
       }
     }
   }
@@ -264,23 +256,6 @@ pub async fn list_terminals(
           },
           TerminalTarget::Container { container, .. },
         ) => target_container == container,
-        (
-          TerminalTarget::Stack {
-            stack: target_stack,
-            service: target_service,
-          },
-          TerminalTarget::Stack { stack, service },
-        ) => {
-          target_stack == stack
-            // If no service passed, only match on stack
-            && (target_service.is_none() || target_service == service)
-        }
-        (
-          TerminalTarget::Deployment {
-            deployment: target_deployment,
-          },
-          TerminalTarget::Deployment { deployment },
-        ) => target_deployment == deployment,
         _ => false,
       }
     })

@@ -15,13 +15,10 @@ use komodo_client::{
     alerter::Alerter,
     build::Build,
     builder::Builder,
-    deployment::Deployment,
     komodo_timestamp,
     permission::{UserTarget, UserTargetVariant},
     repo::Repo,
     server::Server,
-    stack::Stack,
-    swarm::Swarm,
     user::User,
   },
 };
@@ -515,17 +512,8 @@ async fn extract_resource_target_with_validation(
   let (variant, ident) = resource_target.extract_variant_id();
   let id = match variant {
     ResourceTargetVariant::System => ident.clone(),
-    ResourceTargetVariant::Swarm => {
-      resolve_resource_id::<Swarm>(ident).await?
-    }
     ResourceTargetVariant::Server => {
       resolve_resource_id::<Server>(ident).await?
-    }
-    ResourceTargetVariant::Stack => {
-      resolve_resource_id::<Stack>(ident).await?
-    }
-    ResourceTargetVariant::Deployment => {
-      resolve_resource_id::<Deployment>(ident).await?
     }
     ResourceTargetVariant::Build => {
       resolve_resource_id::<Build>(ident).await?

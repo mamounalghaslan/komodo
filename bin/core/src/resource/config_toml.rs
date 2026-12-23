@@ -1,17 +1,16 @@
 //! The config of a resource as its Updates quote it: before and after
-//! a change, and what a delete removed. In TOML, as the Updates of
-//! older versions have it, so the history reads the same throughout.
-
-use std::any::Any;
+//! a change, and what a delete removed. In TOML, like the Updates of
+//! older versions, but not in the same text: those also give the tags
+//! and the template flag, and some of the config under other names.
 
 use anyhow::Context;
 use indexmap::IndexMap;
-use komodo_client::entities::{ResourceTarget, stack::StackConfig};
+use komodo_client::entities::ResourceTarget;
 use partial_derive2::PartialDiff;
 use serde_json::Value;
 
 use crate::{
-  helpers::{all_resources::AllResourcesById, mask::SecretMasker},
+  helpers::all_resources::AllResourcesById,
   state::all_resources_cache,
 };
 
@@ -33,7 +32,6 @@ pub async fn config_toml<T: KomodoResource>(
 ) -> anyhow::Result<String> {
   let mut config = resource.config.clone();
   redact_config::<T>(&mut config);
-  mask_file_contents_for_log(&mut config).await;
   let config = T::Config::default().minimize_partial(config.into());
   // Through a string, which keeps the order of the fields.
   let mut config: IndexMap<String, Value> =
@@ -76,38 +74,13 @@ fn name_targets(
   }
 }
 
-/// Masks the file contents of a Stack config (other configs are left
-/// as they are) for an Update, which anyone who can read the resource
-/// sees, as [SecretMasker] masks them for users without Write on the
-/// Stack. If the secrets fail to load, the contents are left out.
-pub async fn mask_file_contents_for_log<C: Any>(config: &mut C) {
-  let Some(config) =
-    (config as &mut dyn Any).downcast_mut::<StackConfig>()
-  else {
-    return;
-  };
-  if config.file_contents.is_empty() {
-    return;
-  }
-  match SecretMasker::load().await {
-    Ok(masker) => {
-      config.file_contents = masker.mask(&config.file_contents)
-    }
-    Err(e) => {
-      warn!(
-        "Failed to load secrets to mask the Stack file contents, left out of the log | {e:#}"
-      );
-      config.file_contents.clear();
-    }
-  }
-}
-
 #[cfg(test)]
 mod tests {
   use komodo_client::entities::{
     alerter::{
       Alerter, AlerterConfig, AlerterEndpoint, SlackAlerterEndpoint,
     },
+    build::{Build, BuildConfig},
     resource::Resource,
     server::{Server, ServerConfig},
   };
@@ -148,6 +121,23 @@ mod tests {
     assert!(toml.contains("Slack"), "{toml}");
     assert!(toml.contains(database::encryption::REDACTED), "{toml}");
     assert!(!toml.contains("hunter2"), "{toml}");
+  }
+
+  /// The secret args of a Build keep their names, not their values.
+  #[tokio::test]
+  async fn secret_args_are_redacted() {
+    let build = Build {
+      name: String::from("api"),
+      config: BuildConfig {
+        secret_args: String::from("NPM_TOKEN=hunter2\nOTHER=hunter3"),
+        ..Default::default()
+      },
+      ..Default::default()
+    };
+    let toml = config_toml::<Build>(&build).await.unwrap();
+    assert!(toml.contains("secret_args"), "{toml}");
+    assert!(toml.contains(database::encryption::REDACTED), "{toml}");
+    assert!(!toml.contains("hunter"), "{toml}");
   }
 
   #[test]

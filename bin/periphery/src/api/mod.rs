@@ -1,15 +1,14 @@
 use command::{CommandOptions, run_komodo_standard_command};
 use encoding::{EncodedJsonMessage, EncodedResponse};
 use komodo_client::entities::{
-  NoData,
   config::{GitProvider, ImageRegistry},
   stats::SystemProcess,
   update::Log,
 };
 use mogh_resolver::Resolve;
 use periphery_client::api::{
-  build::*, compose::*, container::*, disk::*, docker::*, git::*,
-  keys::*, poll::*, stats::*, swarm::*, terminal::*, *,
+  build::*, container::*, disk::*, docker::*, git::*, keys::*,
+  poll::*, stats::*, terminal::*, *,
 };
 use serde::{Deserialize, Serialize};
 use strum::EnumDiscriminants;
@@ -20,13 +19,11 @@ use crate::{config::periphery_config, state::stats_client};
 pub mod terminal;
 
 mod build;
-mod compose;
 mod container;
 mod docker;
 mod git;
 mod keys;
 mod poll;
-mod swarm;
 
 #[derive(Debug)]
 pub struct Args {
@@ -73,18 +70,6 @@ pub enum PeripheryRequest {
   PruneBuilders(PruneBuilders),
   PruneBuildx(PruneBuildx),
 
-  // Compose (Read)
-  GetComposeContentsOnHost(GetComposeContentsOnHost),
-  GetComposeLog(GetComposeLog),
-  GetComposeLogSearch(GetComposeLogSearch),
-
-  // Compose (Write)
-  WriteComposeContentsToHost(WriteComposeContentsToHost),
-  ComposePull(ComposePull),
-  ComposeUp(ComposeUp),
-  ComposeExecution(ComposeExecution),
-  ComposeRun(ComposeRun),
-
   // Container (Read)
   InspectContainer(InspectContainer),
   GetContainerLog(GetContainerLog),
@@ -92,7 +77,6 @@ pub enum PeripheryRequest {
   GetContainerStats(GetContainerStats),
 
   // Container (Write)
-  RunContainer(RunContainer),
   StartContainer(StartContainer),
   RestartContainer(RestartContainer),
   PauseContainer(PauseContainer),
@@ -104,7 +88,6 @@ pub enum PeripheryRequest {
   UnpauseAllContainers(UnpauseAllContainers),
   StopAllContainers(StopAllContainers),
   RemoveContainer(RemoveContainer),
-  RenameContainer(RenameContainer),
   PruneContainers(PruneContainers),
 
   // Networks (Read)
@@ -118,10 +101,8 @@ pub enum PeripheryRequest {
   // Image (Read)
   InspectImage(InspectImage),
   ImageHistory(ImageHistory),
-  GetLatestImageDigest(GetLatestImageDigest),
 
   // Image (Write)
-  PullImage(PullImage),
   DeleteImage(DeleteImage),
   PruneImages(PruneImages),
 
@@ -140,34 +121,6 @@ pub enum PeripheryRequest {
 
   // Disk (Write)
   CleanDisk(CleanDisk),
-
-  // Deploys (ComposeUp, DeploySwarmStack, RunContainer, CreateSwarmService)
-  CancelDeploy(CancelDeploy),
-
-  // Swarm (Read)
-  PollSwarmStatus(PollSwarmStatus),
-  InspectSwarmNode(InspectSwarmNode),
-  InspectSwarmStack(InspectSwarmStack),
-  InspectSwarmService(InspectSwarmService),
-  GetSwarmServiceLog(GetSwarmServiceLog),
-  GetSwarmServiceLogSearch(GetSwarmServiceLogSearch),
-  InspectSwarmTask(InspectSwarmTask),
-  InspectSwarmConfig(InspectSwarmConfig),
-  InspectSwarmSecret(InspectSwarmSecret),
-
-  // Swarm (Write)
-  UpdateSwarmNode(UpdateSwarmNode),
-  RemoveSwarmNodes(RemoveSwarmNodes),
-  DeploySwarmStack(DeploySwarmStack),
-  RemoveSwarmStacks(RemoveSwarmStacks),
-  CreateSwarmService(CreateSwarmService),
-  RemoveSwarmServices(RemoveSwarmServices),
-  CreateSwarmConfig(CreateSwarmConfig),
-  RotateSwarmConfig(RotateSwarmConfig),
-  RemoveSwarmConfigs(RemoveSwarmConfigs),
-  CreateSwarmSecret(CreateSwarmSecret),
-  RotateSwarmSecret(RotateSwarmSecret),
-  RemoveSwarmSecrets(RemoveSwarmSecrets),
 
   // Terminal
   ListTerminals(ListTerminals),
@@ -292,23 +245,6 @@ impl Resolve<Args> for ListSecrets {
         .cloned()
         .collect::<Vec<_>>(),
     )
-  }
-}
-
-impl Resolve<Args> for CancelDeploy {
-  #[instrument(
-    "CancelDeploy",
-    skip_all,
-    fields(
-      id = args.id.to_string(),
-      core = args.core,
-      target_id = self.id,
-      request = self.request.map(|request| request.to_string()),
-    )
-  )]
-  async fn resolve(self, args: &Args) -> anyhow::Result<NoData> {
-    crate::deploy::cancel(&self.id, self.request).await?;
-    Ok(NoData {})
   }
 }
 

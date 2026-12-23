@@ -196,7 +196,7 @@ async fn run_repo_git(
     return Err(anyhow!("repo has no server attached").into());
   }
 
-  // By the provider the Repo is cloned from, as for a Stack / Build.
+  // By the provider the Repo is cloned from, as for a Build.
   let git_token = git_token_for(
     &repo.config.git_provider,
     &repo.config.git_account,
@@ -399,7 +399,7 @@ impl Resolve<ExecuteArgs> for BuildRepo {
     let mut update = update.clone();
     update_update(update.clone()).await?;
 
-    // By the provider the Repo is cloned from, as for a Stack / Build.
+    // By the provider the Repo is cloned from, as for a Build.
     let git_token = git_token_for(
       &repo.config.git_provider,
       &repo.config.git_account,

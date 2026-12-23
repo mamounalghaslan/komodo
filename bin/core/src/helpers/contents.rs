@@ -1,12 +1,11 @@
 //! Who is returned the file contents Core caches on a resource's
-//! info: a Stack's remote / deployed files and resolved compose
-//! config, a Build's dockerfile.
+//! info: a Build's dockerfile.
 //!
-//! The contents can hold secrets, and masking ([crate::stack::mask],
-//! [mask_build_info]) only covers the secrets Core knows. So the
-//! contents are only returned to admins, to users with Write on the
-//! resource (who edit and deploy the files), and to users with the
-//! `Inspect` permission on it (or inherited from its Server), masked.
+//! The contents can hold secrets, and masking ([mask_build_info])
+//! only covers the secrets Core knows. So the contents are only
+//! returned to admins, to users with Write on the resource (who edit
+//! the files), and to users with the `Inspect` permission on it,
+//! masked.
 //! For everyone else they are removed from the response, and so is the
 //! output of the Update logs which quote file contents (GetUpdate, see
 //! [crate::helpers::update::mask_update_for_access]).
@@ -18,7 +17,6 @@ use komodo_client::entities::{
     PermissionLevel, PermissionLevelAndSpecifics, SpecificPermission,
   },
   resource::Resource,
-  stack::StackInfo,
   user::User,
 };
 
@@ -119,28 +117,18 @@ impl FileContentsPermits {
     })
   }
 
-  pub async fn access<T: KomodoResource>(
-    &mut self,
+  pub fn access<T: KomodoResource>(
+    &self,
     resource: &Resource<T::Config, T::Info>,
-  ) -> anyhow::Result<FileContentsAccess> {
-    if self.write.permitted::<T>(resource).await? {
-      Ok(FileContentsAccess::Write)
-    } else if self.inspect.permitted::<T>(resource).await? {
-      Ok(FileContentsAccess::Inspect)
+  ) -> FileContentsAccess {
+    if self.write.permitted::<T>(resource) {
+      FileContentsAccess::Write
+    } else if self.inspect.permitted::<T>(resource) {
+      FileContentsAccess::Inspect
     } else {
-      Ok(FileContentsAccess::None)
+      FileContentsAccess::None
     }
   }
-}
-
-/// Removes the file contents on the Stack info (the deployed and
-/// remote files, the remote errors which can quote them, and the
-/// resolved compose config).
-pub fn strip_stack_info_contents(info: &mut StackInfo) {
-  info.deployed_contents = None;
-  info.remote_contents = None;
-  info.remote_errors = None;
-  info.deployed_config = None;
 }
 
 /// Removes the dockerfile contents on the Build info (the last built
@@ -171,7 +159,7 @@ pub fn mask_build_info(masker: &SecretMasker, info: &mut BuildInfo) {
 }
 
 /// The (encrypted) dockerfile contents on the Build info for a user
-/// with `access`, like a Stack's files: opened for Write, opened and
+/// with `access`: opened for Write, opened and
 /// masked ([mask_build_info]) for Inspect, removed for anyone else.
 /// The masker is loaded on first use into `masker`, so a list loads
 /// it once, and only when a Build needs it.
@@ -201,10 +189,6 @@ pub async fn open_build_info_for_access(
 
 #[cfg(test)]
 mod tests {
-  use komodo_client::entities::{
-    FileContents, stack::StackRemoteFileContents,
-  };
-
   use super::*;
 
   #[test]
@@ -217,28 +201,6 @@ mod tests {
     assert_eq!(access(&PermissionLevel::Execute.inspect()), Inspect);
     assert_eq!(access(&PermissionLevel::Read.into()), None);
     assert_eq!(access(&PermissionLevel::Execute.logs()), None);
-  }
-
-  #[test]
-  fn strips_the_stack_info_contents_only() {
-    let file = |path: &str| FileContents {
-      path: path.to_string(),
-      contents: String::from("DB_PASSWORD=hunter2\n"),
-    };
-    let mut info = StackInfo {
-      deployed_contents: Some(vec![file("compose.yaml")]),
-      remote_contents: Some(vec![StackRemoteFileContents::default()]),
-      remote_errors: Some(vec![file("bad.yaml")]),
-      deployed_config: Some(String::from("DB_PASSWORD: hunter2\n")),
-      deployed_hash: Some(String::from("abc1234")),
-      ..Default::default()
-    };
-    strip_stack_info_contents(&mut info);
-    assert!(info.deployed_contents.is_none());
-    assert!(info.remote_contents.is_none());
-    assert!(info.remote_errors.is_none());
-    assert!(info.deployed_config.is_none());
-    assert_eq!(info.deployed_hash.as_deref(), Some("abc1234"));
   }
 
   #[test]
@@ -293,7 +255,7 @@ mod tests {
     assert_eq!(info.built_hash.as_deref(), Some("abc1234"));
   }
 
-  /// Like a Stack's files: a user with Inspect (and neither admin nor
+  /// A user with Inspect (and neither admin nor
   /// Write) gets the Build's dockerfile with the known secrets
   /// masked, a user with Write as it is, anyone else nothing.
   #[tokio::test]

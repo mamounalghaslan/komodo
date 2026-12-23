@@ -1,5 +1,4 @@
-// The remembered view of a tabbed page (a container, a swarm task, a
-// Stack, ...).
+// The remembered view of a tabbed page (eg. a container).
 //
 // No `@/` imports: `node --test src/lib/tabs.test.mjs` loads this file
 // directly.

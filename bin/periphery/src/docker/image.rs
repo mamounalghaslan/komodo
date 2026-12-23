@@ -1,16 +1,10 @@
-use std::time::Duration;
-
-use anyhow::Context;
 use bollard::query_parameters::{
   InspectImageOptions, ListImagesOptions,
 };
-use command::{CommandOptions, run_komodo_standard_command};
 use komodo_client::entities::docker::{
   GraphDriverData, HealthConfig, container::ContainerListItem,
   image::*,
 };
-use serde::Deserialize;
-use sha2::{Digest, Sha256};
 
 use super::DockerClient;
 
@@ -191,45 +185,4 @@ fn convert_oci_platform(
     os_features: platform.os_features,
     variant: platform.variant,
   }
-}
-
-/// Private images will require `docker login`
-/// for this to work.
-pub async fn get_image_digest_from_registry(
-  image: &str,
-) -> anyhow::Result<String> {
-  // `--raw` fetches only the raw manifest the tag points to
-  // (one registry request), minimizing requests.
-  // The alternative (`--format`) makes buildx resolve
-  // every platform manifest / config in the index which
-  // counts against the rate limit.
-  let command =
-    format!("docker buildx imagetools inspect --raw {image}");
-  let log = run_komodo_standard_command(
-    "",
-    command,
-    CommandOptions::default().timeout(Duration::from_secs(10)),
-  )
-  .await;
-  if !log.success {
-    return Err(anyhow::Error::msg(log.combined()));
-  }
-  #[derive(Deserialize)]
-  struct RawManifest {
-    #[serde(rename = "schemaVersion")]
-    schema_version: u8,
-  }
-  let RawManifest { schema_version } =
-    serde_json::from_str(&log.stdout).context(
-      "'docker buildx imagetools inspect --raw' did not return a manifest",
-    )?;
-  // The digest is only defined as the sha256 of the raw manifest
-  // bytes for schema 2 / OCI. Registries no longer serve schema 1.
-  if schema_version != 2 {
-    return Err(anyhow::anyhow!(
-      "Unsupported manifest schemaVersion: {schema_version}"
-    ));
-  }
-  let digest = hex::encode(Sha256::digest(log.stdout.as_bytes()));
-  Ok(format!("sha256:{digest}"))
 }

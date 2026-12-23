@@ -1,6 +1,6 @@
 use std::{
-  fmt::Write, net::IpAddr, path::PathBuf, str::FromStr as _,
-  sync::OnceLock, time::Duration,
+  net::IpAddr, path::PathBuf, str::FromStr as _, sync::OnceLock,
+  time::Duration,
 };
 
 use anyhow::Context;
@@ -14,7 +14,6 @@ use komodo_client::{
   entities::{
     EnvironmentVar, RepoExecutionArgs, RepoExecutionResponse,
     SearchCombinator, SystemCommand, all_logs_success,
-    deployment::Conversion,
   },
   parsers::QUOTE_PATTERN,
 };
@@ -36,17 +35,6 @@ pub fn format_extra_args(extra_args: &[String]) -> String {
   }
 }
 
-pub fn push_extra_args(
-  command: &mut String,
-  extra_args: &[String],
-) -> anyhow::Result<()> {
-  for arg in extra_args {
-    write!(command, " {arg}")
-      .context("Failed to write extra args to command")?
-  }
-  Ok(())
-}
-
 /// Format an [EnvironmentVar] as ` {flag} {variable}="{value}"`,
 /// not re-wrapping values which are already wrapped in quotes.
 pub fn format_flag_var(flag: &str, var: &EnvironmentVar) -> String {
@@ -65,38 +53,6 @@ pub fn format_labels(labels: &[EnvironmentVar]) -> String {
     .iter()
     .map(|label| format_flag_var("--label", label))
     .collect::<String>()
-}
-
-pub fn push_labels(
-  command: &mut String,
-  labels: &[EnvironmentVar],
-) -> anyhow::Result<()> {
-  for label in labels {
-    command.push_str(&format_flag_var("--label", label));
-  }
-  Ok(())
-}
-
-pub fn push_conversions(
-  command: &mut String,
-  conversions: &[Conversion],
-  flag: &str,
-) -> anyhow::Result<()> {
-  for Conversion { local, container } in conversions {
-    write!(command, " {flag} {local}:{container}")
-      .context("Failed to format conversions")?;
-  }
-  Ok(())
-}
-
-pub fn push_environment(
-  command: &mut String,
-  environment: &[EnvironmentVar],
-) -> anyhow::Result<()> {
-  for var in environment {
-    command.push_str(&format_flag_var("--env", var));
-  }
-  Ok(())
 }
 
 /// The `grep` a log search pipes the log into.
