@@ -238,7 +238,9 @@ pub struct CoreConfig {
   pub min_password_length: u16,
 
   /// Upon fresh launch, initalize an Admin user with this username.
-  /// If this is not provided, no initial user will be created.
+  /// If this is not provided, no initial user will be created, and
+  /// whoever opens the page first signs up as the admin. If it is,
+  /// nobody can sign up.
   pub init_admin_username: Option<String>,
 
   /// Upon fresh launch, initalize an Admin user with this password.

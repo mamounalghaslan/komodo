@@ -54,7 +54,7 @@ pub mod session;
 
 pub use user::AuthUser;
 
-use accounts::LogIn;
+use accounts::{LogIn, Unreadable};
 use session::Session;
 
 /// The example `jwt_secret` of the `compose.env` bundled before v2.4.
@@ -311,6 +311,54 @@ async fn get_credential_user(
     })
 }
 
+/// Stores the first account, the admin, and gives its id.
+async fn insert_admin(
+  username: String,
+  hashed_password: String,
+) -> mogh_error::Result<String> {
+  let user = User::new(NewUserParams {
+    username,
+    enabled: true,
+    admin: true,
+    super_admin: true,
+    config: UserConfig::Local {
+      password: hashed_password,
+    },
+    updated_at: komodo_timestamp(),
+  });
+  let user_id = db_client()
+    .users
+    .insert_one(user)
+    .await
+    .map_err(|e| {
+      username_write_error(e, "Failed to create user on database")
+    })?
+    .inserted_id
+    .as_object_id()
+    .context("The 'inserted_id' is not ObjectId")?
+    .to_string();
+  accounts::set_exist();
+  Ok(user_id)
+}
+
+/// Creates the admin the config names, under the rules of a sign up.
+/// Not as one: those are refused then ([accounts::may_sign_up]). For
+/// the startup, before Core serves requests, while no user exists.
+pub async fn create_init_admin(
+  username: &str,
+  password: &str,
+) -> anyhow::Result<()> {
+  let auth = KomodoAuthImpl;
+  auth.validate_username(username).map_err(|e| e.error)?;
+  auth.validate_new_username(username).map_err(|e| e.error)?;
+  validate_password(password)?;
+  let hashed_password = database::hash_password(password)?;
+  insert_admin(username.to_string(), hashed_password)
+    .await
+    .map_err(|e| e.error)?;
+  Ok(())
+}
+
 /// Serializes the sign ups made while no user exists: each would
 /// make its user the admin. Within one Core process, set
 /// `init_admin_username` to rule the race out entirely.
@@ -375,7 +423,8 @@ fn log_unreadable_2fa(user: &User, e: &anyhow::Error) {
 /// One whose 2fa credentials can't be decrypted is given with a
 /// second factor nobody can complete
 /// ([AuthUser::with_unreadable_2fa]): the password is checked first,
-/// so a wrong one gets the same answer as for any other name.
+/// so a wrong one gets the same answer as for any other name. So is
+/// one whose document can't be read at all ([accounts::Unreadable]).
 ///
 /// A failed query is answered "Failed to query database for
 /// user" (what the `/auth` routes show of it, the driver's message
@@ -383,7 +432,20 @@ fn log_unreadable_2fa(user: &User, e: &anyhow::Error) {
 pub(crate) async fn login_user(
   found: anyhow::Result<Option<(User, LogIn)>>,
 ) -> mogh_error::Result<Option<BoxAuthUser>> {
-  match found.context("Failed to query database for user")? {
+  let found = match found.map_err(|e| e.downcast::<Unreadable>()) {
+    Ok(found) => found,
+    Err(Ok(unreadable)) => {
+      error!("{unreadable}");
+      let user = AuthUser::with_unreadable_2fa(unreadable.user);
+      return Ok(Some(Box::new(user)));
+    }
+    Err(Err(e)) => {
+      return Err(
+        e.context("Failed to query database for user").into(),
+      );
+    }
+  };
+  match found {
     None => Ok(None),
     Some((user, LogIn::Yes)) => {
       let user = AuthUser::load(&user).unwrap_or_else(|e| {
@@ -458,16 +520,12 @@ impl AuthImpl for KomodoAuthImpl {
     })
   }
 
+  /// Asked before a sign up, which is only let through when no user
+  /// exists. Never when the config names the admin
+  /// ([accounts::may_sign_up]).
   fn no_users_exist(&self) -> DynFuture<mogh_error::Result<bool>> {
     Box::pin(async {
-      Ok(
-        db_client()
-          .users
-          .find_one(doc! {})
-          .await
-          .context("Failed to query database for users")?
-          .is_none(),
-      )
+      Ok(accounts::may_sign_up() && accounts::none_stored().await?)
     })
   }
 
@@ -479,11 +537,11 @@ impl AuthImpl for KomodoAuthImpl {
     self.local_registration_disabled()
   }
 
-  /// Only the first account signs up, as the admin. Tells the login
-  /// page whether to offer it. The sign up itself asks the database
-  /// again ([Self::no_users_exist]).
+  /// Only the first account signs up, as the admin, and not when the
+  /// config names one. Tells the login page whether to offer it. The
+  /// sign up itself asks the database again ([Self::no_users_exist]).
   fn local_registration_disabled(&self) -> bool {
-    accounts::any_exist()
+    !accounts::may_sign_up() || accounts::any_exist()
   }
 
   // =========
@@ -570,29 +628,7 @@ impl AuthImpl for KomodoAuthImpl {
       if !no_users_exist || !KomodoAuthImpl.no_users_exist().await? {
         return Err(registration_disabled());
       }
-      let user = User::new(NewUserParams {
-        username,
-        enabled: true,
-        admin: true,
-        super_admin: true,
-        config: UserConfig::Local {
-          password: hashed_password,
-        },
-        updated_at: komodo_timestamp(),
-      });
-      let user_id = db_client()
-        .users
-        .insert_one(user)
-        .await
-        .map_err(|e| {
-          username_write_error(e, "Failed to create user on database")
-        })?
-        .inserted_id
-        .as_object_id()
-        .context("The 'inserted_id' is not ObjectId")?
-        .to_string();
-      accounts::set_exist();
-      Ok(user_id)
+      insert_admin(username, hashed_password).await
     })
   }
 

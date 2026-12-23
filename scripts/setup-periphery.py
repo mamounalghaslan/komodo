@@ -251,7 +251,7 @@ def service_state(args):
 	"""What systemd says of the periphery service, as a dict."""
 	user = ["--user"] if args.user else []
 	show = subprocess.run(
-		["systemctl", *user, "show", "--property=ActiveState,SubState,NRestarts,ActiveEnterTimestamp", "periphery"],
+		["systemctl", *user, "show", "--property=ActiveState,SubState,NRestarts,ActiveEnterTimestamp,ActiveEnterTimestampMonotonic", "periphery"],
 		stdout=subprocess.PIPE,
 		universal_newlines=True,
 		# For the timestamp, see installed_works.
@@ -329,6 +329,9 @@ def installed_works(state, bin_path):
 		return False
 	try:
 		started = datetime.datetime.strptime(state.get("ActiveEnterTimestamp", ""), "%a %Y-%m-%d %H:%M:%S UTC")
+		# In microseconds, of the clock time.monotonic() reads. The other one
+		# can jump, eg. when the time is first set after a boot.
+		running = time.monotonic() - int(state.get("ActiveEnterTimestampMonotonic", "")) / 1_000_000
 	except ValueError:
 		return False
 	started = started.replace(tzinfo=datetime.timezone.utc).timestamp()
@@ -336,7 +339,7 @@ def installed_works(state, bin_path):
 	# another one: an install was stopped before it restarted the service.
 	# The start has no fractions of a second.
 	placed = os.stat(bin_path).st_ctime
-	return placed < started + 1 and time.time() - started >= WORKS_SECONDS
+	return placed < started + 1 and running >= WORKS_SECONDS
 
 def keep_previous_binary(args, bin_dir, new_path):
 	"""Keeps the installed program before `new_path` replaces it, to go back

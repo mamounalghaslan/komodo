@@ -9,9 +9,9 @@ use std::{
 use anyhow::Context as _;
 use database::bson::{Document, doc, from_document, oid::ObjectId};
 use futures_util::TryStreamExt as _;
-use komodo_client::entities::user::User;
+use komodo_client::entities::user::{User, UserConfig};
 
-use crate::state::db_client;
+use crate::{config::core_config, state::db_client};
 
 /// What decides whether an account can log in.
 #[derive(Debug, Clone, Copy, Default)]
@@ -31,30 +31,37 @@ impl Account {
   /// version.
   pub fn from_document(user: &Document) -> Account {
     let is = |field: &str| user.get_bool(field).unwrap_or_default();
-    let config = user.get_document("config").ok();
-    let kind = config
-      .and_then(|config| config.get_str("type").ok())
-      .unwrap_or_default();
-    let login = if kind == "Local" {
-      config
-    } else {
-      user
-        .get_document("linked_logins")
-        .and_then(|logins| logins.get_document("Local"))
-        .ok()
-    };
-    let password = login
-      .and_then(|login| login.get_document("data").ok())
-      .and_then(|data| data.get_str("password").ok())
-      .unwrap_or_default();
     Account {
       enabled: is("enabled"),
       super_admin: is("super_admin"),
       admin: is("admin"),
-      machine: matches!(kind, "Service" | "Workload"),
-      has_password: !password.is_empty(),
+      machine: matches!(kind(user), "Service" | "Workload"),
+      has_password: !hashed_password(user).is_empty(),
     }
   }
+}
+
+/// The `config.type` of a stored User.
+fn kind(user: &Document) -> &str {
+  user
+    .get_document("config")
+    .and_then(|config| config.get_str("type"))
+    .unwrap_or_default()
+}
+
+/// The password hash of a stored User, empty when there is none.
+fn hashed_password(user: &Document) -> &str {
+  let login = if kind(user) == "Local" {
+    user.get_document("config")
+  } else {
+    user
+      .get_document("linked_logins")
+      .and_then(|logins| logins.get_document("Local"))
+  };
+  login
+    .and_then(|login| login.get_document("data"))
+    .and_then(|data| data.get_str("password"))
+    .unwrap_or_default()
 }
 
 /// Whether an account can log in, from the least to the most.
@@ -99,7 +106,59 @@ pub fn who_can_log_in(accounts: &[Account]) -> Vec<LogIn> {
     .collect()
 }
 
-/// The account with this username, and whether it can log in.
+/// The error of an account which can log in, but whose stored User
+/// can't be read. It says what to do, for the log only: it names the
+/// account.
+pub struct Unreadable {
+  /// Only the id, the username and the password hash.
+  pub user: User,
+  reason: anyhow::Error,
+  /// Without its two-factor login it could be read.
+  is_2fa: bool,
+}
+
+impl Unreadable {
+  fn new(
+    user: User,
+    mut stored: Document,
+    reason: anyhow::Error,
+  ) -> Unreadable {
+    stored.remove("totp");
+    stored.remove("passkey");
+    Unreadable {
+      user,
+      reason,
+      is_2fa: from_document::<User>(stored).is_ok(),
+    }
+  }
+}
+
+impl std::fmt::Display for Unreadable {
+  fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+    let way_out = if self.is_2fa {
+      "'core clear-2fa <username>' switches off its two-factor login, which is what can't be read"
+    } else {
+      "Correct its document in the collection 'User' of the database, or restore a backup with 'core restore'"
+    };
+    write!(
+      f,
+      "The account '{}' can't be read from the database, so nobody can log in as it. {way_out} | {:#}",
+      self.user.username, self.reason
+    )
+  }
+}
+
+/// Without the user, whose password hash stays out of every log.
+impl std::fmt::Debug for Unreadable {
+  fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+    std::fmt::Display::fmt(self, f)
+  }
+}
+
+impl std::error::Error for Unreadable {}
+
+/// The account with this username, and whether it can log in. The
+/// error is [Unreadable] for one which could, but can't be read.
 pub async fn find_by_username(
   username: &str,
 ) -> anyhow::Result<Option<(User, LogIn)>> {
@@ -109,7 +168,8 @@ pub async fn find_by_username(
   .await
 }
 
-/// The account with this id, and whether it can log in.
+/// The account with this id, and whether it can log in. Errors as
+/// [find_by_username].
 pub async fn find_by_id(
   id: &str,
 ) -> anyhow::Result<Option<(User, LogIn)>> {
@@ -160,23 +220,47 @@ async fn find(
   else {
     return Ok(None);
   };
-  let user = if log_in == LogIn::Yes {
-    from_document(user)
-      .context("Failed to read the user from database")?
-  } else {
-    let id = user
-      .get_object_id("_id")
-      .context("Failed to read the user from database")?;
-    User {
-      id: id.to_hex(),
-      username: user
-        .get_str("username")
-        .unwrap_or_default()
-        .to_string(),
-      ..Default::default()
-    }
+  let id = user
+    .get_object_id("_id")
+    .context("Failed to read the user from database")?;
+  let mut known = User {
+    id: id.to_hex(),
+    username: user
+      .get_str("username")
+      .unwrap_or_default()
+      .to_string(),
+    ..Default::default()
   };
-  Ok(Some((user, log_in)))
+  if log_in != LogIn::Yes {
+    return Ok(Some((known, log_in)));
+  }
+  match from_document(user.clone()) {
+    Ok(user) => Ok(Some((user, log_in))),
+    Err(e) => {
+      known.config = UserConfig::Local {
+        password: hashed_password(&user).to_string(),
+      };
+      Err(Unreadable::new(known, user, e.into()).into())
+    }
+  }
+}
+
+/// Whether no account is stored, also none which can't be read.
+pub async fn none_stored() -> anyhow::Result<bool> {
+  let any = db_client()
+    .users
+    .clone_with_type::<Document>()
+    .find_one(doc! {})
+    .await
+    .context("Failed to query database for users")?;
+  Ok(any.is_none())
+}
+
+/// Whether the first account may sign up on the login page. Not when
+/// the config names the admin, also while Core can't create that one
+/// (eg. for a password which is too short): anybody could be first.
+pub fn may_sign_up() -> bool {
+  core_config().init_admin_username.is_none()
 }
 
 /// Whether the database holds an account, for the login page: it
@@ -195,8 +279,8 @@ pub fn set_exist() {
 }
 
 /// At every start, once the init admin is created: notes whether there
-/// is an account ([any_exist]), and logs what to do when none of them
-/// can log in.
+/// is an account ([any_exist]), and logs what to do when there is none
+/// yet, or none which can log in.
 pub async fn check_on_startup() -> anyhow::Result<()> {
   let accounts: Vec<Account> = db_client()
     .users
@@ -210,6 +294,11 @@ pub async fn check_on_startup() -> anyhow::Result<()> {
     .context("Failed to query database for users")?;
   // Before Core serves requests: no sign up can come in between.
   ANY_EXIST.store(!accounts.is_empty(), Ordering::Relaxed);
+  if accounts.is_empty() && may_sign_up() {
+    warn!(
+      "There is no account yet: whoever opens the page first becomes the admin. Sign up there now. Or set 'init_admin_username' and 'init_admin_password' (KOMODO_INIT_ADMIN_USERNAME, KOMODO_INIT_ADMIN_PASSWORD) and restart Core, which then creates the admin itself"
+    );
+  }
   if let Some(advice) = no_log_in_advice(&who_can_log_in(&accounts)) {
     warn!("{advice}");
   }
@@ -315,7 +404,7 @@ mod tests {
   fn the_advice_fits_why_nobody_can_log_in() {
     use LogIn::*;
     assert_eq!(no_log_in_advice(&[No, NeedsPassword, Yes]), None);
-    // The first account is created at this start, or by a sign up.
+    // Neither the config's admin nor a sign up: each has its own log.
     assert_eq!(no_log_in_advice(&[]), None);
     let advice = no_log_in_advice(&[No, NeedsPassword]).unwrap();
     assert!(!advice.contains("super_admin"), "{advice}");

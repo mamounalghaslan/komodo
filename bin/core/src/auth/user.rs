@@ -76,11 +76,12 @@ impl AuthUser {
     })
   }
 
-  /// The user whose 2fa credentials can't be read ([Self::load]), for
+  /// The user whose 2fa credentials can't be read ([Self::load]), or
+  /// whose whole document can't ([Unreadable][super::Unreadable]), for
   /// the check of the password: as one with a TOTP secret, so the
   /// login goes on to the second factor. That one loads the user
-  /// again, and fails as long as [Self::load] does. An empty secret
-  /// takes no code besides.
+  /// again, and fails as long as this does. An empty secret takes no
+  /// code besides.
   pub fn with_unreadable_2fa(user: User) -> AuthUser {
     AuthUser {
       user,

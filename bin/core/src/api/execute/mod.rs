@@ -251,10 +251,11 @@ async fn task(
 /// handler: creates its Update ([init_execution_update]), resolves
 /// it, and finalizes the Update with the error should the execution
 /// return one, as the handler's monitor (which doesn't watch inline
-/// runs) does, so it is never left In Progress. `wrap` is the request's [ExecuteRequest]
-/// variant, eg. `run_inline(scan, ExecuteRequest::ScanDisk, user)`.
-/// Returns the finished Update, a failed one included: Err only when
-/// no Update could be made, or the failed one not be finalized.
+/// runs) does, so it is never left In Progress. `wrap` is the
+/// request's [ExecuteRequest] variant, eg.
+/// `run_inline(scan, ExecuteRequest::ScanDisk, user)`. Returns the
+/// finished Update, a failed one included: Err only when no Update
+/// could be made, or the failed one not be finalized.
 pub async fn run_inline<R>(
   request: R,
   wrap: fn(R) -> ExecuteRequest,

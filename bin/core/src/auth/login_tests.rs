@@ -338,6 +338,96 @@ async fn an_unreadable_second_factor_shows_and_opens_nothing() {
   assert_eq!(core.user_of(&token).await.0, 200);
 }
 
+/// The stored admin doesn't read as a User at all. As with a second
+/// factor which can't be read: only who has the password learns that
+/// something is wrong, and nobody gets in.
+#[tokio::test]
+#[ignore = "needs a throwaway MongoDB at KOMODO_TEST_MONGO_URI"]
+async fn an_unreadable_admin_shows_and_opens_nothing() {
+  let core = Core::start("an_unreadable_admin").await;
+  let owner = doc! { "super_admin": true, "admin": true };
+  let id = store("owner", local(), owner).await;
+  let before = core.token("owner").await;
+  let users = db_client().users.clone_with_type::<Document>();
+  let set = async |set: Document| {
+    let id = ObjectId::from_str(&id).unwrap();
+    users
+      .update_one(doc! { "_id": id }, doc! { "$set": set })
+      .await
+      .unwrap();
+  };
+  let unknown = core.log_in("nobody", PASSWORD).await;
+  assert_eq!(unknown.0, 401);
+  let errors = Logged::at(tracing::Level::ERROR);
+  let _logged = tracing::subscriber::set_default(errors.clone());
+  for (broken, way_out) in [
+    (doc! { "totp": "x" }, "core clear-2fa"),
+    (
+      doc! { "totp": { "secret": "", "confirmed_at": 0_i64, "recovery_codes": [] }, "updated_at": "x" },
+      "collection 'User'",
+    ),
+  ] {
+    set(broken).await;
+    errors.take();
+    let logged = |step: &str| {
+      let logged = errors.take();
+      assert!(
+        logged.iter().any(|line| {
+          line.contains("'owner'") && line.contains(way_out)
+        }),
+        "{step}: {logged:?}"
+      );
+      assert!(
+        !logged.iter().any(|line| line.contains("$2")),
+        "{step}: {logged:?}"
+      );
+    };
+    assert_eq!(
+      core.log_in("owner", "not-the-password").await,
+      unknown
+    );
+    logged("wrong password");
+
+    let body = json!({ "username": "owner", "password": PASSWORD });
+    let res = core
+      .http
+      .post(format!("http://{}/auth/login/LoginLocalUser", core.addr))
+      .json(&body)
+      .send()
+      .await
+      .unwrap();
+    assert_eq!(res.status().as_u16(), 200);
+    let cookie =
+      res.headers()["set-cookie"].to_str().unwrap().to_string();
+    let cookie = cookie.split(';').next().unwrap();
+    let body = res.json::<Value>().await.unwrap();
+    assert_eq!(body["type"], "Totp", "{body}");
+    assert!(!body.to_string().contains("jwt"), "{body}");
+    logged("password");
+    for step in ["CompleteTotpLogin", "CompleteTotpRecoveryLogin"] {
+      let request = core
+        .http
+        .post(format!("http://{}/auth/login/{step}", core.addr))
+        .header("cookie", cookie)
+        .json(&json!({ "code": "000000" }));
+      let (status, body) = core.send(request).await;
+      assert_eq!(status, 500, "{step}: {body}");
+      assert!(!body.to_string().contains("owner"), "{step}: {body}");
+      logged(step);
+    }
+    // Nor does a login from before.
+    let (status, body) = core.user_of(&before).await;
+    assert_eq!(status, 500, "{body}");
+    assert!(!body.to_string().contains("owner"), "{body}");
+    logged("session");
+  }
+
+  // Corrected, as the log says.
+  set(doc! { "updated_at": 1_i64 }).await;
+  core.token("owner").await;
+  assert_eq!(core.user_of(&before).await.0, 200);
+}
+
 /// Nothing in the answer tells which account exists, or whose
 /// password was right.
 #[tokio::test]
@@ -593,7 +683,18 @@ async fn sign_up_is_refused_once_an_admin_exists() {
   let core = Core::start("sign_up_is_refused").await;
   // Until the database was asked, there may be an account.
   assert!(KomodoAuthImpl.local_registration_disabled());
+  let warnings = Logged::at(tracing::Level::WARN);
+  let _logged = tracing::subscriber::set_default(warnings.clone());
+  let first_one_wins = || {
+    let logged = warnings.take();
+    logged.iter().any(|line| {
+      line.contains("whoever opens the page first")
+        && line.contains("KOMODO_INIT_ADMIN_USERNAME")
+    })
+  };
+  crate::startup::ensure_init_admin(core_config()).await;
   accounts::check_on_startup().await.unwrap();
+  assert!(first_one_wins());
   assert!(!KomodoAuthImpl.local_registration_disabled());
   let sign_up = async |username: &str| {
     let body = json!({ "username": username, "password": PASSWORD });
@@ -618,5 +719,59 @@ async fn sign_up_is_refused_once_an_admin_exists() {
   let (status, body) = sign_up("three").await;
   assert_eq!(status, 401, "{body}");
   let users = &db_client().users;
+  assert_eq!(users.count_documents(doc! {}).await.unwrap(), 1);
+  accounts::check_on_startup().await.unwrap();
+  assert!(!first_one_wins());
+}
+
+/// The config names the admin, and Core can't create that one: a
+/// stranger who opens the page doesn't become the admin instead.
+#[tokio::test]
+#[ignore = "needs a throwaway MongoDB at KOMODO_TEST_MONGO_URI"]
+async fn nobody_signs_up_when_the_config_names_the_admin() {
+  // Safety: as in [Core::start].
+  unsafe {
+    std::env::set_var("KOMODO_INIT_ADMIN_USERNAME", "owner");
+    std::env::set_var("KOMODO_INIT_ADMIN_PASSWORD", "short");
+  }
+  let core = Core::start("the_config_names_the_admin").await;
+  let logged = Logged::at(tracing::Level::ERROR);
+  let _logged = tracing::subscriber::set_default(logged.clone());
+  let users = &db_client().users;
+  for start in 1..=2 {
+    crate::startup::ensure_init_admin(core_config()).await;
+    accounts::check_on_startup().await.unwrap();
+    let errors = logged.take();
+    assert!(
+      errors.iter().any(|line| {
+        line.contains("'owner'")
+          && line.contains("KOMODO_INIT_ADMIN_PASSWORD")
+          && line.contains("Failed to validate password")
+      }),
+      "start {start}: {errors:?}"
+    );
+    let (_, options) =
+      core.post("/auth/login/GetLoginOptions", json!({})).await;
+    assert_eq!(options["registration_disabled"], true, "{options}");
+    for username in ["stranger", "owner"] {
+      let body =
+        json!({ "username": username, "password": PASSWORD });
+      let (status, body) =
+        core.post("/auth/login/SignUpLocalUser", body).await;
+      assert_eq!(status, 401, "{username}: {body}");
+    }
+    assert_eq!(users.count_documents(doc! {}).await.unwrap(), 0);
+  }
+
+  // The password corrected.
+  let mut config = core_config().clone();
+  config.init_admin_password = PASSWORD.to_string();
+  crate::startup::ensure_init_admin(&config).await;
+  assert_eq!(logged.take(), Vec::<String>::new());
+  let token = core.token("owner").await;
+  let (status, user) = core.user_of(&token).await;
+  assert_eq!((status, &user["super_admin"]), (200, &json!(true)));
+  // The next start leaves it alone.
+  crate::startup::ensure_init_admin(&config).await;
   assert_eq!(users.count_documents(doc! {}).await.unwrap(), 1);
 }

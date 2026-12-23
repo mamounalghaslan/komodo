@@ -721,8 +721,9 @@ async fn onboard_new_server_handler(
 /// A key adds one Server: it is switched off before the Server is
 /// created, by the one of several Peripheries which gets to it first.
 /// On again when that fails without a Server to show for it: the
-/// Periphery tries again. With one, it may be the Server this key
-/// added (its creation can fail after that), and the key is used up.
+/// Periphery tries again. With one, which has both the name and the
+/// Periphery's key, it is the Server this key added (its creation can
+/// fail after that), and the key is used up.
 async fn add_onboarded_server(
   onboarding_key: &OnboardingKey,
   server_query: String,
@@ -749,7 +750,7 @@ async fn add_onboarded_server(
       .await;
   let change = match &created {
     Ok(server_id) => doc! { "$push": { "onboarded": server_id } },
-    Err(_) => match server_exists(&server_query, &public_key).await {
+    Err(_) => match server_added(&server_query, &public_key).await {
       Ok(false) => doc! { "$set": { "enabled": true } },
       Ok(true) => return created.map(|_| ()),
       Err(e) => {
@@ -764,24 +765,23 @@ async fn add_onboarded_server(
   created.map(|_| ())
 }
 
-/// Whether there is a Server with this name, or this Periphery key
-/// (in the form of [server_public_key]).
-async fn server_exists(
+/// Whether there is a Server with this name and this Periphery key
+/// (in the form of [server_public_key]). One with only the name, or
+/// only the key, was there before, and is why the creation failed.
+async fn server_added(
   name: &str,
   public_key: &str,
 ) -> anyhow::Result<bool> {
-  let named = db_client()
+  let key = HybridPublicKey::parse(PkiKind::Mutual, public_key)?;
+  let added = db_client()
     .servers
-    .count_documents(doc! { "name": Server::validated_name(name) })
+    .count_documents(doc! {
+      "name": Server::validated_name(name),
+      "info.public_key": key.public_key.as_str(),
+    })
     .await
     .context("Failed to query the database for the Server")?;
-  if named > 0 {
-    return Ok(true);
-  }
-  let key = HybridPublicKey::parse(PkiKind::Mutual, public_key)?;
-  let holder =
-    resource::server_with_key(key.public_key.as_str(), None);
-  Ok(holder.await?.is_some())
+  Ok(added > 0)
 }
 
 fn unusable_onboarding_key() -> anyhow::Error {
@@ -1988,7 +1988,8 @@ pub(crate) mod tests {
     db.servers.find_one(stored.clone()).await.unwrap().unwrap();
     validate().await.unwrap_err();
     switch_on().await;
-    // Or when another Server has the agent's key.
+    // Not when another Server has the agent's key, or the name:
+    // nothing was created.
     let taken_key = generated().public;
     db.servers
       .update_one(
@@ -1999,11 +2000,16 @@ pub(crate) mod tests {
       )
       .await
       .unwrap();
-    add_onboarded_server(&key, "web".into(), taken_key.to_string())
-      .await
-      .unwrap_err();
-    validate().await.unwrap_err();
-    switch_on().await;
+    for (name, agent_key) in
+      [("web", taken_key.to_string()), ("stored", new_key())]
+    {
+      let e = add_onboarded_server(&key, name.into(), agent_key)
+        .await
+        .unwrap_err();
+      assert!(!e.to_string().contains("works once"), "{name}: {e}");
+      validate().await.unwrap();
+    }
+    assert_eq!(db.servers.count_documents(doc! {}).await.unwrap(), 1);
 
     // Two agents logged in with it at the same time.
     let (one, two) = tokio::join!(

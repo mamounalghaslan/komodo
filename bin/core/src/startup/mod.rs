@@ -1,11 +1,9 @@
-use std::{net::IpAddr, str::FromStr};
+use std::str::FromStr;
 
 use anyhow::Context;
 use database::mungos::{
   find::find_collect,
-  mongodb::bson::{
-    Document, doc, oid::ObjectId, to_bson, to_document,
-  },
+  mongodb::bson::{doc, oid::ObjectId, to_bson, to_document},
 };
 use futures_util::future::join_all;
 use komodo_client::{
@@ -20,15 +18,12 @@ use komodo_client::{
     user::system_user,
   },
 };
-use mogh_auth_server::{
-  api::login::local::sign_up_local_user,
-  middleware::verify_api_key_secret_async,
-};
+use mogh_auth_server::middleware::verify_api_key_secret_async;
 use mogh_resolver::Resolve;
 
 use crate::{
   api::write::WriteArgs,
-  auth::{KomodoAuthImpl, accounts},
+  auth::{self, KomodoAuthImpl, accounts},
   config::core_config,
   helpers::status::NotFound,
   network, resource,
@@ -271,33 +266,31 @@ async fn ensure_first_server() {
 }
 
 /// Creates the init admin user if set in the config, as long as no
-/// user exists. One which can't be created is logged, and the next
-/// start tries again.
-async fn ensure_init_admin(config: &CoreConfig) {
-  match db_client().users.find_one(Document::new()).await {
-    Ok(None) => {}
-    Ok(Some(_)) => return,
+/// user exists. One which can't be created is logged, with what to
+/// change, and the next start tries again. Until then nobody can log
+/// in: a sign up stays refused ([accounts::may_sign_up]).
+pub(crate) async fn ensure_init_admin(config: &CoreConfig) {
+  let Some(username) = &config.init_admin_username else {
+    return;
+  };
+  match accounts::none_stored().await {
+    Ok(true) => {}
+    Ok(false) => return,
     Err(e) => {
       error!(
-        "Failed to initialize the init admin user | Failed to query db | {e:?}"
+        "Failed to check whether the init admin user has to be created. The next start tries again | {e:#}"
       );
       return;
     }
   }
-  if let Some(username) = &config.init_admin_username {
-    info!("Creating init admin user...");
-    if let Err(e) = sign_up_local_user(
-      &KomodoAuthImpl,
-      IpAddr::from([127, 0, 0, 1]),
-      username.to_string(),
-      &config.init_admin_password,
-    )
+  info!("Creating init admin user...");
+  match auth::create_init_admin(username, &config.init_admin_password)
     .await
-    {
-      error!("Failed to create init admin user | {:#}", e.error);
-    } else {
-      info!("Successfully created init admin user.");
-    }
+  {
+    Ok(()) => info!("Successfully created init admin user."),
+    Err(e) => error!(
+      "Nobody can log in: the admin '{username}' couldn't be created. Correct 'init_admin_username' (KOMODO_INIT_ADMIN_USERNAME) or 'init_admin_password' (KOMODO_INIT_ADMIN_PASSWORD) and restart Core | {e:#}"
+    ),
   }
 }
 
