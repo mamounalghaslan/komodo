@@ -14,10 +14,10 @@
 //!
 //! The contents are stored encrypted ([crate::resource::contents]),
 //! opened when a Stack is returned to a user who may see them, and
-//! masked for one without Write (see [stack_contents_for_access]). Users with Write see (and edit, then
-//! write back with WriteStackFileContents) the real files, and
-//! DeployStackIfChanged and the Sync deploy check compare the real
-//! deployed contents with the real remote contents.
+//! masked for one without Write (see [stack_contents_for_access]).
+//! Users with Write see (and edit, then write back with
+//! WriteStackFileContents) the real files, and DeployStackIfChanged
+//! compares the real deployed contents with the real remote ones.
 //!
 //! The logs Periphery returns for Stack executions (like the
 //! 'Compose Config' log of a deploy, the whole resolved compose

@@ -37,9 +37,8 @@ pub enum Shape {
   JsonOrStr,
   /// An array of documents, with the string at each of `fields` in
   /// each element sealed on its own: a field (eg. the `contents` of a
-  /// file), or a dotted path within the element (eg. the
-  /// `data.data.proposed` of a Sync's pending resource diff). An
-  /// element without one of them is left as it is there.
+  /// file), or a dotted path within the element. An element without
+  /// one of them is left as it is there.
   DocArray { fields: &'static [&'static str] },
 }
 
@@ -137,29 +136,17 @@ pub fn resource_registry() -> Vec<SealedField> {
     sealed(fields::STACK_WEBHOOK_SECRET, |client| {
       client.stacks.clone_with_type()
     }),
-    sealed(fields::RESOURCE_SYNC_WEBHOOK_SECRET, |client| {
-      client.resource_syncs.clone_with_type()
-    }),
-    sealed(fields::ACTION_WEBHOOK_SECRET, |client| {
-      client.actions.clone_with_type()
-    }),
-    sealed(fields::PROCEDURE_WEBHOOK_SECRET, |client| {
-      client.procedures.clone_with_type()
-    }),
     sealed(fields::ALERTER_ENDPOINT_URL, |client| {
       client.alerters.clone_with_type()
     }),
   ]
 }
 
-/// The file contents Core caches on resource infos (a Stack's
-/// remote / deployed files, remote errors and resolved compose
-/// config, a Resource Sync's files and read errors, a Build's
-/// dockerfile and remote error), which can hold any secret, a
-/// Resource Sync's pending view, which quotes the configs it would
-/// change (see [fields::RESOURCE_SYNC_RESOURCE_UPDATES]), and the
-/// environments, secret args and file contents written in the UI on
-/// resource configs (see [fields::DEPLOYMENT_ENVIRONMENT]). Kept
+/// The file contents Core caches on resource infos (a Stack's remote /
+/// deployed files, remote errors and resolved compose config, a
+/// Build's dockerfile and remote error), which can hold any secret,
+/// and the environments, secret args and file contents written in the
+/// UI on resource configs (see [fields::DEPLOYMENT_ENVIRONMENT]). Kept
 /// apart from [registry] like [resource_registry].
 pub fn contents_registry() -> Vec<SealedField> {
   let files = Shape::DocArray {
@@ -179,25 +166,6 @@ pub fn contents_registry() -> Vec<SealedField> {
       shape: files,
       ..sealed(fields::STACK_REMOTE_ERRORS, stacks)
     },
-    SealedField {
-      shape: files,
-      ..sealed(fields::RESOURCE_SYNC_REMOTE_CONTENTS, resource_syncs)
-    },
-    SealedField {
-      shape: files,
-      ..sealed(fields::RESOURCE_SYNC_REMOTE_ERRORS, resource_syncs)
-    },
-    SealedField {
-      shape: Shape::DocArray {
-        fields: RESOURCE_DIFF_TEXTS,
-      },
-      ..sealed(fields::RESOURCE_SYNC_RESOURCE_UPDATES, resource_syncs)
-    },
-    SealedField {
-      shape: Shape::DocArray { fields: DIFF_TEXTS },
-      ..sealed(fields::RESOURCE_SYNC_VARIABLE_UPDATES, resource_syncs)
-    },
-    sealed(fields::RESOURCE_SYNC_PENDING_ERROR, resource_syncs),
     sealed(fields::BUILD_BUILT_CONTENTS, builds),
     sealed(fields::BUILD_REMOTE_CONTENTS, builds),
     sealed(fields::BUILD_REMOTE_ERROR, builds),
@@ -207,21 +175,8 @@ pub fn contents_registry() -> Vec<SealedField> {
     sealed(fields::REPO_ENVIRONMENT, repos),
     sealed(fields::BUILD_SECRET_ARGS, builds),
     sealed(fields::BUILD_DOCKERFILE, builds),
-    sealed(fields::RESOURCE_SYNC_FILE_CONTENTS, resource_syncs),
-    sealed(fields::ACTION_FILE_CONTENTS, actions),
   ]
 }
-
-/// The texts of a pending diff (`DiffData`, stored as
-/// `{ type, data: { proposed, current } }`, a Create without
-/// `current`, a Delete without `proposed`), as a Resource Sync's
-/// pending Variable diffs are stored.
-const DIFF_TEXTS: &[&str] = &["data.proposed", "data.current"];
-
-/// [DIFF_TEXTS] within a pending resource diff
-/// (`{ target, data: <DiffData> }`).
-const RESOURCE_DIFF_TEXTS: &[&str] =
-  &["data.data.proposed", "data.data.current"];
 
 /// [registry], [resource_registry] and [contents_registry].
 pub fn full_registry() -> Vec<SealedField> {
@@ -256,10 +211,6 @@ fn stacks(client: &Client) -> Collection<Document> {
   client.stacks.clone_with_type()
 }
 
-fn resource_syncs(client: &Client) -> Collection<Document> {
-  client.resource_syncs.clone_with_type()
-}
-
 fn builds(client: &Client) -> Collection<Document> {
   client.builds.clone_with_type()
 }
@@ -270,10 +221,6 @@ fn deployments(client: &Client) -> Collection<Document> {
 
 fn repos(client: &Client) -> Collection<Document> {
   client.repos.clone_with_type()
-}
-
-fn actions(client: &Client) -> Collection<Document> {
-  client.actions.clone_with_type()
 }
 
 impl SealedField {
@@ -329,15 +276,14 @@ impl SealedField {
   /// value, the doc key and the fields `desired` reads, so a
   /// concurrent rename or secret toggle is a conflict too.
   ///
-  /// A text, and an array of documents (the cached files, a
-  /// Resource Sync's pending view), is pinned by its parts
-  /// ([pin_into]): a long text by its head. These can be megabytes
-  /// (a Sync's files, a Stack's compose file), and the whole value in
-  /// the filter next to its sealed form in the `$set` made a command
-  /// over the 16 MiB + 16 KiB MongoDB 4.4 and 7.0 accept, which
-  /// failed the sweep (and with it Core's start, or the rotation).
-  /// The rest (the TOTP recovery codes, a passkey stored before
-  /// encryption) is short, and compared whole.
+  /// A text, and an array of documents (the cached files), is pinned
+  /// by its parts ([pin_into]): a long text by its head. These can be
+  /// megabytes (a Stack's compose file), and the whole value in the
+  /// filter next to its sealed form in the `$set` made a command over
+  /// the 16 MiB + 16 KiB MongoDB 4.4 and 7.0 accept, which failed the
+  /// sweep (and with it Core's start, or the rotation). The rest (the
+  /// TOTP recovery codes, a passkey stored before encryption) is
+  /// short, and compared whole.
   fn cas_filter(
     &self,
     id: &Bson,
@@ -1406,121 +1352,6 @@ mod tests {
     keys(byte, &[])
   }
 
-  /// A Sync's pending view as Core stores it (the client's
-  /// `ResourceDiff` / `DiffData`): each proposed / current text sealed
-  /// on its own, the rest (the target, the diff type, a created
-  /// resource's name) left as it is, and counted by the census.
-  #[test]
-  fn pending_view_texts_are_sealed_per_text() {
-    use komodo_client::entities::{
-      ResourceTarget,
-      sync::{DiffData, ResourceDiff},
-    };
-    let registry = contents_registry();
-    let shape_of = |field: FieldId| {
-      registry.iter().find(|f| f.field == field).unwrap().shape
-    };
-    let keys = keys_of(2);
-    let aad = fields::USER_TOTP_SECRET.aad("id");
-    let open = |value: &Bson| {
-      keys
-        .open(value.as_str().unwrap(), &aad)
-        .unwrap()
-        .to_string()
-    };
-
-    let resource_diffs = vec![
-      ResourceDiff {
-        target: ResourceTarget::Deployment(String::new()),
-        data: DiffData::Create {
-          name: String::from("api"),
-          proposed: String::from("environment = \"DB=hunter2\""),
-        },
-      },
-      ResourceDiff {
-        target: ResourceTarget::Stack(String::from("stack-id")),
-        data: DiffData::Update {
-          proposed: String::from("file_contents = \"new\""),
-          current: String::from("file_contents = \"old\""),
-        },
-      },
-      ResourceDiff {
-        target: ResourceTarget::Build(String::from("build-id")),
-        data: DiffData::Delete {
-          current: String::from("dockerfile = \"FROM x\""),
-        },
-      },
-    ];
-    let stored = bson::to_bson(&resource_diffs).unwrap();
-    let shape = shape_of(fields::RESOURCE_SYNC_RESOURCE_UPDATES);
-    let (new, tally, report) =
-      process(&stored, shape, Desired::Sealed, &keys);
-    let Some(Bson::Array(new)) = new else {
-      panic!("{new:?}")
-    };
-    assert_eq!(tally.encrypted, 4);
-    assert!(report.malformed.is_empty());
-    let text = |i: usize, path: &str| {
-      get_path(new[i].as_document().unwrap(), path)
-        .unwrap()
-        .clone()
-    };
-    for (i, path, plain) in [
-      (0, "data.data.proposed", "environment = \"DB=hunter2\""),
-      (1, "data.data.proposed", "file_contents = \"new\""),
-      (1, "data.data.current", "file_contents = \"old\""),
-      (2, "data.data.current", "dockerfile = \"FROM x\""),
-    ] {
-      assert!(is_sealed(text(i, path).as_str().unwrap()), "{path}");
-      assert_eq!(open(&text(i, path)), plain);
-    }
-    assert_eq!(text(0, "data.data.name"), Bson::from("api"));
-    assert_eq!(text(1, "data.type"), Bson::from("Update"));
-    assert_eq!(text(1, "target.id"), Bson::from("stack-id"));
-    // The census counts every sealed text, under the current key.
-    assert_eq!(
-      classify_bson(&Bson::Array(new.clone()), shape),
-      vec![Classified::Sealed(keys.current_id()); 4]
-    );
-    // Sealed already: nothing to write.
-    let (again, _, report) =
-      process(&Bson::Array(new), shape, Desired::Sealed, &keys);
-    assert_eq!((again, report.verified), (None, 4));
-
-    let variable_diffs = vec![
-      DiffData::Create {
-        name: String::from("VAR"),
-        proposed: String::from("value = \"plain\""),
-      },
-      DiffData::Update {
-        proposed: String::from("value = \"b\""),
-        current: String::from("value = \"a\""),
-      },
-    ];
-    let stored = bson::to_bson(&variable_diffs).unwrap();
-    let shape = shape_of(fields::RESOURCE_SYNC_VARIABLE_UPDATES);
-    let (new, tally, _) =
-      process(&stored, shape, Desired::Sealed, &keys);
-    let Some(Bson::Array(new)) = new else {
-      panic!("{new:?}")
-    };
-    assert_eq!(tally.encrypted, 3);
-    let text = |i: usize, path: &str| {
-      get_path(new[i].as_document().unwrap(), path)
-        .unwrap()
-        .clone()
-    };
-    assert_eq!(open(&text(0, "data.proposed")), "value = \"plain\"");
-    assert_eq!(open(&text(1, "data.proposed")), "value = \"b\"");
-    assert_eq!(open(&text(1, "data.current")), "value = \"a\"");
-    assert_eq!(text(0, "data.name"), Bson::from("VAR"));
-
-    assert_eq!(
-      shape_of(fields::RESOURCE_SYNC_PENDING_ERROR),
-      Shape::Str
-    );
-  }
-
   #[test]
   fn registries_are_distinct_and_complete() {
     let full = full_registry();
@@ -1536,24 +1367,12 @@ mod tests {
       fields::STACK_DEPLOYED_CONTENTS,
       fields::STACK_REMOTE_CONTENTS,
       fields::STACK_REMOTE_ERRORS,
-      fields::RESOURCE_SYNC_REMOTE_CONTENTS,
-      fields::RESOURCE_SYNC_REMOTE_ERRORS,
     ];
     let mut config_contents = 0;
     for field in contents_registry() {
       let expected = if file_arrays.contains(&field.field) {
         Shape::DocArray {
           fields: &["contents"],
-        }
-      } else if field.field == fields::RESOURCE_SYNC_RESOURCE_UPDATES
-      {
-        Shape::DocArray {
-          fields: &["data.data.proposed", "data.data.current"],
-        }
-      } else if field.field == fields::RESOURCE_SYNC_VARIABLE_UPDATES
-      {
-        Shape::DocArray {
-          fields: &["data.proposed", "data.current"],
         }
       } else {
         Shape::Str
@@ -1570,7 +1389,7 @@ mod tests {
         config_contents += 1;
       }
     }
-    assert_eq!(config_contents, 8);
+    assert_eq!(config_contents, 6);
     for (i, a) in full.iter().enumerate() {
       for b in &full[i + 1..] {
         assert_ne!(a.field, b.field);
@@ -1636,9 +1455,9 @@ mod tests {
       Bson::Document(doc! { "path": "a.toml", "contents": &compose }),
       Bson::Document(doc! { "path": "b.toml", "contents": &compose }),
     ]);
-    let sync = field(fields::RESOURCE_SYNC_REMOTE_CONTENTS);
+    let remote = field(fields::STACK_REMOTE_CONTENTS);
     let doc = doc! { "_id": "abc", "info": { "remote_contents": files.clone() } };
-    let filter = sync.cas_filter(&id, &doc, &files);
+    let filter = remote.cas_filter(&id, &doc, &files);
     assert!(size(&filter) < 2048, "{}", size(&filter));
     assert_eq!(
       filter.get_document("info.remote_contents").unwrap(),
@@ -1656,9 +1475,9 @@ mod tests {
 
   /// On a real MongoDB (a throwaway one at `KOMODO_TEST_MONGO_URI`):
   /// the sweep seals, and a rotation's sweep rewraps, values of
-  /// megabytes (a Stack's compose file of 9 MiB, a Sync's files of
-  /// 8 MiB), which MongoDB 4.4 and 7.0 refused to write while the
-  /// filter held the whole value next to its sealed form.
+  /// megabytes (a Stack's compose file of 9 MiB, another's remote
+  /// files of 8 MiB), which MongoDB 4.4 and 7.0 refused to write while
+  /// the filter held the whole value next to its sealed form.
   #[tokio::test]
   #[ignore = "needs a throwaway MongoDB at KOMODO_TEST_MONGO_URI"]
   async fn large_values_are_swept_on_mongodb() {
@@ -1676,7 +1495,7 @@ mod tests {
     let line = "services:\n  app:\n    image: app\n";
     let compose = line.repeat(9 * mib / line.len());
     let file = line.repeat(4 * mib / line.len());
-    let (stack, sync) = (ObjectId::new(), ObjectId::new());
+    let (stack, remote) = (ObjectId::new(), ObjectId::new());
     client
       .stacks
       .clone_with_type::<Document>()
@@ -1688,11 +1507,11 @@ mod tests {
       .await
       .unwrap();
     client
-      .resource_syncs
+      .stacks
       .clone_with_type::<Document>()
       .insert_one(doc! {
-        "_id": sync,
-        "name": "sync",
+        "_id": remote,
+        "name": "remote",
         "info": { "remote_contents": [
           { "path": "a.toml", "contents": &file },
           { "path": "b.toml", "contents": &file },
@@ -1709,10 +1528,10 @@ mod tests {
         .await
         .unwrap()
         .unwrap();
-      let sync_doc = client
-        .resource_syncs
+      let remote_doc = client
+        .stacks
         .clone_with_type::<Document>()
-        .find_one(doc! { "_id": sync })
+        .find_one(doc! { "_id": remote })
         .await
         .unwrap()
         .unwrap();
@@ -1728,7 +1547,7 @@ mod tests {
         )
         .unwrap()
         .to_string();
-      let files = get_path(&sync_doc, "info.remote_contents")
+      let files = get_path(&remote_doc, "info.remote_contents")
         .unwrap()
         .as_array()
         .unwrap()
@@ -1741,8 +1560,7 @@ mod tests {
             keys
               .open(
                 stored,
-                &fields::RESOURCE_SYNC_REMOTE_CONTENTS
-                  .aad(&sync.to_hex()),
+                &fields::STACK_REMOTE_CONTENTS.aad(&remote.to_hex()),
               )
               .unwrap()
               .to_string(),

@@ -9,28 +9,19 @@ use database::mungos::{
 };
 use futures_util::future::join_all;
 use komodo_client::{
-  api::{
-    execute::{Execution, GlobalAutoUpdate, RunAction},
-    write::{
-      CreateBuilder, CreateProcedure, CreateServer, CreateTag,
-      UpdateResourceMeta,
-    },
-  },
+  api::write::{CreateBuilder, CreateServer},
   entities::{
-    ResourceTarget, ResourceTargetVariant,
+    ResourceTargetVariant,
     alert::{Alert, AlertDataVariant},
     builder::{PartialBuilderConfig, PartialServerBuilderConfig},
     config::core::CoreConfig,
     deployment::{Deployment, DeploymentInfo},
     komodo_timestamp,
-    procedure::{EnabledExecution, ProcedureConfig, ProcedureStage},
     server::{PartialServerConfig, Server, ServerInfo},
     stack::Stack,
     swarm::Swarm,
-    sync::ResourceSync,
-    tag::TagColor,
     update::Log,
-    user::{action_user, system_user},
+    user::system_user,
   },
 };
 use mogh_auth_server::{
@@ -38,16 +29,12 @@ use mogh_auth_server::{
   middleware::verify_api_key_secret_async,
 };
 use mogh_resolver::Resolve;
-use uuid::Uuid;
 
 use crate::{
-  api::{
-    execute::{ExecuteArgs, ExecuteRequest, init_execution_update},
-    write::WriteArgs,
-  },
+  api::write::WriteArgs,
   auth::KomodoAuthImpl,
   config::core_config,
-  helpers::{status::NotFound, update::handle_resolve_result},
+  helpers::status::NotFound,
   network,
   resource::{self, KomodoResource},
   state::db_client,
@@ -62,69 +49,6 @@ mod upgrade;
 pub use external_logins::migrate_v2_user_logins;
 pub use legacy_pairs::migrate_legacy_pair_lists;
 pub use upgrade::upgrade_to_v3;
-
-/// Runs the Actions with `run_at_startup: true`
-pub async fn run_startup_actions() {
-  let startup_actions = match find_collect(
-    &db_client().actions,
-    doc! { "config.run_at_startup": true },
-    None,
-  )
-  .await
-  {
-    Ok(actions) => actions,
-    Err(e) => {
-      error!("Failed to fetch actions for startup | {e:#?}");
-      return;
-    }
-  };
-
-  for action in startup_actions {
-    let name = action.name;
-    let id = action.id;
-    let update = match init_execution_update(
-      &ExecuteRequest::RunAction(RunAction {
-        action: name.clone(),
-        args: Default::default(),
-      }),
-      action_user(),
-    )
-    .await
-    {
-      Ok(update) => update,
-      Err(e) => {
-        error!(
-          "Failed to initialize update for action {name} ({id}) | {e:#?}"
-        );
-        continue;
-      }
-    };
-
-    let update_id = update.id.clone();
-    // Finalize the update on Err, it is not
-    // going through the /execute handler monitor.
-    if let Err(e) = handle_resolve_result(
-      (RunAction {
-        action: name.clone(),
-        args: Default::default(),
-      })
-      .resolve(&ExecuteArgs {
-        user: action_user().to_owned(),
-        update,
-        task_id: Uuid::new_v4(),
-      })
-      .await
-      .map_err(|e| e.error),
-      &update_id,
-    )
-    .await
-    {
-      error!(
-        "Failed to execute startup action {name} ({id}) | {e:#?}"
-      );
-    }
-  }
-}
 
 /// The longest one of Core's git commands which reach the remote
 /// (clone, fetch, pull, push) may take.
@@ -153,10 +77,9 @@ pub async fn on_startup() {
   tokio::join!(
     in_progress_update_cleanup(),
     open_alert_cleanup(),
-    action_api_key_cleanup(),
     ensure_first_server_and_builder(),
     async {
-      ensure_init_user_and_resources(core_config()).await;
+      ensure_init_admin(core_config()).await;
       warn_example_init_admin_password().await;
       // With the signing key of the init admin.
       crate::auth::signing_key::log_keys_without_post_quantum().await;
@@ -273,9 +196,6 @@ async fn open_alert_cleanup() {
       ResourceTargetVariant::Deployment => {
         target_gone::<Deployment>(id).await
       }
-      ResourceTargetVariant::ResourceSync => {
-        target_gone::<ResourceSync>(id).await
-      }
       _ => false,
     };
     if !gone {
@@ -315,10 +235,9 @@ async fn open_alert_cleanup() {
 }
 
 /// The resource of an open alert of a kind the monitoring derives
-/// again (the disks of a Server, the pending updates of a Resource
-/// Sync) or used to (the other Server / Swarm / Stack / Deployment
-/// states): the startup cleanup resolves it when that resource is
-/// gone, as nothing would resolve it then. None for
+/// again (the disks of a Server) or used to (the other Server / Swarm
+/// / Stack / Deployment states): the startup cleanup resolves it when
+/// that resource is gone, as nothing would resolve it then. None for
 /// every other open alert, which is left open: eg. a failed AWS
 /// builder termination, kept open until an admin closes it, as the
 /// instance may still run (and be billed).
@@ -342,15 +261,11 @@ fn monitored_alert_target(
     | ContainerUnhealthy
     | DeploymentImageUpdateAvailable
     | DeploymentAutoUpdated => ResourceTargetVariant::Deployment,
-    ResourceSyncPendingUpdates => ResourceTargetVariant::ResourceSync,
     None
     | Test
     | AwsBuilderTerminationFailed
     | BuildFailed
     | RepoBuildFailed
-    | ProcedureFailed
-    | ActionFailed
-    | ScheduleRun
     | Custom
     | Removed => return Option::None,
   };
@@ -364,22 +279,6 @@ async fn target_gone<T: KomodoResource>(id: &str) -> bool {
   match resource::get::<T>(id).await {
     Ok(_) => false,
     Err(e) => e.downcast_ref::<NotFound>().is_some(),
-  }
-}
-
-/// Action runs used to store their api key on the database, left
-/// behind when Core stopped during a run. They now hold it only in
-/// memory ([crate::auth::action_key]), and Core refuses database api
-/// keys of built in users. Removes the ones older versions left.
-async fn action_api_key_cleanup() {
-  if let Err(e) = db_client()
-    .api_keys
-    .delete_many(doc! { "user_id": &action_user().id })
-    .await
-  {
-    warn!(
-      "Failed to clean up dangling action api keys on startup | {e:?}"
-    )
   }
 }
 
@@ -458,39 +357,20 @@ async fn ensure_first_server_and_builder() {
   }
 }
 
-async fn ensure_init_user_and_resources(config: &CoreConfig) {
-  let db = db_client();
-
-  // Assumes if there are any existing users, procedures, or tags,
-  // the default procedures do not need to be set up.
-  let Ok((None, procedures, tags)) = tokio::try_join!(
-    db.users.find_one(Document::new()),
-    db.procedures.find_one(Document::new()),
-    db.tags.find_one(Document::new()),
-  ).inspect_err(|e| error!("Failed to initialize default procedures | Failed to query db | {e:?}")) else {
-    return
-  };
-
-  ensure_init_admin(config).await;
-
-  // Also when the init admin wasn't created: the system user creates
-  // these, and once somebody signs up through the UI instead, a user
-  // exists and no later start gets here.
-  if config.disable_init_resources
-    || procedures.is_some()
-    || tags.is_some()
-  {
-    info!("Skipping initial system resource creation");
-    return;
-  }
-
-  create_init_resources().await;
-}
-
 /// Creates the init admin user if set in the config, with its signing
-/// key. One which can't be created is logged, and the next start
-/// tries again, as long as no user exists.
+/// key, as long as no user exists. One which can't be created is
+/// logged, and the next start tries again.
 async fn ensure_init_admin(config: &CoreConfig) {
+  match db_client().users.find_one(Document::new()).await {
+    Ok(None) => {}
+    Ok(Some(_)) => return,
+    Err(e) => {
+      error!(
+        "Failed to initialize the init admin user | Failed to query db | {e:?}"
+      );
+      return;
+    }
+  }
   if let Some(username) = &config.init_admin_username {
     // Its signing key settings are checked before the user is
     // created: a setting Core refuses creates neither, so a fixed
@@ -557,84 +437,6 @@ async fn ensure_init_admin(config: &CoreConfig) {
       created"
     );
   }
-}
-
-/// Creates the default tag and Procedure. Key rotation and the
-/// backup are fixed jobs ([crate::jobs]), not Procedures.
-async fn create_init_resources() {
-  info!("Creating initial system resources...");
-
-  let write_args = WriteArgs {
-    user: system_user().to_owned(),
-    authenticated_at: None,
-  };
-
-  // Create default 'system' tag
-  let default_tags = match (CreateTag {
-    name: String::from("system"),
-    color: Some(TagColor::Red),
-  })
-  .resolve(&write_args)
-  .await
-  {
-    Ok(tag) => vec![tag.id],
-    Err(e) => {
-      warn!("Failed to create default tag | {:#}", e.error);
-      Vec::new()
-    }
-  };
-
-  // GlobalAutoUpdate
-  async {
-    let Ok(config) = ProcedureConfig::builder()
-      .stages(vec![ProcedureStage {
-        name: String::from("Stage 1"),
-        enabled: true,
-        executions: vec![
-          EnabledExecution {
-            execution: Execution::GlobalAutoUpdate(GlobalAutoUpdate { skip_auto_update: false }),
-            enabled: true
-          }
-        ]
-      }])
-      .schedule(String::from("Every day at 03:00"))
-      .build()
-      .inspect_err(|e| error!("Failed to initialize global auto update procedure | Failed to build Procedure | {e:?}")) else {
-      return;
-    };
-    let procedure = match (CreateProcedure {
-      name: String::from("Global Auto Update"),
-      config: config.into(),
-    })
-    .resolve(&write_args)
-    .await
-    {
-      Ok(procedure) => procedure,
-      Err(e) => {
-        error!(
-          "Failed to initialize global auto update Procedure | Failed to create Procedure | {:#}",
-          e.error
-        );
-        return;
-      }
-    };
-    if let Err(e) = (UpdateResourceMeta {
-      target: ResourceTarget::Procedure(procedure.id),
-      tags: Some(default_tags.clone()),
-      description: Some(String::from(
-        "Pulls and auto updates Stacks and Deployments using 'poll_for_updates' or 'auto_update'.",
-      )),
-      template: None,
-    })
-    .resolve(&write_args)
-    .await
-    {
-      warn!(
-        "Failed to update global auto update Procedure tags / description | {:#}",
-        e.error
-      );
-    }
-  }.await;
 }
 
 /// Whether the password hash is the one of the example
@@ -799,7 +601,7 @@ async fn v2_init_missing_resource_info() {
 
 #[cfg(test)]
 mod tests {
-  use komodo_client::entities::alert::AlertData;
+  use komodo_client::entities::{ResourceTarget, alert::AlertData};
 
   use super::*;
 
@@ -895,50 +697,6 @@ mod tests {
     db.drop().await.unwrap();
   }
 
-  /// K-B-7 on a real MongoDB: the default Procedures (the scheduled
-  /// database backup) are created also when Core refuses the init
-  /// admin: its signing key's setting, or its sign up (here as local
-  /// auth is off). Before, they were skipped with it, and signing up
-  /// through the UI, as the log offers, left Komodo without them: a
-  /// user exists then, and no later start creates them. A restart
-  /// creates none a second time.
-  #[tokio::test]
-  #[ignore = "needs a throwaway MongoDB at KOMODO_TEST_MONGO_URI"]
-  async fn a_refused_init_admin_skips_no_default_resources_on_mongodb()
-   {
-    crate::encryption::init_test_keys();
-    let db =
-      crate::state::init_test_db_client("refused_init_admin").await;
-    let sign_up_refused = CoreConfig {
-      init_admin_username: Some(String::from("admin")),
-      ..Default::default()
-    };
-    let key_refused = CoreConfig {
-      init_admin_signing_key: Some(String::from("no public key")),
-      ..sign_up_refused.clone()
-    };
-    for config in [key_refused, sign_up_refused] {
-      db.procedures.delete_many(doc! {}).await.unwrap();
-      db.tags.delete_many(doc! {}).await.unwrap();
-      for start in ["first", "restart"] {
-        ensure_init_user_and_resources(&config).await;
-        assert_eq!(
-          db.users.count_documents(doc! {}).await.unwrap(),
-          0
-        );
-        let mut procedures =
-          find_collect(&db.procedures, doc! {}, None)
-            .await
-            .unwrap()
-            .into_iter()
-            .map(|procedure| procedure.name)
-            .collect::<Vec<_>>();
-        procedures.sort();
-        assert_eq!(procedures, ["Global Auto Update"], "{start}");
-      }
-    }
-  }
-
   /// K4-1: the startup cleanup resolves only the open alerts the
   /// monitoring derives again, once their resource is gone; a failed
   /// AWS builder termination (on the System target) stays open.
@@ -987,16 +745,6 @@ mod tests {
         },
       )),
       Some((ResourceTargetVariant::Stack, "stack-1"))
-    );
-    assert_eq!(
-      monitored_alert_target(&alert(
-        ResourceTarget::ResourceSync(String::from("sync-1")),
-        AlertData::ResourceSyncPendingUpdates {
-          id: String::from("sync-1"),
-          name: String::from("sync"),
-        },
-      )),
-      Some((ResourceTargetVariant::ResourceSync, "sync-1"))
     );
     // Kept open whatever the target: never re-derived.
     let termination = || AlertData::AwsBuilderTerminationFailed {

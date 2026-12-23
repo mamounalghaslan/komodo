@@ -284,10 +284,10 @@ impl Resolve<WriteArgs> for UpdateVariableIsSecret {
 }
 
 /// The System Update of an UpdateVariableIsSecret which changed the
-/// flag: the variable and the flag from / to, never the value.
-/// Turning a secret off discloses the value to every user from then
-/// on (GetVariable, ListVariables, the toml export), so it is
-/// recorded like the Variable's create, value change and delete.
+/// flag: the variable and the flag from / to, never the value. Turning
+/// a secret off discloses the value to every user from then on
+/// (GetVariable, ListVariables), so it is recorded like the Variable's
+/// create, value change and delete.
 fn is_secret_update(
   user: &User,
   name: &str,

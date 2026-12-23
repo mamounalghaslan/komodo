@@ -134,27 +134,17 @@
             "problemMatcher": []
         },
         {
-            "label": "Prepare UI For Run",
-            "type": "shell",
-            "command": "cp -r ./client/core/ts/dist/. ui/public/client/.",
-            "options": {
-                "cwd": "${workspaceFolder}",
-            },
-            "dependsOn": [
-                "Build TS Client Types",
-                "Build UI"
-            ],
-            "dependsOrder": "sequence",
-            "problemMatcher": []
-        },
-        {
             "label": "Run UI",
             "type": "shell",
             "command": "npm run dev",
             "options": {
                 "cwd": "${workspaceFolder}/ui",
             },
-            "dependsOn": ["Prepare UI For Run"],
+            "dependsOn": [
+                "Build TS Client Types",
+                "Build UI"
+            ],
+            "dependsOrder": "sequence",
             "problemMatcher": []
         },
         {

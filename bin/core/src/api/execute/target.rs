@@ -3,10 +3,10 @@
 //! it, and the in progress Update made for it.
 
 use komodo_client::entities::{
-  Operation, ResourceTarget, action::Action, alerter::Alerter,
-  build::Build, deployment::Deployment, permission::PermissionLevel,
-  procedure::Procedure, repo::Repo, server::Server, stack::Stack,
-  swarm::Swarm, sync::ResourceSync, update::Update, user::User,
+  Operation, ResourceTarget, alerter::Alerter, build::Build,
+  deployment::Deployment, permission::PermissionLevel, repo::Repo,
+  server::Server, stack::Stack, swarm::Swarm, update::Update,
+  user::User,
 };
 
 use crate::{
@@ -188,14 +188,6 @@ pub async fn check_execution_target(
       (PullRepo, Repo, repo),
       (BuildRepo, Repo, repo),
       (CancelRepoBuild, Repo, repo),
-      // Procedure
-      (RunProcedure, Procedure, procedure),
-      (CancelProcedure, Procedure, procedure),
-      // Action
-      (RunAction, Action, action),
-      (CancelAction, Action, action),
-      // Resource Sync
-      (RunSync, ResourceSync, sync),
       // Alerter
       (TestAlerter, Alerter, alerter),
     ],
@@ -206,8 +198,6 @@ pub async fn check_execution_target(
       BatchCloneRepo,
       BatchPullRepo,
       BatchBuildRepo,
-      BatchRunProcedure,
-      BatchRunAction,
       BatchDeployStack,
       BatchDeployStackIfChanged,
       BatchPullStack,

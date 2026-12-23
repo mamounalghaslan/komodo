@@ -58,187 +58,6 @@ export interface Resource<Config, Info> {
 	updated_at?: I64;
 }
 
-export enum ScheduleFormat {
-	English = "English",
-	Cron = "Cron",
-}
-
-export enum FileFormat {
-	KeyValue = "key_value",
-	Toml = "toml",
-	Yaml = "yaml",
-	Json = "json",
-}
-
-export interface ActionConfig {
-	/** Whether this action should run at startup. */
-	run_at_startup: boolean;
-	/** Choose whether to specify schedule as regular CRON, or using the english to CRON parser. */
-	schedule_format?: ScheduleFormat;
-	/**
-	 * Optionally provide a schedule for the procedure to run on.
-	 * 
-	 * There are 2 ways to specify a schedule:
-	 * 
-	 * 1. Regular CRON expression:
-	 * 
-	 * (second, minute, hour, day, month, day-of-week)
-	 * ```text
-	 * 0 0 0 1,15 * ?
-	 * ```
-	 * 
-	 * 2. "English" expression via [english-to-cron](https://crates.io/crates/english-to-cron):
-	 * 
-	 * ```text
-	 * at midnight on the 1st and 15th of the month
-	 * ```
-	 */
-	schedule?: string;
-	/**
-	 * Whether schedule is enabled if one is provided.
-	 * Can be used to temporarily disable the schedule.
-	 */
-	schedule_enabled: boolean;
-	/**
-	 * Optional. A TZ Identifier. If not provided, will use Core local timezone.
-	 * https://en.wikipedia.org/wiki/List_of_tz_database_time_zones.
-	 */
-	schedule_timezone?: string;
-	/** Whether to send alerts when the schedule was run. */
-	schedule_alert: boolean;
-	/** Whether to send alerts when this action fails. */
-	failure_alert: boolean;
-	/** Whether incoming webhooks actually trigger action. */
-	webhook_enabled: boolean;
-	/**
-	 * Optionally provide an alternate webhook secret for this procedure.
-	 * If its an empty string, use the default secret from the config.
-	 */
-	webhook_secret?: string;
-	/**
-	 * Whether deno will be instructed to reload all dependencies,
-	 * this can usually be kept false outside of development.
-	 */
-	reload_deno_deps?: boolean;
-	/**
-	 * Typescript file contents using pre-initialized `komodo` client.
-	 * Supports variable / secret interpolation.
-	 * 
-	 * Returned as is to users with Write on the Action, masked for
-	 * everyone else (the secrets Komodo knows shown as `<NAME>`).
-	 */
-	file_contents?: string;
-	/**
-	 * Specify the format in which the arguments are defined.
-	 * Default: `key_value` (like environment)
-	 */
-	arguments_format?: FileFormat;
-	/** Default arguments to give to the Action for use in the script at `ARGS`. */
-	arguments?: string;
-}
-
-/** Represents an empty json object: `{}` */
-export interface NoData {
-}
-
-export type Action = Resource<ActionConfig, NoData>;
-
-export interface ResourceListItem<Info> {
-	/** The resource id */
-	id: string;
-	/** The resource type, ie `Server` or `Deployment` */
-	type: ResourceTarget["type"];
-	/** The resource name */
-	name: string;
-	/** Whether resource is a template */
-	template: boolean;
-	/** Tag Ids */
-	tags: string[];
-	/** Resource specific info */
-	info: Info;
-}
-
-export enum ActionState {
-	/** Currently running */
-	Running = "Running",
-	/** Last clone / pull successful (or never cloned) */
-	Ok = "Ok",
-	/** Last clone / pull failed */
-	Failed = "Failed",
-	/** Unknown case */
-	Unknown = "Unknown",
-}
-
-export interface ActionListItemInfo {
-	/** Whether last action run successful */
-	state: ActionState;
-	/** Action last successful run timestamp in ms. */
-	last_run_at?: I64;
-	/**
-	 * If the action has schedule enabled, this is the
-	 * next scheduled run time in unix ms.
-	 */
-	next_scheduled_run?: I64;
-	/**
-	 * If there is an error parsing schedule expression,
-	 * it will be given here.
-	 */
-	schedule_error?: string;
-}
-
-export type ActionListItem = ResourceListItem<ActionListItemInfo>;
-
-export enum TagQueryBehavior {
-	/** Returns resources which have strictly all the tags */
-	All = "All",
-	/** Returns resources which have one or more of the tags */
-	Any = "Any",
-}
-
-export enum TemplatesQueryBehavior {
-	/** Include templates in results. Default. */
-	Include = "Include",
-	/** Exclude templates from results. */
-	Exclude = "Exclude",
-	/** Results *only* includes templates. */
-	Only = "Only",
-}
-
-/** Passing empty Vec is the same as not filtering by that field */
-export interface ResourceQuery<T> {
-	/**
-	 * List of search terms. Names must contain
-	 * all terms to match.
-	 */
-	terms?: string[];
-	/**
-	 * The resources to return, each given by its exact name or its
-	 * id: a resource matches when its name or its id is in the list.
-	 */
-	names?: string[];
-	/** Pass Vec of tag ids or tag names */
-	tags?: string[];
-	/** 'All' or 'Any' */
-	tag_behavior?: TagQueryBehavior;
-	templates?: TemplatesQueryBehavior;
-	specific?: T;
-}
-
-export interface ActionQuerySpecifics {
-	/**
-	 * Query only for Actions matching these states.
-	 * If empty, does not filter by state.
-	 */
-	states?: ActionState[];
-	/**
-	 * Query only for Actions with (or without)
-	 * a schedule configured.
-	 */
-	scheduled?: boolean;
-}
-
-export type ActionQuery = ResourceQuery<ActionQuerySpecifics>;
-
 export type AlerterEndpoint = 
 	/** Send alert serialized to JSON to an http endpoint. */
 	| { type: "Custom", params: CustomAlerterEndpoint }
@@ -260,11 +79,8 @@ export type ResourceTarget =
 	| { type: "Deployment", id: string }
 	| { type: "Build", id: string }
 	| { type: "Repo", id: string }
-	| { type: "Procedure", id: string }
-	| { type: "Action", id: string }
 	| { type: "Builder", id: string }
-	| { type: "Alerter", id: string }
-	| { type: "ResourceSync", id: string };
+	| { type: "Alerter", id: string };
 
 /** Types of maintenance schedules */
 export enum MaintenanceScheduleType {
@@ -339,6 +155,21 @@ export interface AlerterConfig {
 
 export type Alerter = Resource<AlerterConfig, undefined>;
 
+export interface ResourceListItem<Info> {
+	/** The resource id */
+	id: string;
+	/** The resource type, ie `Server` or `Deployment` */
+	type: ResourceTarget["type"];
+	/** The resource name */
+	name: string;
+	/** Whether resource is a template */
+	template: boolean;
+	/** Tag Ids */
+	tags: string[];
+	/** Resource specific info */
+	info: Info;
+}
+
 export interface AlerterListItemInfo {
 	/** Whether alerter is enabled for sending alerts */
 	enabled: boolean;
@@ -347,6 +178,42 @@ export interface AlerterListItemInfo {
 }
 
 export type AlerterListItem = ResourceListItem<AlerterListItemInfo>;
+
+export enum TagQueryBehavior {
+	/** Returns resources which have strictly all the tags */
+	All = "All",
+	/** Returns resources which have one or more of the tags */
+	Any = "Any",
+}
+
+export enum TemplatesQueryBehavior {
+	/** Include templates in results. Default. */
+	Include = "Include",
+	/** Exclude templates from results. */
+	Exclude = "Exclude",
+	/** Results *only* includes templates. */
+	Only = "Only",
+}
+
+/** Passing empty Vec is the same as not filtering by that field */
+export interface ResourceQuery<T> {
+	/**
+	 * List of search terms. Names must contain
+	 * all terms to match.
+	 */
+	terms?: string[];
+	/**
+	 * The resources to return, each given by its exact name or its
+	 * id: a resource matches when its name or its id is in the list.
+	 */
+	names?: string[];
+	/** Pass Vec of tag ids or tag names */
+	tags?: string[];
+	/** 'All' or 'Any' */
+	tag_behavior?: TagQueryBehavior;
+	templates?: TemplatesQueryBehavior;
+	specific?: T;
+}
 
 export interface AlerterQuerySpecifics {
 	/**
@@ -498,25 +365,6 @@ export enum Operation {
 	PullRepo = "PullRepo",
 	BuildRepo = "BuildRepo",
 	CancelRepoBuild = "CancelRepoBuild",
-	CreateProcedure = "CreateProcedure",
-	UpdateProcedure = "UpdateProcedure",
-	RenameProcedure = "RenameProcedure",
-	DeleteProcedure = "DeleteProcedure",
-	RunProcedure = "RunProcedure",
-	CancelProcedure = "CancelProcedure",
-	CreateAction = "CreateAction",
-	UpdateAction = "UpdateAction",
-	RenameAction = "RenameAction",
-	DeleteAction = "DeleteAction",
-	RunAction = "RunAction",
-	CancelAction = "CancelAction",
-	CreateResourceSync = "CreateResourceSync",
-	UpdateResourceSync = "UpdateResourceSync",
-	RenameResourceSync = "RenameResourceSync",
-	DeleteResourceSync = "DeleteResourceSync",
-	WriteSyncContents = "WriteSyncContents",
-	CommitSync = "CommitSync",
-	RunSync = "RunSync",
 	CreateBuilder = "CreateBuilder",
 	UpdateBuilder = "UpdateBuilder",
 	RenameBuilder = "RenameBuilder",
@@ -611,7 +459,7 @@ export interface Update {
 	 * The user id that triggered the update.
 	 * 
 	 * Also can take these values for operations triggered automatically:
-	 * - `Procedure`: The operation was triggered as part of a procedure run
+	 * - `Procedure`: The operation was triggered as part of a procedure run (before v3)
 	 * - `Github`: The operation was triggered by a github webhook
 	 * - `Auto Redeploy`: The operation (always `Deploy`) was triggered by an attached build finishing.
 	 */
@@ -814,7 +662,7 @@ export interface BuildConfig {
 	 * 
 	 * Returned as is to users with Write on the Build. Everyone else
 	 * gets them redacted (`##############`), and they are redacted in
-	 * the Update logs and a Sync's pending view, like a secret.
+	 * the Update logs, like a secret.
 	 */
 	secret_args?: string;
 	/** Docker labels */
@@ -962,177 +810,6 @@ export interface BuilderQuerySpecifics {
 }
 
 export type BuilderQuery = ResourceQuery<BuilderQuerySpecifics>;
-
-/** A wrapper for all Komodo exections. */
-export type Execution = 
-	/** The "null" execution. Does nothing. */
-	| { type: "None", params: NoData }
-	/** Deploy the target stack. */
-	| { type: "DeployStack", params: DeployStack }
-	| { type: "BatchDeployStack", params: BatchDeployStack }
-	| { type: "DeployStackIfChanged", params: DeployStackIfChanged }
-	| { type: "BatchDeployStackIfChanged", params: BatchDeployStackIfChanged }
-	| { type: "CancelStackDeploy", params: CancelStackDeploy }
-	| { type: "PullStack", params: PullStack }
-	| { type: "BatchPullStack", params: BatchPullStack }
-	| { type: "StartStack", params: StartStack }
-	| { type: "RestartStack", params: RestartStack }
-	| { type: "PauseStack", params: PauseStack }
-	| { type: "UnpauseStack", params: UnpauseStack }
-	| { type: "StopStack", params: StopStack }
-	| { type: "DestroyStack", params: DestroyStack }
-	| { type: "BatchDestroyStack", params: BatchDestroyStack }
-	| { type: "RunStackService", params: RunStackService }
-	/** Deploy the target deployment. */
-	| { type: "Deploy", params: Deploy }
-	| { type: "BatchDeploy", params: BatchDeploy }
-	| { type: "CancelDeploy", params: CancelDeploy }
-	| { type: "PullDeployment", params: PullDeployment }
-	| { type: "StartDeployment", params: StartDeployment }
-	| { type: "RestartDeployment", params: RestartDeployment }
-	| { type: "PauseDeployment", params: PauseDeployment }
-	| { type: "UnpauseDeployment", params: UnpauseDeployment }
-	| { type: "StopDeployment", params: StopDeployment }
-	| { type: "DestroyDeployment", params: DestroyDeployment }
-	| { type: "BatchDestroyDeployment", params: BatchDestroyDeployment }
-	/** Run the target build. */
-	| { type: "RunBuild", params: RunBuild }
-	| { type: "BatchRunBuild", params: BatchRunBuild }
-	| { type: "CancelBuild", params: CancelBuild }
-	/** Clone the target repo */
-	| { type: "CloneRepo", params: CloneRepo }
-	| { type: "BatchCloneRepo", params: BatchCloneRepo }
-	| { type: "PullRepo", params: PullRepo }
-	| { type: "BatchPullRepo", params: BatchPullRepo }
-	| { type: "BuildRepo", params: BuildRepo }
-	| { type: "BatchBuildRepo", params: BatchBuildRepo }
-	| { type: "CancelRepoBuild", params: CancelRepoBuild }
-	/** Run the target procedure. */
-	| { type: "RunProcedure", params: RunProcedure }
-	| { type: "BatchRunProcedure", params: BatchRunProcedure }
-	| { type: "CancelProcedure", params: CancelProcedure }
-	/** Run the target action. */
-	| { type: "RunAction", params: RunAction }
-	| { type: "BatchRunAction", params: BatchRunAction }
-	| { type: "CancelAction", params: CancelAction }
-	/** Execute a Resource Sync. */
-	| { type: "RunSync", params: RunSync }
-	/** Commit a Resource Sync. */
-	| { type: "CommitSync", params: CommitSync }
-	| { type: "TestAlerter", params: TestAlerter }
-	| { type: "SendAlert", params: SendAlert }
-	| { type: "StartContainer", params: StartContainer }
-	| { type: "RestartContainer", params: RestartContainer }
-	| { type: "PauseContainer", params: PauseContainer }
-	| { type: "UnpauseContainer", params: UnpauseContainer }
-	| { type: "StopContainer", params: StopContainer }
-	| { type: "DestroyContainer", params: DestroyContainer }
-	| { type: "StartAllContainers", params: StartAllContainers }
-	| { type: "RestartAllContainers", params: RestartAllContainers }
-	| { type: "PauseAllContainers", params: PauseAllContainers }
-	| { type: "UnpauseAllContainers", params: UnpauseAllContainers }
-	| { type: "StopAllContainers", params: StopAllContainers }
-	| { type: "PruneContainers", params: PruneContainers }
-	| { type: "DeleteNetwork", params: DeleteNetwork }
-	| { type: "PruneNetworks", params: PruneNetworks }
-	| { type: "DeleteImage", params: DeleteImage }
-	| { type: "PruneImages", params: PruneImages }
-	| { type: "DeleteVolume", params: DeleteVolume }
-	| { type: "PruneVolumes", params: PruneVolumes }
-	| { type: "PruneDockerBuilders", params: PruneDockerBuilders }
-	| { type: "PruneBuildx", params: PruneBuildx }
-	| { type: "PruneSystem", params: PruneSystem }
-	| { type: "RemoveSwarmNodes", params: RemoveSwarmNodes }
-	| { type: "UpdateSwarmNode", params: UpdateSwarmNode }
-	| { type: "RemoveSwarmStacks", params: RemoveSwarmStacks }
-	| { type: "RemoveSwarmServices", params: RemoveSwarmServices }
-	| { type: "CreateSwarmConfig", params: CreateSwarmConfig }
-	| { type: "RotateSwarmConfig", params: RotateSwarmConfig }
-	| { type: "RemoveSwarmConfigs", params: RemoveSwarmConfigs }
-	| { type: "CreateSwarmSecret", params: CreateSwarmSecret }
-	| { type: "RotateSwarmSecret", params: RotateSwarmSecret }
-	| { type: "RemoveSwarmSecrets", params: RemoveSwarmSecrets }
-	| { type: "ClearRepoCache", params: ClearRepoCache }
-	| { type: "BackupCoreDatabase", params: BackupCoreDatabase }
-	| { type: "GlobalAutoUpdate", params: GlobalAutoUpdate }
-	| { type: "RotateAllServerKeys", params: RotateAllServerKeys }
-	| { type: "RotateCoreKeys", params: RotateCoreKeys }
-	| { type: "RotateEncryptionKey", params: RotateEncryptionKey }
-	| { type: "Sleep", params: Sleep };
-
-/** Allows to enable / disabled procedures in the sequence / parallel vec on the fly */
-export interface EnabledExecution {
-	/** The execution request to run. */
-	execution: Execution;
-	/** Whether the execution is enabled to run in the procedure. */
-	enabled: boolean;
-}
-
-/** A single stage of a procedure. Runs a list of executions in parallel. */
-export interface ProcedureStage {
-	/** A name for the procedure */
-	name: string;
-	/** Whether the stage should be run as part of the procedure. */
-	enabled: boolean;
-	/** The executions in the stage */
-	executions?: EnabledExecution[];
-}
-
-/** Config for the [Procedure] */
-export interface ProcedureConfig {
-	/** The stages to be run by the procedure. */
-	stages?: ProcedureStage[];
-	/** Choose whether to specify schedule as regular CRON, or using the english to CRON parser. */
-	schedule_format?: ScheduleFormat;
-	/**
-	 * Optionally provide a schedule for the procedure to run on.
-	 * 
-	 * There are 2 ways to specify a schedule:
-	 * 
-	 * 1. Regular CRON expression:
-	 * 
-	 * (second, minute, hour, day, month, day-of-week)
-	 * ```text
-	 * 0 0 0 1,15 * ?
-	 * ```
-	 * 
-	 * 2. "English" expression via [english-to-cron](https://crates.io/crates/english-to-cron):
-	 * 
-	 * ```text
-	 * at midnight on the 1st and 15th of the month
-	 * ```
-	 */
-	schedule?: string;
-	/**
-	 * Whether schedule is enabled if one is provided.
-	 * Can be used to temporarily disable the schedule.
-	 */
-	schedule_enabled: boolean;
-	/**
-	 * Optional. A TZ Identifier. If not provided, will use Core local timezone.
-	 * https://en.wikipedia.org/wiki/List_of_tz_database_time_zones.
-	 */
-	schedule_timezone?: string;
-	/** Whether to send alerts when the schedule was run. */
-	schedule_alert: boolean;
-	/** Whether to send alerts when this procedure fails. */
-	failure_alert: boolean;
-	/** Whether incoming webhooks actually trigger action. */
-	webhook_enabled: boolean;
-	/**
-	 * Optionally provide an alternate webhook secret for this procedure.
-	 * If its an empty string, use the default secret from the config.
-	 */
-	webhook_secret?: string;
-}
-
-/**
- * Procedures run a series of stages sequentially, where
- * each stage runs executions in parallel.
- */
-export type Procedure = Resource<ProcedureConfig, undefined>;
-
-export type CopyProcedureResponse = Procedure;
 
 /**
  * ⚠️ DO NOT USE DIRECTLY
@@ -1377,8 +1054,6 @@ export interface User {
 
 export type CreateLocalUserResponse = User;
 
-export type CreateProcedureResponse = Procedure;
-
 export type CreateServiceUserResponse = User;
 
 /**
@@ -1419,6 +1094,10 @@ export interface Variable {
 }
 
 export type CreateVariableResponse = Variable;
+
+/** Represents an empty json object: `{}` */
+export interface NoData {
+}
 
 export type DeleteApiKeyForServiceUserResponse = NoData;
 
@@ -1479,8 +1158,6 @@ export interface OnboardingKey {
 }
 
 export type DeleteOnboardingKeyResponse = OnboardingKey;
-
-export type DeleteProcedureResponse = Procedure;
 
 export type DeleteSigningKeyForServiceUserResponse = NoData;
 
@@ -1764,15 +1441,6 @@ export type DeploymentQuery = ResourceQuery<DeploymentQuerySpecifics>;
 
 export type EndUserSessionsResponse = NoData;
 
-/** Response containing pretty formatted toml contents. */
-export interface TomlResponse {
-	toml: string;
-}
-
-export type ExportAllResourcesToTomlResponse = TomlResponse;
-
-export type ExportResourcesToTomlResponse = TomlResponse;
-
 export type FindUserResponse = User;
 
 export interface GenericResourcesInnerNamedResourceSpec {
@@ -1792,15 +1460,6 @@ export interface GenericResourcesInner {
 
 /** User-defined resources can be either Integer resources (e.g, `SSD=3`) or String resources (e.g, `GPU=UUID1`). */
 export type GenericResources = GenericResourcesInner[];
-
-export interface ActionActionState {
-	/** Number of instances of the Action currently running */
-	running: number;
-}
-
-export type GetActionActionStateResponse = ActionActionState;
-
-export type GetActionResponse = Action;
 
 /** Severity level of problem. */
 export enum SeverityLevel {
@@ -2092,13 +1751,6 @@ export type AlertData =
 	/** A reason for the failure */
 	message: string;
 }}
-	/** A resource sync has pending updates */
-	| { type: "ResourceSyncPendingUpdates", data: {
-	/** The id of the resource sync */
-	id: string;
-	/** The name of the resource sync */
-	name: string;
-}}
 	/** A build has failed */
 	| { type: "BuildFailed", data: {
 	/** The id of the build */
@@ -2113,29 +1765,6 @@ export type AlertData =
 	/** The id of the repo */
 	id: string;
 	/** The name of the repo */
-	name: string;
-}}
-	/** A procedure has failed */
-	| { type: "ProcedureFailed", data: {
-	/** The id of the procedure */
-	id: string;
-	/** The name of the procedure */
-	name: string;
-}}
-	/** An action has failed */
-	| { type: "ActionFailed", data: {
-	/** The id of the action */
-	id: string;
-	/** The name of the action */
-	name: string;
-}}
-	/** A schedule was run */
-	| { type: "ScheduleRun", data: {
-	/** Procedure or Action */
-	resource_type: ResourceTarget["type"];
-	/** The resource id */
-	id: string;
-	/** The resource name */
 	name: string;
 }}
 	/**
@@ -2340,14 +1969,6 @@ export type GetPeripheryInformationResponse = PeripheryInformation;
 
 export type GetPermissionResponse = PermissionLevelAndSpecifics;
 
-export interface ProcedureActionState {
-	running: boolean;
-}
-
-export type GetProcedureActionStateResponse = ProcedureActionState;
-
-export type GetProcedureResponse = Procedure;
-
 export interface RepoActionState {
 	/** Whether Repo currently cloning on the attached Server */
 	cloning: boolean;
@@ -2454,204 +2075,6 @@ export interface RepoInfo {
 export type Repo = Resource<RepoConfig, RepoInfo>;
 
 export type GetRepoResponse = Repo;
-
-export interface ResourceSyncActionState {
-	/** Whether sync currently syncing */
-	syncing: boolean;
-}
-
-export type GetResourceSyncActionStateResponse = ResourceSyncActionState;
-
-/** The sync configuration. */
-export interface ResourceSyncConfig {
-	/**
-	 * Choose a Komodo Repo (Resource) to source the sync files.
-	 * The sync then follows wherever the Repo points, so Write on
-	 * the Repo is equivalent to Write on this sync (and so to Admin).
-	 */
-	linked_repo?: string;
-	/** The git provider domain. Default: github.com */
-	git_provider: string;
-	/**
-	 * Whether to use https to clone the repo (versus http). Default: true
-	 * 
-	 * Note. Komodo does not currently support cloning repos via ssh.
-	 */
-	git_https: boolean;
-	/** The Github repo used as the source of the build. */
-	repo?: string;
-	/** The branch of the repo. */
-	branch: string;
-	/** Optionally set a specific commit hash. */
-	commit?: string;
-	/**
-	 * The git account used to access private repos.
-	 * Passing empty string can only clone public repos.
-	 * 
-	 * Note. A token for the account must be available in the core config or the builder server's periphery config
-	 * for the configured git provider.
-	 */
-	git_account?: string;
-	/** Whether incoming webhooks actually trigger action. */
-	webhook_enabled: boolean;
-	/**
-	 * Optionally provide an alternate webhook secret for this sync.
-	 * If its an empty string, use the default secret from the config.
-	 */
-	webhook_secret?: string;
-	/**
-	 * Files are available on the Komodo Core host.
-	 * Specify the file / folder with [ResourceSyncConfig::resource_path].
-	 */
-	files_on_host?: boolean;
-	/**
-	 * The path of the resource file(s) to sync.
-	 * - If Files on Host, this is relative to the directory of the Sync, `<sync_directory>/<sync name>` (default `/syncs/<sync name>`).
-	 * - If Git Repo based, this is relative to the root of the repo.
-	 * Can be a specific file, or a directory containing multiple files / folders.
-	 * Required for both: without a path nothing is read, which is a file error.
-	 * See [https://komo.do/docs/automate/sync-resources](https://komo.do/docs/automate/sync-resources) for more information.
-	 */
-	resource_path?: string[];
-	/**
-	 * Enable "pushes" to the file,
-	 * which exports resources matching tags to single file.
-	 * - If using `files_on_host`, it is stored in the file_contents, which must point to a .toml file path (it will be created if it doesn't exist).
-	 * - If using `file_contents`, it is stored in the database.
-	 * When using this, "delete" mode is always enabled.
-	 */
-	managed?: boolean;
-	/**
-	 * Whether sync should delete resources
-	 * not declared in the resource files
-	 */
-	delete?: boolean;
-	/**
-	 * Lets a `delete` / `managed` sync whose files declare nothing it
-	 * manages (no resources, nor Variables / User Groups when it
-	 * includes those) run its delete pass anyway, deleting every
-	 * resource, Variable and User Group it includes. Without it such a
-	 * run refuses the delete pass, and the pending view shows why: an
-	 * empty file, a file renamed or moved away from the resource path,
-	 * or an empty directory reads as nothing declared.
-	 * Default: false
-	 */
-	allow_empty_delete?: boolean;
-	/**
-	 * Whether sync should include resources.
-	 * Default: true
-	 */
-	include_resources: boolean;
-	/**
-	 * When using `managed` resource sync, will only export resources
-	 * matching all of the given tags. If none, will match all resources.
-	 */
-	match_tags?: string[];
-	/** Whether sync should include variables. */
-	include_variables?: boolean;
-	/** Whether sync should include user groups. */
-	include_user_groups?: boolean;
-	/**
-	 * Whether sync should send alert when it enters Pending state.
-	 * Default: true
-	 */
-	pending_alert: boolean;
-	/**
-	 * Manage the file contents in the UI.
-	 * 
-	 * Returned as is to users with Write on the Sync, masked for
-	 * everyone else (the secrets Komodo knows, and the ones the file
-	 * declares, shown as `##############`).
-	 */
-	file_contents?: string;
-}
-
-export type DiffData = 
-	/** Resource will be created */
-	| { type: "Create", data: {
-	/** The name of resource to create */
-	name?: string;
-	/** The proposed resource to create in TOML */
-	proposed: string;
-}}
-	| { type: "Update", data: {
-	/** The proposed TOML */
-	proposed: string;
-	/** The current TOML */
-	current: string;
-}}
-	| { type: "Delete", data: {
-	/** The current TOML of the resource to delete */
-	current: string;
-}};
-
-export interface ResourceDiff {
-	/**
-	 * The resource target.
-	 * The target id will be empty if "Create" ResourceDiffType.
-	 */
-	target: ResourceTarget;
-	/** The data associated with the diff. */
-	data: DiffData;
-}
-
-export interface SyncDeployTarget {
-	target: ResourceTarget;
-	reason: string;
-	after: ResourceTarget[];
-}
-
-export interface SyncFileContents {
-	/** The base resource path. */
-	resource_path?: string;
-	/** The path of the file / error path relative to the resource path. */
-	path: string;
-	/** The contents of the file */
-	contents: string;
-}
-
-export interface ResourceSyncInfo {
-	/** Unix timestamp of last applied sync */
-	last_sync_ts?: I64;
-	/** Short commit hash of last applied sync */
-	last_sync_hash?: string;
-	/** Commit message of last applied sync */
-	last_sync_message?: string;
-	/** The list of pending updates to resources */
-	resource_updates?: ResourceDiff[];
-	/** The list of pending updates to variables */
-	variable_updates?: DiffData[];
-	/** The list of pending updates to user groups */
-	user_group_updates?: DiffData[];
-	/** The list of pending deploys to resources. */
-	pending_deploys?: SyncDeployTarget[];
-	/** If there is an error, it will be stored here */
-	pending_error?: string;
-	/** If there is an getting pending deploys, it will be stored here */
-	pending_deploy_error?: string;
-	/** The commit hash which produced these pending updates. */
-	pending_hash?: string;
-	/** The commit message which produced these pending updates. */
-	pending_message?: string;
-	/**
-	 * The current sync files.
-	 * Returned as is with Write on the Sync, masked with only the
-	 * Inspect permission, empty without either (see
-	 * [GetResourceSync][crate::api::read::GetResourceSync]).
-	 */
-	remote_contents?: SyncFileContents[];
-	/**
-	 * Any read errors in files by path.
-	 * Returned as is with Write on the Sync, masked with only the
-	 * Inspect permission, empty without either (see
-	 * [GetResourceSync][crate::api::read::GetResourceSync]).
-	 */
-	remote_errors?: SyncFileContents[];
-}
-
-export type ResourceSync = Resource<ResourceSyncConfig, ResourceSyncInfo>;
-
-export type GetResourceSyncResponse = ResourceSync;
 
 /** Current pending actions on the server. */
 export interface ServerActionState {
@@ -5507,10 +4930,6 @@ export interface Volume {
 
 export type InspectVolumeResponse = Volume;
 
-export type JsonObject = any;
-
-export type ListActionsResponse = ActionListItem[];
-
 export type ListAlertersResponse = AlerterListItem[];
 
 export enum PortTypeEnum {
@@ -5781,8 +5200,6 @@ export interface DiskScanPoint {
 
 export type ListDiskScanHistoryResponse = DiskScanPoint[];
 
-export type ListFullActionsResponse = Action[];
-
 export type ListFullAlertersResponse = Alerter[];
 
 export type ListFullBuildersResponse = Builder[];
@@ -5791,11 +5208,7 @@ export type ListFullBuildsResponse = Build[];
 
 export type ListFullDeploymentsResponse = Deployment[];
 
-export type ListFullProceduresResponse = Procedure[];
-
 export type ListFullReposResponse = Repo[];
-
-export type ListFullResourceSyncsResponse = ResourceSync[];
 
 export type ListFullServersResponse = Server[];
 
@@ -6077,40 +5490,6 @@ export interface Permission {
 
 export type ListPermissionsResponse = Permission[];
 
-export enum ProcedureState {
-	/** Currently running */
-	Running = "Running",
-	/** Last run successful */
-	Ok = "Ok",
-	/** Last run failed */
-	Failed = "Failed",
-	/** Other case (never run) */
-	Unknown = "Unknown",
-}
-
-export interface ProcedureListItemInfo {
-	/** Number of stages procedure has. */
-	stages: I64;
-	/** Reflect whether last run successful / currently running. */
-	state: ProcedureState;
-	/** Procedure last successful run timestamp in ms. */
-	last_run_at?: I64;
-	/**
-	 * If the procedure has schedule enabled, this is the
-	 * next scheduled run time in unix ms.
-	 */
-	next_scheduled_run?: I64;
-	/**
-	 * If there is an error parsing schedule expression,
-	 * it will be given here.
-	 */
-	schedule_error?: string;
-}
-
-export type ProcedureListItem = ResourceListItem<ProcedureListItemInfo>;
-
-export type ListProceduresResponse = ProcedureListItem[];
-
 export enum RepoState {
 	/** Currently cloning */
 	Cloning = "Cloning",
@@ -6162,83 +5541,6 @@ export interface RepoListItemInfo {
 export type RepoListItem = ResourceListItem<RepoListItemInfo>;
 
 export type ListReposResponse = RepoListItem[];
-
-export enum ResourceSyncState {
-	/** Currently syncing */
-	Syncing = "Syncing",
-	/** Updates pending */
-	Pending = "Pending",
-	/** Last sync successful (or never synced). No Changes pending */
-	Ok = "Ok",
-	/** Last sync failed */
-	Failed = "Failed",
-	/** Other case */
-	Unknown = "Unknown",
-}
-
-export interface ResourceSyncListItemInfo {
-	/** Unix timestamp of last sync, or 0 */
-	last_sync_ts: I64;
-	/** Whether sync is `files_on_host` mode. */
-	files_on_host: boolean;
-	/** Whether sync has file contents defined. */
-	file_contents: boolean;
-	/** Whether sync has `managed` mode enabled. */
-	managed: boolean;
-	/** Resource paths to the files. */
-	resource_path: string[];
-	/** Linked repo, if one is attached. */
-	linked_repo: string;
-	/** The name of the linked repo, if one is attached. */
-	linked_repo_name?: string;
-	/** The git provider domain. */
-	git_provider: string;
-	/** The Github repo used as the source of the sync resources */
-	repo: string;
-	/** The branch of the repo */
-	branch: string;
-	/** Full link to the repo. */
-	repo_link: string;
-	/** Short commit hash of last sync, or empty string */
-	last_sync_hash?: string;
-	/** Commit message of last sync, or empty string */
-	last_sync_message?: string;
-	/** State of the sync. Reflects whether most recent sync successful. */
-	state: ResourceSyncState;
-}
-
-export type ResourceSyncListItem = ResourceListItem<ResourceSyncListItemInfo>;
-
-export type ListResourceSyncsResponse = ResourceSyncListItem[];
-
-/** A scheduled Action / Procedure run. */
-export interface Schedule {
-	/** Procedure or Alerter */
-	target: ResourceTarget;
-	/** Readable name of the target resource */
-	name: string;
-	/** The format of the schedule expression */
-	schedule_format: ScheduleFormat;
-	/** The schedule for the run */
-	schedule: string;
-	/** Whether the scheduled run is enabled */
-	enabled: boolean;
-	/** Custom schedule timezone if it exists */
-	schedule_timezone: string;
-	/** Last run timestamp in ms. */
-	last_run_at?: I64;
-	/** Next scheduled run time in unix ms. */
-	next_scheduled_run?: I64;
-	/**
-	 * If there is an error parsing schedule expression,
-	 * it will be given here.
-	 */
-	schedule_error?: string;
-	/** Resource tags. */
-	tags: string[];
-}
-
-export type ListSchedulesResponse = Schedule[];
 
 export type ListSecretsResponse = string[];
 
@@ -6745,21 +6047,6 @@ export type ListVolumesResponse = VolumeListItem[];
 
 export type MongoDocument = any;
 
-export interface ProcedureQuerySpecifics {
-	/**
-	 * Query only for Procedures matching these states.
-	 * If empty, does not filter by state.
-	 */
-	states?: ProcedureState[];
-	/**
-	 * Query only for Procedures with (or without)
-	 * a schedule configured.
-	 */
-	scheduled?: boolean;
-}
-
-export type ProcedureQuery = ResourceQuery<ProcedureQuerySpecifics>;
-
 export type PushRecentlyViewedResponse = NoData;
 
 export interface RepoQuerySpecifics {
@@ -6779,18 +6066,6 @@ export interface RepoQuerySpecifics {
 }
 
 export type RepoQuery = ResourceQuery<RepoQuerySpecifics>;
-
-export interface ResourceSyncQuerySpecifics {
-	/** Filter syncs by their repo. */
-	repos?: string[];
-	/**
-	 * Query only for Builds with these linked repos.
-	 * Only accepts Repo id (not name).
-	 */
-	linked_repos?: string[];
-}
-
-export type ResourceSyncQuery = ResourceQuery<ResourceSyncQuerySpecifics>;
 
 export type SearchContainerLogResponse = Log;
 
@@ -6864,8 +6139,6 @@ export type UpdatePermissionOnResourceTypeResponse = NoData;
 
 export type UpdatePermissionOnTargetResponse = NoData;
 
-export type UpdateProcedureResponse = Procedure;
-
 export type UpdateResourceMetaResponse = NoData;
 
 export type UpdateServiceUserDescriptionResponse = User;
@@ -6883,8 +6156,6 @@ export type UpdateVariableIsSecretResponse = Variable;
 
 export type UpdateVariableValueResponse = Variable;
 
-export type _PartialActionConfig = Partial<ActionConfig>;
-
 export type _PartialAlerterConfig = Partial<AlerterConfig>;
 
 export type _PartialAwsBuilderConfig = Partial<AwsBuilderConfig>;
@@ -6899,11 +6170,7 @@ export type _PartialGitProviderAccount = Partial<GitProviderAccount>;
 
 export type _PartialImageRegistryAccount = Partial<ImageRegistryAccount>;
 
-export type _PartialProcedureConfig = Partial<ProcedureConfig>;
-
 export type _PartialRepoConfig = Partial<RepoConfig>;
-
-export type _PartialResourceSyncConfig = Partial<ResourceSyncConfig>;
 
 export type _PartialServerBuilderConfig = Partial<ServerBuilderConfig>;
 
@@ -7317,28 +6584,6 @@ export interface BatchPullStack {
 	tags?: string[];
 }
 
-/** Runs multiple Actions in parallel that match pattern. Response: [BatchExecutionResponse] */
-export interface BatchRunAction {
-	/**
-	 * Id or name or wildcard pattern or regex.
-	 * Supports multiline and comma delineated combinations of the above.
-	 * 
-	 * Example:
-	 * ```text
-	 * # match all foo-* actions
-	 * foo-*
-	 * # add some more
-	 * extra-action-1, extra-action-2
-	 * ```
-	 */
-	pattern: string;
-	/**
-	 * Filter matches by tag.
-	 * If empty, skips tag filtering.
-	 */
-	tags?: string[];
-}
-
 /** Runs multiple builds in parallel that match pattern. Response: [BatchExecutionResponse]. */
 export interface BatchRunBuild {
 	/**
@@ -7351,28 +6596,6 @@ export interface BatchRunBuild {
 	 * foo-*
 	 * # add some more
 	 * extra-build-1, extra-build-2
-	 * ```
-	 */
-	pattern: string;
-	/**
-	 * Filter matches by tag.
-	 * If empty, skips tag filtering.
-	 */
-	tags?: string[];
-}
-
-/** Runs multiple Procedures in parallel that match pattern. Response: [BatchExecutionResponse]. */
-export interface BatchRunProcedure {
-	/**
-	 * Id or name or wildcard pattern or regex.
-	 * Supports multiline and comma delineated combinations of the above.
-	 * 
-	 * Example:
-	 * ```text
-	 * # match all foo-* procedures
-	 * foo-*
-	 * # add some more
-	 * extra-procedure-1, extra-procedure-2
 	 * ```
 	 */
 	pattern: string;
@@ -7407,19 +6630,6 @@ export interface BuildStatsDay {
 	ts: number;
 }
 
-/** Cancels the target action run. Response: [Update] */
-export interface CancelAction {
-	/** Id or name */
-	action: string;
-	/**
-	 * The update id associated with the specific
-	 * run to cancel
-	 * Must provide either `action`
-	 * or `update_id`
-	 */
-	update_id?: string;
-}
-
 /**
  * Cancels the target build.
  * Only does anything if the build is `building` when called.
@@ -7451,19 +6661,6 @@ export interface CancelBuild {
 export interface CancelDeploy {
 	/** Name or id */
 	deployment: string;
-}
-
-/** Cancels the target procedure run. Response: [Update] */
-export interface CancelProcedure {
-	/** Id or name */
-	procedure: string;
-	/**
-	 * The update id associated with the specific
-	 * run to cancel
-	 * Must provide either `action`
-	 * or `update_id`
-	 */
-	update_id?: string;
 }
 
 /**
@@ -7610,16 +6807,6 @@ export interface CloneRepo {
 export interface CloseAlert {
 	/** The id of the Alert to close. */
 	id: string;
-}
-
-/**
- * Exports matching resources, and writes to the target sync's resource file. Response: [Update]
- * 
- * Note. Will fail if the Sync is not `managed`.
- */
-export interface CommitSync {
-	/** Id or name */
-	sync: string;
 }
 
 /**
@@ -7900,17 +7087,6 @@ export interface Conversion {
 }
 
 /**
- * Creates a new action with given `name` and the configuration
- * of the action at the given `id`. Response: [Action].
- */
-export interface CopyAction {
-	/** The name of the new action. */
-	name: string;
-	/** The id of the action to copy. */
-	id: string;
-}
-
-/**
  * Creates a new alerter with given `name` and the configuration
  * of the alerter at the given `id`. Response: [Alerter].
  */
@@ -7955,17 +7131,6 @@ export interface CopyDeployment {
 }
 
 /**
- * Creates a new procedure with given `name` and the configuration
- * of the procedure at the given `id`. Response: [Procedure].
- */
-export interface CopyProcedure {
-	/** The name of the new procedure. */
-	name: string;
-	/** The id of the procedure to copy. */
-	id: string;
-}
-
-/**
  * Creates a new repo with given `name` and the configuration
  * of the repo at the given `id`. Response: [Repo].
  */
@@ -7973,17 +7138,6 @@ export interface CopyRepo {
 	/** The name of the new repo. */
 	name: string;
 	/** The id of the repo to copy. */
-	id: string;
-}
-
-/**
- * Creates a new sync with given `name` and the configuration
- * of the sync at the given `id`. Response: [ResourceSync].
- */
-export interface CopyResourceSync {
-	/** The name of the new sync. */
-	name: string;
-	/** The id of the sync to copy. */
 	id: string;
 }
 
@@ -8027,14 +7181,6 @@ export interface CopySwarm {
 	name: string;
 	/** The id of the swarm to copy. */
 	id: string;
-}
-
-/** Create an action. Response: [Action]. */
-export interface CreateAction {
-	/** The name given to newly created action. */
-	name: string;
-	/** Optional partial config to initialize the action with. */
-	config?: _PartialActionConfig;
 }
 
 /** Create an alerter. Response: [Alerter]. */
@@ -8211,28 +7357,12 @@ export interface CreateOnboardingKeyResponse {
 	created: OnboardingKey;
 }
 
-/** Create a procedure. Response: [Procedure]. */
-export interface CreateProcedure {
-	/** The name given to newly created build. */
-	name: string;
-	/** Optional partial config to initialize the procedure with. */
-	config?: _PartialProcedureConfig;
-}
-
 /** Create a repo. Response: [Repo]. */
 export interface CreateRepo {
 	/** The name given to newly created repo. */
 	name: string;
 	/** Optional partial config to initialize the repo with. */
 	config?: _PartialRepoConfig;
-}
-
-/** Create a sync. Response: [ResourceSync]. */
-export interface CreateResourceSync {
-	/** The name given to newly created sync. */
-	name: string;
-	/** Optional partial config to initialize the sync with. */
-	config?: _PartialResourceSyncConfig;
 }
 
 /** Create a server. Response: [Server]. */
@@ -8434,15 +7564,6 @@ export interface CustomAlerterEndpoint {
 }
 
 /**
- * Deletes the action at the given id, and returns the deleted action.
- * Response: [Action]
- */
-export interface DeleteAction {
-	/** The id or name of the action to delete. */
-	id: string;
-}
-
-/**
  * Deletes the alerter at the given id, and returns the deleted alerter.
  * Response: [Alerter]
  */
@@ -8549,29 +7670,11 @@ export interface DeleteOnboardingKey {
 }
 
 /**
- * Deletes the procedure at the given id, and returns the deleted procedure.
- * Response: [Procedure]
- */
-export interface DeleteProcedure {
-	/** The id or name of the procedure to delete. */
-	id: string;
-}
-
-/**
  * Deletes the repo at the given id, and returns the deleted repo.
  * Response: [Repo]
  */
 export interface DeleteRepo {
 	/** The id or name of the repo to delete. */
-	id: string;
-}
-
-/**
- * Deletes the sync at the given id, and returns the deleted sync.
- * Response: [ResourceSync]
- */
-export interface DeleteResourceSync {
-	/** The id or name of the sync to delete. */
 	id: string;
 }
 
@@ -8860,157 +7963,6 @@ export interface ExecuteTerminalBody {
 	init?: InitTerminal;
 }
 
-export interface ResourceToml<PartialConfig> {
-	/** The resource name. Required */
-	name: string;
-	/** The resource description. Optional. */
-	description?: string;
-	/** Mark resource as a template */
-	template?: boolean;
-	/** Tag ids or names. Optional */
-	tags?: string[];
-	/**
-	 * Optional. Only relevant for deployments / stacks.
-	 * 
-	 * Will ensure deployment / stack is running with the latest configuration.
-	 * Deploy actions to achieve this will be included in the sync.
-	 * Default is false.
-	 */
-	deploy?: boolean;
-	/**
-	 * Optional. Only relevant for deployments / stacks using the 'deploy' sync feature.
-	 * 
-	 * Specify other deployments / stacks by name as dependencies.
-	 * The sync will ensure the deployment / stack will only be deployed 'after' its dependencies.
-	 */
-	after?: string[];
-	/** Resource specific configuration. */
-	config?: PartialConfig;
-}
-
-export interface PermissionToml {
-	/**
-	 * Id can be:
-	 * - resource name. `id = "abcd-build"`
-	 * - regex matching resource names. `id = "\^(.+)-build-([0-9]+)$\"`
-	 */
-	target: ResourceTarget;
-	/**
-	 * The permission level:
-	 * - None
-	 * - Read
-	 * - Execute
-	 * - Write
-	 */
-	level?: PermissionLevel;
-	/** Any [SpecificPermissions](SpecificPermission) on the resource */
-	specific?: Array<SpecificPermission>;
-}
-
-export interface UserGroupToml {
-	/** User group name */
-	name: string;
-	/** Whether all users will implicitly have the permissions in this group. */
-	everyone?: boolean;
-	/** Users in the group */
-	users?: string[];
-	/** Give the user group elevated permissions on all resources of a certain type */
-	all?: Record<ResourceTarget["type"], PermissionLevelAndSpecifics | PermissionLevel>;
-	/** Permissions given to the group */
-	permissions?: PermissionToml[];
-}
-
-/** Specifies resources to sync on Komodo */
-export interface ResourcesToml {
-	/** Declare a swarm */
-	swarms?: ResourceToml<_PartialSwarmConfig>[];
-	/** Declare a server */
-	servers?: ResourceToml<_PartialServerConfig>[];
-	/** Declare a stack */
-	stacks?: ResourceToml<_PartialStackConfig>[];
-	/** Declare a deployment */
-	deployments?: ResourceToml<_PartialDeploymentConfig>[];
-	/** Declare a build */
-	builds?: ResourceToml<_PartialBuildConfig>[];
-	/** Declare a repo */
-	repos?: ResourceToml<_PartialRepoConfig>[];
-	/** Declare a procedure */
-	procedures?: ResourceToml<_PartialProcedureConfig>[];
-	/** Declare an action */
-	actions?: ResourceToml<_PartialActionConfig>[];
-	/** Declare an alerter */
-	alerters?: ResourceToml<_PartialAlerterConfig>[];
-	/** Declare a builder */
-	builders?: ResourceToml<_PartialBuilderConfig>[];
-	/** Declare a resource sync */
-	resource_syncs?: ResourceToml<_PartialResourceSyncConfig>[];
-	/** Declare a user group */
-	user_groups?: UserGroupToml[];
-	/** Declare a variable */
-	variables?: Variable[];
-}
-
-/**
- * Get sync toml for all resources which the user has permissions to view.
- * Response: [TomlResponse].
- * 
- * A resource is exported as it is to admins and users with Write
- * on it. For everyone else its secrets (webhook secret, Alerter
- * url, Build secret args) are exported as `##############`, and so
- * is each environment or file of it which holds a secret Komodo
- * knows. The values of secret Variables are exported as
- * `##############` to non admins. A Sync keeps the current value of
- * whatever a sync file sets to `##############`.
- */
-export interface ExportAllResourcesToToml {
-	/**
-	 * Whether to include any resources (servers, stacks, etc.)
-	 * in the exported contents.
-	 * Default: `true`
-	 */
-	include_resources: boolean;
-	/**
-	 * Filter resources by tag.
-	 * Accepts tag name or id. Empty array will not filter by tag.
-	 */
-	tags?: string[];
-	/**
-	 * Whether to include variables in the exported contents.
-	 * Default: false
-	 */
-	include_variables?: boolean;
-	/**
-	 * Whether to include user groups in the exported contents.
-	 * Default: false
-	 */
-	include_user_groups?: boolean;
-	/**
-	 * Pass an existing [ResourcesToml] to preserve
-	 * the meta configuration.
-	 */
-	existing?: ResourcesToml;
-}
-
-/**
- * Get sync toml for specific resources, variables, and user groups.
- * Response: [TomlResponse].
- * 
- * Secrets are exported as [ExportAllResourcesToToml] exports them.
- */
-export interface ExportResourcesToToml {
-	/** The targets to include in the export. */
-	targets?: ResourceTarget[];
-	/** The user group names or ids to include in the export. */
-	user_groups?: string[];
-	/** Whether to include variables */
-	include_variables?: boolean;
-	/**
-	 * Pass an existing [ResourcesToml] to preserve
-	 * the meta configuration.
-	 */
-	existing?: ResourcesToml;
-}
-
 /**
  * **Admin only.**
  * Find a user.
@@ -9063,39 +8015,6 @@ export interface FullContainerStats {
 	memory_stats?: ContainerMemoryStats;
 	/** Network statistics for the container per interface.  This field is omitted if the container has no networking enabled. */
 	networks?: Record<string, ContainerNetworkStats>;
-}
-
-/** Get a specific action. Response: [Action]. */
-export interface GetAction {
-	/** Id or name */
-	action: string;
-}
-
-/** Get current action state for the action. Response: [ActionActionState]. */
-export interface GetActionActionState {
-	/** Id or name */
-	action: string;
-}
-
-/**
- * Gets a summary of data relating to all actions.
- * Response: [GetActionsSummaryResponse].
- */
-export interface GetActionsSummary {
-}
-
-/** Response for [GetActionsSummary]. */
-export interface GetActionsSummaryResponse {
-	/** The total number of actions. */
-	total: number;
-	/** The number of actions with Ok state. */
-	ok: number;
-	/** The number of actions currently running. */
-	running: number;
-	/** The number of actions with failed state. */
-	failed: number;
-	/** The number of actions with unknown state. */
-	unknown: number;
 }
 
 /** Get an alert: Response: [Alert]. */
@@ -9273,8 +8192,6 @@ export interface GetCoreInfoResponse {
 	disable_confirm_dialog: boolean;
 	/** Whether to disable websocket automatic reconnect. */
 	disable_websocket_reconnect: boolean;
-	/** Whether to enable fancy toml highlighting. */
-	enable_fancy_toml: boolean;
 	/** TZ identifier Core is using, if manually set. */
 	timezone: string;
 	/**
@@ -9501,39 +8418,6 @@ export interface GetPermission {
 	target: ResourceTarget;
 }
 
-/** Get a specific procedure. Response: [Procedure]. */
-export interface GetProcedure {
-	/** Id or name */
-	procedure: string;
-}
-
-/** Get current action state for the procedure. Response: [ProcedureActionState]. */
-export interface GetProcedureActionState {
-	/** Id or name */
-	procedure: string;
-}
-
-/**
- * Gets a summary of data relating to all procedures.
- * Response: [GetProceduresSummaryResponse].
- */
-export interface GetProceduresSummary {
-}
-
-/** Response for [GetProceduresSummary]. */
-export interface GetProceduresSummaryResponse {
-	/** The total number of procedures. */
-	total: number;
-	/** The number of procedures with Ok state. */
-	ok: number;
-	/** The number of procedures currently running. */
-	running: number;
-	/** The number of procedures with failed state. */
-	failed: number;
-	/** The number of procedures with unknown state. */
-	unknown: number;
-}
-
 /** Get a specific repo. Response: [Repo]. */
 export interface GetRepo {
 	/** Id or name */
@@ -9582,50 +8466,6 @@ export interface GetResourceMatchingContainer {
 /** Response for [GetResourceMatchingContainer]. Resource is either Deployment, Stack, or None. */
 export interface GetResourceMatchingContainerResponse {
 	resource?: ResourceTarget;
-}
-
-/**
- * Get a specific sync. Response: [ResourceSync].
- * 
- * The cached sync files on `info` (`remote_contents`,
- * `remote_errors`) are a permission outcome: as they are for admins
- * and users with Write on the Sync, masked for users with only the
- * Inspect permission (secret values as `[REDACTED]`, so not to be
- * written back as they are), and empty for everyone else. The
- * pending changes are masked the same way without Write.
- */
-export interface GetResourceSync {
-	/** Id or name */
-	sync: string;
-}
-
-/** Get current action state for the sync. Response: [ResourceSyncActionState]. */
-export interface GetResourceSyncActionState {
-	/** Id or name */
-	sync: string;
-}
-
-/**
- * Gets a summary of data relating to all syncs.
- * Response: [GetResourceSyncsSummaryResponse].
- */
-export interface GetResourceSyncsSummary {
-}
-
-/** Response for [GetResourceSyncsSummary] */
-export interface GetResourceSyncsSummaryResponse {
-	/** The total number of syncs */
-	total: number;
-	/** The number of syncs with Ok state. */
-	ok: number;
-	/** The number of syncs currently syncing. */
-	syncing: number;
-	/** The number of syncs with pending updates */
-	pending: number;
-	/** The number of syncs with failed state. */
-	failed: number;
-	/** The number of syncs with unknown state. */
-	unknown: number;
 }
 
 /** Get a specific server. Response: [Server]. */
@@ -10206,45 +9046,6 @@ export interface LatestCommit {
 	message: string;
 }
 
-export enum ActionSortBy {
-	/** Sort by name. Default. */
-	Name = "Name",
-	/** Sort by state. */
-	State = "State",
-	/** Sort by next scheduled run. */
-	NextRun = "NextRun",
-}
-
-/** List actions matching optional query. Response: [ListActionsResponse]. */
-export interface ListActions {
-	/** optional structured query to filter actions. */
-	query?: ActionQuery;
-	/**
-	 * Retrieve more results by incrementing the page.
-	 * `page: 0` is default.
-	 */
-	page?: U64;
-	/**
-	 * Set the limit for number of resources per-page.
-	 * If not provided, uses the Core config
-	 * `default_pagination_limit` (default: 50).
-	 * 
-	 * Passing `limit: 0` returns all results (unlimited).
-	 * 
-	 * Note: the page logic relies on this being consistent
-	 * across queries for more pages.
-	 */
-	limit?: U64;
-	/**
-	 * Sort the results by this field.
-	 * Defaults to Name. Non-Name sorts are applied in memory
-	 * after querying all matching resources.
-	 */
-	sort_by?: ActionSortBy;
-	/** Reverse the sort direction. */
-	sort_desc?: boolean;
-}
-
 /**
  * List all resources the user can read which currently have
  * an operation in progress, grouped by resource type.
@@ -10255,8 +9056,6 @@ export interface ListActions {
  * - Deployments: `Deploying`, `Restarting`, `Removing`
  * - Builds: `Building`
  * - Repos: `Cloning`, `Pulling`, `Building`
- * - Procedures: `Running`
- * - Actions: `Running`
  * - In progress `GlobalAutoUpdate` updates (admins only)
  */
 export interface ListActiveResources {
@@ -10278,7 +9077,7 @@ export interface UpdateListItem {
 	 * The user id that triggered the update.
 	 * 
 	 * Also can take these values for operations triggered automatically:
-	 * - `Procedure`: The operation was triggered as part of a procedure run
+	 * - `Procedure`: The operation was triggered as part of a procedure run (before v3)
 	 * - `Github`: The operation was triggered by a github webhook
 	 * - `Auto Redeploy`: The operation (always `Deploy`) was triggered by an attached build finishing.
 	 */
@@ -10315,10 +9114,6 @@ export interface ListActiveResourcesResponse {
 	builds: BuildListItem[];
 	/** Repos which are `Cloning`, `Pulling`, or `Building`. */
 	repos: RepoListItem[];
-	/** Procedures which are `Running`. */
-	procedures: ProcedureListItem[];
-	/** Actions which are `Running`. */
-	actions: ActionListItem[];
 	/**
 	 * `GlobalAutoUpdate` updates which are `InProgress`.
 	 * Only populated for admins.
@@ -10751,28 +9546,6 @@ export interface ListDiskScanHistory {
 	server?: string;
 }
 
-/** List actions matching optional query. Response: [ListFullActionsResponse]. */
-export interface ListFullActions {
-	/** optional structured query to filter actions. */
-	query?: ActionQuery;
-	/**
-	 * Retrieve more results by incrementing the page.
-	 * `page: 0` is default.
-	 */
-	page?: U64;
-	/**
-	 * Set the limit for number of resources per-page.
-	 * If not provided, uses the Core config
-	 * `default_pagination_limit` (default: 50).
-	 * 
-	 * Passing `limit: 0` returns all results (unlimited).
-	 * 
-	 * Note: the page logic relies on this being consistent
-	 * across queries for more pages.
-	 */
-	limit?: U64;
-}
-
 /** List full alerters matching optional query. Response: [ListFullAlertersResponse]. */
 export interface ListFullAlerters {
 	/** Structured query to filter alerters. */
@@ -10868,59 +9641,10 @@ export interface ListFullDeployments {
 	limit?: U64;
 }
 
-/** List procedures matching optional query. Response: [ListFullProceduresResponse]. */
-export interface ListFullProcedures {
-	/** optional structured query to filter procedures. */
-	query?: ProcedureQuery;
-	/**
-	 * Retrieve more results by incrementing the page.
-	 * `page: 0` is default.
-	 */
-	page?: U64;
-	/**
-	 * Set the limit for number of resources per-page.
-	 * If not provided, uses the Core config
-	 * `default_pagination_limit` (default: 50).
-	 * 
-	 * Passing `limit: 0` returns all results (unlimited).
-	 * 
-	 * Note: the page logic relies on this being consistent
-	 * across queries for more pages.
-	 */
-	limit?: U64;
-}
-
 /** List repos matching optional query. Response: [ListFullReposResponse]. */
 export interface ListFullRepos {
 	/** optional structured query to filter repos. */
 	query?: RepoQuery;
-	/**
-	 * Retrieve more results by incrementing the page.
-	 * `page: 0` is default.
-	 */
-	page?: U64;
-	/**
-	 * Set the limit for number of resources per-page.
-	 * If not provided, uses the Core config
-	 * `default_pagination_limit` (default: 50).
-	 * 
-	 * Passing `limit: 0` returns all results (unlimited).
-	 * 
-	 * Note: the page logic relies on this being consistent
-	 * across queries for more pages.
-	 */
-	limit?: U64;
-}
-
-/**
- * List syncs matching optional query. Response: [ListFullResourceSyncsResponse].
- * 
- * As [GetResourceSync], each one's cached sync files on `info`
- * depend on the user's permission on it.
- */
-export interface ListFullResourceSyncs {
-	/** optional structured query to filter syncs. */
-	query?: ResourceSyncQuery;
 	/**
 	 * Retrieve more results by incrementing the page.
 	 * `page: 0` is default.
@@ -11032,7 +9756,7 @@ export interface ListGitProviderAccounts {
  * - providers on the optional Server or Builder (none from a Server
  * which can't be reached now: the rest is still listed)
  * - the stored accounts (Settings > Providers, `ListGitProviderAccounts`)
- * - providers configured on builds, repos, syncs
+ * - providers configured on builds, repos
  */
 export interface ListGitProvidersFromConfig {
 	/**
@@ -11227,45 +9951,6 @@ export interface ListOnboardingKeys {
 export interface ListPermissions {
 }
 
-export enum ProcedureSortBy {
-	/** Sort by name. Default. */
-	Name = "Name",
-	/** Sort by state. */
-	State = "State",
-	/** Sort by next scheduled run. */
-	NextRun = "NextRun",
-}
-
-/** List procedures matching optional query. Response: [ListProceduresResponse]. */
-export interface ListProcedures {
-	/** optional structured query to filter procedures. */
-	query?: ProcedureQuery;
-	/**
-	 * Retrieve more results by incrementing the page.
-	 * `page: 0` is default.
-	 */
-	page?: U64;
-	/**
-	 * Set the limit for number of resources per-page.
-	 * If not provided, uses the Core config
-	 * `default_pagination_limit` (default: 50).
-	 * 
-	 * Passing `limit: 0` returns all results (unlimited).
-	 * 
-	 * Note: the page logic relies on this being consistent
-	 * across queries for more pages.
-	 */
-	limit?: U64;
-	/**
-	 * Sort the results by this field.
-	 * Defaults to Name. Non-Name sorts are applied in memory
-	 * after querying all matching resources.
-	 */
-	sort_by?: ProcedureSortBy;
-	/** Reverse the sort direction. */
-	sort_desc?: boolean;
-}
-
 export enum RepoSortBy {
 	/** Sort by name. Default. */
 	Name = "Name",
@@ -11303,97 +9988,6 @@ export interface ListRepos {
 	 * after querying all matching resources.
 	 */
 	sort_by?: RepoSortBy;
-	/** Reverse the sort direction. */
-	sort_desc?: boolean;
-}
-
-export enum ResourceSyncSortBy {
-	/** Sort by name. Default. */
-	Name = "Name",
-	/** Sort by source repo. */
-	Source = "Source",
-	/** Sort by branch. */
-	Branch = "Branch",
-	/** Sort by state. */
-	State = "State",
-}
-
-/** List syncs matching optional query. Response: [ListResourceSyncsResponse]. */
-export interface ListResourceSyncs {
-	/** optional structured query to filter syncs. */
-	query?: ResourceSyncQuery;
-	/**
-	 * Retrieve more results by incrementing the page.
-	 * `page: 0` is default.
-	 */
-	page?: U64;
-	/**
-	 * Set the limit for number of resources per-page.
-	 * If not provided, uses the Core config
-	 * `default_pagination_limit` (default: 50).
-	 * 
-	 * Passing `limit: 0` returns all results (unlimited).
-	 * 
-	 * Note: the page logic relies on this being consistent
-	 * across queries for more pages.
-	 */
-	limit?: U64;
-	/**
-	 * Sort the results by this field.
-	 * Defaults to Name. Non-Name sorts are applied in memory
-	 * after querying all matching resources.
-	 */
-	sort_by?: ResourceSyncSortBy;
-	/** Reverse the sort direction. */
-	sort_desc?: boolean;
-}
-
-export enum ScheduleSortBy {
-	/** Sort by target name. Default. */
-	Name = "Name",
-	/** Sort by the schedule expression. */
-	Schedule = "Schedule",
-	/** Sort by next scheduled run. */
-	NextRun = "NextRun",
-	/** Sort by enabled. */
-	Enabled = "Enabled",
-}
-
-/**
- * List configured schedules.
- * Response: [ListSchedulesResponse].
- */
-export interface ListSchedules {
-	/** Pass Vec of tag ids or tag names */
-	tags?: string[];
-	/** 'All' or 'Any' */
-	tag_behavior?: TagQueryBehavior;
-	/**
-	 * Filter by target name.
-	 * Returned schedules have names which contain all terms.
-	 */
-	terms?: string[];
-	/**
-	 * Retrieve more results by incrementing the page.
-	 * `page: 0` is default.
-	 */
-	page?: U64;
-	/**
-	 * Set the limit for number of schedules per-page.
-	 * If not provided, uses the Core config
-	 * `default_pagination_limit` (default: 50).
-	 * 
-	 * Passing `limit: 0` returns all results (unlimited).
-	 * 
-	 * Note: the page logic relies on this being consistent
-	 * across queries for more pages.
-	 */
-	limit?: U64;
-	/**
-	 * Sort the results by this field.
-	 * Defaults to Name.
-	 */
-	sort_by?: ScheduleSortBy;
 	/** Reverse the sort direction. */
 	sort_desc?: boolean;
 }
@@ -12009,12 +10603,6 @@ export interface RefreshRepoCache {
 	repo: string;
 }
 
-/** Trigger a refresh of the computed diff logs for view. Response: [ResourceSync] */
-export interface RefreshResourceSyncPending {
-	/** Id or name */
-	sync: string;
-}
-
 /**
  * Trigger a refresh of the cached compose file contents.
  * Refreshes:
@@ -12099,17 +10687,6 @@ export interface RemoveUserFromUserGroup {
 }
 
 /**
- * Rename the Action at id to the given name.
- * Response: [Update].
- */
-export interface RenameAction {
-	/** The id or name of the Action to rename. */
-	id: string;
-	/** The new name. */
-	name: string;
-}
-
-/**
  * Rename the Alerter at id to the given name.
  * Response: [Update].
  */
@@ -12156,33 +10733,11 @@ export interface RenameDeployment {
 }
 
 /**
- * Rename the Procedure at id to the given name.
- * Response: [Update].
- */
-export interface RenameProcedure {
-	/** The id or name of the Procedure to rename. */
-	id: string;
-	/** The new name. */
-	name: string;
-}
-
-/**
  * Rename the Repo at id to the given name.
  * Response: [Update].
  */
 export interface RenameRepo {
 	/** The id or name of the Repo to rename. */
-	id: string;
-	/** The new name. */
-	name: string;
-}
-
-/**
- * Rename the ResourceSync at id to the given name.
- * Response: [Update].
- */
-export interface RenameResourceSync {
-	/** The id or name of the ResourceSync to rename. */
 	id: string;
 	/** The new name. */
 	name: string;
@@ -12242,8 +10797,7 @@ export enum DefaultRepoFolder {
 	/** /${root_directory}/repos */
 	Repos = "Repos",
 	/**
-	 * If the repo is only cloned
-	 * in the core repo cache (resource sync),
+	 * If the repo is only cloned in the core repo cache,
 	 * this isn't relevant.
 	 */
 	NotApplicable = "NotApplicable",
@@ -12437,17 +10991,6 @@ export interface RotateSwarmSecret {
 	data: string;
 }
 
-/** Runs the target Action. Response: [Update] */
-export interface RunAction {
-	/** Id or name */
-	action: string;
-	/**
-	 * Custom arguments which are merged on top of the default arguments.
-	 * Webhook-triggered actions use this to pass WEBHOOK_BRANCH and WEBHOOK_BODY.
-	 */
-	args?: JsonObject;
-}
-
 /**
  * Runs the target build. Response: [Update].
  * 
@@ -12466,12 +11009,6 @@ export interface RunAction {
 export interface RunBuild {
 	/** Can be build id or name */
 	build: string;
-}
-
-/** Runs the target Procedure. Response: [Update] */
-export interface RunProcedure {
-	/** Id or name */
-	procedure: string;
 }
 
 /**
@@ -12504,23 +11041,6 @@ export interface RunStackService {
 	entrypoint?: string;
 	/** Pull the image before running */
 	pull?: boolean;
-}
-
-/** Runs the target resource sync. Response: [Update] */
-export interface RunSync {
-	/** Id or name */
-	sync: string;
-	/**
-	 * Only execute sync on a specific resource type.
-	 * Combine with `resource_id` to specify resource.
-	 */
-	resource_type?: ResourceTarget["type"];
-	/**
-	 * Only execute sync on a specific resources.
-	 * Combine with `resource_type` to specify resources.
-	 * Supports name or id.
-	 */
-	resources?: string[];
 }
 
 /**
@@ -12726,11 +11246,6 @@ export interface SlackAlerterEndpoint {
 	url: string;
 }
 
-/** Sleeps for the specified time. */
-export interface Sleep {
-	duration_ms?: I64;
-}
-
 /** Starts all containers on the target server. Response: [Update] */
 export interface StartAllContainers {
 	/** Name or id */
@@ -12927,23 +11442,6 @@ export interface UnpauseStack {
 	 * If empty, will unpause all services.
 	 */
 	services?: string[];
-}
-
-/**
- * Update the action at the given id, and return the updated action.
- * Response: [Action].
- * 
- * Note. This method updates only the fields which are set in the [_PartialActionConfig],
- * effectively merging diffs into the final document.
- * This is helpful when multiple users are using
- * the same resources concurrently by ensuring no unintentional
- * field changes occur from out of date local state.
- */
-export interface UpdateAction {
-	/** The id of the action to update. */
-	id: string;
-	/** The partial config update to apply. */
-	config: _PartialActionConfig;
 }
 
 /**
@@ -13164,23 +11662,6 @@ export interface UpdatePermissionOnTarget {
 }
 
 /**
- * Update the procedure at the given id, and return the updated procedure.
- * Response: [Procedure].
- * 
- * Note. This method updates only the fields which are set in the [_PartialProcedureConfig],
- * effectively merging diffs into the final document.
- * This is helpful when multiple users are using
- * the same resources concurrently by ensuring no unintentional
- * field changes occur from out of date local state.
- */
-export interface UpdateProcedure {
-	/** The id of the procedure to update. */
-	id: string;
-	/** The partial config update. */
-	config: _PartialProcedureConfig;
-}
-
-/**
  * Update the repo at the given id, and return the updated repo.
  * Response: [Repo].
  * 
@@ -13225,23 +11706,6 @@ export interface UpdateResourceMeta {
 	 * or null for no update
 	 */
 	tags?: string[];
-}
-
-/**
- * Update the sync at the given id, and return the updated sync.
- * Response: [ResourceSync].
- * 
- * Note. This method updates only the fields which are set in the [_PartialResourceSyncConfig],
- * effectively merging diffs into the final document.
- * This is helpful when multiple users are using
- * the same resources concurrently by ensuring no unintentional
- * field changes occur from out of date local state.
- */
-export interface UpdateResourceSync {
-	/** The id of the sync to update. */
-	id: string;
-	/** The partial config update to apply. */
-	config: _PartialResourceSyncConfig;
 }
 
 /**
@@ -13523,21 +11987,6 @@ export interface WriteStackFileContents {
 	contents: string;
 }
 
-/** Write to the sync toml file contents. Response: [Update]. */
-export interface WriteSyncFileContents {
-	/** The name or id of the target Sync. */
-	sync: string;
-	/**
-	 * If this file was under a resource folder, this will be the folder.
-	 * Otherwise, it should be empty string.
-	 */
-	resource_path: string;
-	/** The file path relative to the resource path. */
-	file_path: string;
-	/** The contents to write. */
-	contents: string;
-}
-
 /**
  * Days of the week. Parses the full names (as the UI and the
  * serialized form write them), lowercase names and abbreviations.
@@ -13589,13 +12038,6 @@ export type ExecuteRequest =
 	| { type: "BuildRepo", params: BuildRepo }
 	| { type: "BatchBuildRepo", params: BatchBuildRepo }
 	| { type: "CancelRepoBuild", params: CancelRepoBuild }
-	| { type: "RunProcedure", params: RunProcedure }
-	| { type: "BatchRunProcedure", params: BatchRunProcedure }
-	| { type: "CancelProcedure", params: CancelProcedure }
-	| { type: "RunAction", params: RunAction }
-	| { type: "BatchRunAction", params: BatchRunAction }
-	| { type: "CancelAction", params: CancelAction }
-	| { type: "RunSync", params: RunSync }
 	| { type: "TestAlerter", params: TestAlerter }
 	| { type: "SendAlert", params: SendAlert }
 	| { type: "StartContainer", params: StartContainer }
@@ -13826,22 +12268,6 @@ export type ReadRequest =
 	| { type: "GetRepoActionState", params: GetRepoActionState }
 	| { type: "ListRepos", params: ListRepos }
 	| { type: "ListFullRepos", params: ListFullRepos }
-	| { type: "GetProceduresSummary", params: GetProceduresSummary }
-	| { type: "GetProcedure", params: GetProcedure }
-	| { type: "GetProcedureActionState", params: GetProcedureActionState }
-	| { type: "ListProcedures", params: ListProcedures }
-	| { type: "ListFullProcedures", params: ListFullProcedures }
-	| { type: "GetActionsSummary", params: GetActionsSummary }
-	| { type: "GetAction", params: GetAction }
-	| { type: "GetActionActionState", params: GetActionActionState }
-	| { type: "ListActions", params: ListActions }
-	| { type: "ListFullActions", params: ListFullActions }
-	| { type: "ListSchedules", params: ListSchedules }
-	| { type: "GetResourceSyncsSummary", params: GetResourceSyncsSummary }
-	| { type: "GetResourceSync", params: GetResourceSync }
-	| { type: "GetResourceSyncActionState", params: GetResourceSyncActionState }
-	| { type: "ListResourceSyncs", params: ListResourceSyncs }
-	| { type: "ListFullResourceSyncs", params: ListFullResourceSyncs }
 	| { type: "GetBuildersSummary", params: GetBuildersSummary }
 	| { type: "GetBuilder", params: GetBuilder }
 	| { type: "ListBuilders", params: ListBuilders }
@@ -13850,8 +12276,6 @@ export type ReadRequest =
 	| { type: "GetAlerter", params: GetAlerter }
 	| { type: "ListAlerters", params: ListAlerters }
 	| { type: "ListFullAlerters", params: ListFullAlerters }
-	| { type: "ExportAllResourcesToToml", params: ExportAllResourcesToToml }
-	| { type: "ExportResourcesToToml", params: ExportResourcesToToml }
 	| { type: "GetTag", params: GetTag }
 	| { type: "ListTags", params: ListTags }
 	| { type: "GetUsername", params: GetUsername }
@@ -13913,9 +12337,9 @@ export enum SpecificPermission {
 	 * networks and volumes
 	 * On **Stack / Deployment**
 	 * - Access `container inspect` apis for associated containers
-	 * On **Stack / Build / Resource Sync**
+	 * On **Stack / Build**
 	 * - See the file contents cached on the info: a Stack's remote / deployed
-	 * files and resolved compose config, a Build's dockerfile, a Sync's files
+	 * files and resolved compose config, a Build's dockerfile
 	 * (users with Write see them too)
 	 */
 	Inspect = "Inspect",
@@ -13936,11 +12360,6 @@ export enum SpecificPermission {
 export enum StackWebhookAction {
 	Refresh = "Refresh",
 	Deploy = "Deploy",
-}
-
-export enum SyncWebhookAction {
-	Refresh = "Refresh",
-	Sync = "Sync",
 }
 
 export type WriteRequest = 
@@ -13992,24 +12411,6 @@ export type WriteRequest =
 	| { type: "UpdateRepo", params: UpdateRepo }
 	| { type: "RenameRepo", params: RenameRepo }
 	| { type: "RefreshRepoCache", params: RefreshRepoCache }
-	| { type: "CreateProcedure", params: CreateProcedure }
-	| { type: "CopyProcedure", params: CopyProcedure }
-	| { type: "DeleteProcedure", params: DeleteProcedure }
-	| { type: "UpdateProcedure", params: UpdateProcedure }
-	| { type: "RenameProcedure", params: RenameProcedure }
-	| { type: "CreateAction", params: CreateAction }
-	| { type: "CopyAction", params: CopyAction }
-	| { type: "DeleteAction", params: DeleteAction }
-	| { type: "UpdateAction", params: UpdateAction }
-	| { type: "RenameAction", params: RenameAction }
-	| { type: "CreateResourceSync", params: CreateResourceSync }
-	| { type: "CopyResourceSync", params: CopyResourceSync }
-	| { type: "DeleteResourceSync", params: DeleteResourceSync }
-	| { type: "UpdateResourceSync", params: UpdateResourceSync }
-	| { type: "RenameResourceSync", params: RenameResourceSync }
-	| { type: "WriteSyncFileContents", params: WriteSyncFileContents }
-	| { type: "CommitSync", params: CommitSync }
-	| { type: "RefreshResourceSyncPending", params: RefreshResourceSyncPending }
 	| { type: "CreateBuilder", params: CreateBuilder }
 	| { type: "CopyBuilder", params: CopyBuilder }
 	| { type: "DeleteBuilder", params: DeleteBuilder }

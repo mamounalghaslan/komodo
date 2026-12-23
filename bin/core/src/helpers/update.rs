@@ -521,8 +521,8 @@ impl UpdateListFields {
 
 /// What the lookups of a resource's latest runs read of an Update
 /// (the resource states, last run times, cancels): how and when the
-/// run went. Not its logs, which hold the run's output (a build's or
-/// an Action script's, up to [MAX_UPDATE_BYTES]), nor its tomls.
+/// run went. Not its logs, which hold the run's output (a build's,
+/// up to [MAX_UPDATE_BYTES]), nor its tomls.
 #[derive(Debug, Clone, Default, Deserialize)]
 pub struct UpdateRun {
   #[serde(

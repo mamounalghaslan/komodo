@@ -11,11 +11,10 @@ use database::mungos::{
 use komodo_client::{
   api::write::{CreateTag, DeleteTag, RenameTag, UpdateTagColor},
   entities::{
-    action::Action, alerter::Alerter, build::Build, builder::Builder,
+    alerter::Alerter, build::Build, builder::Builder,
     deployment::Deployment, onboarding_key::OnboardingKey,
-    permission::PermissionLevel, procedure::Procedure, repo::Repo,
-    server::Server, stack::Stack, swarm::Swarm, sync::ResourceSync,
-    tag::Tag, user::User,
+    permission::PermissionLevel, repo::Repo, server::Server,
+    stack::Stack, swarm::Swarm, tag::Tag, user::User,
   },
 };
 use mogh_error::AddStatusCodeError;
@@ -155,9 +154,6 @@ impl Resolve<WriteArgs> for DeleteTag {
       resource::remove_tag_from_all::<Deployment>(&tag.id),
       resource::remove_tag_from_all::<Build>(&tag.id),
       resource::remove_tag_from_all::<Repo>(&tag.id),
-      resource::remove_tag_from_all::<Procedure>(&tag.id),
-      resource::remove_tag_from_all::<Action>(&tag.id),
-      resource::remove_tag_from_all::<ResourceSync>(&tag.id),
       resource::remove_tag_from_all::<Builder>(&tag.id),
       resource::remove_tag_from_all::<Alerter>(&tag.id),
       remove_tag_from_onboarding_keys(
@@ -239,7 +235,7 @@ fn onboarding_key_tag_removal(
 /// A non admin owner may rename or delete a tag only when they can
 /// write every resource it's on. Otherwise renaming or deleting it
 /// changes resources they can't write, and what matches on the tag
-/// (Alerter filters, Resource Sync `match_tags`) stops matching.
+/// (Alerter filters) stops matching.
 async fn check_tag_use(tag: &Tag, user: &User) -> anyhow::Result<()> {
   if user.admin {
     return Ok(());
@@ -252,14 +248,11 @@ async fn check_tag_use(tag: &Tag, user: &User) -> anyhow::Result<()> {
     tagged_beyond_write::<Deployment>(id, user),
     tagged_beyond_write::<Build>(id, user),
     tagged_beyond_write::<Repo>(id, user),
-    tagged_beyond_write::<Procedure>(id, user),
-    tagged_beyond_write::<Action>(id, user),
-    tagged_beyond_write::<ResourceSync>(id, user),
     tagged_beyond_write::<Builder>(id, user),
     tagged_beyond_write::<Alerter>(id, user),
   )?;
-  let (a, b, c, d, e, f, g, h, i, j, k) = beyond_write;
-  tag_use_allowed([a, b, c, d, e, f, g, h, i, j, k])
+  let (a, b, c, d, e, f, g, h) = beyond_write;
+  tag_use_allowed([a, b, c, d, e, f, g, h])
 }
 
 /// The rule of [check_tag_use] for a non admin owner, given for each

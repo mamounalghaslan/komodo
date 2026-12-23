@@ -24,21 +24,13 @@ cd ../../../docsite && npm install --prefer-online && \
 cd ../ui && npm install --prefer-online
 """
 
-[gen-resource-schema]
-alias = "grs"
-description = "generates JSON schema for the resource toml files (/schema/resources.json)"
-cmd = """
-cargo xtask generate resource-schema --pretty --file=./ui/public/schema/resources.json
-"""
-
 [gen-client]
 alias = "gc"
-description = "generates typescript types, builds the ts client and bundles it into ui/public/client"
+description = "generates typescript types and builds the ts client"
 after = "npm-install"
 cmd = """
 node ./client/core/ts/generate_types.mjs && \
-cd ./client/core/ts && npm run build && \
-cd ../../../ui && node fix_public_client.mjs"""
+cd ./client/core/ts && npm run build"""
 
 [link-client]
 description = "installs the ui, symlinking the local ts client (file:../client/core/ts)"

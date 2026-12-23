@@ -5,7 +5,6 @@ use typeshare::typeshare;
 #[cfg(feature = "utoipa")]
 pub mod openapi;
 
-mod action;
 mod alert;
 mod alerter;
 mod build;
@@ -15,24 +14,19 @@ mod disk;
 mod docker;
 mod onboarding_key;
 mod permission;
-mod procedure;
 mod provider;
 mod repo;
-mod schedule;
 mod server;
 mod settings;
 mod stack;
 mod swarm;
-mod sync;
 mod tag;
 mod terminal;
-mod toml;
 mod update;
 mod user;
 mod user_group;
 mod variable;
 
-pub use action::*;
 pub use alert::*;
 pub use alerter::*;
 pub use build::*;
@@ -42,18 +36,14 @@ pub use disk::*;
 pub use docker::*;
 pub use onboarding_key::*;
 pub use permission::*;
-pub use procedure::*;
 pub use provider::*;
 pub use repo::*;
-pub use schedule::*;
 pub use server::*;
 pub use settings::*;
 pub use stack::*;
 pub use swarm::*;
-pub use sync::*;
 pub use tag::*;
 pub use terminal::*;
-pub use toml::*;
 pub use update::*;
 pub use user::*;
 pub use user_group::*;
@@ -61,11 +51,9 @@ pub use variable::*;
 
 use crate::entities::{
   ResourceTarget, Timelength, U64,
-  action::ActionListItem,
   build::BuildListItem,
   config::{GitProvider, ImageRegistry},
   deployment::DeploymentListItem,
-  procedure::ProcedureListItem,
   repo::RepoListItem,
   stack::StackListItem,
   update::UpdateListItem,
@@ -151,8 +139,6 @@ pub struct GetCoreInfoResponse {
   pub disable_confirm_dialog: bool,
   /// Whether to disable websocket automatic reconnect.
   pub disable_websocket_reconnect: bool,
-  /// Whether to enable fancy toml highlighting.
-  pub enable_fancy_toml: bool,
   /// TZ identifier Core is using, if manually set.
   pub timezone: String,
   /// Public key for Core / Periphery authentication, followed by a
@@ -192,7 +178,7 @@ pub fn list_git_providers_from_config() {}
 ///   - providers on the optional Server or Builder (none from a Server
 ///     which can't be reached now: the rest is still listed)
 ///   - the stored accounts (Settings > Providers, `ListGitProviderAccounts`)
-///   - providers configured on builds, repos, syncs
+///   - providers configured on builds, repos
 #[typeshare]
 #[derive(Serialize, Deserialize, Debug, Clone, Resolve)]
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
@@ -312,8 +298,6 @@ pub fn list_active_resources() {}
 ///   - Deployments: `Deploying`, `Restarting`, `Removing`
 ///   - Builds: `Building`
 ///   - Repos: `Cloning`, `Pulling`, `Building`
-///   - Procedures: `Running`
-///   - Actions: `Running`
 ///   - In progress `GlobalAutoUpdate` updates (admins only)
 #[typeshare]
 #[derive(Serialize, Deserialize, Debug, Clone, Default, Resolve)]
@@ -352,18 +336,6 @@ pub struct ListActiveResourcesResponse {
     schema(value_type = Vec<crate::entities::repo::RepoListItemSchema>)
   )]
   pub repos: Vec<RepoListItem>,
-  /// Procedures which are `Running`.
-  #[cfg_attr(
-    feature = "utoipa",
-    schema(value_type = Vec<crate::entities::procedure::ProcedureListItemSchema>)
-  )]
-  pub procedures: Vec<ProcedureListItem>,
-  /// Actions which are `Running`.
-  #[cfg_attr(
-    feature = "utoipa",
-    schema(value_type = Vec<crate::entities::action::ActionListItemSchema>)
-  )]
-  pub actions: Vec<ActionListItem>,
   /// `GlobalAutoUpdate` updates which are `InProgress`.
   /// Only populated for admins.
   pub global_auto_updates: Vec<UpdateListItem>,

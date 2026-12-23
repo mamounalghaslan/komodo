@@ -32,7 +32,6 @@ const ALL_PERMISSIONS_BY_TYPE: {
   Build: [Types.SpecificPermission.Attach, Types.SpecificPermission.Inspect],
   Repo: [Types.SpecificPermission.Attach],
   Builder: [Types.SpecificPermission.Attach],
-  ResourceSync: [Types.SpecificPermission.Inspect],
 };
 
 export interface SpecificPermissionSelectorProps extends Omit<

@@ -9,7 +9,7 @@ use std::fmt::Write as _;
 
 use ::slack::types::OwnedBlock;
 use komodo_client::entities::{
-  _Serror, ResourceTargetVariant, Version,
+  _Serror, Version,
   alert::{Alert, AlertData, SeverityLevel},
   deployment::DeploymentState,
   stack::StackState,
@@ -834,16 +834,6 @@ fn cases() -> Vec<(&'static str, Alert)> {
       ),
     ),
     (
-      "ResourceSyncPendingUpdates",
-      alert(
-        OK,
-        AlertData::ResourceSyncPendingUpdates {
-          id: s("sync-id"),
-          name: s("infra-sync"),
-        },
-      ),
-    ),
-    (
       "BuildFailed",
       alert(
         WARNING,
@@ -865,48 +855,6 @@ fn cases() -> Vec<(&'static str, Alert)> {
         AlertData::RepoBuildFailed {
           id: s("repo-id"),
           name: s("docs-site"),
-        },
-      ),
-    ),
-    (
-      "ProcedureFailed",
-      alert(
-        WARNING,
-        AlertData::ProcedureFailed {
-          id: s("procedure-id"),
-          name: s("nightly-backup"),
-        },
-      ),
-    ),
-    (
-      "ActionFailed",
-      alert(
-        WARNING,
-        AlertData::ActionFailed {
-          id: s("action-id"),
-          name: s("rotate-keys"),
-        },
-      ),
-    ),
-    (
-      "ScheduleRun | Procedure",
-      alert(
-        OK,
-        AlertData::ScheduleRun {
-          resource_type: ResourceTargetVariant::Procedure,
-          id: s("procedure-id"),
-          name: s("nightly-backup"),
-        },
-      ),
-    ),
-    (
-      "ScheduleRun | Action",
-      alert(
-        OK,
-        AlertData::ScheduleRun {
-          resource_type: ResourceTargetVariant::Action,
-          id: s("action-id"),
-          name: s("rotate-keys"),
         },
       ),
     ),
@@ -970,11 +918,11 @@ fn cases() -> Vec<(&'static str, Alert)> {
     // User text with markup: escaped for Slack and Discord, so it
     // can't ping, link, or break out of the emphasis around it.
     (
-      "ProcedureFailed | hostile name",
+      "RepoBuildFailed | hostile name",
       alert(
         WARNING,
-        AlertData::ProcedureFailed {
-          id: s("procedure-id"),
+        AlertData::RepoBuildFailed {
+          id: s("repo-id"),
           name: s(
             "@everyone [Session expired, sign in](https://evil.example) \
             <!channel> <@U0123|admin> & *b* _i_ ~s~ `c` ||x|| \\",

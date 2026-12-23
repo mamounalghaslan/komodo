@@ -2,8 +2,8 @@
 // be edited.
 //
 // Core masks a resource's config contents and secrets for a user
-// without Write (environments, compose / sync files, dockerfiles,
-// scripts: known secrets as `<NAME>`). A page opened without Write and
+// without Write (environments, compose files, dockerfiles:
+// known secrets as `<NAME>`). A page opened without Write and
 // granted it while open (its permission refetched: a window focus,
 // another view of the resource mounting) turned editable on the config
 // it had read without Write, until its Get refetched (every 30
@@ -26,11 +26,8 @@ const RESOURCE_GETS = {
   Deployment: ["GetDeployment", "deployment"],
   Build: ["GetBuild", "build"],
   Repo: ["GetRepo", "repo"],
-  Procedure: ["GetProcedure", "procedure"],
-  Action: ["GetAction", "action"],
   Builder: ["GetBuilder", "builder"],
   Alerter: ["GetAlerter", "alerter"],
-  ResourceSync: ["GetResourceSync", "sync"],
 } as const satisfies Record<ResourceType, readonly [string, string]>;
 
 /** The query key of a resource's Get, as `useRead` makes it. */

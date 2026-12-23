@@ -1,8 +1,6 @@
 import {
-  actionStateIntention,
   buildStateIntention,
   deploymentStateIntention,
-  procedureStateIntention,
   repoStateIntention,
   stackStateIntention,
 } from "@/lib/color";
@@ -27,8 +25,6 @@ export default function DashboardActiveResources() {
   const deployments = active?.deployments ?? [];
   const builds = active?.builds ?? [];
   const repos = active?.repos ?? [];
-  const procedures = active?.procedures ?? [];
-  const actions = active?.actions ?? [];
   const globalAutoUpdates = active?.global_auto_updates ?? [];
 
   const resources: {
@@ -86,35 +82,12 @@ export default function DashboardActiveResources() {
         />
       ),
     })),
-    ...procedures.map((procedure) => ({
-      type: "Procedure" as Types.ResourceTarget["type"],
-      id: procedure.id,
-      state: (
-        <StatusBadge
-          text={procedure.info.state}
-          intent={procedureStateIntention(procedure.info.state)}
-        />
-      ),
-    })),
-    ...actions.map((action) => ({
-      type: "Action" as Types.ResourceTarget["type"],
-      id: action.id,
-      state: (
-        <StatusBadge
-          text={action.info.state}
-          intent={actionStateIntention(action.info.state)}
-        />
-      ),
-    })),
     ...globalAutoUpdates.map((update) => ({
       type: "System" as Types.ResourceTarget["type"],
       id: update.id,
       label: "Global Auto Update",
       state: (
-        <StatusBadge
-          text={Types.ActionState.Running}
-          intent={actionStateIntention(Types.ActionState.Running)}
-        />
+        <StatusBadge text="Running" intent="Warning" />
       ),
     })),
   ];

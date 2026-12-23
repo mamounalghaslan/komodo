@@ -57,7 +57,7 @@ pub struct Update {
   /// The user id that triggered the update.
   ///
   /// Also can take these values for operations triggered automatically:
-  /// - `Procedure`: The operation was triggered as part of a procedure run
+  /// - `Procedure`: The operation was triggered as part of a procedure run (before v3)
   /// - `Github`: The operation was triggered by a github webhook
   /// - `Auto Redeploy`: The operation (always `Deploy`) was triggered by an attached build finishing.
   pub operator: String,
@@ -151,7 +151,7 @@ pub struct UpdateListItem {
   /// The user id that triggered the update.
   ///
   /// Also can take these values for operations triggered automatically:
-  /// - `Procedure`: The operation was triggered as part of a procedure run
+  /// - `Procedure`: The operation was triggered as part of a procedure run (before v3)
   /// - `Github`: The operation was triggered by a github webhook
   /// - `Auto Redeploy`: The operation (always `Deploy`) was triggered by an attached build finishing.
   pub operator: String,
@@ -178,12 +178,12 @@ pub struct UpdateListItem {
 }
 
 /// The stages of the logs which quote file contents: a Stack's
-/// resolved compose config (each deploy), a file
-/// written to a Stack's or a Sync's repo / host, a Build's dockerfile
-/// written to its repo / host. Core returns their output only to
-/// users with Write or the Inspect permission on the Update's target,
-/// as it does the files cached on the resource (the writers name
-/// their logs with these, so the list stays complete).
+/// resolved compose config (each deploy), a file written to a Stack's
+/// repo / host, a Build's dockerfile written to its repo / host. Core
+/// returns their output only to users with Write or the Inspect
+/// permission on the Update's target, as it does the files cached on
+/// the resource (the writers name their logs with these, so the list
+/// stays complete).
 pub mod file_contents_stage {
   /// The `docker compose config` output of a Stack deploy.
   pub const COMPOSE_CONFIG: &str = "Compose Config";

@@ -2,10 +2,9 @@ use anyhow::anyhow;
 use komodo_client::{
   api::write::{UpdateResourceMeta, UpdateResourceMetaResponse},
   entities::{
-    ResourceTarget, action::Action, alerter::Alerter, build::Build,
-    builder::Builder, deployment::Deployment, procedure::Procedure,
-    repo::Repo, server::Server, stack::Stack, swarm::Swarm,
-    sync::ResourceSync,
+    ResourceTarget, alerter::Alerter, build::Build, builder::Builder,
+    deployment::Deployment, repo::Repo, server::Server, stack::Stack,
+    swarm::Swarm,
   },
 };
 use mogh_error::AddStatusCodeError;
@@ -70,18 +69,6 @@ impl Resolve<WriteArgs> for UpdateResourceMeta {
       }
       ResourceTarget::Repo(id) => {
         resource::update_meta::<Repo>(&id, meta, &args.user).await?;
-      }
-      ResourceTarget::Procedure(id) => {
-        resource::update_meta::<Procedure>(&id, meta, &args.user)
-          .await?;
-      }
-      ResourceTarget::Action(id) => {
-        resource::update_meta::<Action>(&id, meta, &args.user)
-          .await?;
-      }
-      ResourceTarget::ResourceSync(id) => {
-        resource::update_meta::<ResourceSync>(&id, meta, &args.user)
-          .await?;
       }
       ResourceTarget::Builder(id) => {
         resource::update_meta::<Builder>(&id, meta, &args.user)

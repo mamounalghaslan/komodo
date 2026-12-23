@@ -1,6 +1,6 @@
 //! Variables: stored with a secret value sealed under Core's
-//! encryption key, opened for the API and the TOML exports, and
-//! gathered (with the Core config secrets) for interpolation.
+//! encryption key, opened for the API, and gathered (with the Core
+//! config secrets) for interpolation.
 
 use std::collections::HashMap;
 

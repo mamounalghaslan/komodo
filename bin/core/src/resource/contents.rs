@@ -5,45 +5,35 @@
 //! [KomodoResource::config_contents].
 //!
 //! The cached contents (a Stack's remote / deployed files, remote
-//! errors and resolved compose config, a Resource Sync's files and
-//! read errors, a Build's dockerfile (remote and built) and remote
-//! error) can hold any secret: a deployed Stack's files and
-//! resolved compose config hold its secret Variables interpolated,
-//! a sync file holds what Commit Sync exported, and anything can be
-//! written in a repo or on the host. A Resource Sync's pending view
-//! (the TOML of each resource and Variable a run would change, and
-//! the pending error) quotes the configs it changes and the sync
-//! files, and is kept with them. So, like the config secrets
-//! ([super::secrets]), they are sealed where they are written
-//! ([seal_info]) and stay sealed in every resource read from the
-//! database (and in the resource caches), until the code which
-//! needs them opens them ([open_info]): the api responses, after
-//! which they are masked or removed by permission
+//! errors and resolved compose config, a Build's dockerfile (remote
+//! and built) and remote error) can hold any secret: a deployed
+//! Stack's files and resolved compose config hold its secret Variables
+//! interpolated, and anything can be written in a repo or on the host.
+//! So, like the config secrets ([super::secrets]), they are sealed
+//! where they are written ([seal_info]) and stay sealed in every
+//! resource read from the database (and in the resource caches), until
+//! the code which needs them opens them ([open_info]): the api
+//! responses, after which they are masked or removed by permission
 //! ([crate::helpers::contents]), the deploy if changed comparisons,
-//! and the cache refreshes, which compare the fresh contents with
-//! the stored ones before writing.
+//! and the cache refreshes, which compare the fresh contents with the
+//! stored ones before writing.
 //!
 //! The config contents (a Deployment's, Stack's or Repo's
-//! `environment`, a Build's `secret_args` and UI defined
-//! `dockerfile`, a Stack's, Resource Sync's or Action's
-//! `file_contents`) are meant to hold secrets, or can. Most of Core
-//! needs them in plaintext (deploys, builds and runs, the cache
-//! refreshes, the sync diffs, exports), so unlike the config secrets
-//! they are opened in every resource the [super] module hands out
-//! ([super::get] and the lists, which also fill the resource caches;
-//! not the list item converters, which only test them for emptiness,
-//! see [KomodoResource::to_list_item]), and sealed where a config is
-//! written ([super::create],
-//! [super::update], Commit Sync). Admins and users with Write on the
-//! resource are returned them as they are, everyone else masked with
-//! the secrets Core knows, a Build's secret args withheld
+//! `environment`, a Build's `secret_args` and UI defined `dockerfile`,
+//! a Stack's `file_contents`) are meant to hold secrets, or can. Most
+//! of Core needs them in plaintext (deploys, builds and runs, the
+//! cache refreshes), so unlike the config secrets they are opened in
+//! every resource the [super] module hands out ([super::get] and the
+//! lists, which also fill the resource caches; not the list item
+//! converters, which only test them for emptiness, see
+//! [KomodoResource::to_list_item]), and sealed where a config is
+//! written ([super::create], [super::update]). Admins and users with
+//! Write on the resource are returned them as they are, everyone else
+//! masked with the secrets Core knows, a Build's secret args withheld
 //! ([mask_config], [WITHHELD_CONTENTS]): in Get<Resource>,
-//! ListFull<Resource>, copies and a Sync's pending view. A TOML
-//! export is a sync file, so there a field holding a known secret is
-//! replaced by [REDACTED] as a whole ([redact_masked_config]), which
-//! a Sync reads as "unchanged" ([super::secrets]). Code reading a
-//! collection directly (`T::coll()`) gets them as stored, so it must
-//! leave them unused, or open them ([open_config]).
+//! ListFull<Resource> and copies. Code reading a collection directly
+//! (`T::coll()`) gets them as stored, so it must leave them unused, or
+//! open them ([open_config]).
 //!
 //! A value is bound to its field and resource id, so it can't be
 //! moved between fields (eg. remote to deployed contents) or
@@ -68,8 +58,8 @@ use super::{KomodoResource, secrets::user_can_open_secrets};
 /// masked: a Build's secret args, which only the build itself uses
 /// (they are kept out of the image), and whose every line is a secret
 /// whether Core knows it or not. Wherever a config is quoted for
-/// others (the Update tomls and logs, a Resource Sync's pending view)
-/// they are redacted like the config secrets ([super::secrets]).
+/// others (the Update tomls and logs) they are redacted like the
+/// config secrets ([super::secrets]).
 pub const WITHHELD_CONTENTS: &[FieldId] =
   &[encryption::BUILD_SECRET_ARGS];
 
@@ -120,37 +110,6 @@ pub fn mask_config<T: KomodoResource>(
   }
 }
 
-/// The (opened) config contents as a TOML export gives them to a
-/// user without Write on the resource (and not an admin): a field
-/// holding a secret Core knows is replaced by [REDACTED] as a whole,
-/// like the [WITHHELD_CONTENTS], where [mask_config] would write the
-/// `<NAME>` of each secret into it. A field holding none is exported
-/// as it is, as [mask_config] leaves it.
-///
-/// An export is a sync file. A Sync (and every create and update)
-/// reads a field set to [REDACTED] as "unchanged"
-/// ([super::secrets::restore_redacted_config]), which only the whole
-/// field can say: a placeholder inside the text does not tell which
-/// value stood there once another line changes, and a `<NAME>` is
-/// text like any other, which the Sync would write into the resource
-/// (K-B-5). So an export never carries a placeholder a Sync writes
-/// back.
-pub fn redact_masked_config<T: KomodoResource>(
-  config: &mut T::Config,
-  masker: &SecretMasker,
-) {
-  for (field, value) in T::config_contents(config) {
-    if value.is_empty() {
-      continue;
-    }
-    if WITHHELD_CONTENTS.contains(&field)
-      || masker.mask(value) != *value
-    {
-      *value = REDACTED.to_string();
-    }
-  }
-}
-
 /// [mask_config] unless `plain` (admins and users with Write on the
 /// resource, see [user_can_open_secrets]). The masker is loaded on
 /// first use into `masker`, so a list loads it once, and only when a
@@ -159,37 +118,6 @@ pub async fn config_contents_for_access<T: KomodoResource>(
   config: &mut T::Config,
   plain: bool,
   masker: &mut Option<SecretMasker>,
-) -> anyhow::Result<()> {
-  config_contents_masked_with::<T>(
-    config,
-    plain,
-    masker,
-    mask_config::<T>,
-  )
-  .await
-}
-
-/// [config_contents_for_access] for a TOML export:
-/// [redact_masked_config] unless `plain`.
-pub async fn config_contents_for_export<T: KomodoResource>(
-  config: &mut T::Config,
-  plain: bool,
-  masker: &mut Option<SecretMasker>,
-) -> anyhow::Result<()> {
-  config_contents_masked_with::<T>(
-    config,
-    plain,
-    masker,
-    redact_masked_config::<T>,
-  )
-  .await
-}
-
-async fn config_contents_masked_with<T: KomodoResource>(
-  config: &mut T::Config,
-  plain: bool,
-  masker: &mut Option<SecretMasker>,
-  mask: fn(&mut T::Config, &SecretMasker),
 ) -> anyhow::Result<()> {
   if plain
     || T::config_contents(config)
@@ -202,12 +130,12 @@ async fn config_contents_masked_with<T: KomodoResource>(
     Some(masker) => masker,
     None => masker.insert(SecretMasker::load().await?),
   };
-  mask(config, masker);
+  mask_config::<T>(config, masker);
   Ok(())
 }
 
 /// The config contents of a resource read for an api response
-/// (Get<Resource>, a copy, an export): as they are for admins and
+/// (Get<Resource>, a copy): as they are for admins and
 /// users with Write on it, otherwise masked ([mask_config]).
 pub async fn config_contents_for_user<T: KomodoResource>(
   resource: &mut Resource<T::Config, T::Info>,
@@ -488,13 +416,12 @@ pub fn open_config_list<T: KomodoResource>(
 }
 
 /// Refuses a config (opened by [open_config]) with a value which
-/// failed to decrypt, naming the field. For the executions which
-/// use the contents (deploys, builds, repo clones, Action runs,
-/// syncs): [open_config] leaves such a value as stored, which they
-/// would otherwise take as the environment, compose file, secret
-/// args, dockerfile, script or sync file, failing far from the cause
-/// (eg. a compose or script syntax error), or silently without the
-/// variables. The value can't take the encrypted form any other
+/// failed to decrypt, naming the field. For the executions which use
+/// the contents (deploys, builds, repo clones): [open_config] leaves
+/// such a value as stored, which they would otherwise take as the
+/// environment, compose file, secret args or dockerfile, failing far
+/// from the cause (eg. a compose syntax error), or silently without
+/// the variables. The value can't take the encrypted form any other
 /// way: a new value in that form is refused ([seal_config]).
 pub fn ensure_opened<T: KomodoResource>(
   config: &mut T::Config,
@@ -545,13 +472,11 @@ fn open_all(id: &str, values: Vec<(FieldId, &mut String)>) {
 mod tests {
   use database::encryption::{Classified, classify};
   use komodo_client::entities::{
-    FileContents, ResourceTarget,
-    action::{Action, ActionConfig, PartialActionConfig},
+    FileContents,
     alerter::Alerter,
     build::{Build, BuildConfig, BuildInfo, PartialBuildConfig},
     builder::Builder,
     deployment::{Deployment, DeploymentConfig},
-    procedure::Procedure,
     repo::{PartialRepoConfig, Repo, RepoConfig},
     server::Server,
     stack::{
@@ -559,11 +484,6 @@ mod tests {
       StackRemoteFileContents,
     },
     swarm::Swarm,
-    sync::{
-      DiffData, PartialResourceSyncConfig, ResourceDiff,
-      ResourceSync, ResourceSyncConfig, ResourceSyncInfo,
-      SyncFileContents,
-    },
   };
 
   use super::*;
@@ -642,43 +562,6 @@ mod tests {
     }
   }
 
-  fn sync_info() -> ResourceSyncInfo {
-    let sync_file = |path: &str, contents: &str| SyncFileContents {
-      resource_path: String::from("/"),
-      path: path.to_string(),
-      contents: contents.to_string(),
-    };
-    ResourceSyncInfo {
-      remote_contents: vec![
-        sync_file("resources.toml", "[[variable]]"),
-        sync_file("more.toml", "[[stack]]"),
-      ],
-      remote_errors: vec![sync_file("bad.toml", "parse error")],
-      resource_updates: vec![
-        ResourceDiff {
-          target: ResourceTarget::Deployment(String::new()),
-          data: DiffData::Create {
-            name: String::from("api"),
-            proposed: String::from("environment = \"DB=hunter2\""),
-          },
-        },
-        ResourceDiff {
-          target: ResourceTarget::Stack(String::from(OTHER_ID)),
-          data: DiffData::Update {
-            proposed: String::from("file_contents = \"new\""),
-            current: String::from("file_contents = \"old\""),
-          },
-        },
-      ],
-      variable_updates: vec![DiffData::Delete {
-        current: String::from("value = \"plain\""),
-      }],
-      pending_error: Some(String::from("pending")),
-      pending_hash: Some(String::from("abc1234")),
-      ..Default::default()
-    }
-  }
-
   fn build_info() -> BuildInfo {
     BuildInfo {
       built_contents: Some(String::from("FROM a")),
@@ -730,22 +613,6 @@ mod tests {
     }
   }
 
-  fn sync_config() -> ResourceSyncConfig {
-    ResourceSyncConfig {
-      file_contents: String::from(
-        "[[variable]]\nname = \"VAR\"\nvalue = \"hunter2\"\n",
-      ),
-      ..Default::default()
-    }
-  }
-
-  fn action_config() -> ActionConfig {
-    ActionConfig {
-      file_contents: String::from("const token = \"[[TOKEN]]\";\n"),
-      ..Default::default()
-    }
-  }
-
   #[test]
   fn seal_open_round_trip_per_info() {
     encryption::init_test_keys();
@@ -781,7 +648,6 @@ mod tests {
     }
 
     round_trip::<Stack>(stack_info());
-    round_trip::<ResourceSync>(sync_info());
     round_trip::<Build>(build_info());
   }
 
@@ -838,7 +704,6 @@ mod tests {
 
     for text in &fetched {
       check::<Stack>(&stack_info(), text, current);
-      check::<ResourceSync>(&sync_info(), text, current);
       check::<Build>(&build_info(), text, current);
     }
 
@@ -932,8 +797,6 @@ mod tests {
     round_trip::<Stack>(stack_config());
     round_trip::<Repo>(repo_config());
     round_trip::<Build>(build_config());
-    round_trip::<ResourceSync>(sync_config());
-    round_trip::<Action>(action_config());
 
     // Lists open each resource.
     let mut stacks = vec![
@@ -991,9 +854,6 @@ mod tests {
     check::<Stack>(stack_config()).await;
     check::<Repo>(repo_config()).await;
     check::<Build>(build_config()).await;
-    check::<ResourceSync>(sync_config()).await;
-    // The Action list item reads nothing of the config (and its last
-    // run time from the database, which this test has none of).
   }
 
   /// An execution refuses a config whose contents failed to open,
@@ -1027,8 +887,6 @@ mod tests {
     check::<Stack>(stack_config());
     check::<Repo>(repo_config());
     check::<Build>(build_config());
-    check::<ResourceSync>(sync_config());
-    check::<Action>(action_config());
 
     // Only the compose file failed: it is the one named.
     let mut stack = stack_config();
@@ -1456,113 +1314,6 @@ mod tests {
     check::<Stack>(stack_config()).await;
     check::<Repo>(repo_config()).await;
     check::<Build>(build_config()).await;
-    check::<ResourceSync>(sync_config()).await;
-    check::<Action>(action_config()).await;
-  }
-
-  /// K-B-5: what a TOML export gives of the config contents of each
-  /// resource type which has them. With Write (or as admin): as they
-  /// are. Without: a field holding a known secret is [REDACTED] as a
-  /// whole, exactly where [mask_config] writes a `<NAME>` into it; a
-  /// field holding none (a reference, the placeholder of a secret) is
-  /// as it is; a Build's secret args are withheld either way. So no
-  /// `<NAME>` reaches a sync file, where a Sync would write it into
-  /// the resource.
-  #[tokio::test]
-  async fn export_redacts_a_content_holding_a_known_secret() {
-    async fn check<T: KomodoResource>(config: T::Config) {
-      let fields = config_fields_of::<T>(&config);
-      assert!(!fields.is_empty());
-      // The fixture, every field holding the secret, and none.
-      let mut holding = config.clone();
-      for (_, value) in T::config_contents(&mut holding) {
-        *value = format!("{value}TOKEN=hunter2\n");
-      }
-      let mut holding_none = config.clone();
-      for (_, value) in T::config_contents(&mut holding_none) {
-        *value =
-          String::from("REF=[[DB_PASSWORD]]\nSHOWN=<DB_PASSWORD>\n");
-      }
-      let mut redacted_fields = 0;
-      let mut plain_fields = 0;
-      for config in [config, holding, holding_none] {
-        let plain = config_values::<T>(&config);
-
-        let mut returned = config.clone();
-        config_contents_for_export::<T>(
-          &mut returned,
-          true,
-          &mut Some(known_masker()),
-        )
-        .await
-        .unwrap();
-        assert_eq!(config_values::<T>(&returned), plain);
-
-        let mut returned = config.clone();
-        config_contents_for_export::<T>(
-          &mut returned,
-          false,
-          &mut Some(known_masker()),
-        )
-        .await
-        .unwrap();
-        let mut viewed = config.clone();
-        mask_config::<T>(&mut viewed, &known_masker());
-        for (((field, value), plain), viewed) in fields
-          .iter()
-          .zip(config_values::<T>(&returned))
-          .zip(&plain)
-          .zip(config_values::<T>(&viewed))
-        {
-          let hidden = WITHHELD_CONTENTS.contains(field)
-            || plain.contains("hunter2");
-          // Redacted exactly where the view is masked or withheld.
-          assert_eq!(hidden, viewed != *plain, "{field}");
-          if hidden {
-            assert_eq!(value, REDACTED, "{field}");
-            redacted_fields += 1;
-          } else {
-            assert_eq!(value, *plain, "{field}");
-            plain_fields += 1;
-          }
-        }
-      }
-      // Both outcomes were seen for the type, but for a type whose
-      // every content is withheld.
-      assert!(redacted_fields > 0);
-      assert!(
-        plain_fields > 0
-          || fields.iter().all(|f| WITHHELD_CONTENTS.contains(f))
-      );
-      // Empty contents stay empty, and need no masker.
-      let mut empty = T::Config::default();
-      config_contents_for_export::<T>(&mut empty, false, &mut None)
-        .await
-        .unwrap();
-      assert!(
-        config_values::<T>(&empty).iter().all(String::is_empty)
-      );
-    }
-
-    check::<Deployment>(deployment_config()).await;
-    check::<Stack>(stack_config()).await;
-    check::<Repo>(repo_config()).await;
-    check::<Build>(build_config()).await;
-    check::<ResourceSync>(sync_config()).await;
-    check::<Action>(action_config()).await;
-
-    // A Stack: the environment holds the secret, the compose file
-    // none. No secret known: all as they are.
-    let mut stack = stack_config();
-    redact_masked_config::<Stack>(&mut stack, &known_masker());
-    assert_eq!(stack.environment, REDACTED);
-    assert_eq!(stack.file_contents, stack_config().file_contents);
-    let mut stack = stack_config();
-    redact_masked_config::<Stack>(
-      &mut stack,
-      &SecretMasker::new(&Default::default()),
-    );
-    assert_eq!(stack.environment, stack_config().environment);
   }
 
   /// Only a Build's secret args are withheld, and they are config
@@ -1641,20 +1392,6 @@ mod tests {
       }),
       vec![encryption::REPO_ENVIRONMENT]
     );
-    assert_eq!(
-      partial_fields_of::<ResourceSync>(&PartialResourceSyncConfig {
-        file_contents: Some(String::new()),
-        ..Default::default()
-      }),
-      vec![encryption::RESOURCE_SYNC_FILE_CONTENTS]
-    );
-    assert_eq!(
-      partial_fields_of::<Action>(&PartialActionConfig {
-        file_contents: Some(String::new()),
-        ..Default::default()
-      }),
-      vec![encryption::ACTION_FILE_CONTENTS]
-    );
   }
 
   #[test]
@@ -1700,22 +1437,6 @@ mod tests {
     assert_eq!(files[1].path, ".env");
     let remote = info.remote_contents.unwrap();
     assert_eq!(remote[0].path, "compose.yaml");
-    let mut sync = sync_info();
-    seal_info::<ResourceSync>(ID, &mut sync).unwrap();
-    assert_eq!(sync.pending_hash.as_deref(), Some("abc1234"));
-    assert_eq!(sync.remote_contents[0].path, "resources.toml");
-    assert_eq!(sync.remote_contents[0].resource_path, "/");
-    // Of the pending view, only the texts.
-    assert_eq!(
-      sync.resource_updates[1].target,
-      ResourceTarget::Stack(String::from(OTHER_ID))
-    );
-    let DiffData::Create { name, .. } =
-      &sync.resource_updates[0].data
-    else {
-      panic!("not a create")
-    };
-    assert_eq!(name, "api");
     let mut build = build_info();
     seal_info::<Build>(ID, &mut build).unwrap();
     assert_eq!(build.remote_path.as_deref(), Some("Dockerfile"));
@@ -1738,7 +1459,6 @@ mod tests {
     let mut accessed = Vec::new();
     for (fields, entity) in [
       (fields_of::<Stack>(&stack_info()), "Stack"),
-      (fields_of::<ResourceSync>(&sync_info()), "ResourceSync"),
       (fields_of::<Build>(&build_info()), "Build"),
       (
         config_fields_of::<Deployment>(&Default::default()),
@@ -1747,11 +1467,6 @@ mod tests {
       (config_fields_of::<Stack>(&Default::default()), "Stack"),
       (config_fields_of::<Repo>(&Default::default()), "Repo"),
       (config_fields_of::<Build>(&Default::default()), "Build"),
-      (
-        config_fields_of::<ResourceSync>(&Default::default()),
-        "ResourceSync",
-      ),
-      (config_fields_of::<Action>(&Default::default()), "Action"),
     ] {
       assert!(fields.iter().all(|field| field.entity == entity));
       // An info accessor yields a field once per file.
@@ -1775,7 +1490,6 @@ mod tests {
     // The other resource types cache no contents.
     assert!(fields_of::<Deployment>(&Default::default()).is_empty());
     assert!(fields_of::<Repo>(&Default::default()).is_empty());
-    assert!(fields_of::<Action>(&Default::default()).is_empty());
     assert!(fields_of::<Server>(&Default::default()).is_empty());
     // And these have no config contents.
     assert!(
@@ -1789,9 +1503,6 @@ mod tests {
     );
     assert!(
       config_fields_of::<Alerter>(&Default::default()).is_empty()
-    );
-    assert!(
-      config_fields_of::<Procedure>(&Default::default()).is_empty()
     );
   }
 }

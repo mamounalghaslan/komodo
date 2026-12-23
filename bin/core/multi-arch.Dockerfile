@@ -28,17 +28,9 @@ COPY --from=x86_64 /core /app/core/linux/amd64
 COPY --from=aarch64 /core /app/core/linux/arm64
 RUN mv /app/core/${TARGETPLATFORM} /usr/local/bin/core && rm -r /app/core
 
-# Copy default config / static ui / deno binary
+# Copy default config / static ui
 COPY ./config/core.config.toml /config/.default.config.toml
 COPY --from=ui /ui /app/ui
-# Actions run on this Deno. Pinned, so a Deno release doesn't change it in a Komodo patch build.
-COPY --from=denoland/deno:bin-2.9.8 /deno /usr/local/bin/deno
-
-# Set $DENO_DIR and preload external Deno deps
-ENV DENO_DIR=/action-cache/deno
-RUN mkdir /action-cache && \
-  cd /action-cache && \
-  deno install jsr:@std/yaml jsr:@std/toml
 
 COPY ./bin/entrypoint.sh /usr/local/bin/entrypoint.sh
 COPY ./bin/core/healthcheck.sh /usr/local/bin/healthcheck.sh

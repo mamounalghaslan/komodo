@@ -16,7 +16,6 @@ import DeleteVariable from "./delete";
 import { SharedTextUpdate, useSharedTextUpdateData } from "mogh_ui";
 import { CopyText } from "mogh_ui";
 import { SearchInput } from "mogh_ui";
-import ExportToml from "@/components/export-toml";
 
 /** Names which usually hold a credential, warned about when not secret. */
 const SECRET_LOOKING_NAME = /PASS|SECRET|TOKEN|KEY|CREDENTIAL/i;
@@ -63,7 +62,6 @@ export default function SettingsVariables() {
         <Group>
           <NewVariable />
           <SearchInput value={search} onSearch={setSearch} />
-          <ExportToml includeVariables />
         </Group>
 
         <DataTable

@@ -1,5 +1,4 @@
 import { Types } from "komodo_client";
-import { UsableResource } from "@/resources";
 import { isContainerUnhealthy } from "@/lib/color";
 import { fmtTimeOfDay } from "@/lib/timezone";
 
@@ -10,7 +9,8 @@ export const fmtVersion = (version: Types.Version | undefined) => {
   return `v${major}.${minor}.${patch}`;
 };
 
-export function fmtResourceType(type: UsableResource) {
+/** Also for the removed types, which history still names. */
+export function fmtResourceType(type: string) {
   if (type === "ResourceSync") {
     return "Resource Sync";
   }

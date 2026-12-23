@@ -9,9 +9,11 @@ use jiff::{Timestamp, tz::TimeZone};
 use komodo_client::{
   api::execute::{BackupCoreDatabase, RotateAllServerKeys},
   entities::{
+    Operation,
     monitor_settings::{
       JobKind, JobListItem, JobRun, JobSettings, MonitorSettings,
     },
+    update::UpdateStatus,
     user::system_user,
   },
 };
@@ -186,12 +188,15 @@ async fn run(job: JobKind) {
 /// The latest finished run of the job, however it was started.
 async fn last_run(job: JobKind) -> anyhow::Result<Option<JobRun>> {
   let operation = match job {
-    JobKind::RotateServerKeys => "RotateAllServerKeys",
-    JobKind::BackupDatabase => "BackupCoreDatabase",
+    JobKind::RotateServerKeys => Operation::RotateAllServerKeys,
+    JobKind::BackupDatabase => Operation::BackupCoreDatabase,
   };
   let update = db_client()
     .updates
-    .find_one(doc! { "operation": operation, "status": "Complete" })
+    .find_one(doc! {
+      "operation": operation.as_ref(),
+      "status": UpdateStatus::Complete.as_ref(),
+    })
     .sort(doc! { "start_ts": -1 })
     .await
     .context("Failed to query db for the last run of a job")?;
@@ -232,11 +237,7 @@ mod tests {
   use database::mungos::mongodb::bson::oid::ObjectId;
   use komodo_client::{
     api::write::{UpdateDiskLimits, UpdateJob},
-    entities::{
-      Operation,
-      update::{Update, UpdateStatus},
-      user::User,
-    },
+    entities::{update::Update, user::User},
   };
   use mogh_resolver::Resolve;
   use reqwest::StatusCode;

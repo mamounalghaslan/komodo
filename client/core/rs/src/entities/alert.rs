@@ -7,8 +7,8 @@ use typeshare::typeshare;
 use crate::entities::{I64, MongoId};
 
 use super::{
-  _Serror, ResourceTarget, ResourceTargetVariant, Version,
-  deployment::DeploymentState, stack::StackState,
+  _Serror, ResourceTarget, Version, deployment::DeploymentState,
+  stack::StackState,
 };
 
 /// Representation of an alert in the system.
@@ -72,10 +72,6 @@ pub struct Alert {
     Hash,
     utoipa::ToSchema
   ))
-)]
-#[cfg_attr(
-  feature = "schemars",
-  strum_discriminants(derive(schemars::JsonSchema))
 )]
 #[serde(tag = "type", content = "data")]
 pub enum AlertData {
@@ -351,14 +347,6 @@ pub enum AlertData {
     message: String,
   },
 
-  /// A resource sync has pending updates
-  ResourceSyncPendingUpdates {
-    /// The id of the resource sync
-    id: String,
-    /// The name of the resource sync
-    name: String,
-  },
-
   /// A build has failed
   BuildFailed {
     /// The id of the build
@@ -377,32 +365,6 @@ pub enum AlertData {
     name: String,
   },
 
-  /// A procedure has failed
-  ProcedureFailed {
-    /// The id of the procedure
-    id: String,
-    /// The name of the procedure
-    name: String,
-  },
-
-  /// An action has failed
-  ActionFailed {
-    /// The id of the action
-    id: String,
-    /// The name of the action
-    name: String,
-  },
-
-  /// A schedule was run
-  ScheduleRun {
-    /// Procedure or Action
-    resource_type: ResourceTargetVariant,
-    /// The resource id
-    id: String,
-    /// The resource name
-    name: String,
-  },
-
   /// Custom header / body.
   /// Produced using `/execute/SendAlert`
   Custom {
@@ -417,11 +379,6 @@ pub enum AlertData {
   /// recorded. Must stay the last variant.
   #[typeshare(skip)]
   #[serde(untagged)]
-  // Not a value to write in resource TOML.
-  #[cfg_attr(
-    feature = "schemars",
-    strum_discriminants(schemars(skip))
-  )]
   Removed {
     r#type: String,
     data: serde_json::Value,
@@ -439,24 +396,6 @@ pub enum AlertData {
 pub enum ListedAlertType {
   Kind(AlertDataVariant),
   Removed(String),
-}
-
-/// Resource TOML offers the kinds there are, as before.
-#[cfg(feature = "schemars")]
-impl schemars::JsonSchema for ListedAlertType {
-  fn schema_name() -> std::borrow::Cow<'static, str> {
-    AlertDataVariant::schema_name()
-  }
-
-  fn schema_id() -> std::borrow::Cow<'static, str> {
-    AlertDataVariant::schema_id()
-  }
-
-  fn json_schema(
-    generator: &mut schemars::SchemaGenerator,
-  ) -> schemars::Schema {
-    AlertDataVariant::json_schema(generator)
-  }
 }
 
 impl From<AlertDataVariant> for ListedAlertType {
@@ -494,7 +433,6 @@ impl Default for AlertDataVariant {
   EnumString,
 )]
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
-#[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
 #[serde(rename_all = "UPPERCASE")]
 #[strum(serialize_all = "UPPERCASE")]
 pub enum SeverityLevel {

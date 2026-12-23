@@ -60,18 +60,6 @@ use crate::api::write;
     write::update_repo,
     write::rename_repo,
     write::refresh_repo_cache,
-    // procedure
-    write::create_procedure,
-    write::copy_procedure,
-    write::delete_procedure,
-    write::update_procedure,
-    write::rename_procedure,
-    // action
-    write::create_action,
-    write::copy_action,
-    write::delete_action,
-    write::update_action,
-    write::rename_action,
     // builder
     write::create_builder,
     write::copy_builder,
@@ -84,15 +72,6 @@ use crate::api::write;
     write::delete_alerter,
     write::update_alerter,
     write::rename_alerter,
-    // resource_sync
-    write::create_resource_sync,
-    write::copy_resource_sync,
-    write::delete_resource_sync,
-    write::update_resource_sync,
-    write::rename_resource_sync,
-    write::refresh_resource_sync_pending,
-    write::write_sync_file_contents,
-    write::commit_sync,
     // variable
     write::create_variable,
     write::update_variable_value,

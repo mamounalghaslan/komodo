@@ -1,13 +1,12 @@
 use std::net::IpAddr;
 
 use anyhow::anyhow;
-use komodo_client::entities::user::{User, action_user};
+use komodo_client::entities::user::User;
 use mogh_auth_server::RequestAuthentication;
 use mogh_error::{AddStatusCodeError, StatusCode};
 
 use crate::auth::{
-  ApiListener, Credential, get_credential_user, resolve_credential,
-  session,
+  Credential, get_credential_user, resolve_credential, session,
 };
 
 /// The refusal (`403`) of a disabled user's credential. It is valid,
@@ -25,12 +24,9 @@ pub fn user_not_enabled() -> mogh_error::Error {
 ///
 /// - Jwt: validated (signature, expiry, iss / aud), and its subject
 ///   must be the id of a user on the database.
-/// - Api key: on the public listener, one on the database: expiry
-///   checked, secret bcrypt verified, the api key cidr whitelist
-///   enforced against `ip`, and its owner must be the id of a user on
-///   the database. On the Action `listener`, a running Action's
-///   ([action_key][crate::auth::action_key]): the one credential
-///   accepted there, and never on the public listener.
+/// - Api key: one on the database: expiry checked, secret bcrypt
+///   verified, the api key cidr whitelist enforced against `ip`, and
+///   its owner must be the id of a user on the database.
 /// - Public key (a request signed with a signing key, its signature
 ///   verified by the auth server): a signing key on the database,
 ///   expiry checked and the key's cidr whitelist enforced against
@@ -48,10 +44,9 @@ pub fn user_not_enabled() -> mogh_error::Error {
 pub async fn authenticate_user(
   auth: RequestAuthentication,
   ip: IpAddr,
-  listener: ApiListener,
   require_user_enabled: bool,
 ) -> mogh_error::Result<User> {
-  authenticate_session(auth, ip, listener, require_user_enabled)
+  authenticate_session(auth, ip, require_user_enabled)
     .await
     .map(|(user, _)| user)
 }
@@ -68,7 +63,6 @@ pub async fn authenticate_user(
 pub async fn authenticate_session(
   auth: RequestAuthentication,
   ip: IpAddr,
-  listener: ApiListener,
   require_user_enabled: bool,
 ) -> mogh_error::Result<(User, Credential)> {
   // The signer of a signed request: its clones are one request, so
@@ -79,7 +73,7 @@ pub async fn authenticate_session(
     }
     _ => None,
   };
-  let credential = resolve_credential(auth, ip, listener).await?;
+  let credential = resolve_credential(auth, ip).await?;
   let user = match &credential {
     Credential::Session { id, session } => {
       let user = get_credential_user(id).await?;
@@ -90,8 +84,6 @@ pub async fn authenticate_session(
     | Credential::SigningKey { id, .. } => {
       get_credential_user(id).await?
     }
-    // Only resolved on the Action listener.
-    Credential::Action { .. } => action_user().to_owned(),
   };
   if !user.enabled
     && let Some(signed_by) = &signed_by

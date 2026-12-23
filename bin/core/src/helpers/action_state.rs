@@ -17,11 +17,9 @@ use anyhow::anyhow;
 use komodo_client::{
   busy::Busy,
   entities::{
-    action::ActionActionState, build::BuildActionState,
-    deployment::DeploymentActionState,
-    procedure::ProcedureActionState, repo::RepoActionState,
-    server::ServerActionState, stack::StackActionState,
-    swarm::SwarmActionState, sync::ResourceSyncActionState,
+    build::BuildActionState, deployment::DeploymentActionState,
+    repo::RepoActionState, server::ServerActionState,
+    stack::StackActionState, swarm::SwarmActionState,
   },
 };
 use mogh_cache::CloneCache;
@@ -35,11 +33,6 @@ pub struct ActionStates {
     CloneCache<String, Arc<ActionState<DeploymentActionState>>>,
   pub build: CloneCache<String, Arc<ActionState<BuildActionState>>>,
   pub repo: CloneCache<String, Arc<ActionState<RepoActionState>>>,
-  pub procedure:
-    CloneCache<String, Arc<ActionState<ProcedureActionState>>>,
-  pub action: CloneCache<String, Arc<ActionState<ActionActionState>>>,
-  pub sync:
-    CloneCache<String, Arc<ActionState<ResourceSyncActionState>>>,
 }
 
 /// Thread-safe state container for resource executions.
@@ -73,9 +66,6 @@ impl ResetStates for ServerActionState {}
 impl ResetStates for DeploymentActionState {}
 impl ResetStates for BuildActionState {}
 impl ResetStates for RepoActionState {}
-impl ResetStates for ProcedureActionState {}
-impl ResetStates for ActionActionState {}
-impl ResetStates for ResourceSyncActionState {}
 
 impl ResetStates for StackActionState {
   /// Keeps the RunStackService count, which doesn't make the Stack

@@ -179,12 +179,11 @@ pub fn open(
   })
 }
 
-/// The encrypted fields the startup sweep covers: users,
-/// variables, accounts, login providers, the supporter key, the
-/// resource config secrets, the file contents
-/// cached on resource infos, a Resource Sync's pending view, and the
-/// environments and file contents written on resource configs. Not
-/// the texts of the Updates ([UPDATE_SEALED]), sealed where they are
+/// The encrypted fields the startup sweep covers: users, variables,
+/// accounts, login providers, the supporter key, the resource config
+/// secrets, the file contents cached on resource infos, and the
+/// environments and file contents written on resource configs. Not the
+/// texts of the Updates ([UPDATE_SEALED]), sealed where they are
 /// written and brought under the current key by passes of their own
 /// ([spawn_update_pass], [rewrap_updates_after_rotation]).
 fn fields() -> Vec<SealedField> {

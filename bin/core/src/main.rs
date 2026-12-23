@@ -28,13 +28,10 @@ mod periphery;
 mod permission;
 mod recovery;
 mod resource;
-mod schedule;
 mod stack;
 mod startup;
 mod state;
 mod supporter;
-mod sync;
-mod ts_client;
 mod variables;
 
 async fn app() -> anyhow::Result<()> {
@@ -178,21 +175,12 @@ async fn app() -> anyhow::Result<()> {
     // Run after db connection.
     startup::on_startup().await;
 
-    // Before anything runs an Action (schedules, startup Actions):
-    // their scripts reach Core on this listener only.
-    api::action_listener::serve()
-      .await
-      .context("[FATAL] Failed to start the Action listener")?;
-
     // Spawn background tasks
     monitor::spawn_monitoring_loops();
     resource::spawn_resource_refresh_loop();
     resource::spawn_all_resources_cache_refresh_loop();
     resource::spawn_build_state_refresh_loop();
     resource::spawn_repo_state_refresh_loop();
-    resource::spawn_procedure_state_refresh_loop();
-    resource::spawn_action_state_refresh_loop();
-    schedule::spawn_schedule_executor();
     jobs::spawn_jobs();
     helpers::prune::spawn_prune_loop();
 
@@ -202,16 +190,6 @@ async fn app() -> anyhow::Result<()> {
   .await?;
 
   let handle = Handle::new();
-  tokio::spawn({
-    // Cannot run actions until the server is available.
-    // We can use a handle for the server, and wait until
-    // the handle is listening before running actions
-    let handle = handle.clone();
-    async move {
-      handle.listening().await;
-      startup::run_startup_actions().await;
-    }
-  });
   tokio::spawn({
     // The texts of the Updates stored in plaintext (before 2.4) or
     // still encrypted with a previous key: encrypted with the current

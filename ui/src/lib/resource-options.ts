@@ -49,8 +49,6 @@ const STATE_QUERY_TYPES = [
   "Deployment",
   "Build",
   "Repo",
-  "Procedure",
-  "Action",
 ];
 
 /** The rows a resource picker shows, at most. */

@@ -203,42 +203,11 @@ disable_confirm_dialog = false
 ## Default: false
 disable_websocket_reconnect = false
 
-## Enables the fancier TOML syntax highlighting in the UI,
-## eg. for exported TOML and Resource Sync contents.
-## Env: KOMODO_ENABLE_FANCY_TOML
-## Default: false
-enable_fancy_toml = false
-
-
-## Disable init system resource creation on fresh Komodo launch.
-## These include the 'Backup Core Database' and 'Global Auto Update' procedures.
-## Env: KOMODO_DISABLE_INIT_RESOURCES
-## Default: false
-disable_init_resources = false
-
-## Configure the directory for sync files (inside the container).
-## There shouldn't be a need to change this, just mount a volume.
-## Env: KOMODO_SYNC_DIRECTORY
-## Default: /syncs
-sync_directory = "/syncs"
-
 ## Configure the repo directory (inside the container).
 ## There shouldn't be a need to change this, just mount a volume.
 ## Env: KOMODO_REPO_DIRECTORY
 ## Default: /repo-cache
 repo_directory = "/repo-cache"
-
-## Configure the action directory (inside the container).
-## There shouldn't be a need to change this, or even mount a volume.
-## Env: KOMODO_ACTION_DIRECTORY
-## Default: /action-cache
-action_directory = "/action-cache"
-
-## The address of Komodo Core's Action listener.
-## Core refuses to start with an address which isn't loopback.
-## Env: KOMODO_ACTION_LISTEN_ADDRESS
-## Default: 127.0.0.1:0
-action_listen_address = "127.0.0.1:0"
 
 ## The directory of the built UI which Core serves (inside the container).
 ## There shouldn't be a need to change this.
@@ -293,8 +262,7 @@ local_auth = false
 min_password_length = 8
 
 ## Initialize the first admin user when starting up Komodo for the first time.
-## Needs `local_auth = true`. Without it, the user isn't created (Core logs an error),
-## and neither are the default Procedures (see `disable_init_resources`).
+## Needs `local_auth = true`. Without it, the user isn't created (Core logs an error).
 ## Env: KOMODO_INIT_ADMIN_USERNAME or KOMODO_INIT_ADMIN_USERNAME_FILE
 ## Default: None
 # init_admin_username = "admin"
@@ -996,7 +964,7 @@ keep_updates_for_days = 0
 # BACKUPS #
 ###########
 
-## The folder the 'Backup Core Database' procedure writes the database
+## The folder the daily backup job writes the database
 ## backups to (inside the container), one dated folder per backup,
 ## and `Stats.gz` beside them. Mount a volume here.
 ## Env: KOMODO_BACKUPS_FOLDER (or the older KOMODO_CLI_BACKUPS_FOLDER)

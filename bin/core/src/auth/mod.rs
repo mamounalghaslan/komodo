@@ -60,14 +60,12 @@ mod user;
 mod workload;
 
 pub mod accounts;
-pub mod action_key;
 pub mod audit;
 pub mod middleware;
 pub mod session;
 pub mod signing_key;
 pub mod workload_access;
 
-pub use action_key::ApiListener;
 pub use login_provider::check_static_provider_urls;
 pub use user::AuthUser;
 
@@ -257,21 +255,15 @@ pub enum Credential {
     post_quantum: Option<String>,
     ip: IpAddr,
   },
-  /// A running Action ([action_key]) by its `key`, which
-  /// authenticates as the built in Action user, never loaded from the
-  /// database. Only accepted on the Action listener
-  /// ([ApiListener::Action]).
-  Action { key: String },
 }
 
 impl Credential {
-  /// The id of the database user, `None` for the Action user.
-  pub fn user_id(&self) -> Option<&str> {
+  /// The id of the database user.
+  pub fn user_id(&self) -> &str {
     match self {
       Credential::Session { id, .. }
       | Credential::ApiKey { id, .. }
-      | Credential::SigningKey { id, .. } => Some(id),
-      Credential::Action { .. } => None,
+      | Credential::SigningKey { id, .. } => id,
     }
   }
 }
@@ -281,13 +273,12 @@ impl Credential {
 /// user it names ([session::check], the user checks). Refused once a
 /// login token expired (its `exp`), an api key or signing key was
 /// disabled, deleted or expired, or its cidr whitelist no longer
-/// accepts the ip the connection came from ([api_key::usable]), a
+/// accepts the ip the connection came from ([api_key::usable]), or a
 /// signing key's enrollment no longer takes the signature the
-/// connection was opened with ([signing_key::usable]), or an
-/// Action's run ended (its credential dropped): an attacker holding a
-/// leaked one keeps no open shell or update stream after the owner
-/// disables or deletes the key, or narrows its whitelist to hold it
-/// to other source ips. A deleted key costs one indexed query.
+/// connection was opened with ([signing_key::usable]): an attacker
+/// holding a leaked one keeps no open shell or update stream after the
+/// owner disables or deletes the key, or narrows its whitelist to hold
+/// it to other source ips. A deleted key costs one indexed query.
 pub async fn check_credential(
   credential: &Credential,
 ) -> anyhow::Result<()> {
@@ -331,11 +322,6 @@ pub async fn check_credential(
         ));
       }
     }
-    Credential::Action { key } => {
-      if !action_key::is_running(key) {
-        return Err(anyhow!("The Action run has ended"));
-      }
-    }
   }
   Ok(())
 }
@@ -349,8 +335,6 @@ fn unix_seconds() -> u64 {
 
 /// Authenticates the request credentials, without loading the user.
 ///
-/// On the public listener ([ApiListener::Public]):
-///
 /// - Jwt: validated (signature, expiry, iss / aud). An authentic
 ///   token which only expired is refused uncounted (the auth server's
 ///   jwt provider).
@@ -361,9 +345,7 @@ fn unix_seconds() -> u64 {
 ///   uncounted whatever the secret: it costs no bcrypt, and its owner
 ///   turned it off rather than someone guessing), then the secret
 ///   bcrypt verified, and the api key cidr whitelist enforced against
-///   `ip`. A running Action's key is
-///   refused up front, with the `401` of any key which doesn't
-///   authenticate.
+///   `ip`.
 /// - Public key (a request signed with a signing key, whose
 ///   signature the auth server verified with it): a signing key on
 ///   the database ([KomodoAuthImpl::find_signing_key]), which the
@@ -385,18 +367,10 @@ fn unix_seconds() -> u64 {
 ///
 /// A jwt or database key must name the id of a user on the
 /// database ([is_credential_user_id]), never a built in admin user.
-///
-/// On the Action listener ([ApiListener::Action]) only a running
-/// Action's api key ([action_key]) authenticates, see
-/// [resolve_action_credential].
 pub async fn resolve_credential(
   auth: RequestAuthentication,
   ip: IpAddr,
-  listener: ApiListener,
 ) -> mogh_error::Result<Credential> {
-  if listener == ApiListener::Action {
-    return resolve_action_credential(auth);
-  }
   let credential = match auth {
     RequestAuthentication::Jwt(jwt) => {
       let claims = KomodoAuthImpl
@@ -411,14 +385,6 @@ pub async fn resolve_credential(
       }
     }
     RequestAuthentication::ApiKey { key, secret } => {
-      // Never accepted on this listener, so never looked up on the
-      // database either.
-      if action_key::is_running(&key) {
-        return Err(
-          anyhow!("Invalid user credentials")
-            .status_code(StatusCode::UNAUTHORIZED),
-        );
-      }
       let auth = RequestAuthentication::ApiKey {
         key: key.clone(),
         secret,
@@ -439,35 +405,8 @@ pub async fn resolve_credential(
   };
   // Whichever credential named it, the user id must be one of a
   // user on the database, never a built in admin.
-  if let Some(user_id) = credential.user_id() {
-    check_credential_user_id(user_id)?;
-  }
+  check_credential_user_id(credential.user_id())?;
   Ok(credential)
-}
-
-/// The credential of a request on the Action listener, which the
-/// scripts of Action runs are pointed at: a running Action's api key
-/// (`401` for any other key, never looked up on the database).
-/// Anything else is refused (`403`): no user's login, api key or
-/// signing key is needed there, the listener exists for Action runs
-/// only.
-fn resolve_action_credential(
-  auth: RequestAuthentication,
-) -> mogh_error::Result<Credential> {
-  match auth {
-    RequestAuthentication::ApiKey { key, secret } => {
-      action_key::authenticate(&key, &secret)?;
-      Ok(Credential::Action { key })
-    }
-    RequestAuthentication::Jwt(_)
-    | RequestAuthentication::PublicKey(_) => Err(
-      anyhow!(
-        "The Action listener only accepts the credentials \
-        of running Actions"
-      )
-      .status_code(StatusCode::FORBIDDEN),
-    ),
-  }
 }
 
 /// Whether a user id named by a credential (a jwt subject, the owner
@@ -799,15 +738,9 @@ impl AuthImpl for KomodoAuthImpl {
     mogh_error::Result<axum::extract::Request>,
   > {
     Box::pin(async move {
-      // Set by the Action listener's router only.
-      let listener = ApiListener::of(req.extensions());
-      let mut user = middleware::authenticate_user(
-        auth,
-        ip,
-        listener,
-        require_user_enabled,
-      )
-      .await?;
+      let mut user =
+        middleware::authenticate_user(auth, ip, require_user_enabled)
+          .await?;
       // Sanitize the user for safety before
       // attaching to the request handlers.
       user.sanitize();
@@ -828,8 +761,7 @@ impl AuthImpl for KomodoAuthImpl {
     ip: IpAddr,
   ) -> mogh_auth_server::DynFuture<mogh_error::Result<String>> {
     Box::pin(async move {
-      // The auth api is only served on the public listener.
-      match resolve_credential(auth, ip, ApiListener::Public).await? {
+      match resolve_credential(auth, ip).await? {
         Credential::Session { id, session } => {
           // The auth server loads the user itself after this,
           // but not the session.
@@ -839,13 +771,6 @@ impl AuthImpl for KomodoAuthImpl {
         }
         Credential::ApiKey { id, .. }
         | Credential::SigningKey { id, .. } => Ok(id),
-        // Never resolved on the public listener. The auth api manages
-        // the callers own login and credentials, which the Action user
-        // has none of.
-        Credential::Action { .. } => Err(
-          anyhow!("Action credentials can't use the auth api")
-            .status_code(StatusCode::FORBIDDEN),
-        ),
       }
     })
   }
@@ -1814,7 +1739,7 @@ mod tests {
       post_quantum: None,
       ip: LOCALHOST,
     };
-    assert_eq!(credential.user_id(), Some(owner.as_str()));
+    assert_eq!(credential.user_id(), owner);
   }
 
   /// Every change of how a user logs in ends the user's other
@@ -1953,148 +1878,6 @@ mod tests {
 
   const LOCALHOST: IpAddr = IpAddr::V4(std::net::Ipv4Addr::LOCALHOST);
 
-  fn api_key(
-    credential: &action_key::ActionCredential,
-  ) -> RequestAuthentication {
-    RequestAuthentication::ApiKey {
-      key: credential.key().to_string(),
-      secret: credential.secret().to_string(),
-    }
-  }
-
-  /// A running Action's api key authenticates as the built in
-  /// Action user, without the database, on the Action listener.
-  #[tokio::test]
-  async fn action_credential_authenticates_as_action_user() {
-    let credential = action_key::ActionCredential::issue();
-    assert_eq!(
-      resolve_credential(
-        api_key(&credential),
-        LOCALHOST,
-        ApiListener::Action
-      )
-      .await
-      .unwrap(),
-      Credential::Action {
-        key: credential.key().to_string()
-      }
-    );
-    let user = middleware::authenticate_user(
-      api_key(&credential),
-      LOCALHOST,
-      ApiListener::Action,
-      true,
-    )
-    .await
-    .unwrap();
-    assert_eq!(
-      user.id,
-      komodo_client::entities::user::action_user().id
-    );
-    assert!(user.enabled && user.admin);
-  }
-
-  /// A request the Action listener's router marked authenticates the
-  /// Action credential, the request then carries the Action user.
-  #[tokio::test]
-  async fn marked_requests_take_the_action_credential() {
-    let credential = action_key::ActionCredential::issue();
-    let mut req =
-      axum::extract::Request::new(axum::body::Body::empty());
-    req.extensions_mut().insert(ApiListener::Action);
-    let req = KomodoAuthImpl
-      .handle_request_authentication(
-        api_key(&credential),
-        LOCALHOST,
-        true,
-        req,
-      )
-      .await
-      .unwrap();
-    let user = req.extensions().get::<User>().unwrap();
-    assert_eq!(
-      user.id,
-      komodo_client::entities::user::action_user().id
-    );
-  }
-
-  /// The Action listener takes nothing but the credential of a run
-  /// which hasn't ended: no login token, no other api key (never
-  /// looked up on the database there), no wrong secret.
-  #[tokio::test]
-  async fn the_action_listener_takes_only_running_actions_credentials()
-   {
-    let resolve =
-      |auth| resolve_credential(auth, LOCALHOST, ApiListener::Action);
-    let e = resolve(RequestAuthentication::Jwt(String::from("jwt")))
-      .await
-      .unwrap_err();
-    assert_eq!(e.status, StatusCode::FORBIDDEN);
-    let e = resolve(RequestAuthentication::ApiKey {
-      key: String::from("K_a_database_key_K"),
-      secret: String::from("S_its_secret_S"),
-    })
-    .await
-    .unwrap_err();
-    assert_eq!(e.status, StatusCode::UNAUTHORIZED);
-    let credential = action_key::ActionCredential::issue();
-    let e = resolve(RequestAuthentication::ApiKey {
-      key: credential.key().to_string(),
-      secret: String::from("S_wrong_S"),
-    })
-    .await
-    .unwrap_err();
-    assert_eq!(e.status, StatusCode::UNAUTHORIZED);
-    let ended = api_key(&credential);
-    drop(credential);
-    let e = resolve(ended).await.unwrap_err();
-    assert_eq!(e.status, StatusCode::UNAUTHORIZED);
-  }
-
-  /// A request reaching the public listener from a loopback peer
-  /// without forwarding headers is no Action run's either: a proxy on
-  /// Core's host which adds none (nginx `proxy_pass` without
-  /// `proxy_set_header X-Forwarded-For`, a service mesh sidecar)
-  /// forwards every client's request so. A running Action's credential
-  /// is refused there (K1-10).
-  #[tokio::test]
-  async fn action_credentials_are_refused_through_a_header_less_proxy()
-   {
-    let credential = action_key::ActionCredential::issue();
-    let mut req =
-      axum::extract::Request::new(axum::body::Body::empty());
-    req.extensions_mut().insert(axum::extract::ConnectInfo(
-      std::net::SocketAddr::new(LOCALHOST, 50000),
-    ));
-    let e = KomodoAuthImpl
-      .handle_request_authentication(
-        api_key(&credential),
-        LOCALHOST,
-        true,
-        req,
-      )
-      .await
-      .unwrap_err();
-    assert_eq!(e.status, StatusCode::UNAUTHORIZED);
-  }
-
-  /// On the public listener it is refused like any key which
-  /// doesn't authenticate, from any peer, and without a database
-  /// lookup.
-  #[tokio::test]
-  async fn action_credentials_are_refused_on_the_public_listener() {
-    let credential = action_key::ActionCredential::issue();
-    let e = middleware::authenticate_user(
-      api_key(&credential),
-      LOCALHOST,
-      ApiListener::Public,
-      true,
-    )
-    .await
-    .unwrap_err();
-    assert_eq!(e.status, StatusCode::UNAUTHORIZED);
-  }
-
   /// The refusals which are no guesses (an ended login session, an
   /// out of sync workload user, a workload user whose rule was
   /// disabled or removed, a disabled user) never use up the client's
@@ -2161,11 +1944,9 @@ mod tests {
     }
   }
 
-  /// A socket opened with a login token closes once the token
-  /// expired, one opened with an Action's key once the run ended (its
-  /// credential dropped), and one opened with an api key or signing
-  /// key once the key's whitelist no longer accepts the ip the socket
-  /// came from (K1-1).
+  /// A socket opened with a login token closes once the token expired,
+  /// and one opened with an api key or signing key once the key's
+  /// whitelist no longer accepts the ip the socket came from (K1-1).
   #[tokio::test]
   async fn socket_credentials_end_with_their_login() {
     let session = |expires| Credential::Session {
@@ -2179,15 +1960,6 @@ mod tests {
       .await
       .unwrap_err();
     assert!(e.to_string().contains("expired"), "{e:#}");
-
-    let run = action_key::ActionCredential::issue();
-    let action = Credential::Action {
-      key: run.key().to_string(),
-    };
-    check_credential(&action).await.unwrap();
-    drop(run);
-    let e = check_credential(&action).await.unwrap_err();
-    assert!(e.to_string().contains("run has ended"), "{e:#}");
 
     // A key's credential keeps the ip it authenticated from, which
     // the re-check runs the key's whitelist against, as found on the
@@ -2395,21 +2167,5 @@ mod tests {
       assert_eq!(limiter.client_limit(), 0);
       assert_eq!(limiter.user_limit(), 0);
     }
-  }
-
-  /// The auth api, which manages the callers own credentials and is
-  /// only served on the public listener, refuses a running Action's
-  /// api key (`401`, as that listener does).
-  #[tokio::test]
-  async fn action_credential_refused_by_auth_api() {
-    let credential = action_key::ActionCredential::issue();
-    let e = KomodoAuthImpl
-      .get_user_id_from_request_authentication(
-        api_key(&credential),
-        LOCALHOST,
-      )
-      .await
-      .unwrap_err();
-    assert_eq!(e.status, StatusCode::UNAUTHORIZED);
   }
 }

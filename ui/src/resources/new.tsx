@@ -57,7 +57,7 @@ export default function NewResource<Config>({
   const [name, setName] = useState(_name);
 
   const placeholderType =
-    type === "ResourceSync" ? "resource-sync" : type.toLowerCase();
+    type.toLowerCase();
 
   const onConfirm = async () => {
     if (!name.trim()) {

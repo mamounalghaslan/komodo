@@ -10,7 +10,6 @@ use komodo_client::{
   api::read::GetPermission,
   entities::{
     Operation, ResourceTarget,
-    action::Action,
     alerter::Alerter,
     build::Build,
     builder::Builder,
@@ -19,13 +18,11 @@ use komodo_client::{
     permission::{
       Permission, PermissionLevel, PermissionLevelAndSpecifics,
     },
-    procedure::Procedure,
     repo::Repo,
     resource::Resource,
     server::Server,
     stack::Stack,
     swarm::Swarm,
-    sync::ResourceSync,
     user::User,
     user_group::UserGroup,
   },
@@ -602,11 +599,8 @@ pub async fn user_resource_target_query(
       deployment_query,
       build_query,
       repo_query,
-      procedure_query,
-      action_query,
       builder_query,
       alerter_query,
-      resource_sync_query,
     ) = tokio::try_join!(
       readable_target_query::<Swarm>(user, groups),
       readable_target_query::<Server>(user, groups),
@@ -614,11 +608,8 @@ pub async fn user_resource_target_query(
       readable_target_query::<Deployment>(user, groups),
       readable_target_query::<Build>(user, groups),
       readable_target_query::<Repo>(user, groups),
-      readable_target_query::<Procedure>(user, groups),
-      readable_target_query::<Action>(user, groups),
       readable_target_query::<Builder>(user, groups),
       readable_target_query::<Alerter>(user, groups),
-      readable_target_query::<ResourceSync>(user, groups),
     )?;
 
     let visible = doc! {
@@ -629,11 +620,8 @@ pub async fn user_resource_target_query(
         deployment_query,
         build_query,
         repo_query,
-        procedure_query,
-        action_query,
         builder_query,
         alerter_query,
-        resource_sync_query,
         own_send_alert_query(user),
       ]
     };
@@ -742,15 +730,6 @@ pub async fn check_user_target_access(
     }
     ResourceTarget::Repo(id) => {
       check_target::<Repo>(id, user, required).await
-    }
-    ResourceTarget::Procedure(id) => {
-      check_target::<Procedure>(id, user, required).await
-    }
-    ResourceTarget::Action(id) => {
-      check_target::<Action>(id, user, required).await
-    }
-    ResourceTarget::ResourceSync(id) => {
-      check_target::<ResourceSync>(id, user, required).await
     }
     ResourceTarget::Builder(id) => {
       check_target::<Builder>(id, user, required).await

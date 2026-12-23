@@ -116,30 +116,6 @@ export type ReadResponses = {
   ListRepos: Types.ListReposResponse;
   ListFullRepos: Types.ListFullReposResponse;
 
-  // ==== PROCEDURE ====
-  GetProceduresSummary: Types.GetProceduresSummaryResponse;
-  GetProcedure: Types.GetProcedureResponse;
-  GetProcedureActionState: Types.GetProcedureActionStateResponse;
-  ListProcedures: Types.ListProceduresResponse;
-  ListFullProcedures: Types.ListFullProceduresResponse;
-
-  // ==== ACTION ====
-  GetActionsSummary: Types.GetActionsSummaryResponse;
-  GetAction: Types.GetActionResponse;
-  GetActionActionState: Types.GetActionActionStateResponse;
-  ListActions: Types.ListActionsResponse;
-  ListFullActions: Types.ListFullActionsResponse;
-
-  // ==== SCHEDULE ====
-  ListSchedules: Types.ListSchedulesResponse;
-
-  // ==== SYNC ====
-  GetResourceSyncsSummary: Types.GetResourceSyncsSummaryResponse;
-  GetResourceSync: Types.GetResourceSyncResponse;
-  GetResourceSyncActionState: Types.GetResourceSyncActionStateResponse;
-  ListResourceSyncs: Types.ListResourceSyncsResponse;
-  ListFullResourceSyncs: Types.ListFullResourceSyncsResponse;
-
   // ==== BUILDER ====
   GetBuildersSummary: Types.GetBuildersSummaryResponse;
   GetBuilder: Types.GetBuilderResponse;
@@ -151,10 +127,6 @@ export type ReadResponses = {
   GetAlerter: Types.GetAlerterResponse;
   ListAlerters: Types.ListAlertersResponse;
   ListFullAlerters: Types.ListFullAlertersResponse;
-
-  // ==== TOML ====
-  ExportAllResourcesToToml: Types.ExportAllResourcesToTomlResponse;
-  ExportResourcesToToml: Types.ExportResourcesToTomlResponse;
 
   // ==== TAG ====
   GetTag: Types.GetTagResponse;
@@ -271,30 +243,6 @@ export type WriteResponses = {
   UpdateRepo: Types.Repo;
   RenameRepo: Types.Update;
   RefreshRepoCache: Types.NoData;
-
-  // ==== PROCEDURE ====
-  CreateProcedure: Types.Procedure;
-  CopyProcedure: Types.Procedure;
-  DeleteProcedure: Types.Procedure;
-  UpdateProcedure: Types.Procedure;
-  RenameProcedure: Types.Update;
-
-  // ==== ACTION ====
-  CreateAction: Types.Action;
-  CopyAction: Types.Action;
-  DeleteAction: Types.Action;
-  UpdateAction: Types.Action;
-  RenameAction: Types.Update;
-
-  // ==== SYNC ====
-  CreateResourceSync: Types.ResourceSync;
-  CopyResourceSync: Types.ResourceSync;
-  DeleteResourceSync: Types.ResourceSync;
-  UpdateResourceSync: Types.ResourceSync;
-  RenameResourceSync: Types.Update;
-  CommitSync: Types.Update;
-  WriteSyncFileContents: Types.Update;
-  RefreshResourceSyncPending: Types.ResourceSync;
 
   // ==== BUILDER ====
   CreateBuilder: Types.Builder;
@@ -420,19 +368,6 @@ export type ExecuteResponses = {
   BuildRepo: Types.Update;
   BatchBuildRepo: Types.BatchExecutionResponse;
   CancelRepoBuild: Types.Update;
-
-  // ==== PROCEDURE ====
-  RunProcedure: Types.Update;
-  BatchRunProcedure: Types.BatchExecutionResponse;
-  CancelProcedure: Types.Update;
-
-  // ==== ACTION ====
-  RunAction: Types.Update;
-  BatchRunAction: Types.BatchExecutionResponse;
-  CancelAction: Types.Update;
-
-  // ==== SYNC ====
-  RunSync: Types.Update;
 
   // ==== ALERTER ====
   TestAlerter: Types.Update;

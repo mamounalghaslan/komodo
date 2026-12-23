@@ -18,7 +18,6 @@ use tokio::{select, time::Instant};
 use tokio_util::sync::CancellationToken;
 
 use crate::{
-  auth::ApiListener,
   helpers::{
     channel::update_channel, query::get_user_permission_on_target,
     status::NotFound,
@@ -38,7 +37,6 @@ const RECHECK_INTERVAL: Duration = Duration::from_secs(10);
 
 pub async fn handler(
   RequestIp(ip): RequestIp,
-  listener: ApiListener,
   super::MaybeSignedLogin(signed): super::MaybeSignedLogin,
   ws: WebSocketUpgrade,
 ) -> impl IntoResponse {
@@ -47,7 +45,7 @@ pub async fn handler(
     .max_frame_size(MAX_UPDATE_MESSAGE_BYTES)
     .on_upgrade(move |socket| async move {
     let Some((client_socket, user, credential)) =
-      super::user_ws_login(socket, ip, listener, signed).await
+      super::user_ws_login(socket, ip, signed).await
     else {
       return;
     };

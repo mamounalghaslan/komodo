@@ -111,7 +111,6 @@ impl DatabaseConfig {
   Deserialize,
 )]
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
-#[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
 pub struct GitProvider {
   /// The git provider domain. Default: `github.com`.
   #[serde(default = "default_git_provider")]
@@ -137,7 +136,6 @@ pub struct GitProvider {
   Deserialize,
 )]
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
-#[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
 pub struct ImageRegistry {
   /// The image provider domain. Default: `docker.io`.
   #[serde(default = "default_image_provider")]
@@ -168,7 +166,6 @@ fn default_image_provider() -> String {
   Deserialize,
 )]
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
-#[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
 pub struct ProviderAccount {
   /// The account username. Required.
   #[serde(alias = "account")]

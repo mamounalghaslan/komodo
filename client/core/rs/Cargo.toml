@@ -19,7 +19,6 @@ features = ["core", "periphery"]
 blocking = ["reqwest/blocking", "mogh_auth_client/blocking"]
 mongo = ["dep:mongo_indexed"]
 utoipa = ["dep:utoipa", "mogh_auth_client/utoipa", "mogh_error/utoipa"]
-schemars = ["dep:schemars"]
 svi = ["dep:svi"]
 core = ["mongo", "utoipa", "svi", "dep:mogh_server"]
 periphery = ["dep:clap", "mogh_pki/cli", "dep:mogh_request_ip", "svi", "dep:mogh_server"]
@@ -41,7 +40,6 @@ mogh_logger.workspace = true
 partial_derive2.workspace = true
 mogh_resolver.workspace = true
 # external
-schemars = { workspace = true, optional = true }
 utoipa = { workspace = true, optional = true }
 tokio-tungstenite.workspace = true
 derive_builder.workspace = true

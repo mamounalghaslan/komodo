@@ -13,7 +13,6 @@ Running Komodo from [source](https://github.com/moghtech/komodo) requires either
 * Web UI
     * [Node](https://nodejs.org/en) >= 26 + NPM
     * [typeshare](https://github.com/1password/typeshare)
-    * [Deno](https://deno.com/) >= 2.0.2
 
 ### runnables-cli
 

@@ -18,19 +18,13 @@ export default function RepoTabs({ id }: { id: string }) {
     query: { specific: { linked_repos: [id] } },
     limit: 1,
   }).data;
-  const syncs = useRead("ListResourceSyncs", {
-    query: { specific: { linked_repos: [id] } },
-    limit: 1,
-  }).data;
   // Known once each list is loaded: until then the tab stays usable,
   // so a remembered Resources view isn't swapped for Config meanwhile.
   const noResources =
     !!stacks &&
     !!builds &&
-    !!syncs &&
     !stacks.length &&
-    !builds.length &&
-    !syncs.length;
+    !builds.length;
 
   const tabs: ViewTab<RepoTabsView>[] = [
     {

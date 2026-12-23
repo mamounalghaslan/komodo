@@ -13,15 +13,13 @@ const LEVELS: Level[] = ["None", "Read", "Execute", "Write"];
 
 /**
  * The permission Core asks on a resource for a request of the batch
- * menu: Write for the ones which remove or rewrite it (`Delete<Type>`,
- * and `CommitSync`, which writes the sync's file), Execute for every
+ * menu: Write for the ones which remove or rewrite it (`Delete<Type>`),
+ * Execute for every
  * other: the executions, and the Refresh / Check requests, which go to
  * `/write` but change no config.
  */
 export function batchPermissionNeeded(request: string): "Write" | "Execute" {
-  return request.startsWith("Delete") || request === "CommitSync"
-    ? "Write"
-    : "Execute";
+  return request.startsWith("Delete") ? "Write" : "Execute";
 }
 
 /**
@@ -36,26 +34,6 @@ export function batchPermissionRefusal(
   return LEVELS.indexOf(level ?? "None") < LEVELS.indexOf(needed)
     ? `Needs ${needed} permission on it.`
     : undefined;
-}
-
-/** Why a selected resource which Core no longer lists is refused. */
-export const BATCH_NOT_FOUND = "Not found: deleted or renamed.";
-
-/**
- * The selected resources (by name) which Core's answer to a list of
- * exactly those (`listed`, its names) lacks: deleted or renamed since
- * they were selected. The selection is kept by name and outlives its
- * rows, which the table can no longer untick, so the dialog refuses
- * them for its Deselect button to drop them, rather than waiting for
- * their preview forever. None until the list answered.
- */
-export function batchNotFound(
-  selected: string[],
-  listed: string[] | undefined,
-) {
-  if (!listed) return [];
-  const found = new Set(listed);
-  return selected.filter((name) => !found.has(name));
 }
 
 /**

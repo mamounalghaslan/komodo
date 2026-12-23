@@ -10,8 +10,7 @@ use anyhow::anyhow;
 use axum::{Router, extract::Path, http::HeaderMap, routing::post};
 use database::mungos::mongodb::bson::oid::ObjectId;
 use komodo_client::entities::{
-  action::Action, build::Build, procedure::Procedure, repo::Repo,
-  resource::Resource, stack::Stack, sync::ResourceSync,
+  build::Build, repo::Repo, resource::Resource, stack::Stack,
 };
 use mogh_auth_server::request_ip::RequestIp;
 use mogh_error::AddStatusCodeError;
@@ -28,10 +27,8 @@ use crate::{
 use super::{
   CustomSecret, ExtractBranch, VerifySecret,
   resources::{
-    RepoWebhookOption, StackWebhookOption, SyncWebhookOption,
-    handle_action_webhook, handle_build_webhook,
-    handle_procedure_webhook, handle_repo_webhook,
-    handle_stack_webhook, handle_sync_webhook,
+    RepoWebhookOption, StackWebhookOption, handle_build_webhook,
+    handle_repo_webhook, handle_stack_webhook,
   },
 };
 
@@ -46,185 +43,90 @@ struct IdAndOption<T> {
   option: T,
 }
 
-#[derive(Deserialize)]
-struct IdAndBranch {
-  id: String,
-  #[serde(default = "default_branch")]
-  branch: String,
-}
-
-fn default_branch() -> String {
-  String::from("main")
-}
-
-/// The Procedure / Action webhook routes. The branch is the rest of
-/// the path, slashes included: the UI's webhook url percent-encodes
-/// it (`release%2F2.4`), which a reverse proxy may decode before
-/// forwarding (nginx's `proxy_pass` with a URI part) or refuse
-/// (Traefik's encoded character rules), so the branch as separate
-/// segments (`release/2.4`) is taken as well. `Path` percent-decodes
-/// it: both reach the handler as `release/2.4`.
-const PROCEDURE_ROUTE: &str = "/procedure/{id}/{*branch}";
-const ACTION_ROUTE: &str = "/action/{id}/{*branch}";
-
 pub fn router<P: VerifySecret + ExtractBranch>() -> Router {
   Router::new()
-  .route(
-    "/build/{id}",
-    post(
-      |Path(Id { id }), RequestIp(ip), headers: HeaderMap, body: String| async move {
-        let build =
-          auth_webhook::<P, Build>(&id, &headers, ip, &body).await?;
-        tokio::spawn(async move {
-          let span = info_span!("BuildWebhook", id);
-          async {
-            let res = handle_build_webhook::<P>(
-              build, body,
-            )
-            .await;
-            if let Err(e) = res {
-              warn!(
-                "Failed at running webhook for build {id} | {e:#}"
-              );
+    .route(
+      "/build/{id}",
+      post(
+        |Path(Id { id }),
+         RequestIp(ip),
+         headers: HeaderMap,
+         body: String| async move {
+          let build =
+            auth_webhook::<P, Build>(&id, &headers, ip, &body)
+              .await?;
+          tokio::spawn(async move {
+            let span = info_span!("BuildWebhook", id);
+            async {
+              let res = handle_build_webhook::<P>(build, body).await;
+              if let Err(e) = res {
+                warn!(
+                  "Failed at running webhook for build {id} | {e:#}"
+                );
+              }
             }
-          }
-          .instrument(span)
-          .await
-        });
-        mogh_error::Result::Ok(())
-      },
-    ),
-  )
-  .route(
-    "/repo/{id}/{option}",
-    post(
-      |Path(IdAndOption::<RepoWebhookOption> { id, option }), RequestIp(ip), headers: HeaderMap, body: String| async move {
-        let repo =
-          auth_webhook::<P, Repo>(&id, &headers, ip, &body).await?;
-        tokio::spawn(async move {
-          let span = info_span!("RepoWebhook", id);
-          async {
-            let res = handle_repo_webhook::<P>(
-              option, repo, body,
-            )
-            .await;
-            if let Err(e) = res {
-              warn!(
-                "Failed at running webhook for repo {id} | {e:#}"
-              );
+            .instrument(span)
+            .await
+          });
+          mogh_error::Result::Ok(())
+        },
+      ),
+    )
+    .route(
+      "/repo/{id}/{option}",
+      post(
+        |Path(IdAndOption::<RepoWebhookOption> { id, option }),
+         RequestIp(ip),
+         headers: HeaderMap,
+         body: String| async move {
+          let repo =
+            auth_webhook::<P, Repo>(&id, &headers, ip, &body).await?;
+          tokio::spawn(async move {
+            let span = info_span!("RepoWebhook", id);
+            async {
+              let res =
+                handle_repo_webhook::<P>(option, repo, body).await;
+              if let Err(e) = res {
+                warn!(
+                  "Failed at running webhook for repo {id} | {e:#}"
+                );
+              }
             }
-          }
-          .instrument(span)
-          .await
-        });
-        mogh_error::Result::Ok(())
-      },
-    ),
-  )
-  .route(
-    "/stack/{id}/{option}",
-    post(
-      |Path(IdAndOption::<StackWebhookOption> { id, option }), RequestIp(ip), headers: HeaderMap, body: String| async move {
-        let stack =
-          auth_webhook::<P, Stack>(&id, &headers, ip, &body).await?;
-        tokio::spawn(async move {
-          let span = info_span!("StackWebhook", id);
-          async {
-            let res = handle_stack_webhook::<P>(
-              option, stack, body,
-            )
-            .await;
-            if let Err(e) = res {
-              warn!(
-                "Failed at running webhook for stack {id} | {e:#}"
-              );
+            .instrument(span)
+            .await
+          });
+          mogh_error::Result::Ok(())
+        },
+      ),
+    )
+    .route(
+      "/stack/{id}/{option}",
+      post(
+        |Path(IdAndOption::<StackWebhookOption> { id, option }),
+         RequestIp(ip),
+         headers: HeaderMap,
+         body: String| async move {
+          let stack =
+            auth_webhook::<P, Stack>(&id, &headers, ip, &body)
+              .await?;
+          tokio::spawn(async move {
+            let span = info_span!("StackWebhook", id);
+            async {
+              let res =
+                handle_stack_webhook::<P>(option, stack, body).await;
+              if let Err(e) = res {
+                warn!(
+                  "Failed at running webhook for stack {id} | {e:#}"
+                );
+              }
             }
-          }
-          .instrument(span)
-          .await
-        });
-        mogh_error::Result::Ok(())
-      },
-    ),
-  )
-  .route(
-    "/sync/{id}/{option}",
-    post(
-      |Path(IdAndOption::<SyncWebhookOption> { id, option }), RequestIp(ip), headers: HeaderMap, body: String| async move {
-        let sync =
-          auth_webhook::<P, ResourceSync>(&id, &headers, ip, &body).await?;
-        tokio::spawn(async move {
-          let span = info_span!("ResourceSyncWebhook", id);
-          async {
-            let res = handle_sync_webhook::<P>(
-              option, sync, body,
-            )
-            .await;
-            if let Err(e) = res {
-              warn!(
-                "Failed at running webhook for resource sync {id} | {e:#}"
-              );
-            }
-          }
-          .instrument(span)
-          .await
-        });
-        mogh_error::Result::Ok(())
-      },
-    ),
-  )
-  .route(
-    PROCEDURE_ROUTE,
-    post(
-      |Path(IdAndBranch { id, branch }), RequestIp(ip), headers: HeaderMap, body: String| async move {
-        let procedure =
-          auth_webhook::<P, Procedure>(&id, &headers, ip, &body).await?;
-        tokio::spawn(async move {
-          let span = info_span!("ProcedureWebhook", id);
-          async {
-            let res = handle_procedure_webhook::<P>(
-              procedure, &branch, body,
-            )
-            .await;
-            if let Err(e) = res {
-              warn!(
-                "Failed at running webhook for procedure {id} | target branch: {branch} | {e:#}"
-              );
-            }
-          }
-          .instrument(span)
-          .await
-        });
-        mogh_error::Result::Ok(())
-      },
-    ),
-  )
-  .route(
-    ACTION_ROUTE,
-    post(
-      |Path(IdAndBranch { id, branch }), RequestIp(ip), headers: HeaderMap, body: String| async move {
-        let action =
-          auth_webhook::<P, Action>(&id, &headers, ip, &body).await?;
-        tokio::spawn(async move {
-          let span = info_span!("ActionWebhook", id);
-          async {
-            let res = handle_action_webhook::<P>(
-              action, &branch, body,
-            )
-            .await;
-            if let Err(e) = res {
-              warn!(
-                "Failed at running webhook for action {id} | target branch: {branch} | {e:#}"
-              );
-            }
-          }
-          .instrument(span)
-          .await
-        });
-        mogh_error::Result::Ok(())
-      },
-    ),
-  )
+            .instrument(span)
+            .await
+          });
+          mogh_error::Result::Ok(())
+        },
+      ),
+    )
 }
 
 /// The failed webhooks per client ip and resource, apart from the auth
@@ -625,51 +527,5 @@ mod tests {
         "{candidate}"
       );
     }
-  }
-
-  /// A branch with `/` reaches the Procedure / Action handlers whole,
-  /// percent-encoded (as the UI's webhook url has it) or not (as a
-  /// proxy which decodes `%2F` forwards it).
-  #[tokio::test]
-  async fn branches_with_slashes_are_routed() {
-    let echo = || {
-      post(|Path(IdAndBranch { id, branch })| async move {
-        format!("{id} {branch}")
-      })
-    };
-    let app = Router::new()
-      .route(PROCEDURE_ROUTE, echo())
-      .route(ACTION_ROUTE, echo());
-    let listener =
-      tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let addr = listener.local_addr().unwrap();
-    let server =
-      tokio::spawn(async move { axum::serve(listener, app).await });
-    let client =
-      reqwest::Client::builder().no_proxy().build().unwrap();
-    for (path, expected) in [
-      ("/procedure/deploy/main", "deploy main"),
-      ("/procedure/deploy/__ANY__", "deploy __ANY__"),
-      ("/procedure/deploy/release%2F2.4", "deploy release/2.4"),
-      ("/procedure/deploy/release/2.4", "deploy release/2.4"),
-      ("/action/ci/feature/a/b", "ci feature/a/b"),
-      ("/action/ci/feature%2Fa/b", "ci feature/a/b"),
-    ] {
-      let res = client
-        .post(format!("http://{addr}{path}"))
-        .send()
-        .await
-        .unwrap();
-      assert_eq!(res.status().as_u16(), 200, "{path}");
-      assert_eq!(res.text().await.unwrap(), expected, "{path}");
-    }
-    // A branch is required.
-    let res = client
-      .post(format!("http://{addr}/procedure/deploy/"))
-      .send()
-      .await
-      .unwrap();
-    assert_eq!(res.status().as_u16(), 404);
-    server.abort();
   }
 }

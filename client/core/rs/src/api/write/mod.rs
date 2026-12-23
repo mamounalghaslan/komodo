@@ -1,7 +1,6 @@
 #[cfg(feature = "utoipa")]
 pub mod openapi;
 
-mod action;
 mod alert;
 mod alerter;
 mod api_key;
@@ -10,7 +9,6 @@ mod builder;
 mod deployment;
 mod onboarding_key;
 mod permissions;
-mod procedure;
 mod provider;
 mod repo;
 mod resource;
@@ -19,14 +17,12 @@ mod settings;
 mod signing_key;
 mod stack;
 mod swarm;
-mod sync;
 mod tags;
 mod terminal;
 mod user;
 mod user_group;
 mod variable;
 
-pub use action::*;
 pub use alert::*;
 pub use alerter::*;
 pub use api_key::*;
@@ -35,7 +31,6 @@ pub use builder::*;
 pub use deployment::*;
 pub use onboarding_key::*;
 pub use permissions::*;
-pub use procedure::*;
 pub use provider::*;
 pub use repo::*;
 pub use resource::*;
@@ -44,7 +39,6 @@ pub use settings::*;
 pub use signing_key::*;
 pub use stack::*;
 pub use swarm::*;
-pub use sync::*;
 pub use tags::*;
 pub use terminal::*;
 pub use user::*;

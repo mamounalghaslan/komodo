@@ -1,6 +1,5 @@
 // The tag filter, remembered per browser as a list of tag ids. A tag
-// deleted later (in Settings > Tags, by another admin, by a Resource
-// Sync) left its id there, and Core answers every list query carrying
+// deleted later (in Settings > Tags, by another admin) left its id there, and Core answers every list query carrying
 // an unknown tag with a 404: the filtered tables and the dashboard
 // showed nothing, with no error.
 //

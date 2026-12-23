@@ -3,7 +3,6 @@ use std::time::Duration;
 use async_timing_util::{Timelength, get_timelength_in_ms};
 use komodo_client::entities::{
   build::Build, repo::Repo, resource::Resource, stack::Stack,
-  sync::ResourceSync,
 };
 use tokio::time::{Interval, MissedTickBehavior};
 
@@ -17,12 +16,10 @@ use super::KomodoResource;
 mod build;
 mod repo;
 mod stack;
-mod sync;
 
 pub use build::{refresh_build_cache, with_on_host_periphery};
 pub use repo::refresh_repo_cache;
 pub use stack::refresh_stack_cache;
-pub use sync::refresh_sync_pending;
 
 pub fn spawn_all_resources_cache_refresh_loop() {
   tokio::spawn(async move {
@@ -97,7 +94,6 @@ async fn refresh_all() {
   refresh_all_of::<Stack, _, _>(refresh_stack_cache).await;
   refresh_all_of::<Build, _, _>(refresh_build_cache).await;
   refresh_all_of::<Repo, _, _>(refresh_repo_cache).await;
-  refresh_all_of::<ResourceSync, _, _>(refresh_sync_pending).await;
 }
 
 /// Refreshes every resource of the type, one after another, each

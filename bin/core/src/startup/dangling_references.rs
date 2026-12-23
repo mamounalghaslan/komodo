@@ -4,7 +4,7 @@
 //! - A deleted Server stayed on Server Builders and Swarms.
 //! - A deleted Swarm stayed on its Stacks and Deployments.
 //! - A deleted Tag stayed on Swarms.
-//! - A deleted Repo stayed linked on Stacks, Builds and Syncs.
+//! - A deleted Repo stayed linked on Stacks and Builds.
 //! - A deleted Build stayed the image of Deployments.
 //!
 //! The deletes clean these up now. This removes the ones left by
@@ -53,7 +53,7 @@ pub async fn clean_up_dangling_references() {
   }
   if let Err(e) = repos {
     error!(
-      "Failed to detach deleted Repos from Stacks / Builds / Syncs | {e:#}"
+      "Failed to detach deleted Repos from Stacks / Builds | {e:#}"
     );
   }
   if let Err(e) = builds {
@@ -190,24 +190,15 @@ async fn detach_deleted_swarms() -> anyhow::Result<()> {
   Ok(())
 }
 
-/// Detaches deleted Repos from the Stacks, Builds and Syncs which
-/// link them.
+/// Detaches deleted Repos from the Stacks and Builds which link them.
 async fn detach_deleted_repos() -> anyhow::Result<()> {
   let db = db_client();
-  let (stacks, builds, syncs) = tokio::try_join!(
+  let (stacks, builds) = tokio::try_join!(
     distinct(&db.stacks, "config.linked_repo", Document::new()),
     distinct(&db.builds, "config.linked_repo", Document::new()),
-    distinct(
-      &db.resource_syncs,
-      "config.linked_repo",
-      Document::new()
-    ),
   )?;
-  let referenced = stacks
-    .into_iter()
-    .chain(builds)
-    .chain(syncs)
-    .collect::<BTreeSet<_>>();
+  let referenced =
+    stacks.into_iter().chain(builds).collect::<BTreeSet<_>>();
   let deleted = deleted(&db.repos, &referenced).await?;
   if deleted.is_empty() {
     return Ok(());

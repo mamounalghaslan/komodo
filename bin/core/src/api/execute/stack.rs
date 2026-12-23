@@ -68,8 +68,6 @@ impl super::BatchExecute for BatchDeployStack {
   type Single = DeployStack;
   const REQUEST: fn(DeployStack) -> ExecuteRequest =
     ExecuteRequest::DeployStack;
-  const EXECUTION: fn(DeployStack) -> Execution =
-    Execution::DeployStack;
   fn single(&self, stack: String) -> DeployStack {
     DeployStack {
       stack,
@@ -599,8 +597,6 @@ impl super::BatchExecute for BatchDeployStackIfChanged {
   type Single = DeployStackIfChanged;
   const REQUEST: fn(DeployStackIfChanged) -> ExecuteRequest =
     ExecuteRequest::DeployStackIfChanged;
-  const EXECUTION: fn(DeployStackIfChanged) -> Execution =
-    Execution::DeployStackIfChanged;
   fn single(&self, stack: String) -> DeployStackIfChanged {
     DeployStackIfChanged {
       stack,
@@ -1368,7 +1364,6 @@ impl super::BatchExecute for BatchPullStack {
   type Single = PullStack;
   const REQUEST: fn(PullStack) -> ExecuteRequest =
     ExecuteRequest::PullStack;
-  const EXECUTION: fn(PullStack) -> Execution = Execution::PullStack;
   fn single(&self, stack: String) -> PullStack {
     PullStack {
       stack,
@@ -1796,8 +1791,6 @@ impl super::BatchExecute for BatchDestroyStack {
   type Single = DestroyStack;
   const REQUEST: fn(DestroyStack) -> ExecuteRequest =
     ExecuteRequest::DestroyStack;
-  const EXECUTION: fn(DestroyStack) -> Execution =
-    Execution::DestroyStack;
   fn single(&self, stack: String) -> DestroyStack {
     DestroyStack {
       stack,

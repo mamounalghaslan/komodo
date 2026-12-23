@@ -12,10 +12,7 @@ use axum::{
   response::Response,
   routing::get,
 };
-use komodo_client::{
-  entities::user::{User, action_user},
-  ws::WsLoginMessage,
-};
+use komodo_client::{entities::user::User, ws::WsLoginMessage};
 use mogh_auth_client::signature::API_SIGNATURE_HEADER;
 use mogh_auth_server::{
   RequestAuthentication,
@@ -32,7 +29,7 @@ use reqwest::StatusCode;
 
 use crate::{
   auth::{
-    ApiListener, Credential, GENERAL_RATE_LIMITER, KomodoAuthImpl,
+    Credential, GENERAL_RATE_LIMITER, KomodoAuthImpl,
     check_credential, middleware::authenticate_session, session,
     workload_access::check_workload_user,
   },
@@ -50,21 +47,16 @@ pub(super) const WS_KEEP_ALIVE_INTERVAL: std::time::Duration =
 const WS_LOGIN_TIMEOUT: std::time::Duration =
   std::time::Duration::from_secs(10);
 
+/// An upgrade request of a user facing socket signed with a signing
+/// key logs the socket in ([signed_upgrade]), the others log in with
+/// their first message ([user_ws_login]).
 pub fn router() -> Router {
-  user_router()
-    // Periphery facing
-    .route("/periphery", get(crate::connection::server::handler))
-}
-
-/// The user facing sockets, also served on the Action listener
-/// ([crate::api::action_listener]). An upgrade request signed with
-/// a signing key logs the socket in ([signed_upgrade]), the others
-/// log in with their first message ([user_ws_login]).
-pub fn user_router() -> Router {
   Router::new()
     .route("/update", get(update::handler))
     .route("/terminal", get(terminal::handler))
     .layer(axum::middleware::from_fn(signed_upgrade))
+    // Periphery facing
+    .route("/periphery", get(crate::connection::server::handler))
 }
 
 /// A socket logged in from its upgrade request, which was signed
@@ -119,15 +111,9 @@ async fn signed_upgrade(
   if !req.headers().contains_key(API_SIGNATURE_HEADER) {
     return Ok(next.run(req).await);
   }
-  let listener = ApiListener::of(req.extensions());
-  let req = authenticate_signed_upgrade(
-    ip,
-    &uri,
-    listener,
-    req,
-    authenticate_session,
-  )
-  .await?;
+  let req =
+    authenticate_signed_upgrade(ip, &uri, req, authenticate_session)
+      .await?;
   Ok(next.run(req).await)
 }
 
@@ -140,12 +126,11 @@ async fn signed_upgrade(
 async fn authenticate_signed_upgrade<A, F>(
   ip: IpAddr,
   uri: &Uri,
-  listener: ApiListener,
   req: Request,
   authenticate: A,
 ) -> mogh_error::Result<Request>
 where
-  A: FnOnce(RequestAuthentication, IpAddr, ApiListener, bool) -> F,
+  A: FnOnce(RequestAuthentication, IpAddr, bool) -> F,
   F: Future<Output = mogh_error::Result<(User, Credential)>>,
 {
   let auth = KomodoAuthImpl;
@@ -161,7 +146,7 @@ where
   )
   .await?;
   let accepted = accepted_signature(&req_auth, req.headers())?;
-  let (user, credential) = authenticate(req_auth, ip, listener, true)
+  let (user, credential) = authenticate(req_auth, ip, true)
     .with_failure_rate_limit_using_ip(&GENERAL_RATE_LIMITER, &ip)
     .await?;
   accept_signed_request(&auth, ip, accepted, &mut req).await?;
@@ -177,7 +162,6 @@ where
 async fn user_ws_login(
   mut socket: WebSocket,
   ip: IpAddr,
-  listener: ApiListener,
   signed: Option<SignedLogin>,
 ) -> Option<(WebSocket, User, Credential)> {
   if let Some(SignedLogin { user, credential }) = signed {
@@ -216,7 +200,7 @@ async fn user_ws_login(
         RequestAuthentication::ApiKey { key, secret }
       }
     };
-    authenticate_session(auth, ip, listener, true).await
+    authenticate_session(auth, ip, true).await
   }
   // Best effort, like the auth server counts request authentication:
   // jwts and api key secrets can't be guessed, and a UI opens
@@ -260,9 +244,9 @@ async fn user_ws_login(
 /// while the socket is open: its login token expired or its session
 /// ended (log out everywhere, a credential change elsewhere), its api
 /// key or signing key disabled, deleted or expired, or its whitelist
-/// no longer accepting the socket's ip, its Action's run ended, the
-/// user deleted or disabled, or a workload user's rule no longer
-/// granting it access. The socket closes on an error.
+/// no longer accepting the socket's ip, the user deleted or disabled,
+/// or a workload user's rule no longer granting it access. The socket
+/// closes on an error.
 async fn check_user_valid(
   credential: &Credential,
 ) -> anyhow::Result<User> {
@@ -271,8 +255,6 @@ async fn check_user_valid(
     Credential::Session { id, .. }
     | Credential::ApiKey { id, .. }
     | Credential::SigningKey { id, .. } => get_user(id).await?,
-    // Lives as long as its run, which [check_credential] checked.
-    Credential::Action { .. } => return Ok(action_user().to_owned()),
   };
   if !user.enabled {
     return Err(anyhow!("User not enabled"));
@@ -376,13 +358,10 @@ mod tests {
     // The replay counts against the auth rate limit of the ip: one no
     // other test uses.
     let ip = IpAddr::from([192, 0, 2, 71]);
-    let listener = ApiListener::Action;
     let signer = |enabled: bool| {
       move |auth: RequestAuthentication,
             ip: IpAddr,
-            on: ApiListener,
             require_user_enabled: bool| async move {
-        assert_eq!(on, listener);
         let RequestAuthentication::PublicKey(signed_by) = auth else {
           panic!("not authenticated by its signature");
         };
@@ -412,7 +391,6 @@ mod tests {
     let req = authenticate_signed_upgrade(
       ip,
       &uri,
-      listener,
       signed_upgrade_request(&headers),
       signer(true),
     )
@@ -436,7 +414,6 @@ mod tests {
     let e = authenticate_signed_upgrade(
       ip,
       &uri,
-      listener,
       signed_upgrade_request(&headers),
       signer(true),
     )
@@ -448,7 +425,6 @@ mod tests {
     let e = authenticate_signed_upgrade(
       ip,
       &uri,
-      listener,
       signed_upgrade_request(&sign()),
       signer(false),
     )

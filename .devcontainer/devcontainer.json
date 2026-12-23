@@ -11,9 +11,6 @@
 	"features": {
 		"ghcr.io/devcontainers/features/node:1": {
 			"version": "26" 
-		},
-		"ghcr.io/devcontainers-community/features/deno:1": {
-
 		}
 	},
 

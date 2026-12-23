@@ -1362,7 +1362,7 @@ mod tests {
 
   /// K-C-1: in the rotation of all Servers' keys, a key file Periphery
   /// can't rotate where it is is a skip line with why, as a key given
-  /// inline: the Update (and the daily Procedure) doesn't fail. Only
+  /// inline: the Update (and the daily job) doesn't fail. Only
   /// a rotation which failed does.
   #[test]
   fn key_files_which_cannot_be_rotated_are_skipped() {

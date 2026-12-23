@@ -48,7 +48,6 @@ impl super::BatchExecute for BatchDeploy {
   type Single = Deploy;
   const REQUEST: fn(Deploy) -> ExecuteRequest =
     ExecuteRequest::Deploy;
-  const EXECUTION: fn(Deploy) -> Execution = Execution::Deploy;
   fn single(&self, deployment: String) -> Deploy {
     Deploy {
       deployment,
@@ -95,10 +94,9 @@ impl Resolve<ExecuteArgs> for Deploy {
 /// on the host which built it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum DeployOrigin {
-  /// A Deploy request, from whichever caller: the api, a Procedure,
-  /// a Resource Sync, the post-build redeploy. A failed pull still
-  /// runs the image already on the host (eg. one built there, which
-  /// no registry has).
+  /// A Deploy request, from whichever caller: the api, or the
+  /// post-build redeploy. A failed pull still runs the image already
+  /// on the host (eg. one built there, which no registry has).
   Request,
   /// The deploy of an image auto update
   /// ([spawn_auto_update_deploy]), which only runs to get a newer
@@ -872,8 +870,6 @@ impl super::BatchExecute for BatchDestroyDeployment {
   type Single = DestroyDeployment;
   const REQUEST: fn(DestroyDeployment) -> ExecuteRequest =
     ExecuteRequest::DestroyDeployment;
-  const EXECUTION: fn(DestroyDeployment) -> Execution =
-    Execution::DestroyDeployment;
   fn single(&self, deployment: String) -> DestroyDeployment {
     DestroyDeployment {
       deployment,

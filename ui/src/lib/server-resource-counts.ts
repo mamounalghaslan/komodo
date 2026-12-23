@@ -26,9 +26,8 @@ const COUNT_CHANGING = /^(Create|Copy|Delete|Update)(Stack|Deployment|Repo)$/;
 
 /**
  * Whether an operation can change the counts: a Stack / Deployment /
- * Repo created, copied, deleted or moved (an update of its config), or
- * a Sync run (which does all of these). Deploys and the like don't.
+ * Repo created, copied, deleted or moved (an update of its config). Deploys and the like don't.
  */
 export function changesServerResourceCounts(operation: string) {
-  return COUNT_CHANGING.test(operation) || operation === "RunSync";
+  return COUNT_CHANGING.test(operation);
 }

@@ -11,7 +11,6 @@ COPY ./client/core/rs ./client/core/rs
 COPY ./client/periphery ./client/periphery
 COPY ./bin/core ./bin/core
 COPY ./bin/periphery ./bin/periphery
-COPY ./xtask ./xtask
 
 # Set Version
 ARG VERSION="0.0.0"

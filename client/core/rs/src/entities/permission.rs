@@ -118,7 +118,6 @@ impl UserTarget {
   Default,
 )]
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
-#[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
 pub enum PermissionLevel {
   /// No permissions.
   #[default]
@@ -157,7 +156,6 @@ impl Default for &PermissionLevel {
   Ord,
 )]
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
-#[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
 pub enum SpecificPermission {
   /// On **Server**
   ///   - Access the terminal apis
@@ -176,9 +174,9 @@ pub enum SpecificPermission {
   ///     networks and volumes
   /// On **Stack / Deployment**
   ///   - Access `container inspect` apis for associated containers
-  /// On **Stack / Build / Resource Sync**
+  /// On **Stack / Build**
   ///   - See the file contents cached on the info: a Stack's remote / deployed
-  ///     files and resolved compose config, a Build's dockerfile, a Sync's files
+  ///     files and resolved compose config, a Build's dockerfile
   ///     (users with Write see them too)
   Inspect,
   /// On **Server**
@@ -200,7 +198,6 @@ impl SpecificPermission {
 #[typeshare]
 #[derive(Debug, Clone, Default)]
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
-#[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
 pub struct PermissionLevelAndSpecifics {
   pub level: PermissionLevel,
   #[cfg_attr(feature = "utoipa", schema(value_type = Vec<SpecificPermission>))]

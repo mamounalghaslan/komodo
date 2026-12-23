@@ -21,8 +21,6 @@ use crate::{
   parsers::parse_key_value_list,
 };
 
-/// Subtypes of [Action][action::Action].
-pub mod action;
 /// Subtypes of [Alert][alert::Alert].
 pub mod alert;
 /// Subtypes of [Alerter][alerter::Alerter].
@@ -54,16 +52,12 @@ pub mod monitor_settings;
 pub mod onboarding_key;
 /// Subtypes of [Permission][permission::Permission].
 pub mod permission;
-/// Subtypes of [Procedure][procedure::Procedure].
-pub mod procedure;
 /// Subtypes of [GitProviderAccount][provider::GitProviderAccount] and [DockerRegistryAccount][provider::DockerRegistryAccount]
 pub mod provider;
 /// Subtypes of [Repo][repo::Repo].
 pub mod repo;
 /// Subtypes of [Resource][resource::Resource].
 pub mod resource;
-/// Subtypes of [Schedule][schedule::Schedule]
-pub mod schedule;
 /// Subtypes of [Server][server::Server].
 pub mod server;
 /// Subtypes of [SigningKey][signing_key::SigningKey].
@@ -74,14 +68,10 @@ pub mod stack;
 pub mod stats;
 /// Subtypes of [Swarm][swarm::Swarm].
 pub mod swarm;
-/// Subtypes of [ResourceSync][sync::ResourceSync]
-pub mod sync;
 /// Subtypes of [Tag][tag::Tag].
 pub mod tag;
 /// Subtypes of [Terminal][terminal::Terminal].
 pub mod terminal;
-/// Subtypes of [ResourcesToml][toml::ResourcesToml].
-pub mod toml;
 /// Subtypes of [TrustedIssuerRecord][trusted_issuer::TrustedIssuerRecord].
 pub mod trusted_issuer;
 /// Subtypes of [Update][update::Update].
@@ -103,8 +93,6 @@ pub type Usize = usize;
 pub type MongoDocument = bson::Document;
 #[typeshare(serialized_as = "any")]
 pub type JsonValue = serde_json::Value;
-#[typeshare(serialized_as = "any")]
-pub type JsonObject = serde_json::Map<String, serde_json::Value>;
 #[typeshare(serialized_as = "MongoIdObj")]
 pub type MongoId = String;
 #[typeshare(serialized_as = "__Serror")]
@@ -116,7 +104,6 @@ pub type _Serror = Serror;
   Debug, Clone, Default, PartialEq, Serialize, Deserialize,
 )]
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
-#[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
 pub struct NoData {}
 
 pub trait MergePartial: Sized {
@@ -141,8 +128,8 @@ pub fn all_logs_success(logs: &[update::Log]) -> bool {
   true
 }
 
-/// The default git provider of the Stack, Build, Repo and
-/// ResourceSync configs (and the Core / Periphery git providers), one
+/// The default git provider of the Stack, Build and Repo
+/// configs (and the Core / Periphery git providers), one
 /// place for all of them, with [default_git_https], [default_branch]
 /// and [default_webhook_enabled], so they can't drift apart.
 pub(crate) fn default_git_provider() -> String {
@@ -336,7 +323,6 @@ pub struct __Serror {
   Serialize, Deserialize, Debug, Clone, Default, PartialEq, Eq,
 )]
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
-#[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
 pub struct SystemCommand {
   #[serde(default)]
   pub path: String,
@@ -355,7 +341,6 @@ impl SystemCommand {
 #[typeshare]
 #[derive(Serialize, Debug, Clone, Copy, Default, PartialEq)]
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
-#[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
 pub struct Version {
   pub major: i32,
   pub minor: i32,
@@ -606,7 +591,6 @@ impl ImageDigest {
 #[typeshare]
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
-#[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
 pub struct MaintenanceWindow {
   /// Name for the maintenance window (required)
   pub name: String,
@@ -658,8 +642,7 @@ pub enum DefaultRepoFolder {
   Builds,
   /// /${root_directory}/repos
   Repos,
-  /// If the repo is only cloned
-  /// in the core repo cache (resource sync),
+  /// If the repo is only cloned in the core repo cache,
   /// this isn't relevant.
   NotApplicable,
 }
@@ -772,8 +755,8 @@ impl RepoExecutionArgs {
   }
 }
 
-/// The git source fields of a resource config
-/// (Stack / Build / Repo / ResourceSync), as configured.
+/// The git source fields of a resource config (Stack / Build / Repo),
+/// as configured.
 pub struct GitSource<'a> {
   pub provider: &'a str,
   pub https: bool,
@@ -861,25 +844,6 @@ impl From<&self::repo::Repo> for RepoExecutionArgs {
       },
       &config.path,
       DefaultRepoFolder::Repos,
-    )
-  }
-}
-
-impl From<&self::sync::ResourceSync> for RepoExecutionArgs {
-  fn from(sync: &self::sync::ResourceSync) -> Self {
-    let config = &sync.config;
-    RepoExecutionArgs::new(
-      &sync.name,
-      GitSource {
-        provider: &config.git_provider,
-        https: config.git_https,
-        account: &config.git_account,
-        repo: &config.repo,
-        branch: &config.branch,
-        commit: &config.commit,
-      },
-      "",
-      DefaultRepoFolder::NotApplicable,
     )
   }
 }
@@ -1130,7 +1094,6 @@ pub enum DayOfWeek {
   Deserialize,
 )]
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
-#[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
 pub enum MaintenanceScheduleType {
   /// Daily at the specified time
   #[default]
@@ -1490,31 +1453,6 @@ pub enum Operation {
   BuildRepo,
   CancelRepoBuild,
 
-  // Procedure
-  CreateProcedure,
-  UpdateProcedure,
-  RenameProcedure,
-  DeleteProcedure,
-  RunProcedure,
-  CancelProcedure,
-
-  // Action
-  CreateAction,
-  UpdateAction,
-  RenameAction,
-  DeleteAction,
-  RunAction,
-  CancelAction,
-
-  // Sync
-  CreateResourceSync,
-  UpdateResourceSync,
-  RenameResourceSync,
-  DeleteResourceSync,
-  WriteSyncContents,
-  CommitSync,
-  RunSync,
-
   // Builder
   CreateBuilder,
   UpdateBuilder,
@@ -1614,7 +1552,6 @@ pub enum SearchCombinator {
   EnumString,
 )]
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
-#[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
 #[serde(rename_all = "UPPERCASE")]
 #[strum(serialize_all = "UPPERCASE")]
 pub enum TerminationSignal {
@@ -1670,11 +1607,6 @@ pub enum TerminationSignal {
     utoipa::ToSchema
   ))
 )]
-#[cfg_attr(
-  feature = "schemars",
-  strum_discriminants(derive(schemars::JsonSchema))
-)]
-#[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
 #[serde(tag = "type", content = "id")]
 pub enum ResourceTarget {
   System(String),
@@ -1684,23 +1616,13 @@ pub enum ResourceTarget {
   Deployment(String),
   Build(String),
   Repo(String),
-  Procedure(String),
-  Action(String),
   Builder(String),
   Alerter(String),
-  ResourceSync(String),
   // A target of a type this version doesn't have, kept as it was
   // recorded. Must stay the last variant. (Not a doc comment: the
-  // discriminant would copy it, which changes the shape of
-  // ResourceTargetVariant in the resource schema.)
+  // discriminant would copy it.)
   #[typeshare(skip)]
   #[serde(untagged)]
-  // Not a value to write in resource TOML.
-  #[cfg_attr(
-    feature = "schemars",
-    strum_discriminants(schemars(skip))
-  )]
-  #[cfg_attr(feature = "schemars", schemars(skip))]
   Removed {
     r#type: String,
     id: String,
@@ -1729,11 +1651,8 @@ impl ResourceTarget {
       ResourceTarget::Deployment(id) => id.is_empty(),
       ResourceTarget::Build(id) => id.is_empty(),
       ResourceTarget::Repo(id) => id.is_empty(),
-      ResourceTarget::Procedure(id) => id.is_empty(),
-      ResourceTarget::Action(id) => id.is_empty(),
       ResourceTarget::Builder(id) => id.is_empty(),
       ResourceTarget::Alerter(id) => id.is_empty(),
-      ResourceTarget::ResourceSync(id) => id.is_empty(),
       ResourceTarget::Removed { id, .. } => id.is_empty(),
     }
   }
@@ -1764,9 +1683,6 @@ impl ResourceTarget {
       ResourceTarget::Deployment(id) => id,
       ResourceTarget::Repo(id) => id,
       ResourceTarget::Alerter(id) => id,
-      ResourceTarget::Procedure(id) => id,
-      ResourceTarget::Action(id) => id,
-      ResourceTarget::ResourceSync(id) => id,
       ResourceTarget::Removed { id, .. } => id,
     };
     (self.into(), id)
@@ -1800,24 +1716,6 @@ impl From<&build::Build> for ResourceTarget {
 impl From<&repo::Repo> for ResourceTarget {
   fn from(repo: &repo::Repo) -> Self {
     Self::Repo(repo.id.clone())
-  }
-}
-
-impl From<&procedure::Procedure> for ResourceTarget {
-  fn from(procedure: &procedure::Procedure) -> Self {
-    Self::Procedure(procedure.id.clone())
-  }
-}
-
-impl From<&action::Action> for ResourceTarget {
-  fn from(action: &action::Action) -> Self {
-    Self::Action(action.id.clone())
-  }
-}
-
-impl From<&sync::ResourceSync> for ResourceTarget {
-  fn from(resource_sync: &sync::ResourceSync) -> Self {
-    Self::ResourceSync(resource_sync.id.clone())
   }
 }
 
@@ -1865,41 +1763,11 @@ impl ResourceTargetVariant {
       ResourceTargetVariant::Deployment => "deployment",
       ResourceTargetVariant::Build => "build",
       ResourceTargetVariant::Repo => "repo",
-      ResourceTargetVariant::Procedure => "procedure",
-      ResourceTargetVariant::Action => "action",
-      ResourceTargetVariant::ResourceSync => "resource_sync",
       ResourceTargetVariant::Builder => "builder",
       ResourceTargetVariant::Alerter => "alerter",
       ResourceTargetVariant::Removed => "removed",
     }
   }
-}
-
-#[typeshare]
-#[derive(
-  Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize,
-)]
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
-#[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
-pub enum ScheduleFormat {
-  #[default]
-  English,
-  Cron,
-}
-
-#[typeshare]
-#[derive(
-  Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize,
-)]
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
-#[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
-#[serde(rename_all = "snake_case")]
-pub enum FileFormat {
-  #[default]
-  KeyValue,
-  Toml,
-  Yaml,
-  Json,
 }
 
 /// Used with ExecuteTerminal to capture the exit code
@@ -1939,15 +1807,6 @@ pub fn resource_link(
     }
     ResourceTargetVariant::Build => format!("/builds/{id}"),
     ResourceTargetVariant::Repo => format!("/repos/{id}"),
-    ResourceTargetVariant::Procedure => {
-      format!("/procedures/{id}")
-    }
-    ResourceTargetVariant::Action => {
-      format!("/actions/{id}")
-    }
-    ResourceTargetVariant::ResourceSync => {
-      format!("/resource-syncs/{id}")
-    }
     ResourceTargetVariant::Builder => {
       format!("/builders/{id}")
     }

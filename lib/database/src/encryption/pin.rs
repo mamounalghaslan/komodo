@@ -88,14 +88,13 @@ fn escape_regex(text: &str) -> String {
   escaped
 }
 
-/// Adds to `filter` the conditions which pin `value` (at `path`) as
-/// it was read, each small whatever the size of `value`: a text by
-/// [pin]; an array of documents by its length, and each element's
-/// fields at `<path>.<index>.<key>` the same way (a Resource Sync's
-/// pending view, the files cached on an info); a document by its
-/// fields; anything else (numbers, small arrays of strings, ...) by
-/// equality. A document whose key holds a `.` or starts with `$`
-/// (which a path can't name) is compared whole.
+/// Adds to `filter` the conditions which pin `value` (at `path`) as it
+/// was read, each small whatever the size of `value`: a text by [pin];
+/// an array of documents by its length, and each element's fields at
+/// `<path>.<index>.<key>` the same way (the files cached on an info);
+/// a document by its fields; anything else (numbers, small arrays of
+/// strings, ...) by equality. A document whose key holds a `.` or
+/// starts with `$` (which a path can't name) is compared whole.
 pub fn pin_into(filter: &mut Document, path: &str, value: &Bson) {
   match value {
     Bson::String(text) => {

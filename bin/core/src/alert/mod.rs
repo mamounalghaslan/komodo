@@ -86,8 +86,7 @@ fn build_http_client(
 /// pass. Returns once the sends are queued: each Alerter's queue
 /// sends them in the background ([queue_send]), so a slow or failing
 /// endpoint never holds up the caller (eg. the monitoring loop, which
-/// sends the alerts it opens and resolves on every tick, or a
-/// scheduled run, which sends its alert before it starts).
+/// sends the alerts it opens and resolves on every tick).
 pub async fn send_alerts(alerts: &[Alert]) {
   if alerts.is_empty() {
     return;

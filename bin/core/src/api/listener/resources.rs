@@ -1,21 +1,16 @@
-use std::{str::FromStr, sync::OnceLock, time::Duration};
+use std::{sync::OnceLock, time::Duration};
 
 use anyhow::{Context, anyhow};
 use database::encryption::FieldId;
 use komodo_client::{
-  api::{
-    execute::*,
-    write::{RefreshResourceSyncPending, RefreshStackCache},
-  },
+  api::{execute::*, write::RefreshStackCache},
   entities::{
-    action::Action, build::Build, procedure::Procedure, repo::Repo,
-    stack::Stack, sync::ResourceSync, update::Update,
+    build::Build, repo::Repo, stack::Stack, update::Update,
     user::git_webhook_user,
   },
 };
 use mogh_resolver::Resolve;
 use serde::Deserialize;
-use serde_json::json;
 
 use crate::{
   api::{
@@ -23,15 +18,13 @@ use crate::{
     write::WriteArgs,
   },
   encryption::{
-    ACTION_WEBHOOK_SECRET, BUILD_WEBHOOK_SECRET,
-    PROCEDURE_WEBHOOK_SECRET, REPO_WEBHOOK_SECRET,
-    RESOURCE_SYNC_WEBHOOK_SECRET, STACK_WEBHOOK_SECRET,
+    BUILD_WEBHOOK_SECRET, REPO_WEBHOOK_SECRET, STACK_WEBHOOK_SECRET,
   },
   resource,
   state::action_states,
 };
 
-use super::{ANY_BRANCH, ListenerLockCache};
+use super::ListenerLockCache;
 
 // =======
 //  BUILD
@@ -296,228 +289,9 @@ pub async fn handle_stack_webhook<B: super::ExtractBranch>(
   }
 }
 
-// ======
-//  SYNC
-// ======
-
-impl super::CustomSecret for ResourceSync {
-  const WEBHOOK_SECRET: FieldId = RESOURCE_SYNC_WEBHOOK_SECRET;
-  fn stored_custom_secret(resource: &Self) -> &str {
-    &resource.config.webhook_secret
-  }
-}
-
-fn sync_locks() -> &'static ListenerLockCache {
-  static SYNC_LOCKS: OnceLock<ListenerLockCache> = OnceLock::new();
-  SYNC_LOCKS.get_or_init(Default::default)
-}
-
-#[derive(Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub enum SyncWebhookOption {
-  Refresh,
-  Sync,
-}
-
-pub async fn handle_sync_webhook<B: super::ExtractBranch>(
-  option: SyncWebhookOption,
-  sync: ResourceSync,
-  body: String,
-) -> anyhow::Result<()> {
-  if !sync.config.webhook_enabled {
-    return Ok(());
-  }
-
-  // Acquire and hold lock to make a task queue for
-  // subsequent listener calls on same resource.
-  // It would fail if we let it go through from action state busy.
-  let lock = sync_locks().get_or_insert_default(&sync.id).await;
-  let _lock = lock.lock().await;
-
-  let branch =
-    webhook_branch(&sync.config.linked_repo, sync.config.branch)
-      .await?;
-
-  if !B::branch_matches(&body, &branch)? {
-    return Ok(());
-  }
-
-  match option {
-    SyncWebhookOption::Refresh => {
-      RefreshResourceSyncPending { sync: sync.id }
-        .resolve(&WriteArgs {
-          user: git_webhook_user().to_owned(),
-          authenticated_at: None,
-        })
-        .await
-        .map_err(|e| e.error)?;
-      Ok(())
-    }
-    SyncWebhookOption::Sync => {
-      run_as_webhook(
-        RunSync {
-          sync: sync.id,
-          resource_type: None,
-          resources: None,
-        },
-        ExecuteRequest::RunSync,
-      )
-      .await
-    }
-  }
-}
-
-// ===========
-//  PROCEDURE
-// ===========
-
-impl super::CustomSecret for Procedure {
-  const WEBHOOK_SECRET: FieldId = PROCEDURE_WEBHOOK_SECRET;
-  fn stored_custom_secret(resource: &Self) -> &str {
-    &resource.config.webhook_secret
-  }
-}
-
-fn procedure_locks() -> &'static ListenerLockCache {
-  static PROCEDURE_LOCKS: OnceLock<ListenerLockCache> =
-    OnceLock::new();
-  PROCEDURE_LOCKS.get_or_init(Default::default)
-}
-
-pub async fn handle_procedure_webhook<B: super::ExtractBranch>(
-  procedure: Procedure,
-  target_branch: &str,
-  body: String,
-) -> anyhow::Result<()> {
-  if !procedure.config.webhook_enabled {
-    return Ok(());
-  }
-
-  // Acquire and hold lock to make a task queue for
-  // subsequent listener calls on same resource.
-  // It would fail if we let it go through from action state busy.
-  let lock =
-    procedure_locks().get_or_insert_default(&procedure.id).await;
-  let _lock = lock.lock().await;
-
-  if target_branch != ANY_BRANCH
-    && !B::branch_matches(&body, target_branch)?
-  {
-    return Ok(());
-  }
-
-  run_as_webhook(
-    RunProcedure {
-      procedure: procedure.id,
-    },
-    ExecuteRequest::RunProcedure,
-  )
-  .await
-}
-
-// ========
-//  ACTION
-// ========
-
-impl super::CustomSecret for Action {
-  const WEBHOOK_SECRET: FieldId = ACTION_WEBHOOK_SECRET;
-  fn stored_custom_secret(resource: &Self) -> &str {
-    &resource.config.webhook_secret
-  }
-}
-
-fn action_locks() -> &'static ListenerLockCache {
-  static ACTION_LOCKS: OnceLock<ListenerLockCache> = OnceLock::new();
-  ACTION_LOCKS.get_or_init(Default::default)
-}
-
-pub async fn handle_action_webhook<B: super::ExtractBranch>(
-  action: Action,
-  target_branch: &str,
-  body: String,
-) -> anyhow::Result<()> {
-  if !action.config.webhook_enabled {
-    return Ok(());
-  }
-
-  // Acquire and hold lock to make a task queue for
-  // subsequent listener calls on same resource.
-  // It would fail if we let it go through from action state busy.
-  let lock = action_locks().get_or_insert_default(&action.id).await;
-  let _lock = lock.lock().await;
-
-  let git_ref = B::extract_ref(&body)?;
-  let Some(branch) = action_webhook_branch(&git_ref, target_branch)
-  else {
-    debug!(
-      "Ignoring webhook | push of '{git_ref}' does not match expected branch '{target_branch}'"
-    );
-    return Ok(());
-  };
-
-  let body = serde_json::Value::from_str(&body)
-    .context("Failed to deserialize webhook body")?;
-  let serde_json::Value::Object(args) = json!({
-    "WEBHOOK_BRANCH": branch,
-    "WEBHOOK_BODY": body,
-  }) else {
-    return Err(anyhow!("Something is wrong with serde_json..."));
-  };
-
-  run_as_webhook(
-    RunAction {
-      action: action.id,
-      args: args.into(),
-    },
-    ExecuteRequest::RunAction,
-  )
-  .await
-}
-
-/// The `WEBHOOK_BRANCH` an Action's webhook runs it with, `None` when
-/// the push doesn't run it: the branch pushed to, when it is the
-/// `target_branch` of the webhook url. With `__ANY__`, the push of any
-/// ref runs it, and a push of another kind of ref (a tag) passes its
-/// whole ref (`refs/tags/v1`).
-fn action_webhook_branch<'a>(
-  git_ref: &'a str,
-  target_branch: &str,
-) -> Option<&'a str> {
-  match super::branch_of_ref(git_ref) {
-    Some(branch) if target_branch == ANY_BRANCH => Some(branch),
-    Some(branch) => (branch == target_branch).then_some(branch),
-    None => (target_branch == ANY_BRANCH).then_some(git_ref),
-  }
-}
-
 #[cfg(test)]
 mod tests {
   use super::*;
-
-  /// The Action runs for its branch only, never for a branch whose
-  /// name only reads as it with every `refs/heads/` removed; with
-  /// `__ANY__` for every push, a tag's with its whole ref.
-  #[test]
-  fn action_webhooks_run_for_their_branch() {
-    assert_eq!(
-      action_webhook_branch("refs/heads/main", "main"),
-      Some("main")
-    );
-    assert_eq!(
-      action_webhook_branch("refs/heads/mairefs/heads/n", "main"),
-      None
-    );
-    assert_eq!(action_webhook_branch("refs/tags/v1", "main"), None);
-    assert_eq!(action_webhook_branch("refs/heads/dev", "main"), None);
-    assert_eq!(
-      action_webhook_branch("refs/heads/dev", ANY_BRANCH),
-      Some("dev")
-    );
-    assert_eq!(
-      action_webhook_branch("refs/tags/v1", ANY_BRANCH),
-      Some("refs/tags/v1")
-    );
-  }
 
   /// Without a linked Repo, the resource's own branch is the one
   /// a push must be to (no lookup).

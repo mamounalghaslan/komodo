@@ -19,13 +19,12 @@ test("resources are counted per server", () => {
   );
 });
 
-test("only creates, deletes, moves and sync runs refetch the counts", () => {
+test("only creates, deletes and moves refetch the counts", () => {
   for (const op of [
     "CreateStack",
     "CopyDeployment",
     "DeleteRepo",
     "UpdateStack",
-    "RunSync",
   ]) {
     assert.equal(changesServerResourceCounts(op), true, op);
   }

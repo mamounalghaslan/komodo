@@ -1,8 +1,8 @@
 import { ConfigFieldArgs } from "mogh_ui";
 
 /**
- * The `webhook_secret` field of a config with webhooks (Action, Build,
- * Procedure, Repo, Stack, Sync): a `secret` field, which mogh_ui's
+ * The `webhook_secret` field of a config with webhooks (Build, Repo,
+ * Stack): a `secret` field, which mogh_ui's
  * Config renders masked, with a toggle to show it, and keeps out of
  * its confirm dialog (it shows that the secret changes, never its
  * values).

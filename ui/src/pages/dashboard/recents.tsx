@@ -39,8 +39,7 @@ export default function DashboardRecents() {
 /**
  * A resource type's summary card, always shown, and next to it the
  * resources of the type the user viewed recently, if any. (The row was
- * shown only with recents of the type: a user who never opened one, eg.
- * of resources a Resource Sync created, saw no summary at all.)
+ * shown only with recents of the type: a user who never opened one saw no summary at all.)
  */
 function RecentRow({ type }: { type: UsableResource }) {
   const nav = useNavigate();
@@ -62,7 +61,7 @@ function RecentRow({ type }: { type: UsableResource }) {
 
   const data = RC.useDashboardSummaryData?.();
 
-  const name = type === "ResourceSync" ? "Resource Sync" : type;
+  const name = type;
 
   const children = (
     <>

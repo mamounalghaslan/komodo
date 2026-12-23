@@ -4,7 +4,7 @@ use komodo_client::entities::repo::Repo;
 
 use crate::{helpers::repo_link, state::all_resources_cache};
 
-/// The git fields of a repo backed Stack / Build / Sync.
+/// The git fields of a repo backed Stack / Build.
 pub struct GitSource {
   pub git_provider: String,
   pub repo: String,

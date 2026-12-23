@@ -8,7 +8,7 @@ export default function Resources({ _type }: { _type?: UsableResource }) {
   const __type = useResourceParamType();
   const type = _type ? _type : __type;
 
-  const name = type === "ResourceSync" ? "Resource Sync" : type;
+  const name = type;
   useSetTitle(type ? name + "s" : "Not Found");
 
   // A first segment naming no resource type (eg. /settings).

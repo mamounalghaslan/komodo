@@ -1,4 +1,3 @@
-import ExportToml from "@/components/export-toml";
 import { useRead } from "@/lib/hooks";
 import { filterBySplit } from "mogh_ui";
 import { ICONS } from "@/lib/icons";
@@ -25,7 +24,6 @@ export default function SettingsUserGroups({
       <Group>
         <NewUserGroup />
         <SearchInput value={search} onSearch={setSearch} />
-        <ExportToml userGroups={groups?.flatMap((g) => g._id?.$oid ?? [])} />
       </Group>
       <DataTable
         tableKey="user-groups"

@@ -2,7 +2,6 @@ use std::str::FromStr;
 
 use anyhow::{Context, anyhow};
 use komodo_client::entities::{
-  action::Action,
   alert::Alert,
   alerter::Alerter,
   api_key::ApiKey,
@@ -16,7 +15,6 @@ use komodo_client::entities::{
   monitor_settings::MonitorSettings,
   onboarding_key::OnboardingKey,
   permission::Permission,
-  procedure::Procedure,
   provider::{GitProviderAccount, ImageRegistryAccount},
   repo::Repo,
   server::Server,
@@ -24,7 +22,6 @@ use komodo_client::entities::{
   stack::Stack,
   stats::SystemStatsRecord,
   swarm::Swarm,
-  sync::ResourceSync,
   tag::Tag,
   trusted_issuer::TrustedIssuerRecord,
   update::Update,
@@ -85,10 +82,7 @@ pub struct Client {
   pub builds: Collection<Build>,
   pub builders: Collection<Builder>,
   pub repos: Collection<Repo>,
-  pub procedures: Collection<Procedure>,
-  pub actions: Collection<Action>,
   pub alerters: Collection<Alerter>,
-  pub resource_syncs: Collection<ResourceSync>,
   pub stacks: Collection<Stack>,
   //
   pub db: Database,
@@ -133,9 +127,6 @@ impl Client {
       builders,
       repos,
       alerters,
-      procedures,
-      actions,
-      resource_syncs,
       stacks,
     ) = tokio::try_join!(
       indexed_collection(&db),
@@ -162,9 +153,6 @@ impl Client {
       resource_collection(&db, "Builder"),
       resource_collection(&db, "Repo"),
       resource_collection(&db, "Alerter"),
-      resource_collection(&db, "Procedure"),
-      resource_collection(&db, "Action"),
-      resource_collection(&db, "ResourceSync"),
       resource_collection(&db, "Stack"),
     )?;
     Ok(Client {
@@ -192,9 +180,6 @@ impl Client {
       builders,
       repos,
       alerters,
-      procedures,
-      actions,
-      resource_syncs,
       stacks,
       // Read by their `_id` only, so they need no index of their own.
       settings: db.collection("MonitorSettings"),

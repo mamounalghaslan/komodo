@@ -234,14 +234,14 @@ mod tests {
     let deep: anyhow::Result<()> = Err(forbidden("admin only"));
     let e = deep
       .context("Failed to validate config")
-      .context("Failed to update Procedure")
+      .context("Failed to update Stack")
       .unwrap_err();
     let e = marked_status(e.into());
     assert_eq!(e.status, StatusCode::FORBIDDEN);
     // The message stays as it was.
     assert_eq!(
       format!("{:#}", e.error),
-      "Failed to update Procedure: Failed to validate config: admin only"
+      "Failed to update Stack: Failed to validate config: admin only"
     );
   }
 

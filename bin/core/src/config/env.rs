@@ -297,8 +297,6 @@ mod tests {
     "KOMODO_DISABLE_CONFIRM_DIALOG" = "true" => |c| c.disable_confirm_dialog;
     "KOMODO_DISABLE_NON_ADMIN_CREATE" = "true" => |c| c.disable_non_admin_create;
     "KOMODO_DISABLE_WEBSOCKET_RECONNECT" = "true" => |c| c.disable_websocket_reconnect;
-    "KOMODO_DISABLE_INIT_RESOURCES" = "true" => |c| c.disable_init_resources;
-    "KOMODO_ENABLE_FANCY_TOML" = "true" => |c| c.enable_fancy_toml;
     "KOMODO_LOCAL_AUTH" = "true" => |c| c.local_auth;
     "KOMODO_MIN_PASSWORD_LENGTH" = "12" => |c| c.min_password_length == 12;
     "KOMODO_INIT_ADMIN_USERNAME" = "env-admin" => |c| c.init_admin_username.as_deref() == Some("env-admin");
@@ -374,10 +372,7 @@ mod tests {
     "KOMODO_SSL_CERT_FILE" = "/env/ssl/cert.pem" => |c| c.ssl_cert_file == "/env/ssl/cert.pem";
     "KOMODO_UI_PATH" = "/env/ui" => |c| c.ui_path == "/env/ui";
     "KOMODO_UI_INDEX_FORCE_NO_CACHE" = "true" => |c| c.ui_index_force_no_cache;
-    "KOMODO_SYNC_DIRECTORY" = "/env/syncs" => |c| c.sync_directory == Path::new("/env/syncs");
     "KOMODO_REPO_DIRECTORY" = "/env/repos" => |c| c.repo_directory == Path::new("/env/repos");
-    "KOMODO_ACTION_DIRECTORY" = "/env/actions" => |c| c.action_directory == Path::new("/env/actions");
-    "KOMODO_ACTION_LISTEN_ADDRESS" = "127.0.0.1:9121" => |c| c.action_listen_address == "127.0.0.1:9121";
   };
 
   /// The older names, still read, and `TZ` (when KOMODO_TIMEZONE

@@ -7,19 +7,16 @@ use komodo_client::{
   api::read::*,
   entities::{
     Operation, ResourceTarget,
-    action::{Action, ActionState},
     build::{Build, BuildState},
     builder::{Builder, BuilderConfig},
     config::{GitProvider, ImageRegistry, ProviderAccount},
     deployment::{Deployment, DeploymentState},
     permission::PermissionLevel,
-    procedure::{Procedure, ProcedureState},
     provider::{GitProviderAccount, ImageRegistryAccount},
     repo::{Repo, RepoState},
     resource::ResourceQuery,
     server::Server,
     stack::{Stack, StackState},
-    sync::ResourceSync,
     update::{UpdateListItem, UpdateStatus},
     user::User,
   },
@@ -38,8 +35,7 @@ use crate::{
   config::{core_config, core_public_key},
   helpers::{
     query::{
-      get_action_state, get_all_tags, get_cached_stack_state,
-      get_deployment_state, get_procedure_state,
+      get_all_tags, get_cached_stack_state, get_deployment_state,
     },
     reachable_periphery_client,
     status::marked_status,
@@ -49,7 +45,6 @@ use crate::{
   state::all_resources_cache,
 };
 
-mod action;
 mod alert;
 mod alerter;
 mod build;
@@ -59,18 +54,14 @@ mod disk;
 mod docker;
 mod onboarding_key;
 mod permission;
-mod procedure;
 mod provider;
 mod repo;
-mod schedule;
 mod server;
 mod settings;
 mod stack;
 mod swarm;
-mod sync;
 mod tag;
 mod terminal;
-pub mod toml;
 mod update;
 mod user;
 mod user_group;
@@ -280,30 +271,6 @@ enum ReadRequest {
   ListRepos(ListRepos),
   ListFullRepos(ListFullRepos),
 
-  // ==== PROCEDURE ====
-  GetProceduresSummary(GetProceduresSummary),
-  GetProcedure(GetProcedure),
-  GetProcedureActionState(GetProcedureActionState),
-  ListProcedures(ListProcedures),
-  ListFullProcedures(ListFullProcedures),
-
-  // ==== ACTION ====
-  GetActionsSummary(GetActionsSummary),
-  GetAction(GetAction),
-  GetActionActionState(GetActionActionState),
-  ListActions(ListActions),
-  ListFullActions(ListFullActions),
-
-  // ==== SCHEDULE ====
-  ListSchedules(ListSchedules),
-
-  // ==== SYNC ====
-  GetResourceSyncsSummary(GetResourceSyncsSummary),
-  GetResourceSync(GetResourceSync),
-  GetResourceSyncActionState(GetResourceSyncActionState),
-  ListResourceSyncs(ListResourceSyncs),
-  ListFullResourceSyncs(ListFullResourceSyncs),
-
   // ==== BUILDER ====
   GetBuildersSummary(GetBuildersSummary),
   GetBuilder(GetBuilder),
@@ -315,10 +282,6 @@ enum ReadRequest {
   GetAlerter(GetAlerter),
   ListAlerters(ListAlerters),
   ListFullAlerters(ListFullAlerters),
-
-  // ==== TOML ====
-  ExportAllResourcesToToml(ExportAllResourcesToToml),
-  ExportResourcesToToml(ExportResourcesToToml),
 
   // ==== TAG ====
   GetTag(GetTag),
@@ -461,7 +424,6 @@ impl Resolve<ReadArgs> for GetCoreInfo {
       disable_confirm_dialog: config.disable_confirm_dialog,
       disable_non_admin_create: config.disable_non_admin_create,
       disable_websocket_reconnect: config.disable_websocket_reconnect,
-      enable_fancy_toml: config.enable_fancy_toml,
       timezone: config.timezone.clone(),
       default_pagination_limit: config.default_pagination_limit,
       public_key: core_public_key(),
@@ -588,7 +550,7 @@ impl Resolve<ReadArgs> for ListGitProvidersFromConfig {
       provider::stored_git_account_names().await?,
     );
 
-    let (builds, repos, syncs) = tokio::try_join!(
+    let (builds, repos) = tokio::try_join!(
       resource::list_full_for_user::<Build>(
         Default::default(),
         None,
@@ -598,14 +560,6 @@ impl Resolve<ReadArgs> for ListGitProvidersFromConfig {
         &[]
       ),
       resource::list_full_for_user::<Repo>(
-        Default::default(),
-        None,
-        None,
-        user,
-        PermissionLevel::Read.into(),
-        &[]
-      ),
-      resource::list_full_for_user::<ResourceSync>(
         Default::default(),
         None,
         None,
@@ -635,18 +589,6 @@ impl Resolve<ReadArgs> for ListGitProvidersFromConfig {
         providers.push(GitProvider {
           domain: repo.config.git_provider,
           https: repo.config.git_https,
-          accounts: Default::default(),
-        });
-      }
-    }
-    for sync in syncs {
-      if !providers
-        .iter()
-        .any(|provider| provider.domain == sync.config.git_provider)
-      {
-        providers.push(GitProvider {
-          domain: sync.config.git_provider,
-          https: sync.config.git_https,
           accounts: Default::default(),
         });
       }
@@ -731,15 +673,7 @@ impl Resolve<ReadArgs> for ListActiveResources {
     self,
     ReadArgs { user }: &ReadArgs,
   ) -> mogh_error::Result<ListActiveResourcesResponse> {
-    let (
-      stacks,
-      deployments,
-      builds,
-      repos,
-      procedures,
-      actions,
-      global_auto_updates,
-    ) = tokio::join!(
+    let (stacks, deployments, builds, repos, global_auto_updates) = tokio::join!(
       list_active_items::<Stack>(
         user,
         async |stack| active_stack(
@@ -766,20 +700,6 @@ impl Resolve<ReadArgs> for ListActiveResources {
         async |repo| active_repo(get_repo_state(&repo.id).await),
         |repo| active_repo(repo.info.state),
       ),
-      list_active_items::<Procedure>(
-        user,
-        async |procedure| {
-          active_procedure(get_procedure_state(&procedure.id).await)
-        },
-        |procedure| active_procedure(procedure.info.state),
-      ),
-      list_active_items::<Action>(
-        user,
-        async |action| {
-          active_action(get_action_state(&action.id).await)
-        },
-        |action| active_action(action.info.state),
-      ),
       list_active_global_auto_updates(user),
     );
     Ok(ListActiveResourcesResponse {
@@ -787,8 +707,6 @@ impl Resolve<ReadArgs> for ListActiveResources {
       deployments,
       builds,
       repos,
-      procedures,
-      actions,
       global_auto_updates,
     })
   }
@@ -823,23 +741,14 @@ fn active_repo(state: RepoState) -> bool {
   )
 }
 
-fn active_procedure(state: ProcedureState) -> bool {
-  matches!(state, ProcedureState::Running)
-}
-
-fn active_action(state: ActionState) -> bool {
-  matches!(state, ActionState::Running)
-}
-
 /// The resources of the given type which are `active` (their state,
 /// from the in-memory caches the list items read), readable by the
 /// user, as list items still passing `filter` (the active states
 /// again, as the item was built).
 ///
 /// The dashboard polls this every 10 s, and refetches it on every
-/// update its socket gets: listing every resource of the six types
-/// (whole documents, and an Updates query per Action and Procedure
-/// for its last run) to keep the handful in progress was the bulk of
+/// update its socket gets: listing every resource of these types
+/// (whole documents) to keep the handful in progress was the bulk of
 /// it. The active ones are found on the all resources cache, and only
 /// those (usually none) are listed.
 ///

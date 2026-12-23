@@ -22,7 +22,6 @@ import {
   useCanCreate,
 } from "@/lib/hooks";
 import ServerShowStats from "./server/show-stats";
-import ExportToml from "@/components/export-toml";
 
 export interface ResourceTableProps extends StackProps {
   type: UsableResource;
@@ -176,7 +175,6 @@ export default function ResourceTable({
           )}
         {showTemplateQuery && <TemplateQuerySelector />}
         {type === "Server" && <ServerShowStats />}
-        <ExportToml listQuery={{ type, query }} tags={tags} />
       </Group>
 
       {Table}

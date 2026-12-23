@@ -1,4 +1,4 @@
-use std::{collections::HashMap, str::FromStr, time::Duration};
+use std::{str::FromStr, time::Duration};
 
 use anyhow::Context;
 use database::{
@@ -12,28 +12,22 @@ use database::{
     },
   },
 };
-use komodo_client::{
-  busy::Busy,
-  entities::{
-    Operation, ResourceTarget, ResourceTargetVariant, SwarmOrServer,
-    action::{Action, ActionState},
-    alerter::Alerter,
-    build::Build,
-    builder::Builder,
-    deployment::{Deployment, DeploymentState},
-    monitor_settings::MonitorSettings,
-    permission::{PermissionLevel, PermissionLevelAndSpecifics},
-    procedure::{Procedure, ProcedureState},
-    repo::Repo,
-    server::{Server, ServerState},
-    stack::{Stack, StackState},
-    swarm::Swarm,
-    sync::ResourceSync,
-    tag::{Tag, TagColor},
-    update::UpdateStatus,
-    user::{User, admin_service_user},
-    user_group::UserGroup,
-  },
+use komodo_client::entities::{
+  Operation, ResourceTarget, ResourceTargetVariant, SwarmOrServer,
+  alerter::Alerter,
+  build::Build,
+  builder::Builder,
+  deployment::{Deployment, DeploymentState},
+  monitor_settings::MonitorSettings,
+  permission::{PermissionLevel, PermissionLevelAndSpecifics},
+  repo::Repo,
+  server::{Server, ServerState},
+  stack::{Stack, StackState},
+  swarm::Swarm,
+  tag::{Tag, TagColor},
+  update::UpdateStatus,
+  user::{User, admin_service_user},
+  user_group::UserGroup,
 };
 
 use crate::{
@@ -49,8 +43,7 @@ use crate::{
   permission::get_user_permission_on_resource,
   resource,
   state::{
-    action_state_cache, action_states, db_client,
-    deployment_status_cache, procedure_state_cache,
+    action_states, db_client, deployment_status_cache,
     server_status_cache, stack_status_cache,
   },
 };
@@ -527,18 +520,6 @@ pub async fn get_all_tags(
     .context("failed to query db for tags")
 }
 
-pub async fn get_id_to_tags(
-  filter: impl Into<Option<Document>>,
-) -> anyhow::Result<HashMap<String, Tag>> {
-  let res = find_collect(&db_client().tags, filter, None)
-    .await
-    .context("failed to query db for tags")?
-    .into_iter()
-    .map(|tag| (tag.id.clone(), tag))
-    .collect();
-  Ok(res)
-}
-
 /// The UserGroups the user may list (ListUserGroups): every one for
 /// an admin, else the ones the user is in. Sorted by name.
 pub async fn list_user_groups_for(
@@ -572,17 +553,6 @@ pub async fn get_user_user_groups(
   )
   .await
   .context("failed to query db for user groups")
-}
-
-pub async fn get_user_user_group_ids(
-  user_id: &str,
-) -> anyhow::Result<Vec<String>> {
-  let res = get_user_user_groups(user_id)
-    .await?
-    .into_iter()
-    .map(|ug| ug.id)
-    .collect();
-  Ok(res)
 }
 
 pub fn user_target_query(
@@ -633,15 +603,6 @@ pub async fn get_user_permission_on_target(
     }
     ResourceTarget::Repo(id) => {
       get_user_permission_on_resource::<Repo>(user, id).await
-    }
-    ResourceTarget::Procedure(id) => {
-      get_user_permission_on_resource::<Procedure>(user, id).await
-    }
-    ResourceTarget::Action(id) => {
-      get_user_permission_on_resource::<Action>(user, id).await
-    }
-    ResourceTarget::ResourceSync(id) => {
-      get_user_permission_on_resource::<ResourceSync>(user, id).await
     }
     ResourceTarget::Builder(id) => {
       get_user_permission_on_resource::<Builder>(user, id).await
@@ -796,51 +757,6 @@ impl StateRuns {
   }
 }
 
-/// When the Action / Procedure last ran, by its `last_runs` (the
-/// latest completed run, whatever its result): when it started.
-pub async fn get_last_run_at(
-  last_runs: &StateRuns,
-  id: &str,
-) -> anyhow::Result<Option<i64>> {
-  let latest = last_runs
-    .read(id)
-    .await
-    .context("Failed to query the last run time")?;
-  Ok(latest.first().map(|run| run.start_ts))
-}
-
-pub async fn get_action_state(id: &String) -> ActionState {
-  if action_states()
-    .action
-    .get(id)
-    .await
-    .map(|s| s.get().map(|s| s.busy()))
-    .transpose()
-    .ok()
-    .flatten()
-    .unwrap_or_default()
-  {
-    return ActionState::Running;
-  }
-  action_state_cache().get(id).await.unwrap_or_default()
-}
-
-pub async fn get_procedure_state(id: &String) -> ProcedureState {
-  if action_states()
-    .procedure
-    .get(id)
-    .await
-    .map(|s| s.get().map(|s| s.busy()))
-    .transpose()
-    .ok()
-    .flatten()
-    .unwrap_or_default()
-  {
-    return ProcedureState::Running;
-  }
-  procedure_state_cache().get(id).await.unwrap_or_default()
-}
-
 /// Get's a resource's assigned swarm or server, with swarm taking precedence.
 /// Makes sure the target is reachable before passing along for commands.
 /// The ids are stored on the resource, so a missing one is no `404`.
@@ -979,9 +895,9 @@ mod tests {
         doc! {},
       ),
       latest_runs_query(
-        ResourceTargetVariant::Action,
-        "a1",
-        &[Operation::RunAction],
+        ResourceTargetVariant::Stack,
+        "s1",
+        &[Operation::DeployStack],
         doc! { "status": UpdateStatus::Complete.as_ref() },
       ),
     ];
@@ -1009,9 +925,9 @@ mod tests {
   #[test]
   fn latest_runs_are_read_along_an_index() {
     for (operations, filter) in [
-      (&[Operation::RunAction][..], doc! {}),
+      (&[Operation::RunBuild][..], doc! {}),
       (
-        &[Operation::RunProcedure],
+        &[Operation::DeployStack],
         doc! { "status": UpdateStatus::Complete.as_ref() },
       ),
       (&[Operation::CancelBuild], doc! { "success": true }),
@@ -1117,7 +1033,7 @@ mod tests {
     use crate::helpers::status::BadRequest;
     for query in [
       // What the UI sends (getUpdateQuery, NOT_NO_OP_QUERY, the
-      // Updates page, the Build / Repo / Action pages).
+      // Updates page, the Build / Repo pages).
       doc! { "target.type": "Stack", "target.id": "a" },
       doc! { "no_op": { "$in": [false, null] } },
       doc! {

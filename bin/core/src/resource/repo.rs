@@ -54,7 +54,7 @@ impl super::KomodoResource for Repo {
     ResourceTargetVariant::Repo
   }
 
-  /// The creator needs Attach to attach the Repo to Stacks, Builds and Resource Syncs.
+  /// The creator needs Attach to attach the Repo to Stacks and Builds.
   fn creator_specific_permissions() -> IndexSet<SpecificPermission> {
     [SpecificPermission::Attach].into_iter().collect()
   }
@@ -304,8 +304,8 @@ impl super::KomodoResource for Repo {
 }
 
 /// The filter and the update detaching the Repo(s) `linked_repo`
-/// matches (an id, or eg. `{ "$in": [..] }`) from the Stacks, Builds
-/// and Syncs linking them.
+/// matches (an id, or eg. `{ "$in": [..] }`) from the Stacks and
+/// Builds linking them.
 pub fn detach_linked_repo_update(
   linked_repo: Bson,
 ) -> (Document, Document) {
@@ -315,8 +315,8 @@ pub fn detach_linked_repo_update(
   )
 }
 
-/// Detaches the Repo(s) `linked_repo` matches from the Stacks,
-/// Builds and Syncs linking them ([detach_linked_repo_update]): a
+/// Detaches the Repo(s) `linked_repo` matches from the Stacks and
+/// Builds linking them ([detach_linked_repo_update]): a
 /// Repo delete, and the startup sweep of the Repos deleted before
 /// 2.4. Returns what was detached, eg. "2 Stack(s)".
 pub async fn detach_linked_repo(
@@ -324,7 +324,7 @@ pub async fn detach_linked_repo(
 ) -> anyhow::Result<Vec<String>> {
   let db = db_client();
   let (filter, detach) = detach_linked_repo_update(linked_repo);
-  let (stacks, builds, syncs) = tokio::try_join!(
+  let (stacks, builds) = tokio::try_join!(
     async {
       db.stacks
         .update_many(filter.clone(), detach.clone())
@@ -337,18 +337,11 @@ pub async fn detach_linked_repo(
         .await
         .context("Failed to detach the Repo from Builds")
     },
-    async {
-      db.resource_syncs
-        .update_many(filter.clone(), detach.clone())
-        .await
-        .context("Failed to detach the Repo from Resource Syncs")
-    },
   )?;
   Ok(
     [
       (stacks.modified_count, "Stack(s)"),
       (builds.modified_count, "Build(s)"),
-      (syncs.modified_count, "Resource Sync(s)"),
     ]
     .into_iter()
     .filter(|(count, _)| *count > 0)

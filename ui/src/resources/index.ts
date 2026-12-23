@@ -1,5 +1,4 @@
 import { Types } from "komodo_client";
-import { ActionComponents } from "./action";
 import { PieChartItem } from "@/components/dashboard-summary";
 import React from "react";
 import { ServerComponents } from "./server";
@@ -8,8 +7,6 @@ import { SwarmComponents } from "./swarm";
 import { DeploymentComponents } from "./deployment";
 import { BuildComponents } from "./build";
 import { RepoComponents } from "./repo";
-import { ProcedureComponents } from "./procedure";
-import { ResourceSyncComponents } from "./sync";
 import { BuilderComponents } from "./builder";
 import { AlerterComponents } from "./alerter";
 import { BoxProps, TableProps } from "@mantine/core";
@@ -40,9 +37,6 @@ export const ResourceComponents: {
   Deployment: DeploymentComponents,
   Build: BuildComponents,
   Repo: RepoComponents,
-  Procedure: ProcedureComponents,
-  Action: ActionComponents,
-  ResourceSync: ResourceSyncComponents,
   Builder: BuilderComponents,
   Alerter: AlerterComponents,
 };

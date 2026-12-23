@@ -68,7 +68,6 @@ reqwest.workspace = true
 dotenvy.workspace = true
 clap.workspace = true
 anyhow.workspace = true
-croner.workspace = true
 # With the tz database compiled in
 jiff = { workspace = true, features = ["tzdb-bundle-always"] }
 rustls.workspace = true
@@ -79,7 +78,6 @@ serde.workspace = true
 strum.workspace = true
 regex.workspace = true
 axum.workspace = true
-toml.workspace = true
 uuid.workspace = true
 zeroize.workspace = true
 hmac.workspace = true

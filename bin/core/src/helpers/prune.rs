@@ -158,19 +158,15 @@ async fn prune_updates() -> anyhow::Result<()> {
 /// old, so pruning doesn't change what a resource shows.
 async fn latest_state_updates() -> anyhow::Result<Vec<ObjectId>> {
   let db = db_client();
-  let (builds, repos, actions, procedures) = tokio::try_join!(
+  let (builds, repos) = tokio::try_join!(
     resource_ids(&db.builds),
     resource_ids(&db.repos),
-    resource_ids(&db.actions),
-    resource_ids(&db.procedures),
   )?;
   let mut keep = Vec::new();
   for runs in STATE_RUNS {
     let ids = match runs.target {
       ResourceTargetVariant::Build => &builds,
       ResourceTargetVariant::Repo => &repos,
-      ResourceTargetVariant::Action => &actions,
-      ResourceTargetVariant::Procedure => &procedures,
       target => {
         return Err(anyhow!(
           "No resource ids loaded for the {target} state runs"

@@ -10,7 +10,6 @@ use crate::api::read;
     read::get_core_info,
     read::list_secrets,
     read::list_onboarding_keys,
-    read::list_schedules,
     read::list_active_resources,
     // git / registry providers
     read::get_git_provider_account,
@@ -97,18 +96,6 @@ use crate::api::read;
     read::get_repo,
     read::get_repo_action_state,
     read::get_repos_summary,
-    // procedure
-    read::list_procedures,
-    read::list_full_procedures,
-    read::get_procedure,
-    read::get_procedure_action_state,
-    read::get_procedures_summary,
-    // action
-    read::list_actions,
-    read::list_full_actions,
-    read::get_action,
-    read::get_action_action_state,
-    read::get_actions_summary,
     // builder
     read::list_builders,
     read::list_full_builders,
@@ -119,12 +106,6 @@ use crate::api::read;
     read::list_full_alerters,
     read::get_alerter,
     read::get_alerters_summary,
-    // resource_sync
-    read::list_resource_syncs,
-    read::list_full_resource_syncs,
-    read::get_resource_sync,
-    read::get_resource_sync_action_state,
-    read::get_resource_syncs_summary,
     // variable
     read::list_variables,
     read::get_variable,
@@ -146,9 +127,6 @@ use crate::api::read;
     read::list_volumes,
     read::list_all_volumes,
     read::inspect_volume,
-    // toml
-    read::export_all_resources_to_toml,
-    read::export_resources_to_toml,
     // terminal
     read::list_terminals,
     // tag

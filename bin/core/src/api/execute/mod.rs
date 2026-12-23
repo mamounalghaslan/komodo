@@ -43,18 +43,15 @@ use crate::{
   },
 };
 
-mod action;
 mod alerter;
 mod build;
 mod deployment;
 mod disk;
 mod maintenance;
-mod procedure;
 mod repo;
 mod server;
 mod stack;
 mod swarm;
-mod sync;
 mod target;
 
 pub use deployment::spawn_auto_update_deploy;
@@ -146,19 +143,6 @@ pub enum ExecuteRequest {
   BuildRepo(BuildRepo),
   BatchBuildRepo(BatchBuildRepo),
   CancelRepoBuild(CancelRepoBuild),
-
-  // ==== PROCEDURE ====
-  RunProcedure(RunProcedure),
-  BatchRunProcedure(BatchRunProcedure),
-  CancelProcedure(CancelProcedure),
-
-  // ==== ACTION ====
-  RunAction(RunAction),
-  BatchRunAction(BatchRunAction),
-  CancelAction(CancelAction),
-
-  // ==== SYNC ====
-  RunSync(RunSync),
 
   // ==== ALERTER ====
   TestAlerter(TestAlerter),
@@ -292,8 +276,6 @@ pub fn inner_handler(
     repo::validate_cancel_repo_build(&request).await?;
     stack::validate_cancel_stack_deploy(&request).await?;
     deployment::validate_cancel_deploy(&request).await?;
-    // An update_id to cancel must exist: 404, not a failed Update.
-    action::validate_cancel_action(&request).await?;
 
     // Last, as it keeps the Server from here on. Given back when it is
     // dropped, also when anything below fails.
@@ -570,18 +552,13 @@ fn swarm_mode_refusal(
 }
 
 /// A batch execution: the single execution it runs on each resource
-/// its `pattern` / `tags` match. The one mapping of each batch type,
-/// shared by the `/execute` batch ([batch_execute]) and a Procedure's
-/// batch stage (procedure::engine), so a per run override passed down
-/// reaches both (they drifted once, over the tags filter).
+/// its `pattern` / `tags` match.
 trait BatchExecute {
   type Resource: KomodoResource;
   /// The single execution's request.
   type Single;
   /// The [ExecuteRequest] variant of [Self::Single].
   const REQUEST: fn(Self::Single) -> ExecuteRequest;
-  /// The Procedure [Execution] variant of [Self::Single].
-  const EXECUTION: fn(Self::Single) -> Execution;
   /// The single execution on the resource `name`. Takes `&self` so
   /// the batch request can pass any per run overrides down.
   fn single(&self, name: String) -> Self::Single;
@@ -747,23 +724,17 @@ mod tests {
     );
   }
 
-  /// Each batch type maps to its single execution once: the
-  /// `/execute` batch and a Procedure's batch stage run the very same
-  /// request, the per run overrides included (K3-7).
+  /// Each batch type runs its single execution on the matched
+  /// resource, the per run overrides included (K3-7).
   #[test]
-  fn batches_run_the_same_single_request_in_both_paths() {
-    fn same<E>(batch: serde_json::Value) -> serde_json::Value
+  fn batches_run_the_single_request_on_each_target() {
+    fn single<E>(batch: serde_json::Value) -> serde_json::Value
     where
       E: BatchExecute + serde::de::DeserializeOwned,
-      E::Single: Clone,
     {
       let batch: E = serde_json::from_value(batch).unwrap();
       let single = batch.single(String::from("target"));
-      let request =
-        serde_json::to_value(E::REQUEST(single.clone())).unwrap();
-      let execution =
-        serde_json::to_value(E::EXECUTION(single)).unwrap();
-      assert_eq!(request, execution);
+      let request = serde_json::to_value(E::REQUEST(single)).unwrap();
       // The single request targets the matched resource.
       assert!(
         request["params"]
@@ -783,19 +754,17 @@ mod tests {
       "force_recreate": true,
       "destroy_before_deploy": true,
     });
-    same::<BatchRunProcedure>(plain.clone());
-    same::<BatchRunAction>(plain.clone());
-    same::<BatchRunBuild>(plain.clone());
-    same::<BatchCloneRepo>(plain.clone());
-    same::<BatchPullRepo>(plain.clone());
-    same::<BatchBuildRepo>(plain.clone());
-    same::<BatchDeploy>(plain.clone());
-    same::<BatchDestroyDeployment>(plain.clone());
-    same::<BatchPullStack>(plain.clone());
-    same::<BatchDestroyStack>(plain);
+    single::<BatchRunBuild>(plain.clone());
+    single::<BatchCloneRepo>(plain.clone());
+    single::<BatchPullRepo>(plain.clone());
+    single::<BatchBuildRepo>(plain.clone());
+    single::<BatchDeploy>(plain.clone());
+    single::<BatchDestroyDeployment>(plain.clone());
+    single::<BatchPullStack>(plain.clone());
+    single::<BatchDestroyStack>(plain);
     for request in [
-      same::<BatchDeployStack>(overrides.clone()),
-      same::<BatchDeployStackIfChanged>(overrides),
+      single::<BatchDeployStack>(overrides.clone()),
+      single::<BatchDeployStackIfChanged>(overrides),
     ] {
       let params = &request["params"];
       assert_eq!(params["stack"], "target");
@@ -812,7 +781,7 @@ mod tests {
   async fn malformed_requests_are_422() {
     let e = variant_error("RunNothing", json!({})).await;
     assert_eq!(e.status, StatusCode::UNPROCESSABLE_ENTITY);
-    let e = variant_error("RunAction", json!({})).await;
+    let e = variant_error("RunBuild", json!({})).await;
     assert_eq!(e.status, StatusCode::UNPROCESSABLE_ENTITY);
   }
 }

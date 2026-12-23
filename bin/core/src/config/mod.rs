@@ -761,6 +761,45 @@ mod tests {
     }
   }
 
+  /// The settings of the Procedures, Actions and Syncs, which v3
+  /// removed: a config file which still has them is reported as
+  /// above, their variables are ignored, and Core starts with both.
+  #[test]
+  fn the_settings_of_removed_features_do_not_stop_core() {
+    const REMOVED: [(&str, &str); 5] = [
+      ("disable_init_resources", "true"),
+      ("enable_fancy_toml", "true"),
+      ("sync_directory", "\"/syncs\""),
+      ("action_directory", "\"/action-cache\""),
+      ("action_listen_address", "\"127.0.0.1:0\""),
+    ];
+    let dir = TestDir::new("removed_settings");
+    let mut contents = String::from("title = \"Old install\"\n");
+    let mut vars = vec![(
+      OsString::from("KOMODO_CONFIG_PATHS"),
+      OsString::from(dir.0.as_os_str()),
+    )];
+    for (key, value) in REMOVED {
+      contents.push_str(&format!("{key} = {value}\n"));
+      vars.push((
+        format!("KOMODO_{}", key.to_uppercase()).into(),
+        value.trim_matches('"').into(),
+      ));
+    }
+    dir.write("config.toml", &contents);
+    let (config, unknown_keys, _) =
+      load_core_config(vars).unwrap_or_else(|e| panic!("{e:#}"));
+    assert_eq!(config.title, "Old install");
+    let mut unknown = unknown_keys
+      .iter()
+      .map(|key| key.path.as_str())
+      .collect::<Vec<_>>();
+    unknown.sort();
+    let mut removed = REMOVED.map(|(key, _)| key);
+    removed.sort();
+    assert_eq!(unknown, removed);
+  }
+
   /// Core's security headers default to mogh_server's (D-L11):
   /// `X-XSS-Protection: 0` (it was `1; mode=block`, which Core
   /// set itself over the lib's default), and the config template

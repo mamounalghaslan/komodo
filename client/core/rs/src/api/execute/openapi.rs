@@ -81,19 +81,9 @@ use crate::api::execute;
     execute::build_repo,
     execute::batch_build_repo,
     execute::cancel_repo_build,
-    // procedure
-    execute::run_procedure,
-    execute::batch_run_procedure,
-    execute::cancel_procedure,
-    // action
-    execute::run_action,
-    execute::batch_run_action,
-    execute::cancel_action,
     // alerter
     execute::test_alerter,
     execute::send_alert,
-    // resource_sync
-    execute::run_sync,
     // maintenance
     execute::clear_repo_cache,
     execute::backup_core_database,

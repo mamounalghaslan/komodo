@@ -15,8 +15,8 @@ use crate::{
 };
 
 /// The most a response of Core is read, successful or not: large
-/// enough for any (eg. a full TOML export, long container logs), it
-/// bounds what a broken or hostile server can make the client hold.
+/// enough for any (eg. long container logs), it bounds what a broken
+/// or hostile server can make the client hold.
 pub const MAX_RESPONSE_BYTES: usize = 128 * 1024 * 1024;
 
 impl KomodoClient {

@@ -129,7 +129,6 @@ impl Default for BuilderConfig {
     utoipa::ToSchema
   ))
 )]
-#[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
 #[serde(tag = "type", content = "params")]
 #[allow(clippy::large_enum_variant)]
 pub enum PartialBuilderConfig {
@@ -377,10 +376,6 @@ pub type _PartialUrlBuilderConfig = PartialUrlBuilderConfig;
 #[derive(Serialize, Deserialize, Debug, Clone, Builder, Partial)]
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 #[partial_derive(Serialize, Deserialize, Debug, Clone, Default)]
-#[cfg_attr(
-  feature = "schemars",
-  partial_derive(schemars::JsonSchema)
-)]
 #[diff_derive(Serialize, Deserialize, Debug, Clone, Default)]
 #[partial(skip_serializing_none, from, diff)]
 pub struct UrlBuilderConfig {
@@ -450,10 +445,6 @@ pub type _PartialServerBuilderConfig = PartialServerBuilderConfig;
 )]
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 #[partial_derive(Serialize, Deserialize, Debug, Clone, Default)]
-#[cfg_attr(
-  feature = "schemars",
-  partial_derive(schemars::JsonSchema)
-)]
 #[diff_derive(Serialize, Deserialize, Debug, Clone, Default)]
 #[partial(skip_serializing_none, from, diff)]
 pub struct ServerBuilderConfig {
@@ -475,10 +466,6 @@ pub struct ServerBuilderConfig {
     deserialize_with = "option_string_list_deserializer"
   ))]
   #[builder(default)]
-  #[cfg_attr(
-    feature = "schemars",
-    partial_attr(schemars(rename = "servers"))
-  )]
   pub server_ids: Vec<String>,
 }
 
@@ -507,10 +494,6 @@ pub type _PartialAwsBuilderConfig = PartialAwsBuilderConfig;
 #[derive(Debug, Clone, Serialize, Deserialize, Builder, Partial)]
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 #[partial_derive(Serialize, Deserialize, Debug, Clone, Default)]
-#[cfg_attr(
-  feature = "schemars",
-  partial_derive(schemars::JsonSchema)
-)]
 #[diff_derive(Serialize, Deserialize, Debug, Clone, Default)]
 #[partial(skip_serializing_none, from, diff)]
 pub struct AwsBuilderConfig {

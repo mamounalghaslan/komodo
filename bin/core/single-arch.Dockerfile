@@ -27,14 +27,6 @@ RUN bash ./debian-deps.sh && rm ./debian-deps.sh
 COPY ./config/core.config.toml /config/.default.config.toml
 COPY --from=ui-builder /builder/ui/dist /app/ui
 COPY --from=binaries /core /usr/local/bin/core
-# Actions run on this Deno. Pinned, so a Deno release doesn't change it in a Komodo patch build.
-COPY --from=denoland/deno:bin-2.9.8 /deno /usr/local/bin/deno
-
-# Set $DENO_DIR and preload external Deno deps
-ENV DENO_DIR=/action-cache/deno
-RUN mkdir /action-cache && \
-	cd /action-cache && \
-	deno install jsr:@std/yaml jsr:@std/toml
 
 COPY ./bin/entrypoint.sh /usr/local/bin/entrypoint.sh
 COPY ./bin/core/healthcheck.sh /usr/local/bin/healthcheck.sh

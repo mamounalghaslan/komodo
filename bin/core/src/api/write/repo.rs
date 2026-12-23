@@ -171,7 +171,7 @@ impl Resolve<WriteArgs> for RenameRepo {
     // renamed.
     resource::write_name::<Repo>(&repo.id, &name, Document::new())
       .await?;
-    resource::refresh_cache_after_write().await;
+    resource::refresh_all_resources_cache().await;
 
     let log = match periphery
       .request(api::git::RenameRepo {

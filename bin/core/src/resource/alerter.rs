@@ -2,7 +2,6 @@ use database::encryption::FieldId;
 use database::mungos::mongodb::Collection;
 use komodo_client::entities::{
   Operation, ResourceTarget, ResourceTargetVariant,
-  action::Action,
   alert::{AlertDataVariant, ListedAlertType},
   alerter::{
     Alerter, AlerterConfig, AlerterConfigDiff, AlerterEndpoint,
@@ -15,13 +14,11 @@ use komodo_client::entities::{
   builder::Builder,
   deployment::Deployment,
   permission::{PermissionLevel, PermissionLevelAndSpecifics},
-  procedure::Procedure,
   repo::Repo,
   resource::Resource,
   server::Server,
   stack::Stack,
   swarm::Swarm,
-  sync::ResourceSync,
   update::Update,
   user::User,
 };
@@ -232,7 +229,7 @@ fn refuse_unknown_names(
 }
 
 /// The alert resource filters are matched against alert targets by id,
-/// but may be given by name (eg. from sync toml). Resolve them to ids.
+/// but may be given by name. Resolve them to ids.
 #[instrument("ValidateAlerterConfig", skip_all)]
 async fn validate_config(
   config: &mut PartialAlerterConfig,
@@ -298,9 +295,6 @@ async fn resolve_targets(
       (Deployment, Deployment),
       (Build, Build),
       (Repo, Repo),
-      (Procedure, Procedure),
-      (Action, Action),
-      (ResourceSync, ResourceSync),
       (Builder, Builder),
       (Alerter, Alerter),
     );
@@ -315,9 +309,9 @@ mod tests {
   use super::*;
 
   /// Plain Read on a resource is enough to list it in an Alerter's
-  /// filters; it took Attach, which the permission editor can't
-  /// grant on a Stack, Deployment, Procedure, Action, Resource Sync
-  /// or Alerter. No permission is still refused.
+  /// filters; it took Attach, which the permission editor can't grant
+  /// on a Stack, Deployment or Alerter. No permission is still
+  /// refused.
   #[test]
   fn alerter_filters_need_read_on_the_resource() {
     let read =

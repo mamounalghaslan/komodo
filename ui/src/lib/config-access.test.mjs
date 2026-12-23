@@ -21,7 +21,7 @@ test("the key is the Get each resource's pages read", () => {
     const [param] = Object.keys(params);
     assert.deepEqual(params, { [param]: "66f" });
     // The `useFull<Type>` hook beside the resource's components.
-    const dir = type === "ResourceSync" ? "sync" : type.toLowerCase();
+    const dir = type.toLowerCase();
     const source = readFileSync(
       new URL(`../resources/${dir}/index.tsx`, import.meta.url),
       "utf8",

@@ -445,14 +445,14 @@ impl Resolve<WriteArgs> for RenameDeployment {
               );
             }
           }
-          resource::refresh_cache_after_write().await;
+          resource::refresh_all_resources_cache().await;
           return Err(e.into());
         }
       };
       update.logs.push(log);
     }
 
-    resource::refresh_cache_after_write().await;
+    resource::refresh_all_resources_cache().await;
 
     update.push_simple_log(
       "Rename Deployment",

@@ -64,12 +64,10 @@ export function termMatchesTypeKeyword(keyword: string, term: string) {
 }
 
 export function usableResourcePath(resource: UsableResource) {
-  if (resource === "ResourceSync") return "resource-syncs";
   return `${resource.toLowerCase()}s`;
 }
 
 export function usableResourceExecuteKey(resource: UsableResource) {
-  if (resource === "ResourceSync") return "sync";
   return `${resource.toLowerCase()}`;
 }
 
@@ -91,16 +89,10 @@ export function usableResourceGetParams(
       return { build: id };
     case "Repo":
       return { repo: id };
-    case "Procedure":
-      return { procedure: id };
-    case "Action":
-      return { action: id };
     case "Builder":
       return { builder: id };
     case "Alerter":
       return { alerter: id };
-    case "ResourceSync":
-      return { sync: id };
   }
 }
 
@@ -135,8 +127,6 @@ export function getUpdateQuery(target: Types.ResourceTarget, buildId?: string) {
     };
   }
 }
-
-export { resourceSyncNoChanges } from "@/lib/sync";
 
 export function extractRegistryDomain(image_name: string) {
   if (!image_name) return "docker.io";
@@ -219,7 +209,7 @@ export function parseVersion(version: string): Types.Version {
  */
 export function resourceTypeCrumb(type: UsableResource): Crumb {
   if (type === "Server") return { label: "Dashboard", to: "/" };
-  const name = type === "ResourceSync" ? "Resource Sync" : type;
+  const name = type;
   return { label: `${name}s`, to: `/${usableResourcePath(type)}` };
 }
 

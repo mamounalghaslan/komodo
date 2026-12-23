@@ -110,8 +110,6 @@ export function UpdateDetailsContent({
     { enabled: !!update && !["System", "Server"].includes(update.target.type) },
   ).data?.updates[0]?.target_name;
 
-  const enableFancyToml = useRead("GetCoreInfo", {}).data?.enable_fancy_toml;
-
   if (!update) {
     return <LoadingScreen mt="0" h="50vh" />;
   }
@@ -187,8 +185,7 @@ export function UpdateDetailsContent({
             <MonacoDiffEditor
               original={update.prev_toml}
               modified={update.current_toml}
-              language="fancy_toml"
-              enableFancyToml={enableFancyToml}
+              language="toml"
               readOnly
             />
           </Section>

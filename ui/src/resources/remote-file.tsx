@@ -12,9 +12,9 @@ import { MonacoEditor } from "@/components/monaco-editor";
 import { ReactNode } from "react";
 import { shownDraft } from "@/lib/drafts";
 
-// The Info tabs of a Stack, a Build and a Resource Sync show the files
+// The Info tabs of a Stack and a Build show the files
 // Core last read (from the host or the repo) the same way: these were
-// three copies, already drifting, and all three disabled Save and Reset
+// copies, already drifting, which disabled Save and Reset
 // for a file emptied in the editor.
 
 /**

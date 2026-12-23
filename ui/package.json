@@ -9,7 +9,7 @@
     "dev": "vite --host",
     "preview": "vite preview --host --port 5173",
     "build": "tsc && vite build",
-    "test": "node --test \"src/**/*.test.mjs\" fix_public_client.test.mjs vite.config.test.mjs package.test.mjs",
+    "test": "node --test \"src/**/*.test.mjs\" vite.config.test.mjs package.test.mjs",
     "build-client": "cd ../client/core/ts && npm install && npm run build",
     "lint:install": "npm --prefix lint ci",
     "lint": "lint/node_modules/.bin/eslint src",
@@ -43,17 +43,14 @@
     "react-router-dom": "^7.18.7",
     "react-xtermjs": "^1.0.12",
     "recharts": "^3.11.3",
-    "sanitize-html": "^2.18.2",
-    "shell-quote": "^1.12.0"
+    "sanitize-html": "^2.18.2"
   },
   "devDependencies": {
     "@types/node": "^26.6.12",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
     "@types/sanitize-html": "^2.16.2",
-    "@types/shell-quote": "^1.7.5",
     "@vitejs/plugin-react": "^6.3.1",
-    "esbuild": "^0.28.2",
     "postcss": "^8.5.34",
     "postcss-preset-mantine": "^1.18.0",
     "postcss-simple-vars": "^7.0.1",

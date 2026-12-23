@@ -234,59 +234,6 @@ export function repoStateIntention(state?: Types.RepoState) {
   }
 }
 
-export function procedureStateIntention(status?: Types.ProcedureState) {
-  switch (status) {
-    case undefined:
-      return "None";
-    case Types.ProcedureState.Unknown:
-      return "Unknown";
-    case Types.ProcedureState.Ok:
-      return "Good";
-    case Types.ProcedureState.Running:
-      return "Warning";
-    case Types.ProcedureState.Failed:
-      return "Critical";
-    default:
-      return "None";
-  }
-}
-
-export function actionStateIntention(status?: Types.ActionState) {
-  switch (status) {
-    case undefined:
-      return "None";
-    case Types.ActionState.Unknown:
-      return "Unknown";
-    case Types.ActionState.Ok:
-      return "Good";
-    case Types.ActionState.Running:
-      return "Warning";
-    case Types.ActionState.Failed:
-      return "Critical";
-    default:
-      return "None";
-  }
-}
-
-export function resourceSyncStateIntention(status?: Types.ResourceSyncState) {
-  switch (status) {
-    case undefined:
-      return "None";
-    case Types.ResourceSyncState.Unknown:
-      return "Unknown";
-    case Types.ResourceSyncState.Ok:
-      return "Good";
-    case Types.ResourceSyncState.Syncing:
-      return "Warning";
-    case Types.ResourceSyncState.Pending:
-      return "Warning";
-    case Types.ResourceSyncState.Failed:
-      return "Critical";
-    default:
-      return "None";
-  }
-}
-
 export function alertLevelIntention(
   level: Types.SeverityLevel,
 ): ColorIntention {
@@ -297,20 +244,6 @@ export function alertLevelIntention(
       return "Warning";
     case Types.SeverityLevel.Critical:
       return "Critical";
-  }
-}
-
-export function diffTypeIntention(
-  level: Types.DiffData["type"],
-  reverse: boolean,
-): ColorIntention {
-  switch (level) {
-    case "Create":
-      return reverse ? "Critical" : "Good";
-    case "Update":
-      return "Neutral";
-    case "Delete":
-      return reverse ? "Good" : "Critical";
   }
 }
 

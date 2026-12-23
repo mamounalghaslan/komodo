@@ -58,9 +58,9 @@ test("a picker's state filter goes to Core where the query has it", () => {
     );
   }
   // No `states` in the query: more rows, filtered in the browser.
-  const sync = resourceSelectorParams("ResourceSync", {}, { state: "Ok" });
-  assert.equal(sync.query.specific, undefined);
-  assert.ok(sync.limit > 10);
+  const swarm = resourceSelectorParams("Swarm", {}, { state: "Ok" });
+  assert.equal(swarm.query.specific, undefined);
+  assert.ok(swarm.limit > 10);
 });
 
 test("a picker fetches a row more for each excluded id", () => {

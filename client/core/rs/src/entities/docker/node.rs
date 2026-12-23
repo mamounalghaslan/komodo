@@ -127,7 +127,6 @@ pub struct NodeSpec {
   AsRefStr,
 )]
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
-#[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
 pub enum NodeSpecRoleEnum {
   #[default]
   #[serde(rename = "")]
@@ -153,7 +152,6 @@ pub enum NodeSpecRoleEnum {
   AsRefStr,
 )]
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
-#[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
 pub enum NodeSpecAvailabilityEnum {
   #[default]
   #[serde(rename = "")]

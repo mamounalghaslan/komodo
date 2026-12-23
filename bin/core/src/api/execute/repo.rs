@@ -47,7 +47,6 @@ impl super::BatchExecute for BatchCloneRepo {
   type Single = CloneRepo;
   const REQUEST: fn(CloneRepo) -> ExecuteRequest =
     ExecuteRequest::CloneRepo;
-  const EXECUTION: fn(CloneRepo) -> Execution = Execution::CloneRepo;
   fn single(&self, repo: String) -> CloneRepo {
     CloneRepo { repo }
   }
@@ -103,7 +102,6 @@ impl super::BatchExecute for BatchPullRepo {
   type Single = PullRepo;
   const REQUEST: fn(PullRepo) -> ExecuteRequest =
     ExecuteRequest::PullRepo;
-  const EXECUTION: fn(PullRepo) -> Execution = Execution::PullRepo;
   fn single(&self, repo: String) -> PullRepo {
     PullRepo { repo }
   }
@@ -324,7 +322,6 @@ impl super::BatchExecute for BatchBuildRepo {
   type Single = BuildRepo;
   const REQUEST: fn(BuildRepo) -> ExecuteRequest =
     ExecuteRequest::BuildRepo;
-  const EXECUTION: fn(BuildRepo) -> Execution = Execution::BuildRepo;
   fn single(&self, repo: String) -> BuildRepo {
     BuildRepo { repo }
   }

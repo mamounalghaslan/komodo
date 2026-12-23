@@ -1,10 +1,9 @@
 //! Writes one file into the git checkout of a resource's source (its
 //! own repo, or its linked Repo's), then commits and pushes it: the
-//! git side of WriteStackFileContents, WriteBuildFileContents,
-//! WriteSyncFileContents and CommitSync. Each caller builds the
-//! file's path in the checkout and refreshes its resource after; the
-//! path containment and the git token handling are here, once, so a
-//! hardening of them reaches every resource type.
+//! git side of WriteStackFileContents and WriteBuildFileContents. Each
+//! caller builds the file's path in the checkout and refreshes its
+//! resource after; the path containment and the git token handling are
+//! here, once, so a hardening of them reaches every resource type.
 
 use std::path::PathBuf;
 

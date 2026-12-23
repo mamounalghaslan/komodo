@@ -357,12 +357,6 @@ function onUpdate(
     invalidate(["GetBuildActionState", { build: update.target.id }]);
   } else if (update.target.type === "Repo") {
     invalidate(["GetRepoActionState", { repo: update.target.id }]);
-  } else if (update.target.type === "Procedure") {
-    invalidate(["GetProcedureActionState", { procedure: update.target.id }]);
-  } else if (update.target.type === "Action") {
-    invalidate(["GetActionActionState", { action: update.target.id }]);
-  } else if (update.target.type === "ResourceSync") {
-    invalidate(["GetResourceSyncActionState", { sync: update.target.id }]);
   }
 
   // The lists show an Update's status and its resource's state (eg.
@@ -380,10 +374,6 @@ function onUpdate(
       ].includes(update.operation)
     ) {
       invalidate(["ListRepos"]);
-    } else if (update.operation === Types.Operation.RunProcedure) {
-      invalidate(["ListProcedures"]);
-    } else if (update.operation === Types.Operation.RunAction) {
-      invalidate(["ListActions"]);
     } else if (update.operation === Types.Operation.Deploy) {
       invalidate(["ListDeployments"]);
     } else if (update.operation === Types.Operation.DeployStack) {
@@ -526,35 +516,6 @@ function onUpdate(
         ["ListFullRepos"],
         ["GetReposSummary"],
         ["GetRepo"],
-      );
-    }
-
-    if (update.target.type === "Procedure") {
-      invalidate(
-        ["ListSchedules"],
-        ["ListProcedures"],
-        ["ListFullProcedures"],
-        ["GetProceduresSummary"],
-        ["GetProcedure"],
-      );
-    }
-
-    if (update.target.type === "Action") {
-      invalidate(
-        ["ListSchedules"],
-        ["ListActions"],
-        ["ListFullActions"],
-        ["GetActionsSummary"],
-        ["GetAction"],
-      );
-    }
-
-    if (update.target.type === "ResourceSync") {
-      invalidate(
-        ["ListResourceSyncs"],
-        ["ListFullResourceSyncs"],
-        ["GetResourceSyncsSummary"],
-        ["GetResourceSync"],
       );
     }
 

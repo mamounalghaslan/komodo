@@ -486,7 +486,7 @@ export function useInvalidateActionStateAfter(
  * touching the circular `@/resources` import at module init.
  */
 const RESOURCE_WRITE_REGEX =
-  /^(Create|Update|Rename|Delete|Copy)(Swarm|Server|Stack|Deployment|Build|Repo|Procedure|Action|ResourceSync|Builder|Alerter)$/;
+  /^(Create|Update|Rename|Delete|Copy)(Swarm|Server|Stack|Deployment|Build|Repo|Builder|Alerter)$/;
 
 /** The param key each `Get<Resource>` read takes its id / name under. */
 const GET_RESOURCE_PARAM: { [key in UsableResource]: string } = {
@@ -496,9 +496,6 @@ const GET_RESOURCE_PARAM: { [key in UsableResource]: string } = {
   Deployment: "deployment",
   Build: "build",
   Repo: "repo",
-  Procedure: "procedure",
-  Action: "action",
-  ResourceSync: "sync",
   Builder: "builder",
   Alerter: "alerter",
 };
@@ -521,8 +518,6 @@ function invalidateResourceReads(qc: QueryClient, resource: string) {
 const RESOURCE_CONTENT_WRITES: { [type: string]: UsableResource } = {
   WriteStackFileContents: "Stack",
   WriteBuildFileContents: "Build",
-  WriteSyncFileContents: "ResourceSync",
-  CommitSync: "ResourceSync",
 };
 
 /**
@@ -933,19 +928,8 @@ export function useAllResources(
   ).data;
   const Build = useRead("ListBuilds", params("builds"), options).data;
   const Repo = useRead("ListRepos", params("repos"), options).data;
-  const Procedure = useRead(
-    "ListProcedures",
-    params("procedures"),
-    options,
-  ).data;
-  const Action = useRead("ListActions", params("actions"), options).data;
   const Builder = useRead("ListBuilders", params("builders"), options).data;
   const Alerter = useRead("ListAlerters", params("alerters"), options).data;
-  const ResourceSync = useRead(
-    "ListResourceSyncs",
-    params("syncs"),
-    options,
-  ).data;
   // A new map only when a list changes, not on every render: users
   // depend on it (eg. the omni search selects its first result
   // whenever its results change).
@@ -957,11 +941,8 @@ export function useAllResources(
       Deployment,
       Build,
       Repo,
-      Procedure,
-      Action,
       Builder,
       Alerter,
-      ResourceSync,
     }),
     [
       Swarm,
@@ -970,11 +951,8 @@ export function useAllResources(
       Deployment,
       Build,
       Repo,
-      Procedure,
-      Action,
       Builder,
       Alerter,
-      ResourceSync,
     ],
   );
 }
@@ -1505,8 +1483,6 @@ function canCreateResource(
     // Admin only server side
     case "Alerter":
     case "Builder":
-    case "Action":
-    case "ResourceSync":
       return false;
     default:
       return !disable_non_admin_create;

@@ -183,8 +183,8 @@ impl Build {
 
   /// Used in build -> deployment flow to choose the tag of the image
   /// built at `version` (the Deployment's pinned version, or the
-  /// Build's version) to deploy. Deploy, PullDeployment and the
-  /// Sync deploy check all go by this, so they agree.
+  /// Build's version) to deploy. Deploy and PullDeployment
+  /// both go by this, so they agree.
   ///
   /// It is the first of these the build pushes ([Build::get_image_tags]):
   ///   - Semver version: `1.19.5` / `1.19.5-image_tag`
@@ -499,30 +499,18 @@ pub type _PartialBuildConfig = PartialBuildConfig;
 #[derive(Debug, Clone, Serialize, Deserialize, Builder, Partial)]
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 #[partial_derive(Debug, Clone, Default, Serialize, Deserialize)]
-#[cfg_attr(
-  feature = "schemars",
-  partial_derive(schemars::JsonSchema)
-)]
 #[diff_derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[partial(skip_serializing_none, from, diff)]
 pub struct BuildConfig {
   /// Which builder is used to build the image.
   #[serde(default, alias = "builder")]
   #[partial_attr(serde(alias = "builder"))]
-  #[cfg_attr(
-    feature = "schemars",
-    partial_attr(schemars(rename = "builder"))
-  )]
   #[builder(default)]
   pub builder_id: String,
 
   /// The current version of the build.
   #[serde(default)]
   #[builder(default)]
-  #[cfg_attr(
-    feature = "schemars",
-    partial_attr(schemars(default, schema_with = "version_schema"))
-  )]
   pub version: Version,
 
   /// Whether to automatically increment the patch on every build.
@@ -726,7 +714,7 @@ pub struct BuildConfig {
   ///
   /// Returned as is to users with Write on the Build. Everyone else
   /// gets them redacted (`##############`), and they are redacted in
-  /// the Update logs and a Sync's pending view, like a secret.
+  /// the Update logs, like a secret.
   #[serde(default, deserialize_with = "env_vars_deserializer")]
   #[partial_attr(serde(
     default,
@@ -765,26 +753,6 @@ fn default_build_path() -> String {
 
 fn default_dockerfile_path() -> String {
   String::from("Dockerfile")
-}
-
-#[cfg(feature = "schemars")]
-fn version_schema(
-  _: &mut schemars::SchemaGenerator,
-) -> schemars::Schema {
-  schemars::json_schema!({
-    "description": "The current version of the build.",
-    "anyOf": [
-      {
-        "$ref": "#/$defs/Version"
-      },
-      {
-        "type": "string"
-      },
-      {
-        "type": "null"
-      }
-    ]
-  })
 }
 
 impl Default for BuildConfig {
@@ -841,7 +809,6 @@ impl utoipa::ToSchema for PartialBuildConfig {}
   Debug, Clone, Default, PartialEq, Serialize, Deserialize,
 )]
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
-#[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
 pub struct ImageRegistryConfig {
   /// Specify the registry provider domain, eg `docker.io`.
   /// If not provided, will not push to any registry.

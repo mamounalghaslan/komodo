@@ -12,9 +12,7 @@
 //! A redacted secret ([REDACTED]) sent back in a config means
 //! "unchanged": updates restore the current value in its place,
 //! and creates clear it. The same holds for the config contents
-//! ([contents]: environments, files, a Build's secret args), which a
-//! TOML export made without Write gives as [REDACTED] where they
-//! hold a secret ([contents::redact_masked_config]).
+//! ([contents]: environments, files, a Build's secret args).
 
 use database::encryption::{FieldId, REDACTED};
 use komodo_client::entities::{
@@ -23,8 +21,7 @@ use komodo_client::entities::{
 use zeroize::Zeroizing;
 
 use crate::{
-  encryption, helpers::mask::SecretMasker,
-  permission::get_user_permission_on_resource,
+  encryption, permission::get_user_permission_on_resource,
 };
 
 use super::{KomodoResource, contents};
@@ -127,30 +124,6 @@ pub async fn open_or_redact_for_user<T: KomodoResource>(
   .await
 }
 
-/// [open_or_redact_for_user] for a TOML export, which a Sync reads
-/// back: without write permissions on the resource, a config content
-/// holding a known secret is redacted as a whole rather than masked
-/// ([contents::config_contents_for_export]), so everything the export
-/// hides is a [REDACTED] the Sync leaves unchanged. The masker is
-/// loaded on first use into `masker`, once for the export.
-pub async fn open_or_redact_for_export<T: KomodoResource>(
-  resource: &mut Resource<T::Config, T::Info>,
-  user: &User,
-  masker: &mut Option<SecretMasker>,
-) -> anyhow::Result<()> {
-  let Some(open) =
-    open_or_redact_secrets_for_user::<T>(resource, user).await?
-  else {
-    return Ok(());
-  };
-  contents::config_contents_for_export::<T>(
-    &mut resource.config,
-    open,
-    masker,
-  )
-  .await
-}
-
 /// Opens or redacts the secrets of the resource for the user
 /// ([open_or_redact_config]). Returns whether the user sees them in
 /// plaintext ([user_can_open_secrets]), which decides the config
@@ -206,9 +179,9 @@ pub fn open_or_redact_list<T: KomodoResource>(
 }
 
 /// Replaces the non empty secrets with [REDACTED], and the
-/// [contents::WITHHELD_CONTENTS] (a Build's secret args), which are redacted
-/// like a secret wherever a config is quoted (the Update tomls and
-/// logs, a Sync's pending view).
+/// [contents::WITHHELD_CONTENTS] (a Build's secret args), which are
+/// redacted like a secret wherever a config is quoted (the Update
+/// tomls and logs).
 pub fn redact_config<T: KomodoResource>(config: &mut T::Config) {
   for (_, value) in T::config_secrets(config) {
     redact(value);
@@ -248,10 +221,8 @@ pub fn redacted_partial_json<T: KomodoResource>(
 }
 
 /// Clears [REDACTED] secrets and config contents (a Build's secret
-/// args as a copy gives them, an environment or file as a TOML
-/// export does, see [contents::redact_masked_config]), which carry
-/// no value for a new resource (eg. copied or exported from a
-/// resource the user can only read).
+/// args as a copy gives them), which carry no value for a new resource
+/// (eg. copied from a resource the user can only read).
 pub fn clear_redacted_partial<T: KomodoResource>(
   config: &mut T::PartialConfig,
 ) {
@@ -273,9 +244,8 @@ pub fn clear_redacted_partial<T: KomodoResource>(
 /// value for the field (eg. the Builder type changes).
 ///
 /// Only a field which is the placeholder and nothing else is
-/// restored ([is_redacted_content]): the placeholder inside a text
-/// (eg. a Sync file as a user without Write on the Sync sees it,
-/// [crate::sync::mask]) is text, as is a line of `#` in a script.
+/// restored ([is_redacted_content]): the placeholder inside a text is
+/// text, as is a line of `#` in a script.
 pub fn restore_redacted_partial<T: KomodoResource>(
   config: &mut T::PartialConfig,
   current_opened: &T::Config,
@@ -294,25 +264,6 @@ pub fn restore_redacted_partial<T: KomodoResource>(
   );
 }
 
-/// [restore_redacted_partial] for a full config.
-pub fn restore_redacted_config<T: KomodoResource>(
-  config: &mut T::Config,
-  current_opened: &T::Config,
-) {
-  restore(
-    T::config_secrets(config),
-    current_opened,
-    T::config_secrets,
-    is_redacted,
-  );
-  restore(
-    T::config_contents(config),
-    current_opened,
-    T::config_contents,
-    is_redacted_content,
-  );
-}
-
 fn is_redacted(secret: &str) -> bool {
   secret == REDACTED
 }
@@ -321,8 +272,7 @@ fn is_redacted(secret: &str) -> bool {
 /// the field, but for the whitespace around it. An environment, a
 /// Build's secret args and a file are read ending with a line break
 /// (`env_vars_deserializer`, `file_contents_deserializer`), so the
-/// placeholder of a sync file or a request arrives as
-/// `##############\n`.
+/// placeholder of a request arrives as `##############\n`.
 fn is_redacted_content(content: &str) -> bool {
   content.trim() == REDACTED
 }
@@ -400,7 +350,6 @@ pub fn secret_name(field: FieldId) -> &'static str {
 #[cfg(test)]
 mod tests {
   use komodo_client::entities::{
-    action::{Action, ActionConfig, PartialActionConfig},
     alerter::{
       Alerter, AlerterConfig, AlerterEndpoint, CustomAlerterEndpoint,
       DiscordAlerterEndpoint, NtfyAlerterEndpoint,
@@ -413,14 +362,10 @@ mod tests {
       UrlBuilderConfig,
     },
     deployment::{Deployment, DeploymentConfig},
-    procedure::{PartialProcedureConfig, Procedure, ProcedureConfig},
     repo::{PartialRepoConfig, Repo, RepoConfig},
     server::{Server, ServerConfig},
     stack::{PartialStackConfig, Stack, StackConfig},
     swarm::{Swarm, SwarmConfig},
-    sync::{
-      PartialResourceSyncConfig, ResourceSync, ResourceSyncConfig,
-    },
   };
 
   use super::*;
@@ -493,9 +438,6 @@ mod tests {
       fields_of::<Build>(BuildConfig::default()),
       fields_of::<Repo>(RepoConfig::default()),
       fields_of::<Stack>(StackConfig::default()),
-      fields_of::<ResourceSync>(ResourceSyncConfig::default()),
-      fields_of::<Action>(ActionConfig::default()),
-      fields_of::<Procedure>(ProcedureConfig::default()),
     ];
     for endpoint in alerter_endpoints("") {
       let fields = fields_of::<Alerter>(AlerterConfig {
@@ -511,9 +453,6 @@ mod tests {
       Build::resource_type(),
       Repo::resource_type(),
       Stack::resource_type(),
-      ResourceSync::resource_type(),
-      Action::resource_type(),
-      Procedure::resource_type(),
       Alerter::resource_type(),
     ];
     for (fields, entity) in accessed.iter().zip(entities) {
@@ -573,27 +512,6 @@ mod tests {
         ..Default::default()
       }),
       vec![encryption::STACK_WEBHOOK_SECRET]
-    );
-    assert_eq!(
-      partial_fields_of::<ResourceSync>(PartialResourceSyncConfig {
-        webhook_secret: Some(String::new()),
-        ..Default::default()
-      }),
-      vec![encryption::RESOURCE_SYNC_WEBHOOK_SECRET]
-    );
-    assert_eq!(
-      partial_fields_of::<Action>(PartialActionConfig {
-        webhook_secret: Some(String::new()),
-        ..Default::default()
-      }),
-      vec![encryption::ACTION_WEBHOOK_SECRET]
-    );
-    assert_eq!(
-      partial_fields_of::<Procedure>(PartialProcedureConfig {
-        webhook_secret: Some(String::new()),
-        ..Default::default()
-      }),
-      vec![encryption::PROCEDURE_WEBHOOK_SECRET]
     );
     assert!(
       partial_fields_of::<Alerter>(PartialAlerterConfig::default())
@@ -674,31 +592,24 @@ mod tests {
 
   #[test]
   fn restore_redacted_takes_the_current_value() {
-    let current = ActionConfig {
+    let current = RepoConfig {
       webhook_secret: String::from("current"),
       ..Default::default()
     };
 
-    let mut partial = PartialActionConfig {
+    let mut partial = PartialRepoConfig {
       webhook_secret: Some(REDACTED.to_string()),
       ..Default::default()
     };
-    restore_redacted_partial::<Action>(&mut partial, &current);
+    restore_redacted_partial::<Repo>(&mut partial, &current);
     assert_eq!(partial.webhook_secret.as_deref(), Some("current"));
 
-    let mut partial = PartialActionConfig {
+    let mut partial = PartialRepoConfig {
       webhook_secret: Some(String::from("new")),
       ..Default::default()
     };
-    restore_redacted_partial::<Action>(&mut partial, &current);
+    restore_redacted_partial::<Repo>(&mut partial, &current);
     assert_eq!(partial.webhook_secret.as_deref(), Some("new"));
-
-    let mut config = ActionConfig {
-      webhook_secret: REDACTED.to_string(),
-      ..Default::default()
-    };
-    restore_redacted_config::<Action>(&mut config, &current);
-    assert_eq!(config.webhook_secret, "current");
 
     // Alerter: the url of whichever endpoint type.
     let current = AlerterConfig {
@@ -763,11 +674,11 @@ mod tests {
     );
   }
 
-  /// D-K3: a Build's secret args are redacted like a secret wherever
-  /// a config is quoted (the Update tomls and logs, a Sync's pending
-  /// view), a redacted value sent back keeps the current one (an
-  /// update, a sync), is cleared on a create (a copy), and a change is
-  /// named in the update ("Secrets updated").
+  /// D-K3: a Build's secret args are redacted like a secret wherever a
+  /// config is quoted (the Update tomls and logs), a redacted value
+  /// sent back keeps the current one (an update), is cleared on a
+  /// create (a copy), and a change is named in the update ("Secrets
+  /// updated").
   #[test]
   fn secret_args_are_redacted_like_secrets() {
     let config = || BuildConfig {
@@ -804,10 +715,6 @@ mod tests {
     };
     restore_redacted_partial::<Build>(&mut partial, &current);
     assert_eq!(partial.secret_args.as_deref(), Some("TOKEN=hunter2"));
-    let mut full = redacted.clone();
-    restore_redacted_config::<Build>(&mut full, &current);
-    assert_eq!(full.secret_args, "TOKEN=hunter2");
-    assert_eq!(full.webhook_secret, "hook");
 
     // A copy: cleared.
     let mut partial: PartialBuildConfig = redacted.into();
@@ -835,13 +742,12 @@ mod tests {
     );
   }
 
-  /// K-B-5: a config content sent back as the placeholder (a TOML
-  /// export made without Write gives an environment or a file holding
-  /// a known secret so, and a Build's secret args always) keeps the
-  /// current one in an update and a Sync, and is cleared in a create,
-  /// for every content of every resource type. Also as the requests
-  /// and sync files are read: ending with a line break. The
-  /// placeholder inside a text is text, kept as written.
+  /// K-B-5: a config content sent back as the placeholder (as a
+  /// Build's secret args are given without Write) keeps the current
+  /// one in an update, and is cleared in a create, for every content
+  /// of every resource type. Also as the requests are read: ending
+  /// with a line break. The placeholder inside a text is text, kept as
+  /// written.
   #[test]
   fn redacted_contents_keep_the_current_value() {
     fn contents_of<T: KomodoResource>(
@@ -886,11 +792,6 @@ mod tests {
       ] {
         let redacted = with_contents::<T>(|_| placeholder.clone());
 
-        // A Sync (the full config).
-        let mut full = redacted.clone();
-        restore_redacted_config::<T>(&mut full, &current);
-        assert_eq!(contents_of::<T>(&full), currents);
-
         // An update.
         let mut partial: T::PartialConfig = redacted.clone().into();
         restore_redacted_partial::<T>(&mut partial, &current);
@@ -905,9 +806,17 @@ mod tests {
       }
 
       // Nothing current to keep: cleared.
-      let mut full = with_contents::<T>(|_| REDACTED.to_string());
-      restore_redacted_config::<T>(&mut full, &T::Config::default());
-      assert!(contents_of::<T>(&full).iter().all(String::is_empty));
+      let mut partial: T::PartialConfig =
+        with_contents::<T>(|_| REDACTED.to_string()).into();
+      restore_redacted_partial::<T>(
+        &mut partial,
+        &T::Config::default(),
+      );
+      assert!(
+        partial_contents_of::<T>(&partial)
+          .iter()
+          .all(String::is_empty)
+      );
 
       // Inside a text, or a longer run of `#`: kept as written.
       for text in [
@@ -917,12 +826,6 @@ mod tests {
         String::from("new\n"),
       ] {
         let written = with_contents::<T>(|_| text.clone());
-        let mut full = written.clone();
-        restore_redacted_config::<T>(&mut full, &current);
-        assert_eq!(
-          contents_of::<T>(&full),
-          contents_of::<T>(&written)
-        );
         let mut partial: T::PartialConfig = written.clone().into();
         restore_redacted_partial::<T>(&mut partial, &current);
         assert_eq!(
@@ -942,8 +845,6 @@ mod tests {
     check::<Stack>(2);
     check::<Repo>(1);
     check::<Build>(2);
-    check::<ResourceSync>(1);
-    check::<Action>(1);
 
     // A secret is the placeholder exactly: a webhook secret is
     // read as it is written.
@@ -951,12 +852,12 @@ mod tests {
       webhook_secret: String::from("hook"),
       ..Default::default()
     };
-    let mut config = StackConfig {
-      webhook_secret: format!("{REDACTED}\n"),
+    let mut partial = PartialStackConfig {
+      webhook_secret: Some(format!("{REDACTED}\n")),
       ..Default::default()
     };
-    restore_redacted_config::<Stack>(&mut config, &current);
-    assert_eq!(config.webhook_secret, format!("{REDACTED}\n"));
+    restore_redacted_partial::<Stack>(&mut partial, &current);
+    assert_eq!(partial.webhook_secret, Some(format!("{REDACTED}\n")));
   }
 
   #[test]
@@ -1030,18 +931,6 @@ mod tests {
       ..Default::default()
     });
     round_trip::<Stack>(StackConfig {
-      webhook_secret: secret.clone(),
-      ..Default::default()
-    });
-    round_trip::<ResourceSync>(ResourceSyncConfig {
-      webhook_secret: secret.clone(),
-      ..Default::default()
-    });
-    round_trip::<Action>(ActionConfig {
-      webhook_secret: secret.clone(),
-      ..Default::default()
-    });
-    round_trip::<Procedure>(ProcedureConfig {
       webhook_secret: secret.clone(),
       ..Default::default()
     });

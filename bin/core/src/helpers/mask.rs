@@ -2,13 +2,9 @@
 //! Variable's value in the read API ([mask_variable_value]), and the
 //! secret values in the texts users read ([SecretMasker]): the Stack
 //! files and the execution logs (every secret Core knows, each as
-//! its `<NAME>`), and the Sync file contents (as [REDACTED]).
-//!
-//! One masking engine, with the forms a secret value is written in
-//! as a strategy ([ValueForms]): YAML / compose for the Stack files
-//! and logs, TOML for the Sync contents.
+//! its `<NAME>`).
 
-use std::{collections::HashMap, fmt::Write as _};
+use std::collections::HashMap;
 
 use database::encryption::REDACTED;
 use komodo_client::entities::{komodo_timestamp, update::Log};
@@ -19,38 +15,13 @@ use crate::{
 };
 
 /// A secret Variable value as users without access to it see it
-/// (the read API, TOML exports, a Sync's pending view): the
-/// [REDACTED] placeholder rather than a mask of the same length, so
-/// the length isn't shown either. Contents with the placeholder
-/// applied in a Sync keep the current value.
+/// (the read API): the [REDACTED] placeholder rather than a mask of
+/// the same length, so the length isn't shown either.
 pub fn mask_variable_value(value: &str) -> String {
   if value.is_empty() {
     String::new()
   } else {
     REDACTED.to_string()
-  }
-}
-
-/// How a secret value is written in the texts being masked.
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub enum ValueForms {
-  /// The Stack files, compose output and logs: as it is, and as
-  /// `docker compose config` writes YAML ([compose_forms]), folded
-  /// at ~80 columns too.
-  Compose,
-  /// The Sync file contents: as the sync export writes TOML, and as
-  /// the parser reads it ([toml_forms]).
-  Toml,
-}
-
-impl ValueForms {
-  /// The forms of `value`, each with whether it only matches
-  /// filling a whole line.
-  fn of(self, value: &str) -> Vec<(String, bool)> {
-    match self {
-      ValueForms::Compose => compose_forms(value),
-      ValueForms::Toml => toml_forms(value),
-    }
   }
 }
 
@@ -62,7 +33,7 @@ const MIN_LINE_LEN: usize = 8;
 
 /// Masks secret values in text, compiled once to mask many texts.
 ///
-/// Each non empty secret value, in each of its [ValueForms], is
+/// Each non empty secret value, in each of its [compose_forms], is
 /// replaced with its replacement. At each position the longest match
 /// wins, and a match is extended over the secrets overlapping it, so
 /// none is left partly in plaintext. The replacements themselves and
@@ -209,7 +180,7 @@ impl SecretMasker {
 
   /// `secrets`: secret name => secret value, each masked as its
   /// `<NAME>`, the same placeholder the interpolator's secret
-  /// replacers put in logs ([ValueForms::Compose]).
+  /// replacers put in logs.
   pub fn new(secrets: &HashMap<String, String>) -> SecretMasker {
     let secrets = secrets
       .iter()
@@ -217,23 +188,12 @@ impl SecretMasker {
       .collect::<Vec<_>>();
     SecretMasker::build(
       secrets.iter().map(|(value, name)| (*value, name.as_str())),
-      ValueForms::Compose,
-    )
-  }
-
-  /// Every value masked as [REDACTED], in the forms TOML writes it
-  /// ([ValueForms::Toml]), for the Sync file contents.
-  pub fn redacting(values: &[String]) -> SecretMasker {
-    SecretMasker::build(
-      values.iter().map(|value| (value.as_str(), REDACTED)),
-      ValueForms::Toml,
     )
   }
 
   /// `secrets`: (value, replacement).
-  pub fn build<'a>(
+  fn build<'a>(
     secrets: impl IntoIterator<Item = (&'a str, &'a str)>,
-    forms: ValueForms,
   ) -> SecretMasker {
     let mut placeholders = Vec::new();
     let mut values = Vec::new();
@@ -243,7 +203,7 @@ impl SecretMasker {
         continue;
       }
       placeholders.push(replacement.to_string());
-      values.extend(forms.of(value).into_iter().map(
+      values.extend(compose_forms(value).into_iter().map(
         |(form, whole_line)| {
           (form, whole_line, replacement.to_string())
         },
@@ -260,7 +220,6 @@ impl SecretMasker {
     values.sort();
     values.dedup();
     let has_values = !values.is_empty();
-    let fold = forms == ValueForms::Compose;
     let mut patterns = placeholders
       .into_iter()
       .map(|text| Pattern {
@@ -272,7 +231,7 @@ impl SecretMasker {
       })
       .chain(values.into_iter().map(
         |(text, whole_line, replacement)| Pattern {
-          fold: fold && can_fold(&text),
+          fold: can_fold(&text),
           text,
           replacement,
           placeholder: false,
@@ -436,18 +395,16 @@ fn multi_line_forms(value: &str) -> Vec<(String, bool)> {
   forms
 }
 
-/// [ValueForms::Compose]: the forms a secret value takes in the
-/// Stack files and logs: as it is, and re-encoded, as
-/// `docker compose config` (the deployed config)
-/// writes YAML: single quoted (`'` doubled), double quoted (escaped
-/// the same as JSON and double quoted env values, and as go-yaml
-/// escapes it), or for a multi-line value, a block scalar with each
-/// line indented, so each line is masked on its own
-/// ([multi_line_forms]). Each form also with a
-/// literal `$` written as `$$` (escaped from interpolation), as
-/// `docker compose config` writes it. A long scalar folded onto the
-/// next line at a space is matched by the [Pattern] (see
-/// [folded_space_len]).
+/// The forms a secret value takes in the Stack files and logs: as it
+/// is, and re-encoded, as `docker compose config` (the deployed
+/// config) writes YAML: single quoted (`'` doubled), double quoted
+/// (escaped the same as JSON and double quoted env values, and as
+/// go-yaml escapes it), or for a multi-line value, a block scalar with
+/// each line indented, so each line is masked on its own
+/// ([multi_line_forms]). Each form also with a literal `$` written as
+/// `$$` (escaped from interpolation), as `docker compose config`
+/// writes it. A long scalar folded onto the next line at a space is
+/// matched by the [Pattern] (see [folded_space_len]).
 fn compose_forms(value: &str) -> Vec<(String, bool)> {
   let mut forms = vec![value.to_string()];
   if value.contains('\'') {
@@ -555,50 +512,7 @@ fn is_yaml_printable(c: char) -> bool {
   )
 }
 
-/// [ValueForms::Toml]: the forms a secret value takes in TOML: as it
-/// is (a literal string, or a multi-line string as Komodo writes and
-/// reads them, backslashes as they are), with only `"` escaped (a
-/// single line string as the sync export writes it), escaped as a
-/// TOML basic string, and for a multi-line value, each line on its
-/// own ([multi_line_forms]).
-fn toml_forms(value: &str) -> Vec<(String, bool)> {
-  let mut forms = vec![(value.to_string(), false)];
-  if value.contains('"') {
-    forms.push((value.replace('"', "\\\""), false));
-  }
-  let escaped = escape_basic_string(value);
-  if escaped != value {
-    forms.push((escaped, false));
-  }
-  if value.contains('\n') {
-    forms.extend(multi_line_forms(value));
-  }
-  forms
-}
-
-/// Escapes a value as a TOML basic string (`"..."`).
-fn escape_basic_string(value: &str) -> String {
-  let mut res = String::with_capacity(value.len());
-  for c in value.chars() {
-    match c {
-      '\\' => res.push_str("\\\\"),
-      '"' => res.push_str("\\\""),
-      '\u{8}' => res.push_str("\\b"),
-      '\t' => res.push_str("\\t"),
-      '\n' => res.push_str("\\n"),
-      '\u{c}' => res.push_str("\\f"),
-      '\r' => res.push_str("\\r"),
-      c if c <= '\u{1f}' || c == '\u{7f}' => {
-        let _ = write!(res, "\\u{:04X}", c as u32);
-      }
-      c => res.push(c),
-    }
-  }
-  res
-}
-
 /// The length of the `[[VARIABLE]]` reference `text` starts with.
-/// Also matches the TOML array of tables headers (`[[stack]]`).
 fn reference_len(text: &[u8]) -> Option<usize> {
   let name = text.strip_prefix(b"[[")?;
   let len = name
@@ -618,24 +532,18 @@ fn reference_len(text: &[u8]) -> Option<usize> {
 mod tests {
   use super::*;
 
-  /// The Stack files and the Sync contents mask a secret the same
-  /// way, but for the forms YAML / TOML write it in: a short line of
-  /// a multi-line value filling a whole line is masked in both (the
-  /// Sync masker left it in plaintext before they were one).
+  /// A short line of a multi-line value is masked filling a whole
+  /// line, and not inside other text.
   #[test]
-  fn both_forms_mask_short_lines_filling_a_line() {
+  fn masks_short_lines_only_filling_a_line() {
     let secret = "-----BEGIN KEY-----\nab12cd\n-----END KEY-----";
     let text = "key: |\n    -----BEGIN KEY-----\n    ab12cd\n    -----END KEY-----\n";
     let compose = SecretMasker::new(&HashMap::from([(
       String::from("KEY"),
       secret.to_string(),
     )]));
-    let toml = SecretMasker::redacting(&[secret.to_string()]);
-    for masked in [compose.mask(text), toml.mask(text)] {
-      assert!(!masked.contains("ab12cd"), "{masked}");
-    }
-    // Not inside other text.
-    assert_eq!(toml.mask("xab12cdx"), "xab12cdx");
+    let masked = compose.mask(text);
+    assert!(!masked.contains("ab12cd"), "{masked}");
     assert_eq!(compose.mask("xab12cdx"), "xab12cdx");
   }
 

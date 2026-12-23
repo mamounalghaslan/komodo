@@ -43,7 +43,7 @@ export default function BatchExecutions<T extends Request>({
   const [selected] = useSelectedResources(type);
   // `ui_write_disabled` locks the writes in the UI for everyone, an
   // admin too (usePermissions' `canWrite`): the menu offers none of
-  // the requests which need Write (Delete, Commit Sync), as a
+  // the requests which need Write (Delete), as a
   // resource's own page shows neither button then.
   const writeDisabled =
     useRead("GetCoreInfo", {}).data?.ui_write_disabled ?? false;
@@ -53,8 +53,8 @@ export default function BatchExecutions<T extends Request>({
       )
     : executions;
 
-  // Nothing left to offer (the Sync menu always has its Refresh).
-  if (writeDisabled && !offered.length && type !== "ResourceSync") {
+  // Nothing left to offer.
+  if (writeDisabled && !offered.length) {
     return null;
   }
 
@@ -108,15 +108,6 @@ function BatchExecutionsDropdownMenu<T extends Request>({
       </Menu.Target>
       <Menu.Dropdown>
         <Stack gap="xs" p="sm">
-          {type === "ResourceSync" && (
-            <Menu.Item
-              onClick={() => onSelect("RefreshResourceSyncPending")}
-              renderRoot={(props) => <Button fullWidth {...props} />}
-            >
-              Refresh
-            </Menu.Item>
-          )}
-
           {executions.map(([execution, Icon]) => (
             <Menu.Item
               key={execution}
@@ -190,11 +181,7 @@ function BatchExecutionsModal({
   const run = (resource: string) => {
     if (isDelete) {
       return write({ id: resource });
-    } else if (
-      harmless ||
-      // A write request, Core's execute api doesn't take it.
-      execution === "CommitSync"
-    ) {
+    } else if (harmless) {
       return write({ [usableResourceExecuteKey(type)]: resource });
     } else {
       return execute({ [usableResourceExecuteKey(type)]: resource });
@@ -243,8 +230,8 @@ function BatchExecutionsModal({
           setSelected(failed);
         } else if (harmless) {
           // Refresh / Check write no Update, so nothing comes in over
-          // the websocket for them: the table (and the Run Sync
-          // preview) kept the state of before until its next poll. Each
+          // the websocket for them: the table
+          // kept the state of before until its next poll. Each
           // one's own button re-queries the same way.
           inv([`List${type}s`], [`ListFull${type}s`]);
         }

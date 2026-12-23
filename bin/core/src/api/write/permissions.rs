@@ -12,19 +12,16 @@ use komodo_client::{
   api::write::*,
   entities::{
     ResourceTarget, ResourceTargetVariant,
-    action::Action,
     alerter::Alerter,
     build::Build,
     builder::Builder,
     deployment::Deployment,
     komodo_timestamp,
     permission::{UserTarget, UserTargetVariant},
-    procedure::Procedure,
     repo::Repo,
     server::Server,
     stack::Stack,
     swarm::Swarm,
-    sync::ResourceSync,
     user::User,
   },
 };
@@ -79,7 +76,7 @@ fn check_admin_change(
 /// session could promote, or enable, an account of their own and
 /// keep that access after the session ends (K1-3). Demoting and
 /// disabling never ask, and the credentials without a login (api
-/// keys, signing keys, Actions: `authenticated_at` is `None`) pass.
+/// keys, signing keys: `authenticated_at` is `None`) pass.
 ///
 /// Judged on `stored`, the user as loaded under its [lock_user],
 /// which both handlers take around their read and write: the change
@@ -535,15 +532,6 @@ async fn extract_resource_target_with_validation(
     }
     ResourceTargetVariant::Repo => {
       resolve_resource_id::<Repo>(ident).await?
-    }
-    ResourceTargetVariant::Procedure => {
-      resolve_resource_id::<Procedure>(ident).await?
-    }
-    ResourceTargetVariant::Action => {
-      resolve_resource_id::<Action>(ident).await?
-    }
-    ResourceTargetVariant::ResourceSync => {
-      resolve_resource_id::<ResourceSync>(ident).await?
     }
     ResourceTargetVariant::Builder => {
       resolve_resource_id::<Builder>(ident).await?

@@ -7,29 +7,20 @@ import { webhookPath } from "./webhook.ts";
 const byId = { idOrName: "Id", id: "66f0c0ffee", name: "my app" };
 const byName = { ...byId, idOrName: "Name" };
 
-test("a branch with a slash stays one path segment", () => {
-  // Core routes `/procedure/{id}/{branch}`: `release/2.4` unencoded
-  // made it `/procedure/<id>/release/2.4`, which matched nothing.
+test("a name stays one path segment", () => {
+  // Core routes `/stack/{id}/{option}`: a name with a `/` unencoded
+  // added a segment, which matched nothing.
   assert.equal(
-    webhookPath("procedure", byId, "release/2.4"),
-    "/procedure/66f0c0ffee/release%2F2.4",
-  );
-  assert.equal(
-    webhookPath("action", byName, "feat#1?x"),
-    "/action/my%20app/feat%231%3Fx",
-  );
-  // The 'any branch' sentinel is unchanged.
-  assert.equal(
-    webhookPath("action", byId, "__ANY__"),
-    "/action/66f0c0ffee/__ANY__",
+    webhookPath("stack", { ...byName, name: "team/app#1?x" }, "deploy"),
+    "/stack/team%2Fapp%231%3Fx/deploy",
   );
 });
 
-test("the other webhook paths", () => {
+test("the webhook paths", () => {
   assert.equal(webhookPath("build", byName), "/build/my%20app");
   assert.equal(webhookPath("repo", byId, "pull"), "/repo/66f0c0ffee/pull");
   assert.equal(
-    webhookPath("sync", { ...byName, name: undefined }, "refresh"),
-    "/sync/.../refresh",
+    webhookPath("stack", { ...byName, name: undefined }, "refresh"),
+    "/stack/.../refresh",
   );
 });

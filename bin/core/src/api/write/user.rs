@@ -233,7 +233,7 @@ impl Resolve<WriteArgs> for EndUserSessions {
       }
       target.id
     };
-    // Built in users (eg. Action) have no user on the database
+    // Built in users (eg. System) have no user on the database
     // and no login sessions: nothing to end.
     if User::is_service_user(&target_id) {
       return Ok(NoData {});

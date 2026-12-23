@@ -2,8 +2,7 @@
 // Alerts filters and the Alerter's alert type filter. The maps are
 // checked against the generated types (`satisfies` a Record over every
 // Operation / AlertData variant): a new variant fails the type check
-// until it is placed here, where the hand kept lists drifted (Actions
-// had no operations at all, ProcedureFailed was no alert type).
+// until it is placed here, where hand kept lists drifted.
 //
 // No `@/` imports: `node --test src/lib/targets.test.mjs` loads this
 // file directly.
@@ -35,8 +34,7 @@ export function isResourceType(
 }
 
 /**
- * The resource type of a url's type segment (`stacks`,
- * `resource-syncs`), undefined for a segment naming none (eg.
+ * The resource type of a url's type segment (`servers`), undefined for a segment naming none (eg.
  * `/settings/login-providers` gave "Setting", which crashed the
  * resource page instead of showing Not Found).
  */
@@ -44,10 +42,7 @@ export function resourceTypeOfPath(
   segment: string | undefined,
 ): ResourceType | undefined {
   if (!segment) return undefined;
-  const type =
-    segment === "resource-syncs"
-      ? "ResourceSync"
-      : segment[0].toUpperCase() + segment.slice(1, -1);
+  const type = segment[0].toUpperCase() + segment.slice(1, -1);
   return isResourceType(type) ? type : undefined;
 }
 
@@ -169,28 +164,6 @@ export const OPERATION_TARGETS = {
   PullRepo: "Repo",
   BuildRepo: "Repo",
   CancelRepoBuild: "Repo",
-  // Procedure
-  CreateProcedure: "Procedure",
-  UpdateProcedure: "Procedure",
-  RenameProcedure: "Procedure",
-  DeleteProcedure: "Procedure",
-  RunProcedure: "Procedure",
-  CancelProcedure: "Procedure",
-  // Action
-  CreateAction: "Action",
-  UpdateAction: "Action",
-  RenameAction: "Action",
-  DeleteAction: "Action",
-  RunAction: "Action",
-  CancelAction: "Action",
-  // Resource Sync
-  CreateResourceSync: "ResourceSync",
-  UpdateResourceSync: "ResourceSync",
-  RenameResourceSync: "ResourceSync",
-  DeleteResourceSync: "ResourceSync",
-  WriteSyncContents: "ResourceSync",
-  CommitSync: "ResourceSync",
-  RunSync: "ResourceSync",
   // Builder
   CreateBuilder: "Builder",
   UpdateBuilder: "Builder",
@@ -268,12 +241,8 @@ export const ALERT_TYPE_TARGETS = {
   DeploymentImageUpdateAvailable: ["Deployment"],
   DeploymentAutoUpdated: ["Deployment"],
   // Misc
-  ScheduleRun: ["Action", "Procedure"],
   BuildFailed: ["Build"],
-  ResourceSyncPendingUpdates: ["ResourceSync"],
   RepoBuildFailed: ["Repo"],
-  ActionFailed: ["Action"],
-  ProcedureFailed: ["Procedure"],
   AwsBuilderTerminationFailed: ["System"],
   Custom: ["System"],
 } as const satisfies Record<Types.AlertData["type"], readonly TargetType[]>;

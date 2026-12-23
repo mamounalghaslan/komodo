@@ -233,15 +233,6 @@ pub struct CoreConfig {
   #[serde(default)]
   pub disable_websocket_reconnect: bool,
 
-  /// Disable init system resource creation on fresh Komodo launch.
-  /// These include the Backup Core Database and Global Auto Update procedures.
-  #[serde(default)]
-  pub disable_init_resources: bool,
-
-  /// Enable the fancy TOML syntax highlighting
-  #[serde(default)]
-  pub enable_fancy_toml: bool,
-
   /// If defined, ensure an enabled first server exists with the name.
   /// If None and "first_server_address" is defined, will default to "Local".
   /// Set this and not 'first_server_address' for Periphery -> Core Server.
@@ -399,8 +390,8 @@ pub struct CoreConfig {
   /// widen lasting access: `UpdateApiKey` / `UpdateSigningKey`
   /// enabling a key again or widening its `cidr_whitelist`,
   /// `UpdateUserAdmin` making a user an admin, and
-  /// `UpdateUserBasePermissions` enabling a disabled user. Api keys
-  /// and Actions, which have no login, make them as before.
+  /// `UpdateUserBasePermissions` enabling a disabled user. Api keys,
+  /// which have no login, make them as before.
   /// Default: 900 (15 minutes)
   #[serde(default = "default_reauthentication_window_seconds")]
   pub reauthentication_window_seconds: u64,
@@ -782,36 +773,11 @@ pub struct CoreConfig {
   #[serde(default = "default_ssl_cert_file")]
   pub ssl_cert_file: String,
 
-  // =========
-  // = Other =
-  // =========
-  /// Configure directory to store sync files.
-  /// Default: `/syncs`
-  #[serde(default = "default_sync_directory")]
-  pub sync_directory: PathBuf,
-
   /// Specify the directory used to clone stack / repo / build repos, for latest hash / contents.
   /// The default is fine when using a container.
   /// Default: `/repo-cache`
   #[serde(default = "default_repo_directory")]
   pub repo_directory: PathBuf,
-
-  /// Specify the directory used to temporarily write typescript files used with actions.
-  /// Default: `/action-cache`
-  #[serde(default = "default_action_directory")]
-  pub action_directory: PathBuf,
-
-  /// The address of Core's Action listener: a second listener, on a
-  /// loopback address only, which serves the Komodo API to the
-  /// scripts of Action runs. The credential Core hands each run is
-  /// only accepted there, never on the public `port`, so a reverse
-  /// proxy in front of Core can't pass it on, and one which leaks is
-  /// of no use from another host. Port `0` picks a free port each
-  /// time Core starts. Core refuses to start with an address which
-  /// isn't a loopback one.
-  /// Default: `127.0.0.1:0`
-  #[serde(default = "default_action_listen_address")]
-  pub action_listen_address: String,
 
   /// The path to the built ui folder.
   /// Default: `/app/ui`
@@ -994,20 +960,8 @@ fn default_max_backups() -> u16 {
   14
 }
 
-fn default_sync_directory() -> PathBuf {
-  PathBuf::from("/syncs")
-}
-
 fn default_repo_directory() -> PathBuf {
   PathBuf::from("/repo-cache")
-}
-
-fn default_action_directory() -> PathBuf {
-  PathBuf::from("/action-cache")
-}
-
-fn default_action_listen_address() -> String {
-  String::from("127.0.0.1:0")
 }
 
 fn default_prune_days() -> u64 {
@@ -1053,8 +1007,6 @@ impl Default for CoreConfig {
       ui_write_disabled: Default::default(),
       disable_confirm_dialog: Default::default(),
       disable_websocket_reconnect: Default::default(),
-      disable_init_resources: Default::default(),
-      enable_fancy_toml: Default::default(),
       first_server_address: Default::default(),
       first_server_name: Default::default(),
       database: Default::default(),
@@ -1130,10 +1082,7 @@ impl Default for CoreConfig {
       ssl_cert_file: default_ssl_cert_file(),
       ui_path: default_ui_path(),
       ui_index_force_no_cache: Default::default(),
-      sync_directory: default_sync_directory(),
       repo_directory: default_repo_directory(),
-      action_directory: default_action_directory(),
-      action_listen_address: default_action_listen_address(),
     }
   }
 }
@@ -1211,8 +1160,6 @@ impl CoreConfig {
       ui_write_disabled: config.ui_write_disabled,
       disable_confirm_dialog: config.disable_confirm_dialog,
       disable_websocket_reconnect: config.disable_websocket_reconnect,
-      disable_init_resources: config.disable_init_resources,
-      enable_fancy_toml: config.enable_fancy_toml,
       enable_new_users: config.enable_new_users,
       disable_user_registration: config.disable_user_registration,
       disable_local_user_registration: config
@@ -1334,9 +1281,6 @@ impl CoreConfig {
       ui_path: config.ui_path,
       ui_index_force_no_cache: config.ui_index_force_no_cache,
       repo_directory: config.repo_directory,
-      action_directory: config.action_directory,
-      action_listen_address: config.action_listen_address,
-      sync_directory: config.sync_directory,
     }
   }
 }

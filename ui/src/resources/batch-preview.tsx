@@ -1,14 +1,6 @@
 import { batchPermissionNeeded, batchPermissionRefusal } from "@/lib/batch";
 import { readQueryOptions, useIsAuthenticated, useUser } from "@/lib/hooks";
 import { UsableResource } from "@/resources";
-import {
-  SyncCommitPreviewLine,
-  useSyncCommitPreviews,
-} from "@/resources/sync/commit-preview";
-import {
-  SyncRunPreviewLine,
-  useSyncRunPreviews,
-} from "@/resources/sync/run-preview";
 import { Text } from "@mantine/core";
 import { useQueries } from "@tanstack/react-query";
 import { Types } from "komodo_client";
@@ -85,8 +77,7 @@ function PreviewLine({ c, children }: { c: string; children: ReactNode }) {
  * offers every request for every selection, and Core refused the ones
  * it doesn't allow one by one, each with a toast which didn't name its
  * resource: a resource the user lacks the permission on (Write to
- * delete or commit, Execute otherwise), and for a Resource Sync what
- * its run or commit would do (resources/sync). A refused resource
+ * delete, Execute otherwise). A refused resource
  * blocks the confirm until it is deselected.
  */
 export function useBatchPreview(
@@ -96,35 +87,14 @@ export function useBatchPreview(
 ): BatchPreview {
   const names = request ? selected : undefined;
   const { refusals, loading } = usePermissionRefusals(type, names, request);
-  const sync = type === "ResourceSync";
-  // Each sync's pending changes, and a sync whose files declare
-  // nothing refused, like its own Execute button.
-  const runs = useSyncRunPreviews(
-    sync && request === "RunSync" ? names : undefined,
-  );
-  const commits = useSyncCommitPreviews(
-    sync && request === "CommitSync" ? names : undefined,
-  );
-
   const lines: Record<string, ReactNode> = {};
   const refused: string[] = [];
-  let unknown = loading;
   for (const name of names ?? []) {
     const refusal = refusals[name];
     if (refusal) {
       lines[name] = <PreviewLine c="red">{refusal}</PreviewLine>;
       refused.push(name);
-    } else if (runs) {
-      const preview = runs.previews[name];
-      lines[name] = <SyncRunPreviewLine preview={preview} />;
-      if (!preview) unknown = true;
-      else if (preview.refused) refused.push(name);
-    } else if (commits) {
-      const preview = commits[name];
-      lines[name] = <SyncCommitPreviewLine preview={preview} />;
-      if (!preview) unknown = true;
-      else if (preview.refused) refused.push(name);
     }
   }
-  return { lines, refused, blocked: unknown || refused.length > 0 };
+  return { lines, refused, blocked: loading || refused.length > 0 };
 }

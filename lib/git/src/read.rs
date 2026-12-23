@@ -1,26 +1,25 @@
-//! Reads the files of Stacks, Builds and Syncs, capped in size.
+//! Reads the files of Stacks and Builds, capped in size.
 //!
 //! Their contents are kept on the resource (a Stack's remote and
-//! deployed contents, a Build's Dockerfile, a Sync's pending view),
-//! which every read, list and cache reload then carries, and the
-//! files come from repos (or host paths) the resource's writers
-//! choose. Read whole, a file of gigabytes would be held in memory by
-//! Core, or by Periphery and then sent to Core, before being refused
-//! anywhere.
+//! deployed contents, a Build's Dockerfile), which every read, list
+//! and cache reload then carries, and the files come from repos (or
+//! host paths) the resource's writers choose. Read whole, a file of
+//! gigabytes would be held in memory by Core, or by Periphery and then
+//! sent to Core, before being refused anywhere.
 
 use std::path::Path;
 
 use anyhow::{Context as _, anyhow};
 
 /// The most bytes Core and Periphery read from a Dockerfile, a Stack's
-/// compose / env / config file or a Sync's resource file.
+/// compose / env / config file.
 pub const MAX_READ_FILE_BYTES: u64 = 1024 * 1024;
 
-/// Reads a Dockerfile, a Stack file or a resource file. Only a
-/// regular file is read (a symlink is followed to the file it points
-/// to), and one over [MAX_READ_FILE_BYTES] is refused before reading.
-/// The read itself stops past the cap, so a file which grew meanwhile
-/// is refused too. The errors name the file.
+/// Reads a Dockerfile or a Stack file. Only a regular file is read (a
+/// symlink is followed to the file it points to), and one over
+/// [MAX_READ_FILE_BYTES] is refused before reading. The read itself
+/// stops past the cap, so a file which grew meanwhile is refused too.
+/// The errors name the file.
 ///
 /// Core reads at a path [contained_path][crate::contained_path]
 /// resolved, Periphery at the configured path as it is.
@@ -41,24 +40,6 @@ pub async fn read_capped_file(path: &Path) -> anyhow::Result<String> {
     .take(MAX_READ_FILE_BYTES + 1)
     .read_to_end(&mut bytes)
     .await
-    .with_context(|| read_failed(path))?;
-  capped_contents(path, bytes)
-}
-
-/// [read_capped_file] with blocking io.
-pub fn read_capped_file_blocking(
-  path: &Path,
-) -> anyhow::Result<String> {
-  use std::io::Read as _;
-  let metadata =
-    std::fs::metadata(path).with_context(|| read_failed(path))?;
-  check_capped_file(path, &metadata)?;
-  let file =
-    std::fs::File::open(path).with_context(|| read_failed(path))?;
-  let mut bytes = Vec::with_capacity(metadata.len() as usize);
-  file
-    .take(MAX_READ_FILE_BYTES + 1)
-    .read_to_end(&mut bytes)
     .with_context(|| read_failed(path))?;
   capped_contents(path, bytes)
 }
@@ -138,38 +119,22 @@ mod tests {
     )
     .unwrap();
 
-    for read in [
-      read_capped_file(&at_cap).await,
-      read_capped_file_blocking(&at_cap),
-    ] {
-      assert_eq!(read.unwrap().len() as u64, MAX_READ_FILE_BYTES);
-    }
+    let read = read_capped_file(&at_cap).await;
+    assert_eq!(read.unwrap().len() as u64, MAX_READ_FILE_BYTES);
 
-    for read in [
-      read_capped_file(&over_cap).await,
-      read_capped_file_blocking(&over_cap),
-    ] {
-      let e = format!("{:#}", read.unwrap_err());
-      assert!(e.contains("compose.yaml"), "{e}");
-      assert!(e.contains("is 1048577 bytes"), "{e}");
-      assert!(e.contains("(1 MiB)"), "{e}");
-    }
+    let e = read_capped_file(&over_cap).await.unwrap_err();
+    let e = format!("{e:#}");
+    assert!(e.contains("compose.yaml"), "{e}");
+    assert!(e.contains("is 1048577 bytes"), "{e}");
+    assert!(e.contains("(1 MiB)"), "{e}");
 
-    for read in [
-      read_capped_file(&dir.0).await,
-      read_capped_file_blocking(&dir.0),
-    ] {
-      let e = format!("{:#}", read.unwrap_err());
-      assert!(e.contains("is not a file"), "{e}");
-    }
+    let e = read_capped_file(&dir.0).await.unwrap_err();
+    let e = format!("{e:#}");
+    assert!(e.contains("is not a file"), "{e}");
 
     // The Stack reader lists missing files by this.
-    for read in [
-      read_capped_file(&missing).await,
-      read_capped_file_blocking(&missing),
-    ] {
-      assert!(is_not_found(&read.unwrap_err()));
-    }
+    let e = read_capped_file(&missing).await.unwrap_err();
+    assert!(is_not_found(&e));
     assert!(!is_not_found(
       &read_capped_file(&over_cap).await.unwrap_err()
     ));
@@ -180,13 +145,10 @@ mod tests {
   #[cfg(unix)]
   #[tokio::test]
   async fn devices_are_not_read() {
-    for read in [
-      read_capped_file(Path::new("/dev/zero")).await,
-      read_capped_file_blocking(Path::new("/dev/zero")),
-    ] {
-      let e = format!("{:#}", read.unwrap_err());
-      assert!(e.contains("is not a file"), "{e}");
-    }
+    let e =
+      read_capped_file(Path::new("/dev/zero")).await.unwrap_err();
+    let e = format!("{e:#}");
+    assert!(e.contains("is not a file"), "{e}");
   }
 
   #[test]

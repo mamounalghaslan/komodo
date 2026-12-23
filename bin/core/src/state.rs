@@ -4,14 +4,12 @@ use anyhow::{Context, anyhow};
 use arc_swap::ArcSwap;
 use komodo_client::entities::{
   ImageDigest,
-  action::ActionState,
   build::BuildState,
   deployment::DeploymentState,
   docker::{
     DockerLists, SwarmLists, container::ContainerListItem,
     service::SwarmServiceListItem, swarm::SwarmInspectInfo,
   },
-  procedure::ProcedureState,
   repo::RepoState,
   server::{PeripheryInformation, ServerState},
   stack::{StackService, StackState},
@@ -19,7 +17,6 @@ use komodo_client::entities::{
   swarm::SwarmState,
 };
 use mogh_cache::CloneCache;
-use tokio_util::sync::CancellationToken;
 
 use crate::{
   config::core_config,
@@ -267,22 +264,6 @@ pub fn repo_state_cache() -> &'static RepoStateCache {
   REPO_STATE_CACHE.get_or_init(Default::default)
 }
 
-pub type ProcedureStateCache = CloneCache<String, ProcedureState>;
-
-pub fn procedure_state_cache() -> &'static ProcedureStateCache {
-  static PROCEDURE_STATE_CACHE: OnceLock<ProcedureStateCache> =
-    OnceLock::new();
-  PROCEDURE_STATE_CACHE.get_or_init(Default::default)
-}
-
-pub type ActionStateCache = CloneCache<String, ActionState>;
-
-pub fn action_state_cache() -> &'static ActionStateCache {
-  static ACTION_STATE_CACHE: OnceLock<ActionStateCache> =
-    OnceLock::new();
-  ACTION_STATE_CACHE.get_or_init(Default::default)
-}
-
 /// Store all resources in local cache for fast lookup
 pub fn all_resources_cache() -> &'static ArcSwap<AllResourcesById> {
   static ALL_RESOURCES: OnceLock<ArcSwap<AllResourcesById>> =
@@ -309,19 +290,4 @@ pub fn builder_usage_cache() -> &'static BuilderUsageCache {
   static BUILDER_USAGE_CACHE: OnceLock<BuilderUsageCache> =
     OnceLock::new();
   BUILDER_USAGE_CACHE.get_or_init(Default::default)
-}
-
-type CancelCache = CloneCache<String, CancellationToken>;
-
-/// Maps procedure id => CancellationToken
-pub fn procedure_cancel_cache() -> &'static CancelCache {
-  static PROCEDURE_CANCEL_CACHE: OnceLock<CancelCache> =
-    OnceLock::new();
-  PROCEDURE_CANCEL_CACHE.get_or_init(Default::default)
-}
-
-/// Maps update id => CancellationToken
-pub fn action_cancel_cache() -> &'static CancelCache {
-  static ACTION_CANCEL_CACHE: OnceLock<CancelCache> = OnceLock::new();
-  ACTION_CANCEL_CACHE.get_or_init(Default::default)
 }

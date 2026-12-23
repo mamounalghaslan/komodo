@@ -383,7 +383,7 @@ async fn signing_keys_are_enrolled_on_mongodb() {
     .unwrap()
     .to_hex();
   let api = Api::spawn().await;
-  let ws = serve(crate::api::ws::user_router()).await;
+  let ws = serve(crate::api::ws::router()).await;
   let user_id_answer = (StatusCode::OK, user_id.clone());
 
   // == enrolled (the default) ==

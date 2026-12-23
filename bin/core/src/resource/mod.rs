@@ -25,7 +25,6 @@ use formatting::format_serror;
 use futures_util::{TryStreamExt, future::join_all};
 use indexmap::IndexSet;
 use komodo_client::{
-  api::read::ExportResourcesToToml,
   entities::{
     Operation, ResourceTarget, ResourceTargetVariant,
     komodo_timestamp,
@@ -37,7 +36,7 @@ use komodo_client::{
     tag::Tag,
     to_general_name,
     update::Update,
-    user::{User, system_user},
+    user::User,
   },
   parsers::parse_string_list,
 };
@@ -46,9 +45,7 @@ use partial_derive2::{Diff, MaybeNone, PartialDiff};
 use reqwest::StatusCode;
 use serde::{Serialize, de::DeserializeOwned};
 
-use self::toml_export::{
-  ExportSecrets, export_resources_toml_string,
-};
+use self::config_toml::{config_toml, mask_file_contents_for_log};
 use crate::{
   helpers::{
     create_permission, flatten_document,
@@ -62,43 +59,32 @@ use crate::{
   },
   permission::{get_check_permissions, list_resources_for_user},
   state::{db_client, deployment_status_cache, stack_status_cache},
-  sync::{include_resource_by_tags, replace_ids::target_of},
 };
 
 pub mod contents;
 pub mod secrets;
-pub mod toml_export;
 
-mod action;
 mod alerter;
 mod build;
 mod builder;
+mod config_toml;
 mod deployment;
 mod git_source;
 mod host;
-mod procedure;
 mod refresh;
 mod repo;
 mod server;
 mod stack;
 mod swarm;
-mod sync;
 
-pub use action::{
-  ACTION_LAST_RUNS, set_action_state, spawn_action_state_refresh_loop,
-};
 pub use build::{
   detach_build_update, get_build_state, set_build_state,
   spawn_build_state_refresh_loop,
 };
 pub use deployment::setup_deployment_execution;
-pub use procedure::{
-  PROCEDURE_LAST_RUNS, refused_stage, set_procedure_state,
-  spawn_procedure_state_refresh_loop,
-};
 pub use refresh::{
   refresh_all_resources_cache, refresh_build_cache,
-  refresh_repo_cache, refresh_stack_cache, refresh_sync_pending,
+  refresh_repo_cache, refresh_stack_cache,
   spawn_all_resources_cache_refresh_loop,
   spawn_resource_refresh_loop, with_on_host_periphery,
 };
@@ -113,20 +99,15 @@ pub use server::{
   promote_pending_public_key, rotate_server_keys, server_with_key,
   update_server_key, update_server_public_key,
 };
-pub use sync::diff_texts;
 
-/// Every resource's [StateRuns]: the Updates which the resource
-/// states and last run times are read from. Update pruning keeps
-/// these ([crate::helpers::prune]).
-pub const STATE_RUNS: [&StateRuns; 8] = [
+/// Every resource's [StateRuns]: the Updates which the resource states
+/// are read from. Update pruning keeps these
+/// ([crate::helpers::prune]).
+pub const STATE_RUNS: [&StateRuns; 4] = [
   &build::BUILD_RUNS,
   &build::BUILD_CANCELS,
   &repo::REPO_RUNS,
   &repo::REPO_CANCELS,
-  &action::ACTION_RUNS,
-  &action::ACTION_LAST_RUNS,
-  &procedure::PROCEDURE_RUNS,
-  &procedure::PROCEDURE_LAST_RUNS,
 ];
 
 /// Implement on each Komodo resource for common methods
@@ -351,40 +332,6 @@ pub trait KomodoResource {
     resource: &Resource<Self::Config, Self::Info>,
     update: &mut Update,
   ) -> anyhow::Result<()>;
-}
-
-tokio::task_local! {
-  /// Set (see [with_deferred_cache_refresh]) around a bulk writer's
-  /// writes, eg. one RunSync pass.
-  static DEFERRED_CACHE_REFRESH: ();
-}
-
-/// Runs `writes` with the all resources cache reload which each
-/// create / update / rename / delete otherwise ends with deferred, and
-/// reloads the cache once after them. A bulk writer such as RunSync
-/// writes resources one by one, and a full reload of every resource
-/// collection per write made it quadratic in the number of resources.
-/// The single writes resolve the names they need from the database,
-/// so they don't depend on the cache being fresh in between.
-pub async fn with_deferred_cache_refresh<F: Future>(
-  writes: F,
-) -> F::Output {
-  let res = DEFERRED_CACHE_REFRESH.scope((), writes).await;
-  refresh_all_resources_cache().await;
-  res
-}
-
-/// Ends a single resource write: reloads the all resources cache,
-/// unless a bulk writer deferred it.
-pub(crate) async fn refresh_cache_after_write() {
-  if !cache_refresh_deferred() {
-    refresh_all_resources_cache().await;
-  }
-}
-
-/// Whether the current task runs inside [with_deferred_cache_refresh].
-fn cache_refresh_deferred() -> bool {
-  DEFERRED_CACHE_REFRESH.try_with(|_| ()).is_ok()
 }
 
 // Methods
@@ -923,7 +870,7 @@ pub async fn create<T: KomodoResource>(
 
   let resource_id = resource.id;
   let mut resource = get::<T>(&resource_id).await?;
-  let target = resource_target::<T>(resource_id);
+  let target = T::resource_target(resource_id);
 
   create_permission(
     user,
@@ -946,10 +893,7 @@ pub async fn create<T: KomodoResource>(
   );
   let mut logged_config = resource.config.clone();
   secrets::redact_config::<T>(&mut logged_config);
-  crate::sync::mask::mask_config_file_contents_for_log(
-    &mut logged_config,
-  )
-  .await;
+  mask_file_contents_for_log(&mut logged_config).await;
   update.push_simple_log(
     "Config",
     serde_json::to_string_pretty(&logged_config)
@@ -958,7 +902,7 @@ pub async fn create<T: KomodoResource>(
 
   T::post_create(&resource, &mut update).await?;
 
-  refresh_cache_after_write().await;
+  refresh_all_resources_cache().await;
 
   update.finalize();
   add_update(update).await?;
@@ -1010,7 +954,7 @@ pub async fn update<T: KomodoResource>(
   }
 
   // Leave this Result unhandled for now
-  let prev_toml = export_resource_toml::<T>(&resource.id)
+  let prev_toml = config_toml::<T>(&resource)
     .await
     .context("Failed to export resource toml before update");
 
@@ -1023,7 +967,6 @@ pub async fn update<T: KomodoResource>(
   drop(current);
 
   let id = resource.id.clone();
-  let resource_id = id.clone();
 
   secrets::seal_partial_config::<T>(&id, &mut config)?;
   contents::seal_partial_config::<T>(&id, &mut config)?;
@@ -1037,15 +980,17 @@ pub async fn update<T: KomodoResource>(
     .await
     .context("failed to update resource on database")?;
 
-  let curr_toml = export_resource_toml::<T>(&id)
+  // By the id checked above: by the name again, a rename meanwhile
+  // (another resource now named it) would hand out that one's config,
+  // its secrets opened below.
+  let updated = get::<T>(&id).await?;
+
+  let curr_toml = config_toml::<T>(&updated)
     .await
     .context("Failed to export resource toml after update");
 
-  let mut update = make_update(
-    resource_target::<T>(id),
-    T::update_operation(),
-    user,
-  );
+  let mut update =
+    make_update(T::resource_target(id), T::update_operation(), user);
 
   match prev_toml {
     Ok(toml) => update.prev_toml = toml,
@@ -1064,14 +1009,9 @@ pub async fn update<T: KomodoResource>(
       .push_simple_log("Secrets updated", secrets_updated.join(", "));
   }
 
-  // By the id checked above: by the name again, a rename meanwhile
-  // (another resource now named it) would hand out that one's config,
-  // its secrets opened below.
-  let updated = get::<T>(&resource_id).await?;
-
   T::post_update(&updated, &mut update).await?;
 
-  refresh_cache_after_write().await;
+  refresh_all_resources_cache().await;
 
   update.finalize();
   add_update(update).await?;
@@ -1093,26 +1033,6 @@ fn update_response<T: KomodoResource>(
   );
   contents::open_info::<T>(&resource.id, &mut resource.info);
   resource
-}
-
-/// The resource exported to toml with its secrets redacted,
-/// for the update logs.
-async fn export_resource_toml<T: KomodoResource>(
-  id: &str,
-) -> anyhow::Result<String> {
-  export_resources_toml_string(
-    ExportResourcesToToml {
-      targets: vec![T::resource_target(id)],
-      ..Default::default()
-    },
-    system_user(),
-    ExportSecrets::Redact,
-  )
-  .await
-}
-
-fn resource_target<T: KomodoResource>(id: String) -> ResourceTarget {
-  target_of(T::resource_type(), id)
 }
 
 pub struct ResourceMetaUpdate {
@@ -1354,7 +1274,7 @@ pub async fn rename<T: KomodoResource>(
   .await?;
 
   let mut update = make_update(
-    resource_target::<T>(resource.id.clone()),
+    T::resource_target(resource.id.clone()),
     T::rename_operation(),
     user,
   );
@@ -1372,7 +1292,7 @@ pub async fn rename<T: KomodoResource>(
     ),
   );
 
-  refresh_cache_after_write().await;
+  refresh_all_resources_cache().await;
 
   update.finalize();
   update.id = add_update(update.clone()).await?;
@@ -1399,7 +1319,7 @@ pub fn validated_new_name<T: KomodoResource>(
 /// refuses it too, with an error quoting the index, which is no
 /// server failure ([conflict_on_duplicate]). The caller reloads the
 /// all resources cache once its rename is done
-/// ([refresh_cache_after_write]).
+/// ([refresh_all_resources_cache]).
 pub async fn write_name<T: KomodoResource>(
   id: &str,
   name: &str,
@@ -1499,16 +1419,8 @@ pub async fn delete<T: KomodoResource>(
     return Err(busy::<T>());
   }
 
-  let target = resource_target::<T>(resource.id.clone());
-  let toml = export_resources_toml_string(
-    ExportResourcesToToml {
-      targets: vec![target.clone()],
-      ..Default::default()
-    },
-    user,
-    ExportSecrets::Redact,
-  )
-  .await?;
+  let target = T::resource_target(resource.id.clone());
+  let toml = config_toml::<T>(&resource).await?;
 
   let mut update =
     make_update(target.clone(), T::delete_operation(), user);
@@ -1548,7 +1460,7 @@ pub async fn delete<T: KomodoResource>(
     );
   }
 
-  refresh_cache_after_write().await;
+  refresh_all_resources_cache().await;
 
   update.finalize();
   add_update(update).await?;
@@ -1830,9 +1742,6 @@ where
     ResourceTarget::Deployment(id) => ("recents.Deployment", id),
     ResourceTarget::Build(id) => ("recents.Build", id),
     ResourceTarget::Repo(id) => ("recents.Repo", id),
-    ResourceTarget::Procedure(id) => ("recents.Procedure", id),
-    ResourceTarget::Action(id) => ("recents.Action", id),
-    ResourceTarget::ResourceSync(id) => ("recents.ResourceSync", id),
     ResourceTarget::Builder(id) => ("recents.Builder", id),
     ResourceTarget::Alerter(id) => ("recents.Alerter", id),
     ResourceTarget::System(_) | ResourceTarget::Removed { .. } => {
@@ -1854,6 +1763,25 @@ where
   {
     warn!("{e:#}");
   }
+}
+
+/// Whether the resource has every one of the `match_tags`, given by
+/// name.
+fn include_resource_by_tags(
+  resource_tags: &[String],
+  id_to_tags: &HashMap<String, Tag>,
+  match_tags: &[String],
+) -> bool {
+  let tag_names = resource_tags
+    .iter()
+    .filter_map(|resource_tag| {
+      match ObjectId::from_str(resource_tag) {
+        Ok(_) => id_to_tags.get(resource_tag).map(|tag| &tag.name),
+        Err(_) => Some(resource_tag),
+      }
+    })
+    .collect::<Vec<_>>();
+  match_tags.iter().all(|tag| tag_names.contains(&tag))
 }
 
 #[cfg(test)]
@@ -2032,21 +1960,6 @@ mod tests {
     .unwrap();
     assert!(again.is_empty());
     db.drop().await.unwrap();
-  }
-
-  #[tokio::test]
-  async fn bulk_writes_defer_the_cache_reload() {
-    assert!(!cache_refresh_deferred());
-    DEFERRED_CACHE_REFRESH
-      .scope((), async {
-        assert!(cache_refresh_deferred());
-        // A task a write spawns is not part of the bulk writer.
-        let spawned =
-          tokio::spawn(async { cache_refresh_deferred() });
-        assert!(!spawned.await.unwrap());
-      })
-      .await;
-    assert!(!cache_refresh_deferred());
   }
 
   #[test]

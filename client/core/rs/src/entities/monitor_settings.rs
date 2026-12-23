@@ -53,7 +53,6 @@ impl Default for MonitorSettings {
 #[typeshare]
 #[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq)]
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
-#[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
 pub struct DiskLimits {
   /// Usage percentage which opens a WARNING alert. Default: 75
   pub warning: f64,
@@ -101,7 +100,6 @@ impl DiskLimits {
   Serialize, Deserialize, Debug, Clone, Default, PartialEq,
 )]
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
-#[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
 #[serde(tag = "type", content = "params")]
 pub enum DiskAlertRule {
   /// The limits of the [MonitorSettings].

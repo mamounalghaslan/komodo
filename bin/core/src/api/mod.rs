@@ -13,10 +13,8 @@ use utoipa::OpenApi as _;
 use crate::{
   auth::{self, KomodoAuthImpl},
   config::core_config,
-  ts_client,
 };
 
-pub mod action_listener;
 pub mod execute;
 pub mod read;
 pub mod write;
@@ -53,7 +51,6 @@ pub fn app() -> Router {
         .layer(hide_server_error_details(ServerErrorDetail::Generic)),
     )
     .nest("/ws", ws::router())
-    .nest("/client", ts_client::router())
     .layer(memory_session_layer(config))
     .fallback_service(serve_static_ui(
       &config.ui_path,

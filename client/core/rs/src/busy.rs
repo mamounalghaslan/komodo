@@ -1,9 +1,7 @@
 use crate::entities::{
-  action::ActionActionState, build::BuildActionState,
-  deployment::DeploymentActionState, procedure::ProcedureActionState,
+  build::BuildActionState, deployment::DeploymentActionState,
   repo::RepoActionState, server::ServerActionState,
   stack::StackActionState, swarm::SwarmActionState,
-  sync::ResourceSyncActionState,
 };
 
 /// Whether an execution is in progress on the resource. While
@@ -85,24 +83,6 @@ impl Busy for RepoActionState {
   }
 }
 
-impl Busy for ProcedureActionState {
-  fn busy(&self) -> bool {
-    self.running
-  }
-}
-
-impl Busy for ActionActionState {
-  fn busy(&self) -> bool {
-    self.running > 0
-  }
-}
-
-impl Busy for ResourceSyncActionState {
-  fn busy(&self) -> bool {
-    self.syncing
-  }
-}
-
 #[cfg(test)]
 mod tests {
   use serde::{Serialize, de::DeserializeOwned};
@@ -159,11 +139,5 @@ mod tests {
     );
     assert_every_field_busy::<BuildActionState>("Build", &[]);
     assert_every_field_busy::<RepoActionState>("Repo", &[]);
-    assert_every_field_busy::<ProcedureActionState>("Procedure", &[]);
-    assert_every_field_busy::<ActionActionState>("Action", &[]);
-    assert_every_field_busy::<ResourceSyncActionState>(
-      "ResourceSync",
-      &[],
-    );
   }
 }

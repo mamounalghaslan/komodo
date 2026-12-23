@@ -103,11 +103,6 @@ fn branch_of_ref(git_ref: &str) -> Option<&str> {
     .filter(|branch| !branch.is_empty())
 }
 
-/// For Procedures and Actions, incoming webhook
-/// can be triggered by any branch by using `__ANY__`
-/// as the branch in the webhook URL.
-const ANY_BRANCH: &str = "__ANY__";
-
 #[cfg(test)]
 mod tests {
   use super::*;

@@ -18,7 +18,6 @@ use crate::{
   helpers::status::marked_status,
 };
 
-mod action;
 mod alert;
 mod alerter;
 mod build;
@@ -27,7 +26,6 @@ mod credential;
 mod deployment;
 mod onboarding;
 mod permissions;
-mod procedure;
 mod provider;
 mod repo;
 mod resource;
@@ -36,7 +34,6 @@ mod service_user;
 mod settings;
 mod stack;
 mod swarm;
-mod sync;
 mod tag;
 mod terminal;
 mod user;
@@ -51,15 +48,15 @@ pub use {
 pub struct WriteArgs {
   pub user: User,
   /// When the user logged in, for a request made with a login token
-  /// (the auth server's [AuthenticatedAt]). `None` for the
-  /// credentials without a login: api keys, signing keys, Action
-  /// runs, and the writes Core makes itself (a sync, a webhook). The
-  /// writes which widen what a credential or an account lets in need
-  /// a recent one (`UpdateApiKey` / `UpdateSigningKey` enabling a key
-  /// again, or widening its whitelist; `UpdateUserAdmin` making a
-  /// user an admin; `UpdateUserBasePermissions` enabling a disabled
-  /// user: [require_recent_login], judged on the stored state), as
-  /// the dispatcher asks of the writes minting credentials
+  /// (the auth server's [AuthenticatedAt]). `None` for the credentials
+  /// without a login: api keys, signing keys, and the writes Core
+  /// makes itself. The writes which widen what a credential or an
+  /// account lets in need a recent one (`UpdateApiKey` /
+  /// `UpdateSigningKey` enabling a key again, or widening its
+  /// whitelist; `UpdateUserAdmin` making a user an admin;
+  /// `UpdateUserBasePermissions` enabling a disabled user:
+  /// [require_recent_login], judged on the stored state), as the
+  /// dispatcher asks of the writes minting credentials
   /// ([check_recent_login]).
   pub authenticated_at: Option<u64>,
 }
@@ -140,30 +137,6 @@ pub enum WriteRequest {
   UpdateRepo(UpdateRepo),
   RenameRepo(RenameRepo),
   RefreshRepoCache(RefreshRepoCache),
-
-  // ==== PROCEDURE ====
-  CreateProcedure(CreateProcedure),
-  CopyProcedure(CopyProcedure),
-  DeleteProcedure(DeleteProcedure),
-  UpdateProcedure(UpdateProcedure),
-  RenameProcedure(RenameProcedure),
-
-  // ==== ACTION ====
-  CreateAction(CreateAction),
-  CopyAction(CopyAction),
-  DeleteAction(DeleteAction),
-  UpdateAction(UpdateAction),
-  RenameAction(RenameAction),
-
-  // ==== SYNC ====
-  CreateResourceSync(CreateResourceSync),
-  CopyResourceSync(CopyResourceSync),
-  DeleteResourceSync(DeleteResourceSync),
-  UpdateResourceSync(UpdateResourceSync),
-  RenameResourceSync(RenameResourceSync),
-  WriteSyncFileContents(WriteSyncFileContents),
-  CommitSync(CommitSync),
-  RefreshResourceSyncPending(RefreshResourceSyncPending),
 
   // ==== BUILDER ====
   CreateBuilder(CreateBuilder),
@@ -312,9 +285,9 @@ fn mints_credentials(request: &WriteRequest) -> bool {
 /// like the account requests of the auth api (D16, K1-1): a stolen or
 /// forgotten session can't mint a credential which outlives it. The
 /// refusal is the auth api's `403 Reauthentication required ...`
-/// (`isReauthenticationRequired` in the typescript client). Api keys,
-/// signing keys and Action runs have no login (`authenticated_at` is
-/// `None`): they make these as before, as the automation they are.
+/// (`isReauthenticationRequired` in the typescript client). Api keys
+/// and signing keys have no login (`authenticated_at` is `None`):
+/// they make these as before, as the automation they are.
 fn check_recent_login<I: AuthImpl>(
   auth: &I,
   request: &WriteRequest,
@@ -473,7 +446,7 @@ mod tests {
 
   /// A session (login token) whose login is older than the window
   /// can't mint a lasting credential, with the auth api's refusal; a
-  /// fresh one can, and so can an api key or an Action run (no login).
+  /// fresh one can, and so can an api key (no login).
   /// Other writes don't need a recent login (D16).
   #[test]
   fn minting_credentials_needs_a_recent_login() {

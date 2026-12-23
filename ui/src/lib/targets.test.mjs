@@ -42,28 +42,21 @@ test("every Operation of the generated types has its target type", () => {
 
 test("every alert type of the generated types has its target types", () => {
   const generated = alertTypes();
-  assert.equal(generated.length, 25);
+  assert.equal(generated.length, 21);
   assert.deepEqual(Object.keys(ALERT_TYPE_TARGETS).sort(), generated.sort());
 });
 
-test("the filters offer what the hand kept lists missed", () => {
-  // Actions had no operations at all.
-  assert.deepEqual(operationsOf("Action"), [
-    "CreateAction",
-    "UpdateAction",
-    "RenameAction",
-    "DeleteAction",
-    "RunAction",
-    "CancelAction",
+test("the filters offer what a target type has", () => {
+  assert.deepEqual(operationsOf("Builder"), [
+    "CreateBuilder",
+    "UpdateBuilder",
+    "RenameBuilder",
+    "DeleteBuilder",
   ]);
   assert.ok(operationsOf("Stack").includes("PullStack"));
   assert.ok(operationsOf(undefined).includes("CreateVariable"));
   assert.ok(!operationsOf(undefined).includes("None"));
-  assert.deepEqual(alertTypesOf("Procedure"), [
-    "ScheduleRun",
-    "ProcedureFailed",
-  ]);
-  assert.ok(alertTypesOf(undefined).includes("ActionFailed"));
+  assert.deepEqual(alertTypesOf("Repo"), ["RepoBuildFailed"]);
   assert.ok(alertTypesOf(undefined).includes("Custom"));
   assert.deepEqual(alertTypesOf("Builder"), []);
   // K-B-6: Docker unavailable, among the Server alerts.

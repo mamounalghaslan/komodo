@@ -1,15 +1,14 @@
 //! Keeps user given file paths inside the directory they
 //! are relative to.
 //!
-//! Stack, Build and Sync file paths are user input, joined onto a
-//! directory Core manages (a repo clone, or a Sync's directory on
-//! the Core host). An absolute path or `..` leaves that directory,
-//! as does a symlink committed to a repo. Reading through one would
-//! return files on the Core host (the encryption key, the Core
-//! config) to anyone who can read the resource, and writing through
-//! one would overwrite them. `.git` holds the hooks / config which
-//! git runs on the next command (and, in clones made before the git
-//! token moved out of the remote url, the token), so it is off
+//! Stack and Build file paths are user input, joined onto a directory
+//! Core manages (a repo clone). An absolute path or `..` leaves that
+//! directory, as does a symlink committed to a repo. Reading through
+//! one would return files on the Core host (the encryption key, the
+//! Core config) to anyone who can read the resource, and writing
+//! through one would overwrite them. `.git` holds the hooks / config
+//! which git runs on the next command (and, in clones made before the
+//! git token moved out of the remote url, the token), so it is off
 //! limits as well.
 
 use std::path::{Component, Path, PathBuf};

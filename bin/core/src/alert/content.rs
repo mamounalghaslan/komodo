@@ -417,14 +417,6 @@ impl AlertContent {
       .detail(text("instance id: ").bold(instance_id))
       .detail(text(message)),
 
-      AlertData::ResourceSyncPendingUpdates { id, name } => {
-        AlertContent::with_level(
-          level,
-          text("Pending resource sync updates on ").bold(name),
-        )
-        .link(link_to(ResourceTargetVariant::ResourceSync, id))
-      }
-
       AlertData::BuildFailed { id, name, version } => {
         AlertContent::with_level(
           level,
@@ -441,35 +433,6 @@ impl AlertContent {
         )
         .link(link_to(ResourceTargetVariant::Repo, id))
       }
-
-      AlertData::ProcedureFailed { id, name } => {
-        AlertContent::with_level(
-          level,
-          text("Procedure ").bold(name).text(" failed"),
-        )
-        .link(link_to(ResourceTargetVariant::Procedure, id))
-      }
-
-      AlertData::ActionFailed { id, name } => {
-        AlertContent::with_level(
-          level,
-          text("Action ").bold(name).text(" failed"),
-        )
-        .link(link_to(ResourceTargetVariant::Action, id))
-      }
-
-      AlertData::ScheduleRun {
-        resource_type,
-        id,
-        name,
-      } => AlertContent::with_level(
-        level,
-        bold(name)
-          .text(" (")
-          .text(resource_type.to_string())
-          .text(") | Scheduled run started 🕝"),
-      )
-      .link(link_to(*resource_type, id)),
 
       AlertData::Custom { message, details } => {
         AlertContent::with_level(level, text(message))
@@ -992,22 +955,22 @@ mod tests {
 
   #[test]
   fn user_text_is_escaped_per_markup() {
-    let line = text("Procedure ")
+    let line = text("Build ")
       .bold(String::from(
         "<!channel> @everyone [x](https://evil.example) & *b*",
       ))
       .text(" failed");
     assert_eq!(
       line.render(Markup::Plain),
-      "Procedure <!channel> @everyone [x](https://evil.example) & *b* failed"
+      "Build <!channel> @everyone [x](https://evil.example) & *b* failed"
     );
     assert_eq!(
       line.render(Markup::Mrkdwn),
-      "Procedure *&lt;!channel&gt; @everyone [x](https://evil.example) &amp; *b** failed"
+      "Build *&lt;!channel&gt; @everyone [x](https://evil.example) &amp; *b** failed"
     );
     assert_eq!(
       line.render(Markup::Markdown),
-      "Procedure **\\<!channel\\> \\@everyone \\[x\\]\\(https://evil.example\\) & \\*b\\*** failed"
+      "Build **\\<!channel\\> \\@everyone \\[x\\]\\(https://evil.example\\) & \\*b\\*** failed"
     );
   }
 

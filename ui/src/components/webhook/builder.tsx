@@ -6,16 +6,13 @@ import {
 } from "@/lib/hooks";
 import { ConfigItem, ConfigItemProps } from "mogh_ui";
 import { Select, Stack } from "@mantine/core";
-import { ReactNode } from "react";
 
 export interface WebhookBuilderProps extends Omit<ConfigItemProps, "children"> {
   gitProvider: string;
-  extra?: ReactNode;
 }
 
 export default function WebhookBuilder({
   gitProvider,
-  extra,
   ...itemProps
 }: WebhookBuilderProps) {
   const { setIntegration, getIntegration } = useWebhookIntegrations();
@@ -40,7 +37,6 @@ export default function WebhookBuilder({
           data={["Id", "Name"]}
           w={{ base: "100%", sm: 200 }}
         />
-        {extra}
       </Stack>
     </ConfigItem>
   );

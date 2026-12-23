@@ -17,7 +17,7 @@ use serde::de::DeserializeOwned;
 use tokio_util::sync::CancellationToken;
 
 use crate::{
-  auth::{ApiListener, Credential},
+  auth::Credential,
   helpers::terminal::{
     check_target_permission, setup_target_for_user,
   },
@@ -33,7 +33,6 @@ const MAX_TERMINAL_MESSAGE_BYTES: usize = 1024 * 1024;
 #[instrument("ConnectTerminal", skip(ws, signed))]
 pub async fn handler(
   RequestIp(ip): RequestIp,
-  listener: ApiListener,
   super::MaybeSignedLogin(signed): super::MaybeSignedLogin,
   Qs(query): Qs<ConnectTerminalQuery>,
   ws: WebSocketUpgrade,
@@ -42,7 +41,7 @@ pub async fn handler(
     .max_frame_size(MAX_TERMINAL_MESSAGE_BYTES)
     .on_upgrade(move |socket| async move {
       let Some((mut client_socket, user, credential)) =
-        super::user_ws_login(socket, ip, listener, signed).await
+        super::user_ws_login(socket, ip, signed).await
       else {
         return;
       };
@@ -90,14 +89,13 @@ async fn setup_forwarding(
   Ok((periphery, target, response))
 }
 
-/// The socket outlives the login which opened it, and every
-/// keystroke acts on the target. Checked again on every keep-alive
-/// ping: a credential which no longer authenticates (a login token
-/// expired, an api key deleted or its whitelist narrowed past the
-/// socket's ip, an Action's run over), a user deleted
-/// or disabled (eg. the workload user of a disabled trusted issuer
-/// rule), whose login session ended, or no longer permitted to use
-/// the target's terminals, is disconnected.
+/// The socket outlives the login which opened it, and every keystroke
+/// acts on the target. Checked again on every keep-alive ping: a
+/// credential which no longer authenticates (a login token expired, an
+/// api key deleted or its whitelist narrowed past the socket's ip), a
+/// user deleted or disabled (eg. the workload user of a disabled
+/// trusted issuer rule), whose login session ended, or no longer
+/// permitted to use the target's terminals, is disconnected.
 async fn check_terminal_access(
   credential: &Credential,
   target: &TerminalTarget,

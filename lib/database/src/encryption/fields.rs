@@ -62,12 +62,6 @@ pub const REPO_WEBHOOK_SECRET: FieldId =
   FieldId::new("Repo", "config.webhook_secret");
 pub const STACK_WEBHOOK_SECRET: FieldId =
   FieldId::new("Stack", "config.webhook_secret");
-pub const RESOURCE_SYNC_WEBHOOK_SECRET: FieldId =
-  FieldId::new("ResourceSync", "config.webhook_secret");
-pub const ACTION_WEBHOOK_SECRET: FieldId =
-  FieldId::new("Action", "config.webhook_secret");
-pub const PROCEDURE_WEBHOOK_SECRET: FieldId =
-  FieldId::new("Procedure", "config.webhook_secret");
 
 pub const ALERTER_ENDPOINT_URL: FieldId =
   FieldId::new("Alerter", "config.endpoint.params.url");
@@ -84,10 +78,6 @@ pub const STACK_REMOTE_CONTENTS: FieldId =
   FieldId::new("Stack", "info.remote_contents");
 pub const STACK_REMOTE_ERRORS: FieldId =
   FieldId::new("Stack", "info.remote_errors");
-pub const RESOURCE_SYNC_REMOTE_CONTENTS: FieldId =
-  FieldId::new("ResourceSync", "info.remote_contents");
-pub const RESOURCE_SYNC_REMOTE_ERRORS: FieldId =
-  FieldId::new("ResourceSync", "info.remote_errors");
 pub const BUILD_BUILT_CONTENTS: FieldId =
   FieldId::new("Build", "info.built_contents");
 pub const BUILD_REMOTE_CONTENTS: FieldId =
@@ -95,27 +85,13 @@ pub const BUILD_REMOTE_CONTENTS: FieldId =
 pub const BUILD_REMOTE_ERROR: FieldId =
   FieldId::new("Build", "info.remote_error");
 
-/// The pending view of a Resource Sync: the TOML of each resource and
-/// Variable a run would create, update or delete (current and
-/// proposed), which quotes their configs (environments, compose files,
-/// dockerfiles, ...), and the pending error, which can quote the sync
-/// files. Sealed per text, like the cached files: `data.data.proposed`
-/// / `data.data.current` of each resource diff, `data.proposed` /
-/// `data.current` of each Variable diff.
-pub const RESOURCE_SYNC_RESOURCE_UPDATES: FieldId =
-  FieldId::new("ResourceSync", "info.resource_updates");
-pub const RESOURCE_SYNC_VARIABLE_UPDATES: FieldId =
-  FieldId::new("ResourceSync", "info.variable_updates");
-pub const RESOURCE_SYNC_PENDING_ERROR: FieldId =
-  FieldId::new("ResourceSync", "info.pending_error");
-
-/// The environments, secret args and file contents written in the
-/// UI on resource configs, which are meant to hold secrets (the
-/// environments and secret args) or can (a compose file, a sync
-/// file, a dockerfile, an Action script). Unlike the config secrets,
-/// they are returned to everyone who can read the resource: as they
-/// are with Write on it, otherwise masked with the secrets Core knows
-/// (the secret args withheld).
+/// The environments, secret args and file contents written in the UI
+/// on resource configs, which are meant to hold secrets (the
+/// environments and secret args) or can (a compose file, a
+/// dockerfile). Unlike the config secrets, they are returned to
+/// everyone who can read the resource: as they are with Write on it,
+/// otherwise masked with the secrets Core knows (the secret args
+/// withheld).
 pub const DEPLOYMENT_ENVIRONMENT: FieldId =
   FieldId::new("Deployment", "config.environment");
 pub const STACK_ENVIRONMENT: FieldId =
@@ -128,10 +104,6 @@ pub const BUILD_SECRET_ARGS: FieldId =
   FieldId::new("Build", "config.secret_args");
 pub const BUILD_DOCKERFILE: FieldId =
   FieldId::new("Build", "config.dockerfile");
-pub const RESOURCE_SYNC_FILE_CONTENTS: FieldId =
-  FieldId::new("ResourceSync", "config.file_contents");
-pub const ACTION_FILE_CONTENTS: FieldId =
-  FieldId::new("Action", "config.file_contents");
 
 /// The texts of an Update, which quote what the operation worked on:
 /// the TOML of a resource before and after a config change, and each

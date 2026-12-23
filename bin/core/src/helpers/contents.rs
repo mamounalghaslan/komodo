@@ -1,15 +1,14 @@
 //! Who is returned the file contents Core caches on a resource's
 //! info: a Stack's remote / deployed files and resolved compose
-//! config, a Resource Sync's files, a Build's dockerfile.
+//! config, a Build's dockerfile.
 //!
 //! The contents can hold secrets, and masking ([crate::stack::mask],
-//! [crate::sync::mask], [mask_build_info]) only covers the secrets
-//! Core knows. So the contents are only returned to admins, to users
-//! with Write on the resource (who edit and deploy the files), and to
-//! users with the `Inspect` permission on it (or inherited from its
-//! Server), masked. For everyone else they are removed from the
-//! response, and so is the output of the Update logs which quote
-//! file contents (GetUpdate, see
+//! [mask_build_info]) only covers the secrets Core knows. So the
+//! contents are only returned to admins, to users with Write on the
+//! resource (who edit and deploy the files), and to users with the
+//! `Inspect` permission on it (or inherited from its Server), masked.
+//! For everyone else they are removed from the response, and so is the
+//! output of the Update logs which quote file contents (GetUpdate, see
 //! [crate::helpers::update::mask_update_for_access]).
 
 use komodo_client::entities::{
@@ -20,7 +19,6 @@ use komodo_client::entities::{
   },
   resource::Resource,
   stack::StackInfo,
-  sync::ResourceSyncInfo,
   user::User,
 };
 
@@ -145,14 +143,6 @@ pub fn strip_stack_info_contents(info: &mut StackInfo) {
   info.deployed_config = None;
 }
 
-/// Removes the sync files on the Resource Sync info (and the read
-/// errors, which can quote them). The pending changes computed from
-/// them stay, masked.
-pub fn strip_sync_info_contents(info: &mut ResourceSyncInfo) {
-  info.remote_contents.clear();
-  info.remote_errors.clear();
-}
-
 /// Removes the dockerfile contents on the Build info (the last built
 /// and the remote contents, and the remote error which can quote it).
 pub fn strip_build_info_contents(info: &mut BuildInfo) {
@@ -213,7 +203,6 @@ pub async fn open_build_info_for_access(
 mod tests {
   use komodo_client::entities::{
     FileContents, stack::StackRemoteFileContents,
-    sync::SyncFileContents,
   };
 
   use super::*;
@@ -250,22 +239,6 @@ mod tests {
     assert!(info.remote_errors.is_none());
     assert!(info.deployed_config.is_none());
     assert_eq!(info.deployed_hash.as_deref(), Some("abc1234"));
-  }
-
-  #[test]
-  fn strips_the_sync_files_only() {
-    let mut info = ResourceSyncInfo {
-      remote_contents: vec![SyncFileContents::default()],
-      remote_errors: vec![SyncFileContents::default()],
-      pending_error: Some(String::from("pending")),
-      pending_hash: Some(String::from("abc1234")),
-      ..Default::default()
-    };
-    strip_sync_info_contents(&mut info);
-    assert!(info.remote_contents.is_empty());
-    assert!(info.remote_errors.is_empty());
-    assert_eq!(info.pending_error.as_deref(), Some("pending"));
-    assert_eq!(info.pending_hash.as_deref(), Some("abc1234"));
   }
 
   #[test]

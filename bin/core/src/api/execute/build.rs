@@ -16,7 +16,7 @@ use komodo_client::{
   api::{
     execute::{
       BatchExecutionResponse, BatchRunBuild, CancelBuild, Deploy,
-      Execution, RunBuild,
+      RunBuild,
     },
     write::RefreshBuildCache,
   },
@@ -64,7 +64,6 @@ impl super::BatchExecute for BatchRunBuild {
   type Single = RunBuild;
   const REQUEST: fn(RunBuild) -> ExecuteRequest =
     ExecuteRequest::RunBuild;
-  const EXECUTION: fn(RunBuild) -> Execution = Execution::RunBuild;
   fn single(&self, build: String) -> RunBuild {
     RunBuild { build }
   }
