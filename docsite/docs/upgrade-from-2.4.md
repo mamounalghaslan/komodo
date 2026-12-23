@@ -63,7 +63,7 @@ docker inspect -f '{{.Name}} {{.Config.Image}}' komodo-core-1 komodo-periphery-1
 docker save -o komodo-2.4/images.tar $(docker inspect -f '{{.Config.Image}}' komodo-core-1 komodo-periphery-1)
 ```
 
-If you mount your own `config.toml` into a container, copy that too.
+If you mount your own `config.toml` or `komodo.cli.toml` into a container, copy that too.
 
 On every server with the agent as a service, as root:
 
@@ -73,7 +73,18 @@ cp -p /usr/local/bin/periphery /etc/komodo/periphery.config.toml periphery-2.4/
 ```
 
 If it was installed with `--user`, do it as that user, with `~/.local/bin/periphery` and `~/.config/komodo/periphery.config.toml`.
-On a server with the agent in a container, save its Compose file, `periphery.env` and image, as on Core's machine.
+
+On another server with the agent in a container, in the folder with its Compose file:
+
+```sh
+mkdir -m 700 periphery-2.4 &&
+cp -p periphery.compose.yaml periphery.env periphery-2.4/ &&
+docker cp periphery-periphery-1:/config/keys/. periphery-2.4/keys &&
+docker inspect -f '{{.Config.Image}}' periphery-periphery-1 | tee periphery-2.4/image-name &&
+docker save -o periphery-2.4/image.tar $(docker inspect -f '{{.Config.Image}}' periphery-periphery-1)
+```
+
+Copy its own `config.toml` too, if you mount one. The keys are only for an accident: they change daily, so going back doesn't use them.
 
 ## Upgrade Core
 
@@ -203,7 +214,9 @@ What was recorded since the upgrade stays in the 3.0.0 database and doesn't come
      --env-file komodo/core.env --env-file komodo/periphery.env stop core
    ```
 
-2. Restore the backup **with the 3.0.0 image**, into a new database. Use the folder's name from above. This also takes over the servers' current keys, which have changed since:
+2. Restore the backup **with the 3.0.0 image**, into a new database. Use the folder's name from above, and
+   another database name than the one here if you went back once before. This also takes over the servers' current keys, which have changed since.
+   Check that the `image:` line of `core` isn't the 2.4 one, from an earlier try: 2.4 doesn't know this command, and starts as a server instead:
 
    ```sh
    docker compose -p komodo -f komodo/mongo.compose.yaml \
@@ -214,16 +227,19 @@ What was recorded since the upgrade stays in the 3.0.0 database and doesn't come
 3. Copy out the present keys. The 3.0.0 database needs them if you ever return to it:
 
    ```sh
-   docker cp komodo-core-1:/config/keys/. komodo-keys-3.0.0
+   mkdir -m 700 komodo-keys-3.0.0 && docker cp komodo-core-1:/config/keys/. komodo-keys-3.0.0
    ```
 
-   If you changed the encryption key since the upgrade, put the old one back:
+   If the folder exists, it stops. If you are only starting this list again, leave this command out. If the folder is from an earlier time you went back,
+   use another name.
+
+   Only then, if you changed the encryption key since the upgrade, put the old one back:
 
    ```sh
    docker cp komodo-2.4/keys/encryption.key komodo-core-1:/config/keys/
    ```
 
-4. In `core.env`, point Core at the new database, and put back the settings you removed (they are in `komodo-2.4/core.env`):
+4. In `core.env`, point Core at the database from step 2, and put back the settings you removed (they are in `komodo-2.4/core.env`):
 
    ```sh
    KOMODO_DATABASE_DB_NAME=komodo_2_4
@@ -258,7 +274,9 @@ What was recorded since the upgrade stays in the 3.0.0 database and doesn't come
    Without a saved copy, there may be one beside the program, as `periphery.previous`: the one from before the last update. Otherwise it is in the 2.4 agent image, at
    `/usr/local/bin/periphery`.
 
-   In a container, load the saved image, put its `image:` line back, and run your `docker compose ... up -d`.
+   If you removed settings from the agent's `periphery.config.toml`, put them back too. They are in `periphery-2.4`.
+
+   In a container, `docker load -i periphery-2.4/image.tar`, put its `image:` line back, and run your `docker compose ... up -d`.
 
 7. Start 2.4, with its agent on this machine:
 

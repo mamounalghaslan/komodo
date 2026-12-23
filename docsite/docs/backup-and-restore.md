@@ -26,10 +26,12 @@ The backups don't hold the two keys Core has as files:
 Copy them once, and again after you change one. Keep them away from the backups, as together they give everything away:
 
 ```sh
-docker cp komodo-core-1:/config/keys/. komodo-keys-$(date +%F)
+keys=komodo-keys-$(date +%F)
+mkdir -m 700 $keys && docker cp komodo-core-1:/config/keys/. $keys
 ```
 
-This makes a folder with today's date, such as `komodo-keys-2026-12-23`. Use its name in the commands below.
+This makes a folder with today's date, such as `komodo-keys-2026-12-23`. Use its name in the commands below. If there is one from today already, it
+stops: rename that one first, it may hold an older key.
 
 ## Restore a backup
 
@@ -78,7 +80,7 @@ The old database stays as it was. Delete it yourself once you are sure.
    running Cores would fight over the servers.
 2. Install Core on the new machine as in [Install](install.md), up to step 3, with the old `core.env`. Don't start it. If there is a line
    `KOMODO_DATABASE_DB_NAME` from an earlier restore, remove it.
-3. Copy the backup folder, with `Stats.gz`, to the same path there.
+3. Copy the backup folder, with `Stats.gz`, to the same path there, and the folder with the keys next to `komodo`.
 4. Put the two keys in place before Core makes its own:
 
    ```sh
@@ -98,8 +100,10 @@ Core encrypts secrets in the database with the key in `encryption.key`. To repla
 1. [Copy the keys](#keep-the-keys), if you haven't. Then rename the file:
 
    ```sh
-   docker exec komodo-core-1 mv /config/keys/encryption.key /config/keys/encryption.old.key
+   docker exec komodo-core-1 mv --update=none-fail /config/keys/encryption.key /config/keys/encryption.old.key
    ```
+
+   It says `not replacing` if there is an `encryption.old.key` from an earlier change. When you have a copy of that one, delete it and try again.
 
 2. Add this to `core.env`:
 

@@ -36,7 +36,7 @@ only tried under emulation, not on a real arm64 server.
 It needs Docker with Compose 2.24 or later. Copy the two images and the `compose` folder there, as `komodo`:
 
 ```sh
-ssh core-host mkdir -p komodo
+ssh core-host mkdir komodo &&
 scp release/3.0.0/komodo-*.tar release/3.0.0/SHA256SUMS compose/* core-host:komodo/
 ```
 
@@ -108,6 +108,13 @@ Or let Core do it: put `key.pem` and `cert.pem` in a folder, mount it to `/confi
 To go from one 3.x build to the next, keep your Compose file and settings, and only change the images:
 
 1. In **Settings > Jobs**, run **Back up the database**. Going back to the older build means [restoring it](backup-and-restore.md#restore-a-backup).
-2. [Build](#1-build), copy `komodo-core.tar` to Core's machine, and `docker load -i` it there.
-3. Change the version in the `image:` line of `core`, and run the `docker compose ... up -d` command from step 4.
-4. [Update the agents](connect-servers.md#update-an-agent), one by one.
+2. Keep the image you have, before you load the new one. A new build of the same version takes over its name:
+
+   ```sh
+   old=komodo-core-$(date +%F)
+   mkdir $old && docker save -o $old/image.tar $(docker inspect -f '{{.Config.Image}}' komodo-core-1)
+   ```
+
+3. [Build](#1-build), copy `komodo-core.tar` to Core's machine, and `docker load -i` it there.
+4. Change the version in the `image:` line of `core`, if it is another one, and run the `docker compose ... up -d` command from step 4.
+5. [Update the agents](connect-servers.md#update-an-agent), one by one.
