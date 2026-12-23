@@ -65,12 +65,15 @@ async fn backup_and_prune(
       .await;
 
   let mut stdout = String::new();
-  let mut stderr = String::new();
-  let success = backup.is_ok();
+  let stderr;
+  let mut success = false;
   match backup {
-    Ok(counts) => {
+    Ok(backup) => {
+      // The rest is in the folder, and can be restored.
+      success = backup.skipped.is_empty();
+      stderr = backup.skipped.join("\n");
       let _ = writeln!(stdout, "Backed up to {folder:?}");
-      for (collection, count) in counts {
+      for (collection, count) in backup.counts {
         if count > 0 {
           let _ = writeln!(
             stdout,
@@ -147,7 +150,7 @@ mod tests {
   use jiff::{SignedDuration, Timestamp, tz::TimeZone};
 
   use super::*;
-  use crate::helpers::index_use::live_database;
+  use crate::helpers::index_use::{insert_unwritable, live_database};
 
   /// A temporary directory, removed on drop.
   struct TestDir(PathBuf);
@@ -246,10 +249,32 @@ mod tests {
     assert_eq!(folders.iter().filter(|f| f.complete).count(), 13);
     assert!(folders.last().unwrap().failed());
 
-    // 0 prunes nothing.
+    // A document which can't be written: the backup has the rest,
+    // and the run counts as failed, naming it.
     std::fs::remove_dir(dir.0.join("Stats.gz")).unwrap();
-    assert!(run(16, 0).await.success);
-    assert_eq!(backup_folders(&dir.0).await.unwrap().len(), 15);
+    insert_unwritable(&db, "Tag").await;
+    let log = run(16, 14).await;
+    assert!(!log.success);
+    assert!(log.stderr.contains("[Tag]: 1 doc"), "{}", log.stderr);
+    assert!(
+      log.stdout.contains("[Server]: Backed up 1 items"),
+      "{}",
+      log.stdout
+    );
+    let folders = backup_folders(&dir.0).await.unwrap();
+    assert!(folders.last().unwrap().complete);
+    db.collection::<database::bson::Document>("Tag")
+      .drop()
+      .await
+      .unwrap();
+
+    // 0 prunes nothing.
+    let before = backup_folders(&dir.0).await.unwrap().len();
+    assert!(run(17, 0).await.success);
+    assert_eq!(
+      backup_folders(&dir.0).await.unwrap().len(),
+      before + 1
+    );
 
     db.drop().await.unwrap();
   }

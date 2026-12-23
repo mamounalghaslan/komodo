@@ -137,6 +137,23 @@ pub async fn live_database(name: &str) -> Database {
   db
 }
 
+/// Inserts a document a backup can't write: its text isn't UTF-8,
+/// which MongoDB doesn't check.
+pub async fn insert_unwritable(db: &Database, collection: &str) {
+  use database::bson::{RawDocumentBuf, doc, oid::ObjectId};
+  let mut bytes = RawDocumentBuf::from_document(
+    &doc! { "_id": ObjectId::new(), "name": "~~~~" },
+  )
+  .unwrap()
+  .into_bytes();
+  let end = bytes.len() - 2;
+  bytes[end - 4..end].fill(0xff);
+  db.collection::<RawDocumentBuf>(collection)
+    .insert_one(RawDocumentBuf::from_bytes(bytes).unwrap())
+    .await
+    .expect("Failed to insert the document");
+}
+
 /// A [live_database] with Komodo's collections and indexes, and
 /// thousands of Updates of Builds and Repos: enough for the query
 /// planner to choose between the indexes as on a real install.

@@ -11,7 +11,7 @@ use mungos::mongodb::{
 };
 use tokio::io::{AsyncWrite, AsyncWriteExt, BufWriter};
 use tokio_util::codec::{FramedWrite, LinesCodec};
-use tracing::{error, info, warn};
+use tracing::{error, info};
 
 use super::folders::{mark_complete, mark_started};
 
@@ -27,14 +27,27 @@ const BACKUP_FILE_MODE: u32 = 0o600;
 /// bytes of documents, a few milliseconds of work, the writer yields.
 const YIELD_EVERY_BYTES: usize = 64 * 1024;
 
+/// A backup of every collection.
+#[derive(Debug)]
+pub struct Backup {
+  /// The number of documents backed up per collection, sorted by
+  /// collection.
+  pub counts: Vec<(String, usize)>,
+  /// What the backup is missing, a line per collection: documents
+  /// which can't be written as json (text which isn't UTF-8). The
+  /// caller must not call the backup a success without saying so.
+  pub skipped: Vec<String>,
+}
+
 /// Backs up every collection of `db` into `folder`, but for Stats,
-/// which goes to `stats_file`. Returns the number of documents backed
-/// up per collection, sorted by collection.
+/// which goes to `stats_file`. A document which can't be written is
+/// skipped ([Backup::skipped]) and the folder still marked complete:
+/// one broken document must not cost the backup of all others.
 pub async fn backup_to(
   db: &Database,
   folder: &Path,
   stats_file: &Path,
-) -> anyhow::Result<Vec<(String, usize)>> {
+) -> anyhow::Result<Backup> {
   let collections = db
     .list_collection_names()
     .await
@@ -77,12 +90,24 @@ pub async fn backup_to(
   // isn't, as Core does on the backup's Update.
   let mut errors = Vec::new();
   let mut counts = Vec::new();
+  let mut skipped = Vec::new();
   while let Some((collection, file_path, res)) = handles.next().await
   {
     match res {
-      Ok(Ok(count)) => {
+      Ok(Ok(Written {
+        count,
+        skipped: missing,
+        first_skipped,
+      })) => {
         if count > 0 {
           info!("[{collection}]: Backed up {count} items");
+        }
+        if missing > 0 {
+          let line = format!(
+            "[{collection}]: {missing} documents can't be written and are missing in the backup, the first one is {first_skipped}"
+          );
+          error!("{line}");
+          skipped.push(line);
         }
         counts.push((collection, count));
       }
@@ -115,13 +140,24 @@ pub async fn backup_to(
     "Backed up every collection, but failed to mark the backup complete",
   )?;
   info!("Finished backing up database ✅");
-  Ok(counts)
+  skipped.sort();
+  Ok(Backup { counts, skipped })
+}
+
+/// What was written of a collection.
+#[derive(Debug, Default)]
+struct Written {
+  count: usize,
+  /// The number of documents left out.
+  skipped: usize,
+  /// The first of them, and why.
+  first_skipped: String,
 }
 
 async fn backup_collection(
   source: Collection<RawDocumentBuf>,
   file_path: PathBuf,
-) -> anyhow::Result<usize> {
+) -> anyhow::Result<Written> {
   let documents = source
     .find(Document::new())
     .await
@@ -133,7 +169,7 @@ async fn backup_collection(
 }
 
 /// Writes the documents to a gzip compressed file at `file_path`,
-/// one json document per line, and gives the number written.
+/// one json document per line, and gives what was written.
 ///
 /// The file is written to a temporary path first, and only replaces
 /// the one at `file_path` once complete. So a failed backup never
@@ -143,16 +179,16 @@ async fn backup_collection(
 async fn write_backup_file(
   documents: impl Stream<Item = anyhow::Result<RawDocumentBuf>>,
   file_path: &Path,
-) -> anyhow::Result<usize> {
+) -> anyhow::Result<Written> {
   let temp_path = temp_path(file_path);
   let res = async {
-    let count = write_gzip_lines(documents, &temp_path).await?;
+    let written = write_gzip_lines(documents, &temp_path).await?;
     tokio::fs::rename(&temp_path, file_path)
       .await
       .with_context(|| {
         format!("Failed to move backup file to {file_path:?}")
       })?;
-    anyhow::Ok(count)
+    anyhow::Ok(written)
   }
   .await;
   if res.is_err() {
@@ -165,7 +201,7 @@ async fn write_backup_file(
 async fn write_gzip_lines(
   documents: impl Stream<Item = anyhow::Result<RawDocumentBuf>>,
   path: &Path,
-) -> anyhow::Result<usize> {
+) -> anyhow::Result<Written> {
   // Left behind by a backup which was killed. Removed
   // first, so the new file is created owner only.
   match tokio::fs::remove_file(path).await {
@@ -184,21 +220,21 @@ async fn write_gzip_lines(
     .open(path)
     .await
     .with_context(|| format!("Failed to create file at {path:?}"))?;
-  let (count, file) = gzip_lines(documents, file).await?;
+  let (written, file) = gzip_lines(documents, file).await?;
   file
     .sync_all()
     .await
     .context("Failed to sync file to disk")?;
 
-  Ok(count)
+  Ok(written)
 }
 
 /// Writes the documents to `writer` as gzip compressed json lines,
-/// and gives the number written with the writer.
+/// and gives what was written with the writer.
 async fn gzip_lines<W: AsyncWrite + Unpin>(
   documents: impl Stream<Item = anyhow::Result<RawDocumentBuf>>,
   writer: W,
-) -> anyhow::Result<(usize, W)> {
+) -> anyhow::Result<(Written, W)> {
   let mut writer = FramedWrite::new(
     BufWriter::new(GzipEncoder::with_quality(
       writer,
@@ -208,15 +244,20 @@ async fn gzip_lines<W: AsyncWrite + Unpin>(
   );
 
   let mut documents = std::pin::pin!(documents);
-  let mut count = 0;
+  let mut written = Written::default();
   let mut since_yield = 0;
   while let Some(doc) = documents.try_next().await? {
-    let line = match serde_json::to_string(&doc)
-      .context("Failed to serialize document")
-    {
+    let line = match serde_json::to_string(&doc) {
       Ok(line) => line,
       Err(e) => {
-        warn!("{e:#}");
+        written.skipped += 1;
+        if written.skipped == 1 {
+          let id = doc
+            .get_object_id("_id")
+            .map(|id| id.to_hex())
+            .unwrap_or_else(|_| String::from("without a usable _id"));
+          written.first_skipped = format!("{id}: {e:#}");
+        }
         continue;
       }
     };
@@ -227,7 +268,7 @@ async fn gzip_lines<W: AsyncWrite + Unpin>(
       .feed(line)
       .await
       .context("Failed to write document to file")?;
-    count += 1;
+    written.count += 1;
     if since_yield >= YIELD_EVERY_BYTES {
       since_yield = 0;
       tokio::task::yield_now().await;
@@ -244,7 +285,7 @@ async fn gzip_lines<W: AsyncWrite + Unpin>(
     .shutdown()
     .await
     .context("Failed to finish writer compression")?;
-  Ok((count, writer.into_inner().into_inner()))
+  Ok((written, writer.into_inner().into_inner()))
 }
 
 /// Where the file is written before it is complete. Restore only
@@ -318,10 +359,11 @@ mod tests {
   async fn writes_complete_owner_only_files() {
     let dir = TestDir::new("complete");
     let path = dir.0.join("Server.gz");
-    let count = write_backup_file(stream::iter(documents(3)), &path)
-      .await
-      .unwrap();
-    assert_eq!(count, 3);
+    let written =
+      write_backup_file(stream::iter(documents(3)), &path)
+        .await
+        .unwrap();
+    assert_eq!((written.count, written.skipped), (3, 0));
     let contents = read_gzip(&path).await;
     assert_eq!(contents.lines().count(), 3);
     assert!(contents.contains("\"name\":\"doc-2\""), "{contents}");
@@ -348,6 +390,32 @@ mod tests {
     assert!(format!("{e:#}").contains("next document"), "{e:#}");
     assert_eq!(std::fs::read(&path).unwrap(), previous);
     assert!(!temp_path(&path).exists());
+  }
+
+  /// Text which isn't UTF-8 has no json form: such a document is
+  /// left out, and named.
+  #[tokio::test]
+  async fn a_document_which_cannot_be_written_is_named() {
+    let dir = TestDir::new("skipped");
+    let path = dir.0.join("Server.gz");
+    let id = mungos::mongodb::bson::oid::ObjectId::new();
+    let mut bytes =
+      RawDocumentBuf::from_document(&doc! { "_id": id, "name": "~" })
+        .unwrap()
+        .into_bytes();
+    let at = bytes.iter().rposition(|byte| *byte == b'~').unwrap();
+    bytes[at] = 0xff;
+    let mut all = documents(2);
+    all.insert(1, Ok(RawDocumentBuf::from_bytes(bytes).unwrap()));
+    let written =
+      write_backup_file(stream::iter(all), &path).await.unwrap();
+    assert_eq!((written.count, written.skipped), (2, 1));
+    assert!(
+      written.first_skipped.starts_with(&id.to_hex()),
+      "{}",
+      written.first_skipped
+    );
+    assert_eq!(read_gzip(&path).await.lines().count(), 2);
   }
 
   /// A file left by a backup which was killed is replaced,
