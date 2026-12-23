@@ -31,7 +31,10 @@ use classify::{
   ContainerDetail, MountedImage, image_notes, is_image_in_use,
   is_stopped, seconds_to_ms, waste,
 };
-use usage::{RawContainer, RawMount, bare_id, disk_usage, unix_ms};
+use usage::{
+  RawContainer, RawMount, bare_id, disk_usage, known_image_id,
+  unix_ms,
+};
 
 /// Measuring the volumes of a big disk takes minutes. This only ends
 /// a scan which hangs.
@@ -82,11 +85,7 @@ async fn scan_host(host: &str) -> anyhow::Result<ScanDiskResponse> {
     }
   }
 
-  let notes = if usage.images.is_empty() {
-    Vec::new()
-  } else {
-    image_notes(&containers)
-  };
+  let notes = image_notes(&usage.images, &containers);
   let mut items = waste(usage, &containers, &origins);
   for item in &mut items {
     if item.kind == DiskItemKind::Image {
@@ -384,8 +383,8 @@ struct DockerInfo {
 #[serde(rename_all = "PascalCase")]
 struct InspectedContainer {
   state: InspectedState,
-  /// The id of its image.
-  #[serde(default)]
+  /// The id of its image. Empty when it isn't known.
+  #[serde(default, deserialize_with = "known_image_id")]
   image: String,
   #[serde(default)]
   mounts: Option<Vec<RawMount>>,
@@ -736,16 +735,22 @@ mod tests {
   }
 
   /// Podman's pods and `--rootfs` have containers without an image.
+  /// Podman 4 and later writes `sha256:` before the id it doesn't have.
   #[tokio::test]
   async fn a_container_with_an_unknown_image_hides_only_the_images() {
-    for state in ["running", "exited"] {
+    for (state, id) in [
+      ("running", ""),
+      ("exited", ""),
+      ("running", "sha256:"),
+      ("exited", "sha256:"),
+    ] {
       let docker = FakeDocker::start(move |request, _| {
         if request == "GET /containers/pod/json" {
-          return Some(json!({ "Image": "", "Mounts": [],
+          return Some(json!({ "Image": id, "Mounts": [],
             "State": { "Status": state } }));
         }
         let listed = json!([{ "Id": "pod", "Names": ["/my-pod"],
-          "ImageID": "", "State": state, "Mounts": [] }]);
+          "ImageID": id, "State": state, "Mounts": [] }]);
         one_of_each(request, listed)
       })
       .await;
@@ -796,6 +801,51 @@ mod tests {
     assert!(found(stopped).contains(&image));
     let used = scan("running", "sha256:app").await;
     assert_eq!(used.notes, [""; 0]);
+  }
+
+  #[tokio::test]
+  async fn untagged_images_left_out_for_a_mount_are_noted() {
+    // The scan of an image with `tag`, and of a container in `state`
+    // which was created from the image `own` and mounts another one.
+    let scan = |tag: &'static str,
+                state: &'static str,
+                own: &'static str| async move {
+      let docker = FakeDocker::start(move |request, _| {
+        match request {
+          "GET /containers/web/json" => {
+            return Some(json!({ "State": { "Status": state } }));
+          }
+          "GET /images/sha256:model/json" => {
+            return Some(json!({ "Id": "sha256:model" }));
+          }
+          _ => {}
+        }
+        let listed = json!([{ "Id": "web", "Names": ["/web"],
+          "ImageID": own, "State": state,
+          "Mounts": [{ "Type": "image", "Name": "sha256:model" }] }]);
+        let answer = one_of_each(request, listed)?.to_string();
+        serde_json::from_str(&answer.replace("app:1", tag)).unwrap()
+      })
+      .await;
+      let scan = scan_host(&docker.host).await.unwrap();
+      let notes = scan.notes.clone();
+      let image = (DiskItemKind::Image, "sha256:app".to_string());
+      (found(scan).contains(&image), notes)
+    };
+    let none = "<none>:<none>";
+    let note = "Untagged images are left out, because these containers have an image mounted, which may be one of them: web";
+    assert_eq!(
+      scan(none, "running", "sha256:own").await,
+      (false, vec![note.to_string()])
+    );
+    // Nothing is left out because of the mount.
+    for (tag, state, own, listed) in [
+      ("app:1", "running", "sha256:own", true),
+      (none, "exited", "sha256:own", true),
+      (none, "running", "sha256:app", false),
+    ] {
+      assert_eq!(scan(tag, state, own).await, (listed, vec![]));
+    }
   }
 
   /// The user's own text is all Docker keeps of an image mount.

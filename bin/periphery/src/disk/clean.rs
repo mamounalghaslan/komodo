@@ -934,17 +934,24 @@ mod tests {
   /// too, whatever the state of the container.
   #[tokio::test]
   async fn no_image_goes_while_a_container_has_an_unknown_one() {
-    for state in ["running", "exited", "created"] {
+    for (state, id) in [
+      ("running", ""),
+      ("exited", ""),
+      ("created", ""),
+      // Podman 4 and later
+      ("running", "sha256:"),
+      ("exited", "sha256:"),
+    ] {
       let (result, deletions) =
         clean_app(&["app:1"], move |request, _| match request {
           "GET /containers/json?all=1" => (
             200,
             json!([{ "Id": "pod", "Names": ["/my-pod"],
-              "State": state, "Mounts": [] }]),
+              "ImageID": id, "State": state, "Mounts": [] }]),
           ),
           "GET /containers/pod/json" => (
             200,
-            json!({ "Image": "", "Mounts": [],
+            json!({ "Image": id, "Mounts": [],
               "State": { "Status": state } }),
           ),
           _ => has_one_of_each(request),

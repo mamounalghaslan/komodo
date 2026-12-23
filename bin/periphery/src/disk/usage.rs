@@ -45,7 +45,12 @@ pub struct RawContainer {
   pub id: String,
   #[serde(default, deserialize_with = "null_as_default")]
   pub names: Vec<String>,
-  #[serde(default, rename = "ImageID")]
+  /// Empty when it isn't known, see [known_image_id].
+  #[serde(
+    default,
+    rename = "ImageID",
+    deserialize_with = "known_image_id"
+  )]
   pub image_id: String,
   #[serde(default)]
   pub state: String,
@@ -141,6 +146,22 @@ where
   T: Default + Deserialize<'de>,
 {
   Ok(Option::deserialize(deserializer)?.unwrap_or_default())
+}
+
+/// The id of a container's image, empty when the container has none.
+/// Podman writes `sha256:` without an id then, or nothing.
+pub fn known_image_id<'de, D>(
+  deserializer: D,
+) -> Result<String, D::Error>
+where
+  D: Deserializer<'de>,
+{
+  let id: String = null_as_default(deserializer)?;
+  Ok(if bare_id(&id).is_empty() {
+    String::new()
+  } else {
+    id
+  })
 }
 
 fn not_measured() -> i64 {

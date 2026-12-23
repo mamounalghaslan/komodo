@@ -9,7 +9,7 @@ use komodo_client::entities::disk_scan::{
 use crate::docker::COMPOSE_PROJECT_LABEL;
 
 use super::usage::{
-  RawContainer, RawMount, RawUsage, bare_id, unix_ms,
+  RawContainer, RawImage, RawMount, RawUsage, bare_id, unix_ms,
 };
 
 /// The start of the labels GitLab Runner sets on its cache volumes.
@@ -133,35 +133,89 @@ pub fn is_image_in_use(
   })
 }
 
-/// Tells the admin why no image is listed, if that is because of
-/// containers which may use any of them.
-pub fn image_notes(containers: &[ContainerDetail]) -> Vec<String> {
-  let note = |unsure: fn(&ContainerDetail) -> bool, why: &str| {
+/// Tells the admin which images are left out only because a container
+/// may use them, and because of which containers.
+pub fn image_notes(
+  images: &[RawImage],
+  containers: &[ContainerDetail],
+) -> Vec<String> {
+  // Those which a container surely uses are left out anyway.
+  let doubtful = images
+    .iter()
+    .filter(|image| {
+      !containers.iter().any(|container| {
+        is_in_use(container)
+          && (is_created_from(container, &image.id)
+            || (has_mounted(container, &image.id)
+              && !has_unsure_mount(container)))
+      })
+    })
+    .collect::<Vec<_>>();
+  if doubtful.is_empty() {
+    return Vec::new();
+  }
+  let note = |what: &str,
+              why: &str,
+              because_of: fn(&ContainerDetail) -> bool| {
     let names = containers
       .iter()
-      .filter(|container| unsure(container))
+      .filter(|container| because_of(container))
       .map(|container| container.name.as_str())
       .collect::<Vec<_>>();
     (!names.is_empty()).then(|| {
       format!(
-        "Images are left out, because {why}: {}",
+        "{what} are left out, because {why}: {}",
         names.join(", ")
       )
     })
   };
-  [
+  let notes = [
     note(
-      has_unknown_image,
+      "Images",
       "Docker doesn't tell which image these containers use",
+      has_unknown_image,
     ),
     note(
-      has_unsure_mount,
+      "Images",
       "these containers have an image mounted by a name which may mean another one by now",
+      has_unsure_mount,
     ),
   ]
   .into_iter()
   .flatten()
+  .collect::<Vec<_>>();
+  // These say it of all images.
+  if !notes.is_empty()
+    || !doubtful.iter().any(|image| is_untagged(&image.repo_tags))
+  {
+    return notes;
+  }
+  note(
+    "Untagged images",
+    "these containers have an image mounted, which may be one of them",
+    |container| {
+      is_in_use(container) && !container.mounted_images.is_empty()
+    },
+  )
+  .into_iter()
   .collect()
+}
+
+/// Whether none of `tags` is one: a digest or `<none>` isn't.
+fn is_untagged(tags: &[String]) -> bool {
+  !tags.iter().any(|tag| !tag.contains(['@', '<']))
+}
+
+/// By id, as the container may have been started from another tag.
+fn is_created_from(container: &ContainerDetail, id: &str) -> bool {
+  bare_id(&container.image_id) == bare_id(id)
+}
+
+/// Whether what the container has mounted means the image now.
+fn has_mounted(container: &ContainerDetail, id: &str) -> bool {
+  container.mounted_images.iter().any(|mounted| {
+    mounted.id.as_deref().map(bare_id) == Some(bare_id(id))
+  })
 }
 
 /// The containers which use an image, in any state.
@@ -175,17 +229,15 @@ pub fn image_users<'a>(
   tags: &'a [String],
   containers: &'a [ContainerDetail],
 ) -> impl Iterator<Item = &'a ContainerDetail> {
-  // A digest or `<none>` is no tag.
-  let untagged = !tags.iter().any(|tag| !tag.contains(['@', '<']));
+  let untagged = is_untagged(tags);
   containers.iter().filter(move |container| {
-    // By id, as the container may have been started from another tag.
-    has_unknown_image(container)
+    is_created_from(container, id)
+      || has_mounted(container, id)
+      || has_unknown_image(container)
       || has_unsure_mount(container)
-      || bare_id(&container.image_id) == bare_id(id)
-      || container.mounted_images.iter().any(|mounted| {
-        mounted.id.as_deref().map(bare_id) == Some(bare_id(id))
-          || (untagged && is_in_use(container))
-      })
+      || (untagged
+        && is_in_use(container)
+        && !container.mounted_images.is_empty())
   })
 }
 
