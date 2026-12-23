@@ -139,13 +139,18 @@ export default function Stats() {
       ) : (
         <>
           <CurrentStatsSummary servers={filteredServers} />
+          <Section title="Servers" icon={<ICONS.Server size="1.3rem" />}>
+            {/* Every server in view: the page scrolls, not the table. */}
+            <StatsServerTable
+              resources={filteredServers}
+              disableSorting
+              mah="none"
+            />
+          </Section>
           <HistoricalStats
             servers={filteredServers}
             serverColors={serverColors}
           />
-          <Section title="Servers" icon={<ICONS.Server size="1.3rem" />}>
-            <StatsServerTable resources={filteredServers} disableSorting />
-          </Section>
         </>
       ),
     [servers, filteredServers, serverColors],
