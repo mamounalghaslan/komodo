@@ -30,6 +30,9 @@ only tried under emulation, not on a real arm64 server.
 
 ## 2. Copy to the machine for Core
 
+**Is Komodo on that machine already? Stop here**: these commands would overwrite its settings. Go to [Update](#update) or
+[Upgrade from 2.4](upgrade-from-2.4.md).
+
 It needs Docker with Compose 2.24 or later. Copy the two images and the `compose` folder there, as `komodo`:
 
 ```sh
@@ -99,3 +102,12 @@ the same machine or a private network.
 
 Or let Core do it: put `key.pem` and `cert.pem` in a folder, mount it to `/config/ssl` in the `core` service, and set
 `KOMODO_SSL_ENABLED=true`. A renewed certificate is used within a minute.
+
+## Update
+
+To go from one 3.x build to the next, keep your Compose file and settings, and only change the images:
+
+1. In **Settings > Jobs**, run **Back up the database**. Going back to the older build means [restoring it](backup-and-restore.md#restore-a-backup).
+2. [Build](#1-build), copy `komodo-core.tar` to Core's machine, and `docker load -i` it there.
+3. Change the version in the `image:` line of `core`, and run the `docker compose ... up -d` command from step 4.
+4. [Update the agents](connect-servers.md#update-an-agent), one by one.

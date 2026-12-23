@@ -41,8 +41,7 @@ Nothing is deleted. The data of removed features stays in the database, unused.
 
 ## Before you start
 
-- **Copy the encryption key** and Core's key somewhere safe: `docker cp komodo-core-1:/config/keys ./komodo-keys`.
-  Going back needs them.
+- **[Save what you need to go back](#save-these)**, below.
 - **Check the backup folder.** Core writes a backup before it changes anything, and stops if it can't. The bundled Compose file mounts
   `COMPOSE_KOMODO_BACKUPS_PATH` to `/backups`. With your own Compose file, make sure a folder that Core can write to is mounted there, or set
   `KOMODO_BACKUPS_FOLDER`. It needs room for a copy of the database.
@@ -50,11 +49,48 @@ Nothing is deleted. The data of removed features stays in the database, unused.
   you need `KOMODO_LOCAL_AUTH=true` and a [new password](#nobody-can-log-in).
 - **Check `keep_updates_for_days`** (`KOMODO_KEEP_UPDATES_FOR_DAYS`), if you set it. Every entry in Updates older than that is now deleted.
   2.4 kept the latest one of each stack, build and so on. Unless you set it, everything is kept.
-- [Build the files](install.md#1-build) and load `komodo-core.tar` and `komodo-agent.tar` on Core's machine.
+
+### Save these
+
+On Core's machine, before the upgrade. If its agent isn't in a container, leave out `komodo-periphery-1`. If there is a folder `komodo-2.4` from
+an earlier upgrade, rename that first:
+
+```sh
+mkdir -m 700 komodo-2.4 &&
+cp -p komodo/*.yaml komodo/*.env komodo-2.4/ &&
+docker cp komodo-core-1:/config/keys/. komodo-2.4/keys &&
+docker inspect -f '{{.Name}} {{.Config.Image}}' komodo-core-1 komodo-periphery-1 | tee komodo-2.4/image-names &&
+docker save -o komodo-2.4/images.tar $(docker inspect -f '{{.Config.Image}}' komodo-core-1 komodo-periphery-1)
+```
+
+If you mount your own `config.toml` into a container, copy that too.
+
+On every server with the agent as a service, as root:
+
+```sh
+mkdir -m 700 periphery-2.4 &&
+cp -p /usr/local/bin/periphery /etc/komodo/periphery.config.toml periphery-2.4/
+```
+
+If it was installed with `--user`, do it as that user, with `~/.local/bin/periphery` and `~/.config/komodo/periphery.config.toml`.
+On a server with the agent in a container, save its Compose file, `periphery.env` and image, as on Core's machine.
 
 ## Upgrade Core
 
-1. In your Compose file, change the image of `core`, and nothing else:
+1. [Build the files](install.md#1-build). Copy only these to Core's machine. **Don't copy the `compose` folder**, it would overwrite your settings:
+
+   ```sh
+   ssh core-host mkdir -p komodo-3.0.0
+   scp release/3.0.0/komodo-*.tar release/3.0.0/SHA256SUMS core-host:komodo-3.0.0/
+   ```
+
+2. On Core's machine, load the image right before the next steps. 2.4 deletes unused images every day, and would take this one too:
+
+   ```sh
+   (cd komodo-3.0.0 && sha256sum -c --ignore-missing SHA256SUMS && docker load -i komodo-core.tar)
+   ```
+
+3. In your Compose file, change the image of `core`, and nothing else:
 
    ```yaml
      core:
@@ -62,16 +98,9 @@ Nothing is deleted. The data of removed features stays in the database, unused.
        pull_policy: never
    ```
 
-   This is the same if your database is FerretDB or DocumentDB.
+   This is the same if your database is FerretDB or DocumentDB. Leave the `mongo` image as it is: MongoDB can't jump over major versions.
 
-   If you take the new `mongo.compose.yaml` instead, look at its `mongo` image first. It names a major version, and MongoDB can't jump from any
-   older one. This shows yours, while it runs:
-
-   ```sh
-   docker exec komodo-mongo-1 mongod --version
-   ```
-
-2. Stop the old Core, then start the new one. The commands on this page are for the bundled Compose file, use the one you start Core with:
+4. Stop the old Core, then start the new one. The commands on this page are for the bundled Compose file, use the one you start Core with:
 
    ```sh
    docker compose -p komodo -f komodo/mongo.compose.yaml \
@@ -80,7 +109,7 @@ Nothing is deleted. The data of removed features stays in the database, unused.
      --env-file komodo/core.env --env-file komodo/periphery.env up -d core
    ```
 
-3. Watch the log. With a large database the backup takes minutes. **The page doesn't answer until it is done**, so don't
+5. Watch the log. With a large database the backup takes minutes. **The page doesn't answer until it is done**, so don't
    restart Core meanwhile:
 
    ```sh
@@ -89,13 +118,14 @@ Nothing is deleted. The data of removed features stays in the database, unused.
 
    `Upgraded the database to 3.0` means it is done.
 
-4. Log in, and open the newest entry in **Updates**. It lists what was converted, which procedures and actions no longer run, and who can still log in.
+6. Log in, and open the newest entry in **Updates**. It lists what was converted, which procedures and actions no longer run, and who can still log in. It also
+   names the folder with the backup from before.
 
-5. Look at **Alerts > Rules** and **Settings > Jobs**, and check that they are what you want.
+7. Look at **Alerts > Rules** and **Settings > Jobs**, and check that they are what you want.
 
 ## Upgrade the agents
 
-Do one, look at it on the dashboard, then do the others.
+Do one, look at it on the dashboard, then do the others. In **Cleanup**, don't delete the 2.4 images while you may still go back.
 
 **With systemd**: copy `periphery`, `setup-periphery.py` and `periphery.config.toml` to the server and run, as root:
 
@@ -103,9 +133,15 @@ Do one, look at it on the dashboard, then do the others.
 python3 setup-periphery.py --binary periphery
 ```
 
-Your settings, keys and service file stay. Add `--user` if you installed it with that. The 2.4 program is kept as `periphery.previous`.
+If the agent was installed with `--user`, run it **as that user, without root**, and with `--user`. As root it would install a second agent:
 
-**In a container**: load `komodo-agent.tar` there, change the image in the Compose file, and run your `docker compose ... up -d`:
+```sh
+python3 setup-periphery.py --binary periphery --user
+```
+
+Your settings, keys and service file stay.
+
+**In a container**: copy `komodo-agent.tar` there, `docker load -i` it, change the image in the Compose file, and run your `docker compose ... up -d`:
 
 ```yaml
   periphery:
@@ -139,7 +175,8 @@ The log says so, with the command to set a password:
 docker exec -it komodo-core-1 core set-password admin
 ```
 
-If nobody is left who may log in, enable the account in the database. The account needs both `enabled` and `super_admin`:
+If the log says there is no enabled admin account, make one of the accounts the administrator in the database. It can't be a service user. Replace `admin`, and `komodo` if you
+set another database name:
 
 ```sh
 docker compose -p komodo -f komodo/mongo.compose.yaml \
@@ -148,12 +185,16 @@ docker compose -p komodo -f komodo/mongo.compose.yaml \
   --authenticationDatabase admin --eval "db.User.updateOne({username: \"admin\"}, {\$set: {enabled: true, super_admin: true}})"'
 ```
 
+Then give that account a password with the command above, if it has none.
+
 ## Go back to 2.4
 
 2.4 can't read the upgraded database, so going back means restoring the backup from before the upgrade. It is in the backup folder, in
-`before-3.0.0`, and is never deleted by Komodo. (If you upgraded more than once, there are also `before-3.0.0-2` and so on.)
+`before-3.0.0`, and is never deleted by Komodo. If you upgraded more than once, there are also `before-3.0.0-2` and so on: the upgrade's entry in
+**Updates** names the right one, the one with the highest number.
 
-What was recorded since the upgrade stays in the 3.0.0 database and doesn't come back with you.
+What was recorded since the upgrade stays in the 3.0.0 database and doesn't come back with you. You need the folder `komodo-2.4` you
+[saved](#save-these).
 
 1. Stop Core:
 
@@ -162,7 +203,7 @@ What was recorded since the upgrade stays in the 3.0.0 database and doesn't come
      --env-file komodo/core.env --env-file komodo/periphery.env stop core
    ```
 
-2. Restore the backup **with the 3.0.0 image**, into a new database. This also takes over the servers' current keys, which have changed since:
+2. Restore the backup **with the 3.0.0 image**, into a new database. Use the folder's name from above. This also takes over the servers' current keys, which have changed since:
 
    ```sh
    docker compose -p komodo -f komodo/mongo.compose.yaml \
@@ -170,41 +211,63 @@ What was recorded since the upgrade stays in the 3.0.0 database and doesn't come
      run --rm core core restore --into komodo_2_4 --folder before-3.0.0
    ```
 
-3. In `core.env`, point Core at it, and put back the settings you removed:
+3. Copy out the present keys. The 3.0.0 database needs them if you ever return to it:
+
+   ```sh
+   docker cp komodo-core-1:/config/keys/. komodo-keys-3.0.0
+   ```
+
+   If you changed the encryption key since the upgrade, put the old one back:
+
+   ```sh
+   docker cp komodo-2.4/keys/encryption.key komodo-core-1:/config/keys/
+   ```
+
+4. In `core.env`, point Core at the new database, and put back the settings you removed (they are in `komodo-2.4/core.env`):
 
    ```sh
    KOMODO_DATABASE_DB_NAME=komodo_2_4
    ```
 
-4. Put the old image back into the Compose file, and take out `pull_policy: never`:
-
-   ```yaml
-     core:
-       image: ghcr.io/moghtech/komodo-core:2.4.0
-   ```
-
-5. If you changed the encryption key since the upgrade, put the old one back:
+5. Load the old images, and put the `image:` lines you had back into the Compose file, for `core` and `periphery`. Take out `pull_policy: never`:
 
    ```sh
-   docker cp komodo-keys/encryption.key komodo-core-1:/config/keys/
+   docker load -i komodo-2.4/images.tar
+   cat komodo-2.4/image-names
    ```
 
-6. Put the 2.4 agent back on every server where you upgraded it. Core 2.4 shows a server with a 3.0.0 agent as not OK.
+   For the images the original project publishes, the line is `ghcr.io/moghtech/komodo-core:2.4.0`, and
+   `ghcr.io/moghtech/komodo-periphery:2.4.0` for the agent.
 
-   With systemd, as root, if you upgraded that agent only once:
+6. Put the 2.4 agent back on every server where you upgraded it. Core 2.4 shows a server with a 3.0.0 agent as not OK. As root:
 
    ```sh
-   mv /usr/local/bin/periphery.previous /usr/local/bin/periphery && systemctl restart periphery
+   systemctl stop periphery
+   cp periphery-2.4/periphery /usr/local/bin/periphery
+   systemctl start periphery
    ```
 
-   In a container, put the old image back, without `pull_policy: never`, and run your `docker compose ... up -d`:
+   With `--user`, as the user who installed it:
 
-   ```yaml
-     periphery:
-       image: ghcr.io/moghtech/komodo-periphery:2.4.0
+   ```sh
+   systemctl --user stop periphery
+   cp periphery-2.4/periphery ~/.local/bin/periphery
+   systemctl --user start periphery
    ```
 
-7. Start Core with the `up -d core` command from above. The servers connect by themselves.
+   Without a saved copy, there may be one beside the program, as `periphery.previous`: the one from before the last update. Otherwise it is in the 2.4 agent image, at
+   `/usr/local/bin/periphery`.
+
+   In a container, load the saved image, put its `image:` line back, and run your `docker compose ... up -d`.
+
+7. Start 2.4, with its agent on this machine:
+
+   ```sh
+   docker compose -p komodo -f komodo/mongo.compose.yaml \
+     --env-file komodo/core.env --env-file komodo/periphery.env up -d
+   ```
+
+   The servers connect by themselves.
 
 Old onboarding keys work again after this. Switch off the ones you don't need.
 

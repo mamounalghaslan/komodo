@@ -26,8 +26,10 @@ The backups don't hold the two keys Core has as files:
 Copy them once, and again after you change one. Keep them away from the backups, as together they give everything away:
 
 ```sh
-docker cp komodo-core-1:/config/keys ./komodo-keys
+docker cp komodo-core-1:/config/keys/. komodo-keys-$(date +%F)
 ```
+
+This makes a folder with today's date, such as `komodo-keys-2026-12-23`. Use its name in the commands below.
 
 ## Restore a backup
 
@@ -72,25 +74,28 @@ The old database stays as it was. Delete it yourself once you are sure.
 
 ## Move to another machine
 
-1. Install Core there as in [Install](install.md), up to step 3, with the same `core.env`. Don't start it.
-2. Copy the backup folder, with `Stats.gz`, to the same path there.
-3. Put the two keys in place before Core makes its own:
+1. On the old machine, run **Back up the database** in **Settings > Jobs**, [copy the keys](#keep-the-keys), and then stop Core, as above. Two
+   running Cores would fight over the servers.
+2. Install Core on the new machine as in [Install](install.md), up to step 3, with the old `core.env`. Don't start it. If there is a line
+   `KOMODO_DATABASE_DB_NAME` from an earlier restore, remove it.
+3. Copy the backup folder, with `Stats.gz`, to the same path there.
+4. Put the two keys in place before Core makes its own:
 
    ```sh
    docker compose -p komodo -f komodo/mongo.compose.yaml \
      --env-file komodo/core.env --env-file komodo/periphery.env create core
-   docker cp komodo-keys/core.key komodo-core-1:/config/keys/
-   docker cp komodo-keys/encryption.key komodo-core-1:/config/keys/
+   docker cp komodo-keys-2026-12-23/core.key komodo-core-1:/config/keys/
+   docker cp komodo-keys-2026-12-23/encryption.key komodo-core-1:/config/keys/
    ```
 
-4. Restore as above, but into the name `komodo`, which is the default and still empty. Then `core.env` needs no change.
-5. Start everything, and confirm the servers' keys. If Core's address changed, change it in each agent's settings too.
+5. Restore as in step 2 above, but into the name `komodo`. It is the default and still empty, so `core.env` needs no change.
+6. Start everything, and confirm the servers' keys. If Core's address changed, change it in each agent's settings too.
 
 ## Change the encryption key
 
 Core encrypts secrets in the database with the key in `encryption.key`. To replace it:
 
-1. Rename the file:
+1. [Copy the keys](#keep-the-keys), if you haven't. Then rename the file:
 
    ```sh
    docker exec komodo-core-1 mv /config/keys/encryption.key /config/keys/encryption.old.key

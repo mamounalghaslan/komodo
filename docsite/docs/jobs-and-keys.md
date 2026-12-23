@@ -35,8 +35,8 @@ A server that was offline keeps its old key, and connects with it as before.
 Core's public key is in **Settings > Servers**, below the table. **Rotate** makes a new one and gives it to every server that is online.
 You rarely need this: do it when somebody may have copied the old one.
 
-Do it while all servers are online. An agent that missed it refuses Core afterwards, until you
-[make it forget the old key](connect-servers.md#when-the-agent-refuses-core).
+Do it while all servers are online. Servers with **Monitored** switched off are left out too, so switch them on first. An agent that
+missed it refuses Core afterwards, until you [make it forget the old key](connect-servers.md#when-the-agent-refuses-core).
 
 ## Your login
 

@@ -82,7 +82,8 @@ The column **Docker disk** on the Cleanup page stays empty for such a server.
 The server is listed as soon as its agent has connected. Then remove `onboarding_key` from
 `periphery.config.toml`, or `PERIPHERY_ONBOARDING_KEY` from `periphery.env`. The agent has a key of its own by now.
 
-If the server doesn't appear, look at the agent's log: `journalctl -u periphery`, or `docker logs periphery-periphery-1`.
+If the server doesn't appear, look at the agent's log: `journalctl -u periphery`, or `docker logs periphery-periphery-1`
+(`komodo-periphery-1` for the one beside Core).
 
 ## NVIDIA GPUs
 
@@ -102,7 +103,8 @@ No GPUs on the page? The agent's log says why, in a line with `GPU stats unavail
 
 ## Update an agent
 
-Copy the new files and run the installer again. It keeps the settings, keys and service file:
+Copy the new files and run the installer again. It keeps the settings, keys and service file.
+Run it as root, or as the user who installed the agent, with `--user`, if it was installed that way:
 
 ```sh
 python3 setup-periphery.py --binary periphery
@@ -114,6 +116,8 @@ doesn't stay running, the script shows its log and the command to go back:
 ```sh
 mv /usr/local/bin/periphery.previous /usr/local/bin/periphery && systemctl restart periphery
 ```
+
+With `--user`, the program is in `~/.local/bin`, and the command is `systemctl --user`.
 
 For a container, load the new image, change the version in the `image:` line, and run the same `docker compose ... up -d`.
 
@@ -143,6 +147,8 @@ In a container:
 docker exec periphery-periphery-1 rm /config/keys/core.pub /etc/komodo/keys/core.pq
 docker restart periphery-periphery-1
 ```
+
+The agent beside Core is called `komodo-periphery-1` instead.
 
 It then accepts the next Core at the address it is set to.
 

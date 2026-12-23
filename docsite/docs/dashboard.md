@@ -10,7 +10,8 @@ The first page shows all servers: totals at the top, one row per server, and cha
 | Column | What it shows |
 |---|---|
 | Name | red, with "Offline", when Core can't reach the server |
-| CPU, Memory | use now. Yellow from 75%, red from 90% |
+| CPU | use now. Yellow from 90%, red from 99% |
+| Memory | use now. Yellow from 75%, red from 95% |
 | Disk | every disk the agent reports, in the color of that server's [alert limits](alerts.md) |
 | Cleanup | what the last [disk scan](cleanup.md) found. Click it to see the items |
 | GPU | the load of each NVIDIA GPU |
