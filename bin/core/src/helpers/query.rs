@@ -822,7 +822,7 @@ mod tests {
 
   /// D-K15, the rest: the requests a user makes of a Server which
   /// called `periphery_client` without a state check (container logs,
-  /// processes, terminals, CreateNetwork) refuse a NotOk Server with
+  /// processes) refuse a NotOk Server with
   /// the `409`, before any connection is tried: it was the connection
   /// error, a `500` (as `periphery_client` still answers, for Core's
   /// own polling).

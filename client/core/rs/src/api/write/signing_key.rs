@@ -124,8 +124,8 @@ pub fn update_signing_key() {}
 ///
 /// A disabled key is refused (`401`) like an unknown one, though
 /// not counted against the client's auth rate limit (its signature
-/// verified: no guess), and a connection opened with it (a terminal,
-/// the update stream) closes; enabling it brings it back. Enabling a
+/// verified: no guess), and a connection opened with it (the update
+/// stream) closes; enabling it brings it back. Enabling a
 /// key again, or a whitelist letting in addresses the stored one
 /// does not, needs, from a login session, a login within
 /// `reauthentication_window_seconds` (`403 Reauthentication required

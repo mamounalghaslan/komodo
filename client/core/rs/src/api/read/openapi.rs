@@ -37,7 +37,6 @@ use crate::api::read;
     read::inspect_container,
     read::get_container_log,
     read::search_container_log,
-    read::list_compose_projects,
     read::list_networks,
     read::inspect_network,
     read::list_images,
@@ -47,8 +46,6 @@ use crate::api::read;
     read::list_volumes,
     read::list_all_volumes,
     read::inspect_volume,
-    // terminal
-    read::list_terminals,
     // tag
     read::list_tags,
     read::get_tag,

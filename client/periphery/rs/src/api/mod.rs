@@ -1,4 +1,3 @@
-use komodo_client::entities::update::Log;
 use mogh_resolver::Resolve;
 use serde::{Deserialize, Serialize};
 
@@ -8,7 +7,6 @@ pub mod docker;
 pub mod keys;
 pub mod poll;
 pub mod stats;
-pub mod terminal;
 
 //
 
@@ -45,10 +43,3 @@ pub struct GetVersion {}
 pub struct GetVersionResponse {
   pub version: String,
 }
-
-//
-
-#[derive(Serialize, Deserialize, Debug, Clone, Resolve)]
-#[response(Log)]
-#[error(anyhow::Error)]
-pub struct PruneSystem {}

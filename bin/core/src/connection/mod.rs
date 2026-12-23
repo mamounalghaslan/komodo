@@ -1330,9 +1330,6 @@ impl<'a> From<&'a OwnedPeripheryConnectionArgs>
 pub type ResponseChannels =
   CloneCache<Uuid, Sender<EncodedResponse<EncodedJsonMessage>>>;
 
-pub type TerminalChannels =
-  CloneCache<Uuid, Sender<anyhow::Result<Vec<u8>>>>;
-
 #[derive(Debug)]
 pub struct PeripheryConnection {
   /// The connection args
@@ -1349,8 +1346,6 @@ pub struct PeripheryConnection {
   pub error: Arc<RwLock<Option<mogh_error::Serror>>>,
   /// Forward bytes from Periphery to response channel handlers.
   pub responses: Arc<ResponseChannels>,
-  /// Forward bytes from Periphery to terminal channel handlers.
-  pub terminals: Arc<TerminalChannels>,
   /// The Periphery public key the connection logged in with: the
   /// X25519 key, with the fingerprint of the post-quantum key
   /// Periphery proved. Set as soon as the login accepted it
@@ -1382,7 +1377,6 @@ impl PeripheryConnection {
         connected: AtomicBool::new(false),
         error: Default::default(),
         responses: Default::default(),
-        terminals: Default::default(),
         logged_in_key: Default::default(),
         before_v2_4: Default::default(),
       }
@@ -1409,7 +1403,6 @@ impl PeripheryConnection {
         connected: AtomicBool::new(false),
         error: self.error.clone(),
         responses: self.responses.clone(),
-        terminals: self.terminals.clone(),
         logged_in_key: Default::default(),
         before_v2_4: Default::default(),
       }
@@ -1699,7 +1692,7 @@ impl PeripheryConnection {
   }
 
   /// Answers the channel of a message which failed to send also
-  /// after reconnecting: the request or terminal waiting on it gets
+  /// after reconnecting: the request waiting on it gets
   /// an error, rather than waiting until it times out.
   async fn answer_undelivered(
     &self,
@@ -1717,11 +1710,6 @@ impl PeripheryConnection {
       UndeliveredMessage::Request(channel) => {
         if let Some(response) = self.responses.get(&channel).await {
           let _ = response.try_send((&undelivered.error()).encode());
-        }
-      }
-      UndeliveredMessage::Terminal(channel) => {
-        if let Some(terminal) = self.terminals.get(&channel).await {
-          let _ = terminal.try_send(Err(undelivered.error()));
         }
       }
       // Only Periphery sends responses.
@@ -1744,15 +1732,6 @@ impl PeripheryConnection {
           }
         }
       }
-      TransportMessage::Terminal(data) => match data.decode() {
-        Ok(WithChannel { channel, data }) => {
-          self.forward_terminal(channel, data).await
-        }
-        Err(e) => {
-          warn!("Failed to read Terminal message | {e:#}");
-        }
-      },
-      //
       other => {
         warn!("Received unexpected transport message | {other:?}");
       }
@@ -1794,47 +1773,6 @@ impl PeripheryConnection {
         "Dropped a Response message at {channel} | its request isn't reading its channel"
       ),
     }
-  }
-
-  /// Hands terminal data to the terminal's channel. Never waits for
-  /// room in the channel, which would hold up every other channel of
-  /// the connection (and with them the Server's requests) behind one
-  /// terminal client which stops reading. A terminal whose client
-  /// doesn't keep up (its channel is full), or is gone, is dropped:
-  /// its channel removed, and Periphery told to stop forwarding it.
-  async fn forward_terminal(
-    &self,
-    channel: Uuid,
-    data: anyhow::Result<Vec<u8>>,
-  ) {
-    // Expected for the data Periphery still sends
-    // after the terminal was dropped.
-    let Some(terminal) = self.terminals.get(&channel).await else {
-      debug!(
-        "Failed to forward Terminal message | No terminal channel found at {channel}"
-      );
-      return;
-    };
-    match terminal.try_send(data) {
-      Ok(()) => return,
-      Err(TrySendError::Closed) => debug!(
-        "Dropping terminal channel {channel} | its receiver is gone"
-      ),
-      Err(TrySendError::Full) => warn!(
-        "Dropping terminal channel {channel} on Server {} | its client doesn't keep up with the output",
-        self.args.id
-      ),
-    }
-    self.terminals.remove(&channel).await;
-    // Periphery stops forwarding a terminal on an error from Core,
-    // as when its client disconnects. Spawned: the send waits for
-    // room in the connection's send buffer.
-    let sender = self.sender.clone();
-    tokio::spawn(async move {
-      let _ = sender
-        .send_terminal(channel, Err(anyhow!("Client disconnected")))
-        .await;
-    });
   }
 
   pub fn set_connected(&self, connected: bool) {
@@ -2253,16 +2191,6 @@ mod tests {
     .unwrap()
   }
 
-  pub fn terminal_message(channel: Uuid) -> TransportMessage {
-    periphery_client::transport::TerminalMessage::new(
-      channel,
-      Ok(b"output".to_vec()),
-    )
-    .encode()
-    .decode()
-    .unwrap()
-  }
-
   #[tokio::test]
   async fn channels_whose_receiver_is_gone_are_removed() {
     let (connection, _receiver) = test_connection();
@@ -2275,56 +2203,6 @@ mod tests {
       .handle_incoming_message(response_message(channel))
       .await;
     assert!(connection.responses.get(&channel).await.is_none());
-
-    let channel = Uuid::new_v4();
-    let (sender, receiver) = transport::channel::channel();
-    connection.terminals.insert(channel, sender).await;
-    drop(receiver);
-    connection
-      .handle_incoming_message(terminal_message(channel))
-      .await;
-    assert!(connection.terminals.get(&channel).await.is_none());
-  }
-
-  #[tokio::test]
-  async fn a_terminal_which_does_not_keep_up_is_dropped() {
-    let (connection, mut to_periphery) = test_connection();
-    let channel = Uuid::new_v4();
-    // Never read.
-    let (sender, _receiver) = transport::channel::channel();
-    connection.terminals.insert(channel, sender).await;
-    // Fills the channel, then one more: none of it waits.
-    let fill = async {
-      for _ in 0..=1_024 {
-        connection
-          .handle_incoming_message(terminal_message(channel))
-          .await;
-      }
-    };
-    tokio::time::timeout(Duration::from_secs(5), fill)
-      .await
-      .expect("the read loop waited on the terminal");
-    assert!(connection.terminals.get(&channel).await.is_none());
-
-    // And Periphery is told to stop forwarding it.
-    let message = tokio::time::timeout(
-      Duration::from_secs(5),
-      to_periphery.recv(),
-    )
-    .await
-    .unwrap()
-    .unwrap();
-    let TransportMessage::Terminal(message) =
-      message.decode().unwrap()
-    else {
-      panic!("expected terminal data");
-    };
-    let WithChannel {
-      channel: stopped,
-      data,
-    } = message.decode().unwrap();
-    assert_eq!(stopped, channel);
-    assert!(data.is_err());
   }
 
   #[tokio::test]

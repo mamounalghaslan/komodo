@@ -23,7 +23,6 @@ mod permission;
 mod server;
 mod settings;
 mod tag;
-mod terminal;
 mod update;
 mod user;
 mod user_group;
@@ -65,9 +64,6 @@ enum ReadRequest {
   ListServers(ListServers),
   ListFullServers(ListFullServers),
 
-  // ==== TERMINAL ====
-  ListTerminals(ListTerminals),
-
   // ==== CONTAINER ====
   #[serde(alias = "GetDockerContainersSummary")]
   #[strum_discriminants(serde(alias = "GetDockerContainersSummary"))]
@@ -83,7 +79,6 @@ enum ReadRequest {
   InspectContainer(InspectContainer),
   GetContainerLog(GetContainerLog),
   SearchContainerLog(SearchContainerLog),
-  ListComposeProjects(ListComposeProjects),
   #[serde(alias = "ListDockerNetworks")]
   #[strum_discriminants(serde(alias = "ListDockerNetworks"))]
   ListNetworks(ListNetworks),

@@ -12,7 +12,7 @@ use tokio::sync::RwLock;
 
 use crate::{
   config::periphery_config,
-  docker::{DockerClient, compose::list_compose_projects},
+  docker::DockerClient,
   keys::periphery_keys,
   state::{docker_client, host_public_ip, stats_client},
   stats::StatsClient,
@@ -101,8 +101,6 @@ async fn periphery_information() -> PeripheryInformation {
   PeripheryInformation {
     version: env!("CARGO_PKG_VERSION").to_string(),
     public_key: periphery_keys().load().public.to_string(),
-    terminals_disabled: config.disable_terminals,
-    container_terminals_disabled: config.disable_container_terminals,
     stats_polling_rate: config.stats_polling_rate,
     docker_connected: docker_client().load().is_some(),
     public_ip: host_public_ip().await.cloned(),
@@ -119,7 +117,7 @@ async fn docker_lists(
     .list_containers()
     .await
     .context("Failed to list the Docker containers")?;
-  let (networks, images, volumes, projects) = tokio::join!(
+  let (networks, images, volumes) = tokio::join!(
     client
       .list_networks(&containers)
       .map(Result::unwrap_or_default),
@@ -129,14 +127,12 @@ async fn docker_lists(
     client
       .list_volumes(&containers)
       .map(Result::unwrap_or_default),
-    list_compose_projects().map(Result::unwrap_or_default),
   );
   Ok(DockerLists {
     containers,
     networks,
     images,
     volumes,
-    projects,
   })
 }
 

@@ -1401,6 +1401,28 @@ async fn a_login_ends_in_a_session() {
   assert!(!contains(&seen[seen.len() - 2].1, long.as_bytes()));
 }
 
+/// A terminal of 2.4 which was open while the other side was upgraded
+/// goes on sending its output over the next connection: that doesn't
+/// end it, and the message after it arrives.
+#[tokio::test]
+async fn terminal_data_of_2_4_does_not_end_the_connection() {
+  let (client, server, _wire) = relayed_login().await;
+  let (mut client_write, _) = client.into_connection().unwrap();
+  let (_, mut server_read) = server.into_connection().unwrap();
+  // The channel, an Ok tag, the output, and the kind of message.
+  let mut terminal_data = vec![7; 16];
+  terminal_data.extend(b"\0output\x03");
+  client_write.send(terminal_data.into()).await.unwrap();
+  client_write
+    .send(plain(LoginMessage::Success).into())
+    .await
+    .unwrap();
+  assert!(matches!(
+    server_read.recv_message().await.unwrap(),
+    TransportMessage::Login(_)
+  ));
+}
+
 /// The reason for the session: whoever passes the login on between
 /// the two sides (the TLS underneath only keeps out who it
 /// verifies) is outside of what follows. It reads nothing, and

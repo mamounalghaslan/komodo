@@ -22,7 +22,7 @@ use crate::{
     channel::update_channel, query::get_user_permission_on_target,
     status::NotFound,
   },
-  permission::{check_user_target_access, is_own_send_alert},
+  permission::check_user_target_access,
 };
 
 /// The largest message a client can send on the update socket, read
@@ -167,22 +167,15 @@ impl VisibleTargets {
   }
 }
 
-/// Whether the update goes to the user: an admin's, the user's own
-/// SendAlert, or one of a target the user can read ([target_readable],
-/// remembered in `visible`).
+/// Whether the update goes to the user: an admin's, or one of a
+/// target the user can read ([target_readable], remembered in
+/// `visible`).
 async fn user_can_see_update(
   user: &User,
   update: &UpdateListItem,
   visible: &mut VisibleTargets,
 ) -> bool {
-  if user.admin
-    || is_own_send_alert(
-      &update.target,
-      &update.operation,
-      &update.operator,
-      user,
-    )
-  {
+  if user.admin {
     return true;
   }
   if let Some(visible) = visible.get(&update.target) {

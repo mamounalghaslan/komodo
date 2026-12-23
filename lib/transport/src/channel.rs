@@ -8,7 +8,7 @@ use encoding::{
 use futures_util::FutureExt;
 use periphery_client::transport::{
   EncodedTransportMessage, RequestMessage, ResponseMessage,
-  TerminalMessage, TransportMessage,
+  TransportMessage,
 };
 use serde::Serialize;
 use tokio::sync::{Mutex, MutexGuard, OwnedMutexGuard, mpsc};
@@ -217,43 +217,6 @@ impl Sender<EncodedTransportMessage> {
       }
     }
   }
-
-  /// Terminal data over [MAX_MESSAGE_SIZE] is answered with an error
-  /// on the channel instead, and the call errors with why.
-  pub async fn send_terminal(
-    &self,
-    channel: Uuid,
-    data: anyhow::Result<Vec<u8>>,
-  ) -> anyhow::Result<()> {
-    match encode_message(TerminalMessage::new(channel, data)) {
-      Ok(message) => self.send(message).await,
-      Err(too_large) => {
-        let e = anyhow::Error::from(too_large)
-          .context("Failed to send the terminal data");
-        // Only fails when the connection is gone,
-        // which the caller learns from its next send.
-        let _ = self
-          .send_message(TerminalMessage::new(
-            channel,
-            Err(anyhow!("{e:#}")),
-          ))
-          .await;
-        Err(e)
-      }
-    }
-  }
-
-  pub async fn send_terminal_exited(
-    &self,
-    channel: Uuid,
-  ) -> anyhow::Result<()> {
-    self
-      .send_message(TerminalMessage::new(
-        channel,
-        Err(anyhow!("pty exited")),
-      ))
-      .await
-  }
 }
 
 #[derive(Debug)]
@@ -265,18 +228,6 @@ pub struct Receiver<T> {
 impl<T: Send> Receiver<T> {
   pub fn set_cancel(&mut self, cancel: CancellationToken) {
     self.cancel = Some(cancel);
-  }
-
-  pub fn poll_recv(
-    &mut self,
-    cx: &mut std::task::Context<'_>,
-  ) -> std::task::Poll<Option<T>> {
-    if let Some(cancel) = &self.cancel
-      && cancel.is_cancelled()
-    {
-      return std::task::Poll::Ready(None);
-    }
-    self.receiver.poll_recv(cx)
   }
 
   pub fn recv(
@@ -380,8 +331,6 @@ pub enum UndeliveredMessage {
   Request(Uuid),
   /// A response: the requester waits on the channel for it.
   Response(Uuid),
-  /// Terminal data.
-  Terminal(Uuid),
 }
 
 impl UndeliveredMessage {
@@ -406,12 +355,6 @@ impl UndeliveredMessage {
         matches!(data.decode(), Ok(Some(_)))
           .then_some(UndeliveredMessage::Response(channel))
       }
-      TransportMessage::Terminal(message) => {
-        let WithChannel { channel, data } = message.decode().ok()?;
-        data
-          .is_ok()
-          .then_some(UndeliveredMessage::Terminal(channel))
-      }
       TransportMessage::Login(_) => None,
     }
   }
@@ -421,7 +364,6 @@ impl UndeliveredMessage {
     let message = match self {
       UndeliveredMessage::Request(_) => "The request",
       UndeliveredMessage::Response(_) => "The response",
-      UndeliveredMessage::Terminal(_) => "The terminal data",
     };
     anyhow!(
       "{message} failed to send over the Core / Periphery connection, also after reconnecting, and was dropped. A large message can take longer to arrive over a slow connection than the other side waits."
@@ -437,9 +379,6 @@ impl UndeliveredMessage {
       UndeliveredMessage::Response(channel) => Some(
         ResponseMessage::new(*channel, (&self.error()).encode())
           .encode(),
-      ),
-      UndeliveredMessage::Terminal(channel) => Some(
-        TerminalMessage::new(*channel, Err(self.error())).encode(),
       ),
     }
   }
@@ -510,27 +449,6 @@ mod tests {
     assert_eq!(answered, channel);
     let e = data.decode().expect_err("the answer is an error");
     assert!(format!("{e:#}").contains("too large"), "{e:#}");
-  }
-
-  #[tokio::test]
-  async fn terminal_data_over_the_limit_is_answered_with_an_error() {
-    let (sender, mut receiver) = channel::<EncodedTransportMessage>();
-    let channel = Uuid::new_v4();
-    sender
-      .send_terminal(channel, Ok(vec![b'a'; MAX_MESSAGE_SIZE]))
-      .await
-      .expect_err("the caller learns the data wasn't sent");
-    let TransportMessage::Terminal(answer) =
-      receiver.recv().await.unwrap().decode().unwrap()
-    else {
-      panic!("expected terminal data");
-    };
-    let WithChannel {
-      channel: answered,
-      data,
-    } = answer.decode().unwrap();
-    assert_eq!(answered, channel);
-    assert!(data.is_err());
   }
 
   #[tokio::test]
@@ -642,22 +560,6 @@ mod tests {
     } = answer.decode().unwrap().into_inner();
     assert_eq!(answered, channel);
     assert!(data.decode().is_err());
-
-    let terminal =
-      TerminalMessage::new(channel, Ok(vec![1])).encode();
-    let undelivered = UndeliveredMessage::of(terminal).unwrap();
-    assert_eq!(undelivered, UndeliveredMessage::Terminal(channel));
-    let TransportMessage::Terminal(answer) =
-      undelivered.answer().unwrap().decode().unwrap()
-    else {
-      panic!("expected terminal data");
-    };
-    let WithChannel {
-      channel: answered,
-      data,
-    } = answer.decode().unwrap();
-    assert_eq!(answered, channel);
-    assert!(data.is_err());
   }
 
   #[test]
@@ -677,9 +579,6 @@ mod tests {
     // So an answer which fails to send in turn ends there.
     let answer =
       UndeliveredMessage::Response(channel).answer().unwrap();
-    assert_eq!(UndeliveredMessage::of(answer), None);
-    let answer =
-      UndeliveredMessage::Terminal(channel).answer().unwrap();
     assert_eq!(UndeliveredMessage::of(answer), None);
 
     let login = LoginMessage::Success.encode();

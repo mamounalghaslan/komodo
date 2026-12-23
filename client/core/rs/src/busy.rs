@@ -13,21 +13,7 @@ pub trait Busy {
 
 impl Busy for ServerActionState {
   fn busy(&self) -> bool {
-    self.pruning_containers
-      || self.pruning_images
-      || self.pruning_networks
-      || self.pruning_volumes
-      || self.pruning_builders
-      || self.pruning_buildx
-      || self.pruning_system
-      || self.starting_containers > 0
-      || self.restarting_containers > 0
-      || self.pausing_containers > 0
-      || self.unpausing_containers > 0
-      || self.stopping_containers > 0
-      || self.destroying_containers > 0
-      || self.scanning_disk
-      || self.cleaning_disk
+    self.scanning_disk || self.cleaning_disk
   }
 }
 

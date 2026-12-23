@@ -6,7 +6,7 @@ use database::{
 };
 use futures_util::TryStreamExt;
 use komodo_client::entities::{
-  Operation, ResourceTarget,
+  ResourceTarget,
   alerter::Alerter,
   permission::{
     Permission, PermissionLevel, PermissionLevelAndSpecifics,
@@ -432,37 +432,11 @@ pub async fn list_resource_ids_for_user<T: KomodoResource>(
   Ok(Some(ids))
 }
 
-/// Whether the Update is of a `SendAlert` the user ran. It is the
-/// only execution on `System` open to non admins, who can follow its
-/// Update (a client polls it). The other Updates
-/// of `System` stay admin only.
-pub fn is_own_send_alert(
-  target: &ResourceTarget,
-  operation: &Operation,
-  operator: &str,
-  user: &User,
-) -> bool {
-  matches!(target, ResourceTarget::System(_))
-    && *operation == Operation::SendAlert
-    && operator == user.id
-}
-
-/// Matches the Updates [is_own_send_alert] allows. Never matches
-/// an Alert (they have no operation).
-fn own_send_alert_query(user: &User) -> Document {
-  doc! {
-    "target.type": "System",
-    "operation": Operation::SendAlert.to_string(),
-    "operator": &user.id,
-  }
-}
-
 /// Usable for Update and Alert queries. A target which was deleted
 /// matches only by a permission on every resource of its type, as
 /// with [check_user_target_access]. System targets (maintenance,
 /// variables, providers, users...) only match for admins, also in
-/// transparent mode, which covers the resources, except the user's
-/// own `SendAlert` Updates ([is_own_send_alert]). A non admin's
+/// transparent mode, which covers the resources. A non admin's
 /// `incoming_query` may only match on values ([check_user_query]).
 pub async fn user_resource_target_query(
   user: &User,
@@ -475,12 +449,7 @@ pub async fn user_resource_target_query(
     check_user_query(query)?;
   }
   if core_config().transparent_mode {
-    let visible = doc! {
-      "$or": [
-        { "target.type": { "$ne": "System" } },
-        own_send_alert_query(user),
-      ]
-    };
+    let visible = doc! { "target.type": { "$ne": "System" } };
     Ok(Some(match incoming_query {
       Some(query) => doc! { "$and": [visible, query] },
       None => visible,
@@ -498,7 +467,6 @@ pub async fn user_resource_target_query(
       "$or": [
         server_query,
         alerter_query,
-        own_send_alert_query(user),
       ]
     };
     let query = match incoming_query {

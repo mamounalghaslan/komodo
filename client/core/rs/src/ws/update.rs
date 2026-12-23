@@ -92,7 +92,7 @@ impl KomodoClient {
     loop {
       let connect = tokio::select! {
         _ = cancel.cancelled() => return,
-        res = self.connect_login_user_websocket("/update", None) => res,
+        res = self.connect_login_user_websocket("/update") => res,
       };
       let mut ws = match connect {
         Ok(ws) => ws,

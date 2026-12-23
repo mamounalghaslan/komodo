@@ -39,13 +39,6 @@ impl<T> WithChannel<T> {
     }
   }
 
-  pub fn map_encode<B: CastBytes + Send>(self) -> EncodedChannel<B>
-  where
-    T: Encode<B>,
-  {
-    self.map(Encode::encode).encode()
-  }
-
   pub fn map_decode<D>(self) -> anyhow::Result<WithChannel<D>>
   where
     T: CastBytes + Send + Decode<D>,

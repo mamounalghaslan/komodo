@@ -19,7 +19,6 @@ pub mod execute;
 pub mod read;
 pub mod write;
 
-mod terminal;
 pub(crate) mod ws;
 
 pub fn app() -> Router {
@@ -42,7 +41,6 @@ pub fn app() -> Router {
     .nest("/read", read::router())
     .nest("/write", write::router())
     .nest("/execute", execute::router())
-    .nest("/terminal", terminal::router())
     .nest("/ws", ws::router())
     .layer(memory_session_layer(config))
     .fallback_service(serve_static_ui(

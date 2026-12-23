@@ -1040,8 +1040,8 @@ def main():
 			"\nIt isn't needed anymore, and it can onboard more Servers."
 		)
 
-	# Restarting Periphery ends its terminals, including one this installer may run in,
-	# so everything else is done before.
+	# Restarting a Periphery before v3 ends its terminals, including one this installer
+	# may run in, so everything else is done before.
 	print("\nStarting Periphery...")
 	try:
 		systemctl(args, "restart", "periphery")

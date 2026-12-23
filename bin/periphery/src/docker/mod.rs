@@ -1,13 +1,14 @@
 use anyhow::{Context, anyhow};
 use bollard::Docker;
-use komodo_client::entities::{TerminationSignal, docker::*};
+use komodo_client::entities::docker::*;
 
-pub mod compose;
 pub mod image;
 pub mod stats;
 
+mod capture;
 mod container;
 pub use container::COMPOSE_PROJECT_LABEL;
+mod log;
 mod network;
 mod volume;
 
@@ -51,21 +52,6 @@ fn url_path_name<'a>(
     ));
   }
   Ok(name)
-}
-
-pub fn stop_container_command(
-  container_name: &str,
-  signal: Option<TerminationSignal>,
-  time: Option<i32>,
-) -> String {
-  let signal = signal
-    .map(|signal| format!(" --signal {signal}"))
-    .unwrap_or_default();
-  let time = time
-    .map(|time| format!(" --time {time}"))
-    .unwrap_or_default();
-  // `--` so a name beginning with `-` is not parsed as a flag.
-  format!("docker stop{signal}{time} -- {container_name}")
 }
 
 fn convert_object_version(

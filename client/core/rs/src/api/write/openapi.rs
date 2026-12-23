@@ -17,7 +17,6 @@ use crate::api::write;
     write::delete_server,
     write::update_server,
     write::rename_server,
-    write::create_network,
     write::update_server_public_key,
     write::rotate_server_keys,
     // alerter
@@ -32,11 +31,6 @@ use crate::api::write;
     write::update_variable_description,
     write::update_variable_is_secret,
     write::delete_variable,
-    // terminal
-    write::create_terminal,
-    write::delete_terminal,
-    write::delete_all_terminals,
-    write::batch_delete_all_terminals,
     // alert
     write::close_alert,
     // settings

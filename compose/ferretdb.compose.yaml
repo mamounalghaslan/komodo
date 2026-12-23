@@ -16,8 +16,6 @@ services:
     # 🚨 Pin to a specific version. Updates can be breaking.
     # https://github.com/FerretDB/documentdb/pkgs/container/postgres-documentdb
     image: ghcr.io/ferretdb/postgres-documentdb
-    labels:
-      komodo.skip: # Prevent Komodo from stopping with StopAllContainers
     restart: unless-stopped
     ## Publishes Postgres on this host only.
     # ports:
@@ -33,8 +31,6 @@ services:
     # 🚨 Pin to a specific version. Updates can be breaking.
     # https://github.com/FerretDB/FerretDB/pkgs/container/ferretdb
     image: ghcr.io/ferretdb/ferretdb
-    labels:
-      komodo.skip: # Prevent Komodo from stopping with StopAllContainers
     restart: unless-stopped
     depends_on:
       - postgres
@@ -55,8 +51,8 @@ services:
       - ferretdb
     ports:
       - 9120:9120
-    ## Core's environment. Periphery gets periphery.env instead: the secrets in core.env
-    ## would be readable in Server terminals on this host.
+    ## Core's environment. Periphery gets periphery.env instead: it has no use for
+    ## the secrets in core.env.
     env_file: ./core.env
     environment:
       KOMODO_DATABASE_ADDRESS: ferretdb:27017

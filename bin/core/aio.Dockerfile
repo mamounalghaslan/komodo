@@ -31,7 +31,6 @@ RUN cd ui && npm ci && npm run build
 # Final Image
 FROM debian:trixie-slim
 
-COPY ./bin/core/starship.toml /starship.toml
 COPY ./bin/core/debian-deps.sh .
 RUN bash ./debian-deps.sh && rm ./debian-deps.sh
 
@@ -62,8 +61,6 @@ CMD [ "core" ]
 HEALTHCHECK --timeout=5s --start-period=30s --start-interval=1s \
   CMD healthcheck.sh
 
-# Label to prevent Komodo from stopping with StopAllContainers
-LABEL komodo.skip="true"
 # Label for Ghcr
 LABEL org.opencontainers.image.source="https://github.com/moghtech/komodo"
 LABEL org.opencontainers.image.description="Komodo Core"

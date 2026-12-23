@@ -14,8 +14,6 @@
 services:
   mongo:
     image: mongo
-    labels:
-      komodo.skip: # Prevent Komodo from stopping with StopAllContainers
     command: --quiet --wiredTigerCacheSizeGB 0.25
     restart: unless-stopped
     ## Publishes the database on this host only. To reach it from other hosts (eg. remote backups),
@@ -37,8 +35,8 @@ services:
       - mongo
     ports:
       - 9120:9120
-    ## Core's environment. Periphery gets periphery.env instead: the secrets in core.env
-    ## would be readable in Server terminals on this host.
+    ## Core's environment. Periphery gets periphery.env instead: it has no use for
+    ## the secrets in core.env.
     env_file: ./core.env
     environment:
       KOMODO_DATABASE_ADDRESS: mongo:27017

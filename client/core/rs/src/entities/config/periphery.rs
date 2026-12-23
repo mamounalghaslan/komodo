@@ -257,24 +257,6 @@ pub struct PeripheryConfig {
   #[serde(default = "default_root_directory")]
   pub root_directory: PathBuf,
 
-  /// Configure the default terminal command
-  /// when one isn't provided.
-  /// Default: `bash`
-  #[serde(default = "default_default_terminal_command")]
-  pub default_terminal_command: String,
-
-  /// Whether to disable the create terminal
-  /// and disallow direct remote shell access.
-  /// Default: false
-  #[serde(default)]
-  pub disable_terminals: bool,
-
-  /// Whether to disable the container exec / attach api
-  /// and disallow remote container shell access.
-  /// Default: false
-  #[serde(default, alias = "disable_container_exec")]
-  pub disable_container_terminals: bool,
-
   /// The rate at which the system stats will be polled to update the cache.
   /// Options: https://docs.rs/komodo_client/latest/komodo_client/entities/enum.Timelength.html
   /// Default: `5-sec`
@@ -286,12 +268,6 @@ pub struct PeripheryConfig {
   /// Default: `30-sec`
   #[serde(default = "default_container_stats_polling_rate")]
   pub container_stats_polling_rate: Timelength,
-
-  /// Whether to list compose projects with `docker-compose ...`
-  /// instead of `docker compose ...`.
-  /// Default: false
-  #[serde(default)]
-  pub legacy_compose_cli: bool,
 
   /// Optional. Path to a file Periphery maintains to reflect its connection status.
   ///
@@ -336,10 +312,6 @@ fn default_periphery_bind_ip() -> String {
 
 fn default_root_directory() -> PathBuf {
   "/etc/komodo".parse().unwrap()
-}
-
-fn default_default_terminal_command() -> String {
-  String::from("bash")
 }
 
 fn default_stats_polling_rate() -> Timelength {
@@ -403,13 +375,9 @@ impl Default for PeripheryConfig {
       port: default_periphery_port(),
       bind_ip: default_periphery_bind_ip(),
       root_directory: default_root_directory(),
-      default_terminal_command: default_default_terminal_command(),
-      disable_terminals: Default::default(),
-      disable_container_terminals: Default::default(),
       stats_polling_rate: default_stats_polling_rate(),
       container_stats_polling_rate:
         default_container_stats_polling_rate(),
-      legacy_compose_cli: Default::default(),
       health_file: None,
       logging: Default::default(),
       pretty_startup_config: Default::default(),
@@ -455,12 +423,8 @@ impl PeripheryConfig {
       port: self.port,
       bind_ip: self.bind_ip.clone(),
       root_directory: self.root_directory.clone(),
-      default_terminal_command: self.default_terminal_command.clone(),
-      disable_terminals: self.disable_terminals,
-      disable_container_terminals: self.disable_container_terminals,
       stats_polling_rate: self.stats_polling_rate,
       container_stats_polling_rate: self.container_stats_polling_rate,
-      legacy_compose_cli: self.legacy_compose_cli,
       health_file: self.health_file.clone(),
       logging: logger::sanitized(&self.logging),
       pretty_startup_config: self.pretty_startup_config,

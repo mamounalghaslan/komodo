@@ -2,7 +2,7 @@ use mogh_resolver::Resolve;
 use serde::{Deserialize, Serialize};
 use typeshare::typeshare;
 
-use crate::entities::{alert::SeverityLevel, update::Update};
+use crate::entities::update::Update;
 
 use super::KomodoExecuteRequest;
 
@@ -32,43 +32,4 @@ pub fn test_alerter() {}
 pub struct TestAlerter {
   /// Name or id
   pub alerter: String,
-}
-
-//
-
-#[cfg(feature = "utoipa")]
-#[utoipa::path(
-  post,
-  path = "/SendAlert",
-  description = "Send a custom alert message to configured Alerters.",
-  request_body(content = SendAlert),
-  responses(
-    (status = 200, description = "The update", body = Update),
-  ),
-)]
-pub fn send_alert() {}
-
-/// Send a custom alert message to configured Alerters. Response: [Update].
-#[typeshare]
-#[derive(
-  Serialize, Deserialize, Debug, Clone, PartialEq, Resolve,
-)]
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
-#[empty_traits(KomodoExecuteRequest)]
-#[response(Update)]
-#[error(mogh_error::Error)]
-pub struct SendAlert {
-  /// The alert level.
-  #[serde(default)]
-  pub level: SeverityLevel,
-  /// The alert message. Required.
-  pub message: String,
-  /// The alert details. Optional.
-  #[serde(default)]
-  pub details: String,
-  /// Specific alerter names or ids.
-  /// If empty / not passed, sends to all configured alerters
-  /// with the `Custom` alert type whitelisted / not blacklisted.
-  #[serde(default)]
-  pub alerters: Vec<String>,
 }

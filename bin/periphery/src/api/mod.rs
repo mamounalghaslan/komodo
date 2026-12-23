@@ -1,18 +1,14 @@
-use command::{CommandOptions, run_komodo_standard_command};
 use encoding::{EncodedJsonMessage, EncodedResponse};
-use komodo_client::entities::{stats::SystemProcess, update::Log};
+use komodo_client::entities::stats::SystemProcess;
 use mogh_resolver::Resolve;
 use periphery_client::api::{
-  container::*, disk::*, docker::*, keys::*, poll::*, stats::*,
-  terminal::*, *,
+  container::*, disk::*, docker::*, keys::*, poll::*, stats::*, *,
 };
 use serde::{Deserialize, Serialize};
 use strum::EnumDiscriminants;
 use uuid::Uuid;
 
 use crate::state::stats_client;
-
-pub mod terminal;
 
 mod container;
 mod docker;
@@ -30,12 +26,18 @@ pub struct Args {
 #[derive(
   Serialize, Deserialize, Debug, Clone, Resolve, EnumDiscriminants,
 )]
-#[strum_discriminants(name(PeripheryRequestVariant))]
+#[strum_discriminants(
+  name(PeripheryRequestVariant),
+  derive(strum::VariantNames)
+)]
 #[args(Args)]
 #[response(EncodedResponse<EncodedJsonMessage>)]
 #[error(anyhow::Error)]
 #[serde(tag = "type", content = "params")]
 #[allow(clippy::enum_variant_names, clippy::large_enum_variant)]
+/// Everything Core can ask of this Periphery. It looks, it deletes what
+/// a disk scan found ([CleanDisk]), and it changes keys. Nothing here
+/// starts, stops, creates or runs anything.
 pub enum PeripheryRequest {
   // Stats / Info (Read)
   PollStatus(PollStatus),
@@ -43,72 +45,27 @@ pub enum PeripheryRequest {
   GetVersion(GetVersion),
   GetSystemProcesses(GetSystemProcesses),
 
-  // Build cache (Write)
-  PruneBuilders(PruneBuilders),
-  PruneBuildx(PruneBuildx),
-
   // Container (Read)
   InspectContainer(InspectContainer),
   GetContainerLog(GetContainerLog),
   GetContainerLogSearch(GetContainerLogSearch),
   GetContainerStats(GetContainerStats),
 
-  // Container (Write)
-  StartContainer(StartContainer),
-  RestartContainer(RestartContainer),
-  PauseContainer(PauseContainer),
-  UnpauseContainer(UnpauseContainer),
-  StopContainer(StopContainer),
-  StartAllContainers(StartAllContainers),
-  RestartAllContainers(RestartAllContainers),
-  PauseAllContainers(PauseAllContainers),
-  UnpauseAllContainers(UnpauseAllContainers),
-  StopAllContainers(StopAllContainers),
-  RemoveContainer(RemoveContainer),
-  PruneContainers(PruneContainers),
-
   // Networks (Read)
   InspectNetwork(InspectNetwork),
-
-  // Networks (Write)
-  CreateNetwork(CreateNetwork),
-  DeleteNetwork(DeleteNetwork),
-  PruneNetworks(PruneNetworks),
 
   // Image (Read)
   InspectImage(InspectImage),
   ImageHistory(ImageHistory),
 
-  // Image (Write)
-  DeleteImage(DeleteImage),
-  PruneImages(PruneImages),
-
   // Volume (Read)
   InspectVolume(InspectVolume),
-
-  // Volume (Write)
-  DeleteVolume(DeleteVolume),
-  PruneVolumes(PruneVolumes),
-
-  // All in one (Write)
-  PruneSystem(PruneSystem),
 
   // Disk (Read)
   ScanDisk(ScanDisk),
 
   // Disk (Write)
   CleanDisk(CleanDisk),
-
-  // Terminal
-  ListTerminals(ListTerminals),
-  CreateServerTerminal(CreateServerTerminal),
-  CreateContainerExecTerminal(CreateContainerExecTerminal),
-  CreateContainerAttachTerminal(CreateContainerAttachTerminal),
-  DeleteTerminal(DeleteTerminal),
-  DeleteAllTerminals(DeleteAllTerminals),
-  ConnectTerminal(ConnectTerminal),
-  DisconnectTerminal(DisconnectTerminal),
-  ExecuteTerminal(ExecuteTerminal),
 
   // Keys
   BeginPrivateKeyRotation(BeginPrivateKeyRotation),
@@ -191,26 +148,44 @@ impl Resolve<Args> for CleanDisk {
   }
 }
 
-//
+#[cfg(test)]
+mod tests {
+  use strum::VariantNames as _;
 
-impl Resolve<Args> for PruneSystem {
-  #[instrument(
-    "PruneSystem",
-    skip_all,
-    fields(
-      id = args.id.to_string(),
-      core = args.core
-    )
-  )]
-  async fn resolve(self, args: &Args) -> anyhow::Result<Log> {
-    let command = String::from("docker system prune -a -f --volumes");
-    Ok(
-      run_komodo_standard_command(
-        "Prune System",
-        command,
-        CommandOptions::default(),
-      )
-      .await,
-    )
+  use super::*;
+
+  /// The promise to the teams whose servers this runs on. A request
+  /// added here can do what none of these does: change the list only
+  /// on purpose.
+  #[test]
+  fn the_agent_only_does_this() {
+    assert_eq!(
+      PeripheryRequestVariant::VARIANTS,
+      [
+        // It looks.
+        "PollStatus",
+        "GetHealth",
+        "GetVersion",
+        "GetSystemProcesses",
+        "InspectContainer",
+        "GetContainerLog",
+        "GetContainerLogSearch",
+        "GetContainerStats",
+        "InspectNetwork",
+        "InspectImage",
+        "ImageHistory",
+        "InspectVolume",
+        "ScanDisk",
+        // It deletes, by id, what is still unused.
+        "CleanDisk",
+        // It changes its own key, and the key it knows Core by.
+        "BeginPrivateKeyRotation",
+        "CommitPrivateKeyRotation",
+        "RotateCorePublicKey",
+        "PrepareCorePublicKeyRotation",
+        "CommitCorePublicKeyRotation",
+        "AbortCorePublicKeyRotation",
+      ]
+    );
   }
 }

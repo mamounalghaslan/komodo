@@ -315,7 +315,8 @@ fn filter_volumes(
 mod tests {
   use database::mungos::mongodb::bson::doc;
   use komodo_client::entities::{
-    docker::DockerLists, stats::SystemStats,
+    docker::{DockerLists, container::ContainerListItem},
+    stats::SystemStats,
   };
 
   use crate::{disk::tests::Agent, state::server_status_cache};
@@ -395,6 +396,39 @@ mod tests {
       serde_json::from_value(json).unwrap();
     assert!(answer.docker.is_some());
     assert!(answer.docker_error.is_none());
+  }
+
+  /// A Periphery of 2.4 also answers what is gone since: the compose
+  /// projects, and whether its terminals are off. The project of a
+  /// container is on the container.
+  #[test]
+  fn the_poll_answer_of_2_4_is_read() {
+    let answer = PollStatusResponse {
+      periphery_info: Default::default(),
+      system_info: Default::default(),
+      system_stats: None,
+      docker: Some(DockerLists {
+        containers: vec![ContainerListItem {
+          name: String::from("shop-web-1"),
+          compose_project: Some(String::from("shop")),
+          ..Default::default()
+        }],
+        ..Default::default()
+      }),
+      docker_error: None,
+    };
+    let mut json = serde_json::to_value(&answer).unwrap();
+    json["periphery_info"]["terminals_disabled"] = false.into();
+    json["periphery_info"]["container_terminals_disabled"] =
+      true.into();
+    json["docker"]["projects"] = serde_json::json!([{
+      "name": "shop",
+      "status": "running(1)",
+      "compose_files": ["/opt/shop/compose.yaml"],
+    }]);
+    let read: PollStatusResponse =
+      serde_json::from_value(json).unwrap();
+    assert_eq!(read.docker, answer.docker);
   }
 
   /// A Server's refreshes go one at a time, the background ones at

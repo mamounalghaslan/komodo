@@ -27,22 +27,6 @@ pub struct DockerLists {
   pub networks: Vec<NetworkListItem>,
   pub images: Vec<ImageListItem>,
   pub volumes: Vec<VolumeListItem>,
-  pub projects: Vec<ComposeProject>,
-}
-
-/// A compose project, as `docker compose ls` lists it.
-#[typeshare]
-#[derive(
-  Debug, Clone, Default, PartialEq, Serialize, Deserialize,
-)]
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
-pub struct ComposeProject {
-  /// The compose project name.
-  pub name: String,
-  /// The status of the project, as returned by docker.
-  pub status: Option<String>,
-  /// The compose files included in the project.
-  pub compose_files: Vec<String>,
 }
 
 /// PortBinding represents a binding between a host IP address and a host port.

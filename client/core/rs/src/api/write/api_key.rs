@@ -105,8 +105,8 @@ pub fn update_api_key() {}
 /// A disabled key is refused (`401`) like an unknown one, though
 /// before its secret is checked (no bcrypt) and not counted against
 /// the client's auth rate limit, whatever the secret (the key id is
-/// no guess), and a connection opened with it (a terminal,
-/// the update stream) closes; enabling it brings it back, with the
+/// no guess), and a connection opened with it (the update
+/// stream) closes; enabling it brings it back, with the
 /// same key and secret. Enabling a key again, or a whitelist letting
 /// in addresses the stored one does not, needs, from a login
 /// session, a login within `reauthentication_window_seconds` (`403

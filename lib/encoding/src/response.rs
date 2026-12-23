@@ -35,13 +35,6 @@ impl<T> Response<T> {
     }
   }
 
-  pub fn map_encode<B: CastBytes + Send>(self) -> EncodedResponse<B>
-  where
-    T: Encode<B>,
-  {
-    self.map(Encode::encode).encode()
-  }
-
   pub fn map_decode<D>(self) -> anyhow::Result<Option<D>>
   where
     T: CastBytes + Send + Decode<D>,

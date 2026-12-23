@@ -665,75 +665,58 @@ using *451.5 GiB* / *500.0 GiB*
 [section mrkdwn]
 https://komodo.example.com/servers/server-id
 
-=== Custom | no details ===
+=== ServerVersionMismatch | long name ===
 --- ntfy, Pushover
-WARNING ‼️ | Disk cleanup skipped
+WARNING ‼️ | the server under the desk in the back office 🛠️ which nobody dares to turn off, as the one who set it up left in 2019 and took the notes along | Version mismatch detected ⚠️
+Periphery: 2.4.0 | Core: 3.0.0
+https://komodo.example.com/servers/server-id
 --- Discord
-WARNING ‼️ | Disk cleanup skipped
+WARNING ‼️ | **the server under the desk in the back office 🛠️ which nobody dares to turn off, as the one who set it up left in 2019 and took the notes along** | Version mismatch detected ⚠️
+Periphery: **2.4.0** | Core: **3.0.0**
+https://komodo.example.com/servers/server-id
 --- Slack text
-WARNING ‼️ | Disk cleanup skipped
+WARNING ‼️ | *the server under the desk in the back office 🛠️ which nobody dares to turn off, as the one who set it up left in 2019 and took the notes along* | Version mismatch detected ⚠️
 --- Slack blocks
 [header plain_text]
-WARNING ‼️ | Disk cleanup skipped
-
-=== Custom | details ===
---- ntfy, Pushover
-CRITICAL 🚨 | Backup failed
-pg_dump exited with code 1
-See the Action log.
---- Discord
-CRITICAL 🚨 | Backup failed
-pg\_dump exited with code 1
-See the Action log.
---- Slack text
-CRITICAL 🚨 | Backup failed
---- Slack blocks
-[header plain_text]
-CRITICAL 🚨 | Backup failed
+WARNING ‼️ | the server under the desk in the back office 🛠️ which nobody dares to turn off, as the one who set it up left in 2019 and took the note…
 [section mrkdwn]
-pg_dump exited with code 1
-See the Action log.
+WARNING ‼️ | *the server under the desk in the back office 🛠️ which nobody dares to turn off, as the one who set it up left in 2019 and took the notes along* | Version mismatch detected ⚠️
+[section mrkdwn]
+Periphery: *2.4.0* | Core: *3.0.0*
+[section mrkdwn]
+https://komodo.example.com/servers/server-id
 
-=== Custom | long message, details ===
+=== ServerVersionMismatch | 150 characters ===
 --- ntfy, Pushover
-WARNING ‼️ | Nightly maintenance finished with warnings on 12 servers 🛠️: certificates renewed, images pruned and volumes backed up, but 3 hosts report low disk space
-web-3, web-7, db-2
+OK ✅ | At the header limit ............................................................................ | Periphery version now matches Core version ✅
+https://komodo.example.com/servers/server-id
 --- Discord
-WARNING ‼️ | Nightly maintenance finished with warnings on 12 servers 🛠️: certificates renewed, images pruned and volumes backed up, but 3 hosts report low disk space
-web-3, web-7, db-2
+OK ✅ | **At the header limit ............................................................................** | Periphery version now matches Core version ✅
+https://komodo.example.com/servers/server-id
 --- Slack text
-WARNING ‼️ | Nightly maintenance finished with warnings on 12 servers 🛠️: certificates renewed, images pruned and volumes backed up, but 3 hosts report low disk space
+OK ✅ | *At the header limit ............................................................................* | Periphery version now matches Core version ✅
 --- Slack blocks
 [header plain_text]
-WARNING ‼️ | Nightly maintenance finished with warnings on 12 servers 🛠️: certificates renewed, images pruned and volumes backed up, but 3 hosts rep…
+OK ✅ | At the header limit ............................................................................ | Periphery version now matches Core version ✅
 [section mrkdwn]
-WARNING ‼️ | Nightly maintenance finished with warnings on 12 servers 🛠️: certificates renewed, images pruned and volumes backed up, but 3 hosts report low disk space
-[section mrkdwn]
-web-3, web-7, db-2
+https://komodo.example.com/servers/server-id
 
-=== Custom | 150 characters ===
+=== ServerVersionMismatch | 151 characters ===
 --- ntfy, Pushover
-OK ✅ | At the header limit ...........................................................................................................................
+OK ✅ | Over the header limit ........................................................................... | Periphery version now matches Core version ✅
+https://komodo.example.com/servers/server-id
 --- Discord
-OK ✅ | At the header limit ...........................................................................................................................
+OK ✅ | **Over the header limit ...........................................................................** | Periphery version now matches Core version ✅
+https://komodo.example.com/servers/server-id
 --- Slack text
-OK ✅ | At the header limit ...........................................................................................................................
+OK ✅ | *Over the header limit ...........................................................................* | Periphery version now matches Core version ✅
 --- Slack blocks
 [header plain_text]
-OK ✅ | At the header limit ...........................................................................................................................
-
-=== Custom | 151 characters ===
---- ntfy, Pushover
-OK ✅ | Over the header limit ..........................................................................................................................
---- Discord
-OK ✅ | Over the header limit ..........................................................................................................................
---- Slack text
-OK ✅ | Over the header limit ..........................................................................................................................
---- Slack blocks
-[header plain_text]
-OK ✅ | Over the header limit ........................................................................................................................…
+OK ✅ | Over the header limit ........................................................................... | Periphery version now matches Core version…
 [section mrkdwn]
-OK ✅ | Over the header limit ..........................................................................................................................
+OK ✅ | *Over the header limit ...........................................................................* | Periphery version now matches Core version ✅
+[section mrkdwn]
+https://komodo.example.com/servers/server-id
 
 === ServerMem | hostile name ===
 --- ntfy, Pushover
@@ -755,26 +738,30 @@ Using *15.1 GiB* / *16.0 GiB*
 [section mrkdwn]
 https://komodo.example.com/servers/server-id
 
-=== Custom | hostile message and details ===
+=== ServerVersionMismatch | hostile name and version ===
 --- ntfy, Pushover
-CRITICAL 🚨 | <!here> deploy done @here
-# Heading
+WARNING ‼️ | <!here> web @here | Version mismatch detected ⚠️
+Periphery: # Heading
 > quote
-[click](https://evil.example)
+[click](https://evil.example) | Core: 3.0.0
+https://komodo.example.com/servers/server-id
 --- Discord
-CRITICAL 🚨 | \<!here\> deploy done \@here
-\# Heading
+WARNING ‼️ | **\<!here\> web \@here** | Version mismatch detected ⚠️
+Periphery: **\# Heading
 \> quote
-\[click\]\(https://evil.example\)
+\[click\]\(https://evil.example\)** | Core: **3.0.0**
+https://komodo.example.com/servers/server-id
 --- Slack text
-CRITICAL 🚨 | &lt;!here&gt; deploy done @here
+WARNING ‼️ | *&lt;!here&gt; web @here* | Version mismatch detected ⚠️
 --- Slack blocks
 [header plain_text]
-CRITICAL 🚨 | <!here> deploy done @here
+WARNING ‼️ | <!here> web @here | Version mismatch detected ⚠️
 [section mrkdwn]
-# Heading
+Periphery: *# Heading
 &gt; quote
-[click](https://evil.example)
+[click](https://evil.example)* | Core: *3.0.0*
+[section mrkdwn]
+https://komodo.example.com/servers/server-id
 
 === ServerDisk | hostile path ===
 --- ntfy, Pushover

@@ -10,7 +10,7 @@ use crate::entities::MaintenanceWindow;
 
 use super::{
   ResourceTarget,
-  alert::{AlertDataVariant, ListedAlertType},
+  alert::ListedAlertType,
   resource::{Resource, ResourceListItem, ResourceQuery},
 };
 
@@ -69,7 +69,7 @@ pub struct AlerterConfig {
   #[serde(default)]
   #[builder(default)]
   #[typeshare(serialized_as = "Vec<AlertDataVariant>")]
-  #[cfg_attr(feature = "utoipa", schema(value_type = Vec<AlertDataVariant>))]
+  #[cfg_attr(feature = "utoipa", schema(value_type = Vec<super::alert::AlertDataVariant>))]
   pub alert_types: Vec<ListedAlertType>,
 
   /// Only send alerts on specific resources.

@@ -6,8 +6,8 @@
 //! then on every message on the socket is encrypted and
 //! authenticated with them (a session of
 //! [mogh_pki::mutual::HybridNoiseHandshake]): the outcome of the
-//! login, what an onboarding sends after it, and every request,
-//! response and terminal message of the connection.
+//! login, what an onboarding sends after it, and every request
+//! and response of the connection.
 //!
 //! So what the handshake proves holds for everything after it.
 //! Whoever sits between Core and Periphery (the TLS underneath

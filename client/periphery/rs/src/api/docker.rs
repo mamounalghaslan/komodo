@@ -1,10 +1,7 @@
-use komodo_client::entities::{
-  docker::{
-    image::{Image, ImageHistoryResponseItem},
-    network::Network,
-    volume::Volume,
-  },
-  update::Log,
+use komodo_client::entities::docker::{
+  image::{Image, ImageHistoryResponseItem},
+  network::Network,
+  volume::Volume,
 };
 use mogh_resolver::Resolve;
 use serde::{Deserialize, Serialize};
@@ -29,23 +26,6 @@ pub struct ImageHistory {
   pub name: String,
 }
 
-//
-
-#[derive(Serialize, Deserialize, Debug, Clone, Resolve)]
-#[response(Log)]
-#[error(anyhow::Error)]
-pub struct DeleteImage {
-  /// Id or name
-  pub name: String,
-}
-
-//
-
-#[derive(Serialize, Deserialize, Debug, Clone, Resolve)]
-#[response(Log)]
-#[error(anyhow::Error)]
-pub struct PruneImages {}
-
 // =======
 // NETWORK
 // =======
@@ -57,33 +37,6 @@ pub struct InspectNetwork {
   pub name: String,
 }
 
-//
-
-#[derive(Serialize, Deserialize, Debug, Clone, Resolve)]
-#[response(Log)]
-#[error(anyhow::Error)]
-pub struct CreateNetwork {
-  pub name: String,
-  pub driver: Option<String>,
-}
-
-//
-
-#[derive(Serialize, Deserialize, Debug, Clone, Resolve)]
-#[response(Log)]
-#[error(anyhow::Error)]
-pub struct DeleteNetwork {
-  /// Id or name
-  pub name: String,
-}
-
-//
-
-#[derive(Serialize, Deserialize, Debug, Clone, Resolve)]
-#[response(Log)]
-#[error(anyhow::Error)]
-pub struct PruneNetworks {}
-
 // ======
 // VOLUME
 // ======
@@ -94,36 +47,3 @@ pub struct PruneNetworks {}
 pub struct InspectVolume {
   pub name: String,
 }
-
-//
-
-#[derive(Serialize, Deserialize, Debug, Clone, Resolve)]
-#[response(Log)]
-#[error(anyhow::Error)]
-pub struct DeleteVolume {
-  /// Id or name
-  pub name: String,
-}
-
-//
-
-#[derive(Serialize, Deserialize, Debug, Clone, Resolve)]
-#[response(Log)]
-#[error(anyhow::Error)]
-pub struct PruneVolumes {}
-
-// ===========
-// BUILD CACHE
-// ===========
-
-#[derive(Serialize, Deserialize, Debug, Clone, Resolve)]
-#[response(Log)]
-#[error(anyhow::Error)]
-pub struct PruneBuilders {}
-
-//
-
-#[derive(Serialize, Deserialize, Debug, Clone, Resolve)]
-#[response(Log)]
-#[error(anyhow::Error)]
-pub struct PruneBuildx {}

@@ -655,7 +655,7 @@ impl EndpointUrl {
   /// The text with the url and the interpolated secrets replaced.
   fn redact(&self, text: &str) -> String {
     let text = redact_urls(text, &[&self.raw, &self.interpolated]);
-    command::replace_secrets(&text, &self.secret_replacers)
+    interpolate::replace_secrets(&text, &self.secret_replacers)
   }
 
   /// A failed answer's body, read up to [ERROR_BODY_LIMIT]
@@ -789,6 +789,38 @@ mod tests {
       skip_reason(&alerter, &other, ts),
       Some("the alert type is not in the Alerter's alert types")
     );
+  }
+
+  /// An Alerter listing only kinds which are gone takes nothing: it
+  /// must not read as listing none, which takes everything.
+  #[test]
+  fn only_removed_alert_types_are_not_all_of_them() {
+    let history: serde_json::Value = serde_json::from_str(
+      include_str!("../../tests/fixtures/history-2.4.json"),
+    )
+    .unwrap();
+    let alerter = history["alerters"]
+      .as_array()
+      .unwrap()
+      .iter()
+      .find(|alerter| alerter["name"] == "only-unknown")
+      .unwrap();
+    let mut alerter =
+      serde_json::from_value::<Alerter>(alerter.clone()).unwrap();
+    assert!(alerter.config.enabled);
+    // Its resources are of removed types too.
+    alerter.config.resources.clear();
+    let alert = Alert {
+      data: AlertData::None {},
+      ..Default::default()
+    };
+    let ts = komodo_timestamp();
+    assert_eq!(
+      skip_reason(&alerter, &alert, ts),
+      Some("the alert type is not in the Alerter's alert types")
+    );
+    alerter.config.alert_types.clear();
+    assert_eq!(skip_reason(&alerter, &alert, ts), None);
   }
 
   /// A destination of its own Alerter (id), so its queue is too.

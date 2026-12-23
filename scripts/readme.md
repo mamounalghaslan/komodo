@@ -48,7 +48,7 @@ These scripts will set up Komodo Periphery on your hosts, managed by systemd.
 
 *Note*. This script can be **run multiple times without issue**, and it won't change existing config after the first run. Just run it again after a Komodo version release, and it will update the periphery version.
 The new binary is downloaded next to the installed one, and only replaces it once it is complete and runs (`periphery --version`). A failed download leaves the installed Periphery running.
-Periphery is restarted at the end. When the script runs in a Komodo terminal on the same Server, the terminal closes with the restart.
+Periphery is restarted at the end. When the script runs in a Komodo terminal (of a Periphery before v3) on the same Server, the terminal closes with the restart.
 
 *Note*. Going back to a version before 2.4 (`--version=v2.3.4`): Periphery 2.4 adds a post-quantum key to its private key file, and a
 version before can't read the file then. The installer stops before it changes anything, and prints the command which writes the file
@@ -107,7 +107,7 @@ Will install to paths:
 
 ## User
 
-*Note*. The user running periphery must be a member of the docker group, in order to use the docker cli without sudo.
+*Note*. The user running periphery must be a member of the docker group, in order to reach Docker.
 
 ```sh
 read -rsp "Onboarding key: " PERIPHERY_ONBOARDING_KEY && export PERIPHERY_ONBOARDING_KEY

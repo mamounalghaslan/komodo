@@ -8,7 +8,6 @@ FROM ${BINARIES_IMAGE} AS binaries
 
 FROM debian:trixie-slim
 
-COPY ./bin/periphery/starship.toml /starship.toml
 COPY ./bin/periphery/debian-deps.sh .
 RUN bash ./debian-deps.sh && rm ./debian-deps.sh
 
@@ -42,8 +41,6 @@ CMD [ "periphery" ]
 HEALTHCHECK --timeout=5s --start-period=30s --start-interval=1s \
   CMD test -f "$PERIPHERY_HEALTH_FILE"
 
-# Label to prevent Komodo from stopping with StopAllContainers
-LABEL komodo.skip="true"
 # Label for ghcr
 LABEL org.opencontainers.image.source="https://github.com/moghtech/komodo"
 LABEL org.opencontainers.image.description="Komodo Periphery"

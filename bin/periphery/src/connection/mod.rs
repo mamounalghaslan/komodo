@@ -241,9 +241,6 @@ async fn handle_socket<W: Websocket>(
         TransportMessage::Request(message) => {
           handle_request(core.to_string(), sender.clone(), message)
         }
-        TransportMessage::Terminal(message) => {
-          crate::terminal::handle_message(message).await
-        }
         // Rest shouldn't be received by Periphery
         _ => {}
       }
@@ -280,7 +277,8 @@ fn answer_undelivered(
 }
 
 /// Why this Periphery can't read a request: the request type, and
-/// whether this version doesn't know it, or can't read its params.
+/// whether this version doesn't know it (it came later, or a Core of
+/// 2.4 asks for what 3.0 no longer does), or can't read its params.
 /// Never the parse error's text when it quotes a value ("invalid type:
 /// string \"...\""): requests carry tokens and secrets.
 fn unreadable_request(
@@ -301,7 +299,7 @@ fn unreadable_request(
   let error = e.to_string();
   if error.starts_with(&format!("unknown variant `{kind}`")) {
     return anyhow!(
-      "Periphery v{version} doesn't know the {kind} request: upgrade Periphery to the version of Core"
+      "Periphery v{version} doesn't know the {kind} request. Either Core is older and this Periphery no longer does this (from 3.0 on it only monitors and cleans up), or Core is newer: run the same version of both"
     );
   }
   let detail = if error.starts_with("invalid type")
@@ -335,8 +333,8 @@ fn handle_request(
       }
     };
     // Answered on its channel when it doesn't parse (eg. a request
-    // type added after this Periphery's version), rather than left for
-    // Core to time out on.
+    // type of another version), rather than left for Core to time out
+    // on.
     let request =
       match serde_json::from_slice::<PeripheryRequest>(&json) {
         Ok(request) => request,
@@ -407,6 +405,27 @@ mod tests {
     assert!(e.contains("can't read the InspectImage request"), "{e}");
     assert!(!e.contains("hunter2"), "{e}");
     assert!(error("[1, 2]").contains("isn't a Periphery request"));
+  }
+
+  /// What a Core of 2.4 may ask for and is no longer done.
+  #[test]
+  fn requests_of_an_older_core_are_answered_with_the_reason() {
+    for (kind, params) in [
+      ("StartContainer", r#"{"name":"web"}"#),
+      (
+        "RemoveContainer",
+        r#"{"name":"web","signal":null,"time":null}"#,
+      ),
+      ("PruneSystem", "{}"),
+      ("DeleteVolume", r#"{"name":"data"}"#),
+      ("CreateServerTerminal", r#"{"name":"t","command":null}"#),
+      ("ComposeUp", "{}"),
+    ] {
+      let e =
+        error(&format!(r#"{{"type":"{kind}","params":{params}}}"#));
+      assert!(e.contains(&format!("doesn't know the {kind}")), "{e}");
+      assert!(e.contains("it only monitors and cleans up"), "{e}");
+    }
   }
 
   /// The channel of a request which doesn't parse gets the error, so

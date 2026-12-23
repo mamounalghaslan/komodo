@@ -4,7 +4,7 @@
 //! permission = "Write"
 //!
 //! ## As expanded with [SpecificPermission]
-//! permission = { level = "Write", specific = ["Terminal"] }
+//! permission = { level = "Write", specific = ["Logs"] }
 
 use std::str::FromStr;
 

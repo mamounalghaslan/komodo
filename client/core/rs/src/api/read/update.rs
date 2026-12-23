@@ -33,7 +33,6 @@ pub fn get_update() {}
 /// Without the Inspect permission either, the output of the logs
 /// quoting file contents (a resolved compose config, a file or
 /// dockerfile written) reads "Hidden: needs Inspect on the <type>.".
-/// A user's own SendAlert Update is returned as stored.
 #[typeshare]
 #[derive(Serialize, Deserialize, Debug, Clone, Resolve)]
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]

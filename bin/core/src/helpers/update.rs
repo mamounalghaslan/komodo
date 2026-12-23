@@ -228,8 +228,8 @@ const UNREADABLE_TEXTS: &str = "The texts of this Update can't be decrypted: the
 
 /// An Update as read from the database, the texts sealed together not
 /// opened yet ([SealedUpdate::open]). What tells who may read it (its
-/// target, operation and operator) is stored in plaintext, so a read
-/// for a user (GetUpdate) checks that first: opening the texts is the
+/// target) is stored in plaintext, so a read for a user (GetUpdate)
+/// checks that first: opening the texts is the
 /// work of decrypting and inflating up to 15 MiB, which a user without
 /// access to the target must not get done.
 pub struct SealedUpdate {
@@ -252,14 +252,6 @@ impl SealedUpdate {
 
   pub fn target(&self) -> &ResourceTarget {
     &self.update.target
-  }
-
-  pub fn operation(&self) -> &Operation {
-    &self.update.operation
-  }
-
-  pub fn operator(&self) -> &str {
-    &self.update.operator
   }
 
   /// The Update with its texts opened into their places
@@ -1085,8 +1077,8 @@ mod tests {
       assert_eq!(yielded, large, "{}", update.logs.len());
       let sealed = SealedUpdate::from_document(document).unwrap();
       assert_eq!(sealed.target(), &update.target);
-      assert_eq!(sealed.operation(), &update.operation);
-      assert_eq!(sealed.operator(), update.operator);
+      assert_eq!(sealed.update.operation, update.operation);
+      assert_eq!(sealed.update.operator, update.operator);
       let (read, yielded) = yields(sealed.open()).await;
       assert_eq!(yielded, large);
       assert_eq!(

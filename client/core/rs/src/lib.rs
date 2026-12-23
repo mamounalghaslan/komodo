@@ -1,5 +1,5 @@
 //! # Komodo
-//! *A system to build and deploy software across many servers*. [**https://komo.do**](https://komo.do)
+//! *A system to monitor many servers*. [**https://komo.do**](https://komo.do)
 //!
 //! This is a client library for the Komodo Core API.
 //! It contains:
@@ -409,7 +409,7 @@ mod tests {
     // Connecting and logging in to a websocket too.
     let start = std::time::Instant::now();
     let e = client
-      .connect_server_terminal(String::from("server"), None, None)
+      .connect_login_user_websocket("/update")
       .await
       .err()
       .unwrap();

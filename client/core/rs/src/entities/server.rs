@@ -77,10 +77,6 @@ pub struct ServerListItemInfo {
   /// it will be stored here to accept the connection later on. In
   /// the form of `public_key`: what the Periphery proved to hold.
   pub attempted_public_key: Option<String>,
-  /// Whether terminals are disabled for this Server.
-  pub terminals_disabled: bool,
-  /// Whether container terminals are disabled for this Server.
-  pub container_terminals_disabled: bool,
 }
 
 #[typeshare]
@@ -191,13 +187,6 @@ pub struct ServerConfig {
   #[builder(default)]
   pub ignore_mounts: Vec<String>,
 
-  /// Not used: nothing is deleted without a request.
-  /// default: true
-  #[serde(default = "default_auto_prune")]
-  #[builder(default = "default_auto_prune()")]
-  #[partial_default(default_auto_prune())]
-  pub auto_prune: bool,
-
   /// Configure quick links that are displayed in the resource header
   #[serde(default, deserialize_with = "string_list_deserializer")]
   #[partial_attr(serde(
@@ -249,10 +238,6 @@ fn default_stats_monitoring() -> bool {
   true
 }
 
-fn default_auto_prune() -> bool {
-  true
-}
-
 impl Default for ServerConfig {
   fn default() -> Self {
     Self {
@@ -263,7 +248,6 @@ impl Default for ServerConfig {
       auto_rotate_keys: default_auto_rotate_keys(),
       ignore_mounts: Default::default(),
       stats_monitoring: default_stats_monitoring(),
-      auto_prune: default_auto_prune(),
       links: Default::default(),
       region: Default::default(),
       disk_alerts: Default::default(),
@@ -294,10 +278,6 @@ pub struct PeripheryInformation {
   /// X25519 key alone. The key it logged in with is the Server list
   /// item's `public_key`.
   pub public_key: String,
-  /// Whether terminals are disabled on this Periphery server
-  pub terminals_disabled: bool,
-  /// Whether container exec is disabled on this Periphery server
-  pub container_terminals_disabled: bool,
   /// The rate the system stats are being polled from the system
   pub stats_polling_rate: Timelength,
   /// Whether Periphery is successfully connected to docker daemon.
@@ -311,32 +291,6 @@ pub struct PeripheryInformation {
 #[derive(Debug, Clone, Copy, Default, Serialize, Deserialize)]
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 pub struct ServerActionState {
-  /// Server currently pruning networks
-  pub pruning_networks: bool,
-  /// Server currently pruning containers
-  pub pruning_containers: bool,
-  /// Server currently pruning images
-  pub pruning_images: bool,
-  /// Server currently pruning volumes
-  pub pruning_volumes: bool,
-  /// Server currently pruning docker builders
-  pub pruning_builders: bool,
-  /// Server currently pruning builx cache
-  pub pruning_buildx: bool,
-  /// Server currently pruning system
-  pub pruning_system: bool,
-  /// Server currently starting containers.
-  pub starting_containers: u32,
-  /// Server currently restarting containers.
-  pub restarting_containers: u32,
-  /// Server currently pausing containers.
-  pub pausing_containers: u32,
-  /// Server currently unpausing containers.
-  pub unpausing_containers: u32,
-  /// Server currently stopping containers.
-  pub stopping_containers: u32,
-  /// Server currently destroying containers.
-  pub destroying_containers: u32,
   /// Server currently scanning its disk.
   pub scanning_disk: bool,
   /// Server currently deleting what a disk scan found.

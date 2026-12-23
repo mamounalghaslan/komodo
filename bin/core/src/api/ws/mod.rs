@@ -36,7 +36,6 @@ use crate::{
   helpers::query::get_user,
 };
 
-mod terminal;
 mod update;
 
 pub(super) const WS_KEEP_ALIVE_INTERVAL: std::time::Duration =
@@ -53,7 +52,6 @@ const WS_LOGIN_TIMEOUT: std::time::Duration =
 pub fn router() -> Router {
   Router::new()
     .route("/update", get(update::handler))
-    .route("/terminal", get(terminal::handler))
     .layer(axum::middleware::from_fn(signed_upgrade))
     // Periphery facing
     .route("/periphery", get(crate::connection::server::handler))
@@ -326,7 +324,7 @@ mod tests {
 
   /// A signed upgrade logs the socket in once: the same signed
   /// upgrade again (a replay within the timestamp window, eg. a
-  /// captured `GET /ws/terminal?...`) is refused `401`, and so is a
+  /// captured `GET /ws/update`) is refused `401`, and so is a
   /// disabled user's (`403`), by [authenticate_signed_upgrade], whose
   /// refusals [signed_upgrade] answers before the switch (K1-7). The
   /// signer's lookup is a stub with [authenticate_session]'s contract

@@ -224,11 +224,6 @@ impl AlertContent {
         )
         .link(link_to(ResourceTargetVariant::Server, id))
       }
-
-      AlertData::Custom { message, details } => {
-        AlertContent::with_level(level, text(message))
-          .detail((!details.is_empty()).then(|| text(details)))
-      }
     };
     Some(content)
   }

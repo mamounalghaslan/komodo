@@ -16,14 +16,13 @@ use crate::{
   permission::get_check_permissions,
 };
 
-use super::{ExecuteRequest, validate_request};
+use super::ExecuteRequest;
 
 pub async fn init_execution_update(
   request: &ExecuteRequest,
   user: &User,
 ) -> anyhow::Result<Update> {
   let target = check_execution_target(request, user).await?;
-  validate_request(request, user).await?;
   create_execution_update(target, user).await
 }
 
@@ -41,7 +40,6 @@ pub async fn check_execution_target(
   macro_rules! init_execution_match {
     (
       resource: [$(($Variant:ident, $ResType:ident, $field:ident)),* $(,)?],
-      system: [$($SysVariant:ident),* $(,)?],
       admin: [$($AdminVariant:ident),* $(,)?],
     ) => {
       match &request {
@@ -60,11 +58,6 @@ pub async fn check_execution_target(
           ),
         )*
         $(
-          ExecuteRequest::$SysVariant(_data) => {
-            (Operation::$SysVariant, ResourceTarget::system())
-          }
-        )*
-        $(
           ExecuteRequest::$AdminVariant(_data) => {
             if !user.admin {
               return Err(forbidden("This method is admin only."));
@@ -79,35 +72,11 @@ pub async fn check_execution_target(
   let target = init_execution_match!(
     resource: [
       // Server
-      (StartContainer, Server, server),
-      (RestartContainer, Server, server),
-      (PauseContainer, Server, server),
-      (UnpauseContainer, Server, server),
-      (StopContainer, Server, server),
-      (DestroyContainer, Server, server),
-      (StartAllContainers, Server, server),
-      (RestartAllContainers, Server, server),
-      (PauseAllContainers, Server, server),
-      (UnpauseAllContainers, Server, server),
-      (StopAllContainers, Server, server),
-      (PruneContainers, Server, server),
-      (DeleteNetwork, Server, server),
-      (PruneNetworks, Server, server),
-      (DeleteImage, Server, server),
-      (PruneImages, Server, server),
-      (DeleteVolume, Server, server),
-      (PruneVolumes, Server, server),
-      (PruneDockerBuilders, Server, server),
-      (PruneBuildx, Server, server),
-      (PruneSystem, Server, server),
       (ScanDisk, Server, server),
       (CleanDisk, Server, server),
       // Alerter
       (TestAlerter, Alerter, alerter),
     ],
-    // Needs no permission on a resource: validate_request checks
-    // it has Alerters to send to, which the user may Execute.
-    system: [SendAlert],
     admin: [
       BackupCoreDatabase,
       RotateAllServerKeys,

@@ -46,17 +46,12 @@ async function recordingFetch(answer, run) {
 }
 
 /**
- * The api requests and the terminal executions go out the same way (one
- * helper of mogh_auth_client): the credential's headers, cookies
- * included (`credentials: "include"`, which the terminal stream once
- * left out), and no redirect followed, whatever the credential (a
- * 307 / 308 would send the body again).
+ * A request goes out with the credential's headers, cookies included
+ * (`credentials: "include"`), and no redirect followed, whatever the
+ * credential (a 307 / 308 would send the body again).
  */
-test("the terminal stream is sent like the api requests", async () => {
-  const answer = (url) =>
-    url.endsWith("/terminal/execute")
-      ? new Response("line 1\n__KOMODO_EXIT_CODE:0\n")
-      : Response.json({ version: "2.4.0" });
+test("a request carries its credential and follows no redirect", async () => {
+  const answer = () => Response.json({ version: "2.4.0" });
   for (const [client, credential, redirect] of [
     [
       KomodoClient("http://komodo.test", {
@@ -72,21 +67,12 @@ test("the terminal stream is sent like the api requests", async () => {
       "error",
     ],
   ]) {
-    const lines = [];
     const calls = await recordingFetch(answer, async () => {
       assert.equal(await client.core_version(), "2.4.0");
-      await client.execute_server_terminal(
-        { server: "srv", command: "echo 1" },
-        { onLine: (line) => lines.push(line) },
-      );
     });
-    assert.deepEqual(lines, ["line 1"]);
     assert.deepEqual(
       calls.map((call) => call.url),
-      [
-        "http://komodo.test/read/GetVersion",
-        "http://komodo.test/terminal/execute",
-      ],
+      ["http://komodo.test/read/GetVersion"],
     );
     for (const { url, init } of calls) {
       assert.equal(init.method, "POST", url);

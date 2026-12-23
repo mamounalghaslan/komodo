@@ -28,7 +28,6 @@ mod server;
 mod service_user;
 mod settings;
 mod tag;
-mod terminal;
 mod user;
 mod user_group;
 mod variable;
@@ -71,15 +70,8 @@ pub enum WriteRequest {
   DeleteServer(DeleteServer),
   UpdateServer(UpdateServer),
   RenameServer(RenameServer),
-  CreateNetwork(CreateNetwork),
   UpdateServerPublicKey(UpdateServerPublicKey),
   RotateServerKeys(RotateServerKeys),
-
-  // ==== TERMINAL ====
-  CreateTerminal(CreateTerminal),
-  DeleteTerminal(DeleteTerminal),
-  DeleteAllTerminals(DeleteAllTerminals),
-  BatchDeleteAllTerminals(BatchDeleteAllTerminals),
 
   // ==== ALERTER ====
   CreateAlerter(CreateAlerter),

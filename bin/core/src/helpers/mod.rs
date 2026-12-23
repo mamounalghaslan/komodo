@@ -29,7 +29,6 @@ pub mod prune;
 pub mod query;
 pub mod refusal;
 pub mod status;
-pub mod terminal;
 pub mod timezone;
 pub mod update;
 pub mod user;

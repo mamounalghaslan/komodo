@@ -27,12 +27,12 @@ pub struct ActionStates {
 /// Thread-safe state container for resource executions.
 ///
 /// Uses a Mutex to prevent concurrent executions and provides
-/// RAII-based locking through [UpdateGuard].
+/// RAII-based locking through [OwnedUpdateGuard].
 ///
 /// # Safety
 ///
 /// - Each resource has its own ActionState instance
-/// - State is reset to default when [UpdateGuard] is dropped
+/// - State is reset to default when the [OwnedUpdateGuard] is dropped
 /// - Lock poisoning error handling is handled gracefully with anyhow::Error
 #[derive(Default)]
 pub struct ActionState<States: Default + Send + 'static>(
@@ -61,41 +61,29 @@ impl<States: Default + Busy + Copy + Send + 'static>
     )
   }
 
-  /// Will acquire lock, optionally check busy, and if not will
-  /// run the provided update function on the states.
-  /// Returns a guard that calls the provided return_fn when dropped.
-  pub fn update_custom(
-    &self,
-    update_fn: impl Fn(&mut States),
-    return_fn: impl Fn(&mut States) + Send + 'static,
-    busy_check: bool,
-  ) -> anyhow::Result<UpdateGuard<'_, States>> {
-    let mut lock = self
-      .0
-      .lock()
-      .map_err(|e| anyhow!("Action state lock poisoned | {e:?}"))?;
-    if busy_check && lock.busy() {
-      return Err(anyhow!("Resource is busy"));
-    }
-    update_fn(&mut *lock);
-    Ok(UpdateGuard(&self.0, Box::new(return_fn)))
-  }
-
-  /// [Self::update_custom] with the busy check, for a guard which is
-  /// handed on to the task that does the work.
+  /// Refused while the resource is busy, otherwise runs `update_fn`
+  /// on the states. The guard runs `return_fn` on them when it is
+  /// dropped. It can be handed on to the task that does the work.
   pub fn update_owned(
     self: Arc<Self>,
     update_fn: impl Fn(&mut States),
     return_fn: impl Fn(&mut States) + Send + Sync + 'static,
   ) -> anyhow::Result<OwnedUpdateGuard<States>> {
-    // What gives the states back is the owned guard's.
-    let guard = self.update_custom(update_fn, |_| {}, true)?;
-    drop(guard);
+    let mut states = self
+      .0
+      .lock()
+      .map_err(|e| anyhow!("Action state lock poisoned | {e:?}"))?;
+    if states.busy() {
+      return Err(anyhow!("Resource is busy"));
+    }
+    update_fn(&mut *states);
+    drop(states);
     Ok(OwnedUpdateGuard(self, Box::new(return_fn)))
   }
 }
 
-/// An [UpdateGuard] which holds the [ActionState] itself.
+/// Gives the states back when it is dropped, however the work which
+/// held it ended.
 pub struct OwnedUpdateGuard<States: Default + Send + 'static>(
   Arc<ActionState<States>>,
   Box<dyn Fn(&mut States) + Send + Sync>,
@@ -105,48 +93,12 @@ impl<States: Default + Send + 'static> Drop
   for OwnedUpdateGuard<States>
 {
   fn drop(&mut self) {
-    reset_states(&self.0.0, &self.1);
-  }
-}
-
-fn reset_states<States>(
-  states: &Mutex<States>,
-  reset: impl Fn(&mut States),
-) {
-  match states.lock() {
-    Ok(mut states) => reset(&mut *states),
-    Err(e) => {
-      error!("CRITICAL: an action state lock is poisoned | {e:?}")
+    match self.0.0.lock() {
+      Ok(mut states) => (self.1)(&mut *states),
+      Err(e) => {
+        error!("CRITICAL: an action state lock is poisoned | {e:?}")
+      }
     }
-  }
-}
-
-/// RAII guard that automatically resets the action state when dropped.
-///
-/// # Safety
-///
-/// The inner mutex guard is guaranteed to be dropped before this guard
-/// is dropped, preventing deadlocks. This is ensured by all public methods
-/// that create UpdateGuard instances.
-///
-/// # Behavior
-///
-/// When dropped, this guard will:
-/// 1. Re-acquire the lock
-/// 2. Call the provided return function (typically resetting to default)
-/// 3. Release the lock
-///
-/// If the lock is poisoned, an error is logged but the drop continues.
-pub struct UpdateGuard<'a, States: Default + Send + 'static>(
-  &'a Mutex<States>,
-  Box<dyn Fn(&mut States) + Send>,
-);
-
-impl<States: Default + Send + 'static> Drop
-  for UpdateGuard<'_, States>
-{
-  fn drop(&mut self) {
-    reset_states(self.0, &self.1);
   }
 }
 

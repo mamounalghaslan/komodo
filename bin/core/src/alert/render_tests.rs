@@ -413,60 +413,49 @@ fn cases() -> Vec<(&'static str, Alert)> {
         },
       ),
     ),
+    // The header shows the headline here, cut short when it is long.
     (
-      "Custom | no details",
+      "ServerVersionMismatch | long name",
       alert(
         WARNING,
-        AlertData::Custom {
-          message: s("Disk cleanup skipped"),
-          details: String::new(),
-        },
-      ),
-    ),
-    (
-      "Custom | details",
-      alert(
-        CRITICAL,
-        AlertData::Custom {
-          message: s("Backup failed"),
-          details: s(
-            "pg_dump exited with code 1\nSee the Action log.",
+        AlertData::ServerVersionMismatch {
+          id: s("server-id"),
+          name: s(
+            "the server under the desk in the back office 🛠️ which \
+            nobody dares to turn off, as the one who set it up left \
+            in 2019 and took the notes along",
           ),
+          region: None,
+          server_version: s("2.4.0"),
+          core_version: s("3.0.0"),
         },
       ),
     ),
+    // "OK ✅ | ", the name and the text after it: 150 characters,
+    // Slack's header limit.
     (
-      "Custom | long message, details",
-      alert(
-        WARNING,
-        AlertData::Custom {
-          message: s(
-            "Nightly maintenance finished with warnings on 12 servers 🛠️: \
-            certificates renewed, images pruned and volumes backed up, \
-            but 3 hosts report low disk space",
-          ),
-          details: s("web-3, web-7, db-2"),
-        },
-      ),
-    ),
-    // "OK ✅ | " and the message: 150 characters, Slack's header limit.
-    (
-      "Custom | 150 characters",
+      "ServerVersionMismatch | 150 characters",
       alert(
         OK,
-        AlertData::Custom {
-          message: format!("{:.<143}", "At the header limit "),
-          details: String::new(),
+        AlertData::ServerVersionMismatch {
+          id: s("server-id"),
+          name: format!("{:.<96}", "At the header limit "),
+          region: None,
+          server_version: s("2.4.0"),
+          core_version: s("3.0.0"),
         },
       ),
     ),
     (
-      "Custom | 151 characters",
+      "ServerVersionMismatch | 151 characters",
       alert(
         OK,
-        AlertData::Custom {
-          message: format!("{:.<144}", "Over the header limit "),
-          details: String::new(),
+        AlertData::ServerVersionMismatch {
+          id: s("server-id"),
+          name: format!("{:.<97}", "Over the header limit "),
+          region: None,
+          server_version: s("2.4.0"),
+          core_version: s("3.0.0"),
         },
       ),
     ),
@@ -489,14 +478,17 @@ fn cases() -> Vec<(&'static str, Alert)> {
       ),
     ),
     (
-      "Custom | hostile message and details",
+      "ServerVersionMismatch | hostile name and version",
       alert(
-        CRITICAL,
-        AlertData::Custom {
-          message: s("<!here> deploy done @here"),
-          details: s(
+        WARNING,
+        AlertData::ServerVersionMismatch {
+          id: s("server-id"),
+          name: s("<!here> web @here"),
+          region: None,
+          server_version: s(
             "# Heading\n> quote\n[click](https://evil.example)",
           ),
+          core_version: s("3.0.0"),
         },
       ),
     ),

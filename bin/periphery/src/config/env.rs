@@ -17,7 +17,7 @@ use zeroize::Zeroizing;
 /// uppercased (`logging.level` is `PERIPHERY_LOGGING_LEVEL`). Listed
 /// rather than derived from the config type, which doesn't
 /// serialize.
-const FIELDS: [&str; 34] = [
+const FIELDS: [&str; 30] = [
   "private_key",
   "onboarding_key",
   "core_public_keys",
@@ -28,12 +28,8 @@ const FIELDS: [&str; 34] = [
   "port",
   "bind_ip",
   "root_directory",
-  "default_terminal_command",
-  "disable_terminals",
-  "disable_container_terminals",
   "stats_polling_rate",
   "container_stats_polling_rate",
-  "legacy_compose_cli",
   "health_file",
   "logging.level",
   "logging.stdio",
@@ -57,21 +53,16 @@ const FIELDS: [&str; 34] = [
 /// The older names of variables, still read: `(older, current)`.
 /// With both set, the current one is used and the older one ignored
 /// with a warning.
-pub(super) const ALIASES: [(&str, &str); 3] = [
+pub(super) const ALIASES: [(&str, &str); 2] = [
   ("PERIPHERY_CORE_PUBLIC_KEY", "PERIPHERY_CORE_PUBLIC_KEYS"),
   ("PERIPHERY_CORE_ADDRESS", "PERIPHERY_CORE_ADDRESSES"),
-  (
-    "PERIPHERY_DISABLE_CONTAINER_EXEC",
-    "PERIPHERY_DISABLE_CONTAINER_TERMINALS",
-  ),
 ];
 
 /// The config fields the config type also takes under another key
 /// (`#[serde(alias)]`), which a config file may use: `(field, key)`.
-const KEY_ALIASES: [(&str, &str); 3] = [
+const KEY_ALIASES: [(&str, &str); 2] = [
   ("core_public_keys", "core_public_key"),
   ("core_addresses", "core_address"),
-  ("disable_container_terminals", "disable_container_exec"),
 ];
 
 /// Periphery's environment variables, see the module docs.
@@ -279,12 +270,8 @@ mod tests {
     "PERIPHERY_PORT" = "8121" => |c| c.port == 8121;
     "PERIPHERY_BIND_IP" = "127.0.0.2" => |c| c.bind_ip == "127.0.0.2";
     "PERIPHERY_ROOT_DIRECTORY" = "/env/komodo" => |c| c.root_directory == Path::new("/env/komodo");
-    "PERIPHERY_DEFAULT_TERMINAL_COMMAND" = "sh" => |c| c.default_terminal_command == "sh";
-    "PERIPHERY_DISABLE_TERMINALS" = "true" => |c| c.disable_terminals;
-    "PERIPHERY_DISABLE_CONTAINER_TERMINALS" = "true" => |c| c.disable_container_terminals;
     "PERIPHERY_STATS_POLLING_RATE" = "10-sec" => |c| c.stats_polling_rate == Timelength::TenSeconds;
     "PERIPHERY_CONTAINER_STATS_POLLING_RATE" = "1-min" => |c| c.container_stats_polling_rate == Timelength::OneMinute;
-    "PERIPHERY_LEGACY_COMPOSE_CLI" = "true" => |c| c.legacy_compose_cli;
     "PERIPHERY_HEALTH_FILE" = "/tmp/env-healthy" => |c| c.health_file.as_deref() == Some(Path::new("/tmp/env-healthy"));
     "PERIPHERY_LOGGING_LEVEL" = "debug" => |c| c.logging.level == LogLevel::Debug;
     "PERIPHERY_LOGGING_STDIO" = "json" => |c| c.logging.stdio == StdioLogMode::Json;
@@ -309,7 +296,6 @@ mod tests {
   const OLD_NAME_ROWS: &[Row] = rows! {
     "PERIPHERY_CORE_PUBLIC_KEY" = "file:/a.pub" => |c| c.core_public_keys.as_ref().is_some_and(|keys| keys == &["file:/a.pub"]);
     "PERIPHERY_CORE_ADDRESS" = "wss://komodo.env.example" => |c| c.core_addresses == ["wss://komodo.env.example"];
-    "PERIPHERY_DISABLE_CONTAINER_EXEC" = "true" => |c| c.disable_container_terminals;
   };
 
   fn check_rows(rows: &[Row], dir: &TestDir) {
@@ -419,11 +405,32 @@ mod tests {
     // With both names set, the current one wins (and the old one is
     // ignored with a warning).
     let config = load(&[
-      ("PERIPHERY_DISABLE_CONTAINER_TERMINALS", "true"),
-      ("PERIPHERY_DISABLE_CONTAINER_EXEC", "false"),
+      ("PERIPHERY_CORE_ADDRESSES", "wss://current.example"),
+      ("PERIPHERY_CORE_ADDRESS", "wss://older.example"),
     ])
     .unwrap();
-    assert!(config.disable_container_terminals);
+    assert_eq!(config.core_addresses, ["wss://current.example"]);
+  }
+
+  /// The settings of the terminals and of `docker compose`, which are
+  /// gone. An agent whose setup still has them starts.
+  #[test]
+  fn the_settings_of_2_4_are_ignored() {
+    let dir = TestDir::new("removed");
+    let file = dir.write(
+      "periphery.config.toml",
+      "default_terminal_command = \"zsh\"\ndisable_terminals = true\ndisable_container_exec = true\nlegacy_compose_cli = true\nport = 8125\n",
+    );
+    let config = load(&[
+      ("PERIPHERY_CONFIG_PATHS", &file),
+      ("PERIPHERY_DEFAULT_TERMINAL_COMMAND", "zsh"),
+      ("PERIPHERY_DISABLE_TERMINALS", "true"),
+      ("PERIPHERY_DISABLE_CONTAINER_TERMINALS", "true"),
+      ("PERIPHERY_DISABLE_CONTAINER_EXEC", "true"),
+      ("PERIPHERY_LEGACY_COMPOSE_CLI", "true"),
+    ])
+    .unwrap();
+    assert_eq!(config.port, 8125);
   }
 
   /// A blank variable leaves the config file's value: a blank
@@ -663,7 +670,7 @@ mod tests {
       .flat_map(|line| variables_in(line, "PERIPHERY_"))
       .chain(variables_in(compose, "PERIPHERY_"))
       .collect::<Vec<_>>();
-    assert!(documented.len() > 35, "{documented:?}");
+    assert!(documented.len() > 30, "{documented:?}");
     for var in documented {
       assert!(is_read(var), "{var} is documented, but not read");
     }

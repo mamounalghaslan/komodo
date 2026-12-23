@@ -5,7 +5,6 @@ use typeshare::typeshare;
 use crate::entities::{
   SearchCombinator, U64,
   docker::{
-    ComposeProject,
     container::{
       Container, ContainerListItem, ContainerSortBy,
       ContainerStateStatusEnum,
@@ -305,37 +304,6 @@ pub struct SearchContainerLog {
 
 #[typeshare]
 pub type SearchContainerLogResponse = Log;
-
-//
-
-#[cfg(feature = "utoipa")]
-#[utoipa::path(
-  post,
-  path = "/ListComposeProjects",
-  description = "List all compose projects on the target server.",
-  request_body(content = ListComposeProjects),
-  responses(
-    (status = 200, description = "The list of compose projects", body = [ComposeProject]),
-  ),
-)]
-pub fn list_compose_projects() {}
-
-/// List all compose projects on the target server.
-/// Response: [ListComposeProjectsResponse].
-#[typeshare]
-#[derive(Serialize, Deserialize, Debug, Clone, Resolve)]
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
-#[empty_traits(KomodoReadRequest)]
-#[response(ListComposeProjectsResponse)]
-#[error(mogh_error::Error)]
-pub struct ListComposeProjects {
-  /// Id or name
-  #[serde(alias = "id", alias = "name")]
-  pub server: String,
-}
-
-#[typeshare]
-pub type ListComposeProjectsResponse = Vec<ComposeProject>;
 
 //
 

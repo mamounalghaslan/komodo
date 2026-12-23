@@ -47,8 +47,6 @@ pub mod signing_key;
 pub mod stats;
 /// Subtypes of [Tag][tag::Tag].
 pub mod tag;
-/// Subtypes of [Terminal][terminal::Terminal].
-pub mod terminal;
 /// Subtypes of [TrustedIssuerRecord][trusted_issuer::TrustedIssuerRecord].
 pub mod trusted_issuer;
 /// Subtypes of [Update][update::Update].
@@ -126,32 +124,6 @@ pub fn optional_str(str: &str) -> Option<&str> {
 
 pub fn to_general_name(name: &str) -> String {
   name.trim().replace('\n', "_").to_string()
-}
-
-/// Enforce common docker naming rules, such as only lowercase, and no '.':
-/// [a-z0-9][a-z0-9_-]*
-/// Any other characters are replaced with '_',
-/// and leading non-alphanumeric characters are stripped.
-/// This also guards against shell injection through the name of a
-/// network, as it is passed to shell commands.
-pub fn to_docker_compatible_name(name: &str) -> String {
-  name
-    .trim()
-    .to_lowercase()
-    .chars()
-    .map(|c| {
-      if c.is_ascii_lowercase()
-        || c.is_ascii_digit()
-        || matches!(c, '_' | '-')
-      {
-        c
-      } else {
-        '_'
-      }
-    })
-    .collect::<String>()
-    .trim_start_matches(|c: char| !c.is_ascii_alphanumeric())
-    .to_string()
 }
 
 /// Unix timestamp in milliseconds as i64
@@ -839,28 +811,6 @@ pub enum Operation {
   UpdateServerKey,
   DeleteServer,
   RenameServer,
-  StartContainer,
-  RestartContainer,
-  PauseContainer,
-  UnpauseContainer,
-  StopContainer,
-  DestroyContainer,
-  StartAllContainers,
-  RestartAllContainers,
-  PauseAllContainers,
-  UnpauseAllContainers,
-  StopAllContainers,
-  PruneContainers,
-  CreateNetwork,
-  DeleteNetwork,
-  PruneNetworks,
-  DeleteImage,
-  PruneImages,
-  DeleteVolume,
-  PruneVolumes,
-  PruneDockerBuilders,
-  PruneBuildx,
-  PruneSystem,
   ScanDisk,
   CleanDisk,
 
@@ -870,7 +820,6 @@ pub enum Operation {
   RenameAlerter,
   DeleteAlerter,
   TestAlerter,
-  SendAlert,
 
   // Maintenance
   BackupCoreDatabase,
@@ -927,35 +876,6 @@ pub enum SearchCombinator {
   #[default]
   Or,
   And,
-}
-
-#[typeshare]
-#[derive(
-  Serialize,
-  Deserialize,
-  Debug,
-  PartialEq,
-  Hash,
-  Eq,
-  Clone,
-  Copy,
-  Default,
-  Display,
-  EnumString,
-)]
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
-#[serde(rename_all = "UPPERCASE")]
-#[strum(serialize_all = "UPPERCASE")]
-pub enum TerminationSignal {
-  #[serde(alias = "1")]
-  SigHup,
-  #[serde(alias = "2")]
-  SigInt,
-  #[serde(alias = "3")]
-  SigQuit,
-  #[default]
-  #[serde(alias = "15")]
-  SigTerm,
 }
 
 /// Used to reference a specific resource across all resource types
@@ -1107,9 +1027,6 @@ impl ResourceTargetVariant {
     }
   }
 }
-
-/// Used with ExecuteTerminal to capture the exit code
-pub const KOMODO_EXIT_CODE: &str = "__KOMODO_EXIT_CODE:";
 
 /// Marks a value Core stores encrypted on the database (secrets,
 /// and the environments and file contents of resource configs).

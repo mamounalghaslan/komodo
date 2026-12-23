@@ -14,9 +14,6 @@ export type ReadResponses = {
   ListServers: Types.ListServersResponse;
   ListFullServers: Types.ListFullServersResponse;
 
-  // ==== TERMINAL ====
-  ListTerminals: Types.ListTerminalsResponse;
-
   // ==== DOCKER ====
   GetContainersSummary: Types.GetContainersSummaryResponse;
   ListAllContainers: Types.ListAllContainersResponse;
@@ -24,7 +21,6 @@ export type ReadResponses = {
   InspectContainer: Types.InspectContainerResponse;
   GetContainerLog: Types.GetContainerLogResponse;
   SearchContainerLog: Types.SearchContainerLogResponse;
-  ListComposeProjects: Types.ListComposeProjectsResponse;
   ListNetworks: Types.ListNetworksResponse;
   InspectNetwork: Types.InspectNetworkResponse;
   ListImages: Types.ListImagesResponse;
@@ -103,15 +99,8 @@ export type WriteResponses = {
   DeleteServer: Types.Server;
   UpdateServer: Types.Server;
   RenameServer: Types.Update;
-  CreateNetwork: Types.Update;
   UpdateServerPublicKey: Types.Update;
   RotateServerKeys: Types.Update;
-
-  // ==== TERMINAL ====
-  CreateTerminal: Types.Terminal;
-  DeleteTerminal: Types.NoData;
-  DeleteAllTerminals: Types.NoData;
-  BatchDeleteAllTerminals: Types.NoData;
 
   // ==== ALERTER ====
   CreateAlerter: Types.Alerter;
@@ -181,30 +170,6 @@ export type WriteResponses = {
 export type ExecuteResponses = {
   // ==== ALERTER ====
   TestAlerter: Types.Update;
-  SendAlert: Types.Update;
-
-  // ==== SERVER ====
-  StartContainer: Types.Update;
-  RestartContainer: Types.Update;
-  PauseContainer: Types.Update;
-  UnpauseContainer: Types.Update;
-  StopContainer: Types.Update;
-  DestroyContainer: Types.Update;
-  StartAllContainers: Types.Update;
-  RestartAllContainers: Types.Update;
-  PauseAllContainers: Types.Update;
-  UnpauseAllContainers: Types.Update;
-  StopAllContainers: Types.Update;
-  PruneContainers: Types.Update;
-  DeleteNetwork: Types.Update;
-  PruneNetworks: Types.Update;
-  DeleteImage: Types.Update;
-  PruneImages: Types.Update;
-  DeleteVolume: Types.Update;
-  PruneVolumes: Types.Update;
-  PruneDockerBuilders: Types.Update;
-  PruneBuildx: Types.Update;
-  PruneSystem: Types.Update;
 
   // ==== DISK ====
   ScanDisk: Types.Update;

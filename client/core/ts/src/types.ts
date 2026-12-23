@@ -632,16 +632,6 @@ export type AlertData =
 	server_version: string;
 	/** The core version */
 	core_version: string;
-}}
-	/**
-	 * Custom header / body.
-	 * Produced using `/execute/SendAlert`
-	 */
-	| { type: "Custom", data: {
-	/** The alert message. */
-	message: string;
-	/** Message details. May be empty string. */
-	details?: string;
 }};
 
 /** Representation of an alert in the system. */
@@ -792,10 +782,6 @@ export interface PeripheryInformation {
 	 * item's `public_key`.
 	 */
 	public_key: string;
-	/** Whether terminals are disabled on this Periphery server */
-	terminals_disabled: boolean;
-	/** Whether container exec is disabled on this Periphery server */
-	container_terminals_disabled: boolean;
 	/** The rate the system stats are being polled from the system */
 	stats_polling_rate: Timelength;
 	/** Whether Periphery is successfully connected to docker daemon. */
@@ -810,32 +796,6 @@ export type GetPermissionResponse = PermissionLevelAndSpecifics;
 
 /** Current pending actions on the server. */
 export interface ServerActionState {
-	/** Server currently pruning networks */
-	pruning_networks: boolean;
-	/** Server currently pruning containers */
-	pruning_containers: boolean;
-	/** Server currently pruning images */
-	pruning_images: boolean;
-	/** Server currently pruning volumes */
-	pruning_volumes: boolean;
-	/** Server currently pruning docker builders */
-	pruning_builders: boolean;
-	/** Server currently pruning builx cache */
-	pruning_buildx: boolean;
-	/** Server currently pruning system */
-	pruning_system: boolean;
-	/** Server currently starting containers. */
-	starting_containers: number;
-	/** Server currently restarting containers. */
-	restarting_containers: number;
-	/** Server currently pausing containers. */
-	pausing_containers: number;
-	/** Server currently unpausing containers. */
-	unpausing_containers: number;
-	/** Server currently stopping containers. */
-	stopping_containers: number;
-	/** Server currently destroying containers. */
-	destroying_containers: number;
 	/** Server currently scanning its disk. */
 	scanning_disk: boolean;
 	/** Server currently deleting what a disk scan found. */
@@ -892,11 +852,6 @@ export interface ServerConfig {
 	 * Use this field to filter it out from the report.
 	 */
 	ignore_mounts?: string[];
-	/**
-	 * Not used: nothing is deleted without a request.
-	 * default: true
-	 */
-	auto_prune: boolean;
 	/** Configure quick links that are displayed in the resource header */
 	links?: string[];
 	/**
@@ -1168,28 +1123,6 @@ export enum Operation {
 	UpdateServerKey = "UpdateServerKey",
 	DeleteServer = "DeleteServer",
 	RenameServer = "RenameServer",
-	StartContainer = "StartContainer",
-	RestartContainer = "RestartContainer",
-	PauseContainer = "PauseContainer",
-	UnpauseContainer = "UnpauseContainer",
-	StopContainer = "StopContainer",
-	DestroyContainer = "DestroyContainer",
-	StartAllContainers = "StartAllContainers",
-	RestartAllContainers = "RestartAllContainers",
-	PauseAllContainers = "PauseAllContainers",
-	UnpauseAllContainers = "UnpauseAllContainers",
-	StopAllContainers = "StopAllContainers",
-	PruneContainers = "PruneContainers",
-	CreateNetwork = "CreateNetwork",
-	DeleteNetwork = "DeleteNetwork",
-	PruneNetworks = "PruneNetworks",
-	DeleteImage = "DeleteImage",
-	PruneImages = "PruneImages",
-	DeleteVolume = "DeleteVolume",
-	PruneVolumes = "PruneVolumes",
-	PruneDockerBuilders = "PruneDockerBuilders",
-	PruneBuildx = "PruneBuildx",
-	PruneSystem = "PruneSystem",
 	ScanDisk = "ScanDisk",
 	CleanDisk = "CleanDisk",
 	CreateAlerter = "CreateAlerter",
@@ -1197,7 +1130,6 @@ export enum Operation {
 	RenameAlerter = "RenameAlerter",
 	DeleteAlerter = "DeleteAlerter",
 	TestAlerter = "TestAlerter",
-	SendAlert = "SendAlert",
 	BackupCoreDatabase = "BackupCoreDatabase",
 	RotateAllServerKeys = "RotateAllServerKeys",
 	RotateCoreKeys = "RotateCoreKeys",
@@ -2419,18 +2351,6 @@ export type ListApiKeysForServiceUserResponse = ApiKey[];
 
 export type ListApiKeysResponse = ApiKey[];
 
-/** A compose project, as `docker compose ls` lists it. */
-export interface ComposeProject {
-	/** The compose project name. */
-	name: string;
-	/** The status of the project, as returned by docker. */
-	status?: string;
-	/** The compose files included in the project. */
-	compose_files: string[];
-}
-
-export type ListComposeProjectsResponse = ComposeProject[];
-
 export type ListContainersResponse = ContainerListItem[];
 
 /** What one scan of the past found, for the chart of them. */
@@ -2825,10 +2745,6 @@ export interface ServerListItemInfo {
 	 * the form of `public_key`: what the Periphery proved to hold.
 	 */
 	attempted_public_key?: string;
-	/** Whether terminals are disabled for this Server. */
-	terminals_disabled: boolean;
-	/** Whether container terminals are disabled for this Server. */
-	container_terminals_disabled: boolean;
 }
 
 export type ServerListItem = ResourceListItem<ServerListItemInfo>;
@@ -2936,42 +2852,6 @@ export type ListSystemProcessesResponse = SystemProcess[];
 
 export type ListTagsResponse = Tag[];
 
-export type TerminalTarget = 
-	| { type: "Server", params: {
-	server?: string;
-}}
-	| { type: "Container", params: {
-	server: string;
-	container: string;
-}};
-
-/**
- * Represents an active terminal on a server.
- * Retrieve with [ListTerminals][crate::api::read::server::ListTerminals].
- */
-export interface Terminal {
-	/** The name of the terminal. */
-	name: string;
-	/** The target resource of the Terminal. */
-	target: TerminalTarget;
-	/**
-	 * The name of the target resource (a Server).
-	 * Resolved by Core when listing all terminals for a user.
-	 */
-	target_name?: string;
-	/** The command used to init the shell. */
-	command: string;
-	/** The size of the terminal history in memory. */
-	stored_size_kb: number;
-	/**
-	 * When the Terminal was created.
-	 * Unix timestamp milliseconds.
-	 */
-	created_at: I64;
-}
-
-export type ListTerminalsResponse = Terminal[];
-
 export type ListUserGroupsResponse = UserGroup[];
 
 export type ListUserTargetPermissionsResponse = Permission[];
@@ -3067,15 +2947,6 @@ export interface AddUserToUserGroup {
 export interface BackupCoreDatabase {
 }
 
-/**
- * Delete all terminals on many or all Servers.
- * Response: [NoData]
- */
-export interface BatchDeleteAllTerminals {
-	/** Optional structured query to filter servers. */
-	query?: ServerQuery;
-}
-
 /** Names an item of a scan. */
 export interface CleanDiskItem {
 	kind: DiskItemKind;
@@ -3105,68 +2976,6 @@ export interface CleanDisk {
 export interface CloseAlert {
 	/** The id of the Alert to close. */
 	id: string;
-}
-
-/**
- * Configures the behavior of [CreateTerminal] if the
- * specified terminal name already exists.
- */
-export enum TerminalRecreateMode {
-	/**
-	 * Never kill the old terminal if it already exists.
-	 * If the init command is different, returns error.
-	 */
-	Never = "Never",
-	/** Always kill the old terminal and create new one */
-	Always = "Always",
-	/** Only kill and recreate if the command is different. */
-	DifferentCommand = "DifferentCommand",
-}
-
-/** Specify the container terminal mode (exec or attach) */
-export enum ContainerTerminalMode {
-	Exec = "exec",
-	Attach = "attach",
-}
-
-/** Args to init the Terminal if needed. */
-export interface InitTerminal {
-	/**
-	 * The shell command (eg `bash`) to init the shell.
-	 * 
-	 * Default:
-	 * - Server: Configured on each Periphery
-	 * - Container: `sh`
-	 */
-	command?: string;
-	/** Default: `Never` */
-	recreate?: TerminalRecreateMode;
-	/**
-	 * Only relevant for container-type terminals.
-	 * Specify the container terminal mode (`exec` or `attach`).
-	 * Default: `exec`
-	 */
-	mode?: ContainerTerminalMode;
-}
-
-/** Connect to a Terminal. */
-export interface ConnectTerminalQuery {
-	/** The target to create terminal for. */
-	target: TerminalTarget;
-	/**
-	 * Terminal name to connect to.
-	 * If it may not exist yet, also pass 'init' params
-	 * to include initialization.
-	 * Default: Depends on target.
-	 */
-	terminal?: string;
-	/**
-	 * Pass to init the terminal session
-	 * for when the terminal doesn't already exist.
-	 * 
-	 * Example: ?...(query)&init[command]=bash&init[recreate]=DifferentCommand
-	 */
-	init?: InitTerminal;
 }
 
 /** Blkio stats entry.  This type is Linux-specific and omitted for Windows containers. */
@@ -3454,19 +3263,6 @@ export interface CreateLocalUser {
 }
 
 /**
- * Create a docker network on the server.
- * Response: [Update]
- * 
- * `docker network create {name}`
- */
-export interface CreateNetwork {
-	/** Server Id or name */
-	server: string;
-	/** The name of the network to create. */
-	name: string;
-}
-
-/**
  * **Admin only.** Create a Server onboarding key.
  * Response: [CreateOnboardingKeyResponse].
  * 
@@ -3592,40 +3388,6 @@ export interface CreateTag {
 	color?: TagColor;
 }
 
-/**
- * Create a Terminal.
- * Requires minimum Read + Terminal permission on the target Resource.
- * Response: [Terminal]
- */
-export interface CreateTerminal {
-	/**
-	 * A name for the Terminal session.
-	 * If not specified, a default will be given.
-	 */
-	name?: string;
-	/** The target to create terminal for */
-	target: TerminalTarget;
-	/**
-	 * The shell command (eg `bash`) to init the shell.
-	 * 
-	 * Default:
-	 * - Server: Configured on each Periphery
-	 * - ContainerExec: `sh`
-	 * - Attach: unused
-	 */
-	command?: string;
-	/**
-	 * For container terminals, choose 'exec' or 'attach'.
-	 * 
-	 * Default
-	 * - Server: ignored
-	 * - Container: `exec`
-	 */
-	mode?: ContainerTerminalMode;
-	/** Default: `Never` */
-	recreate?: TerminalRecreateMode;
-}
-
 /** **Admin only.** Create a user group. Response: [UserGroup] */
 export interface CreateUserGroup {
 	/** The name to assign to the new UserGroup */
@@ -3660,42 +3422,11 @@ export interface DeleteAlerter {
 }
 
 /**
- * Delete all Terminals on the Server.
- * Response: [NoData]
- */
-export interface DeleteAllTerminals {
-	/** Server Id or name */
-	server: string;
-}
-
-/**
  * **Admin only.** Delete an api key for a service user.
  * Response: [NoData].
  */
 export interface DeleteApiKeyForServiceUser {
 	key: string;
-}
-
-/**
- * Delete a docker image.
- * Response: [Update]
- */
-export interface DeleteImage {
-	/** Id or name. */
-	server: string;
-	/** The name of the image to delete. */
-	name: string;
-}
-
-/**
- * Delete a docker network.
- * Response: [Update]
- */
-export interface DeleteNetwork {
-	/** Id or name. */
-	server: string;
-	/** The name of the network to delete. */
-	name: string;
 }
 
 /**
@@ -3738,17 +3469,6 @@ export interface DeleteTag {
 }
 
 /**
- * Delete a terminal.
- * Response: [NoData]
- */
-export interface DeleteTerminal {
-	/** Server / Container */
-	target: TerminalTarget;
-	/** The name of the Terminal to delete. */
-	terminal: string;
-}
-
-/**
  * **Admin only**. Delete a user.
  * Admins can delete any non-admin user.
  * Only Super Admin can delete an admin.
@@ -3772,41 +3492,6 @@ export interface DeleteVariable {
 	name: string;
 }
 
-/**
- * Delete a docker volume.
- * Response: [Update]
- */
-export interface DeleteVolume {
-	/** Id or name. */
-	server: string;
-	/** The name of the volume to delete. */
-	name: string;
-}
-
-export enum TerminationSignal {
-	SigHup = "SIGHUP",
-	SigInt = "SIGINT",
-	SigQuit = "SIGQUIT",
-	SigTerm = "SIGTERM",
-}
-
-/**
- * Stops and destroys the container on the target server.
- * Reponse: [Update].
- * 
- * 1. The container is stopped and removed using `docker container rm ${container_name}`.
- */
-export interface DestroyContainer {
-	/** Name or id */
-	server: string;
-	/** The container name */
-	container: string;
-	/** Override the default termination signal. */
-	signal?: TerminationSignal;
-	/** Override the default termination max time. */
-	time?: number;
-}
-
 /** Configuration for a Discord alerter. */
 export interface DiscordAlerterEndpoint {
 	/** The Discord webhook url */
@@ -3819,7 +3504,6 @@ export interface DockerLists {
 	networks: NetworkListItem[];
 	images: ImageListItem[];
 	volumes: VolumeListItem[];
-	projects: ComposeProject[];
 }
 
 /**
@@ -3835,26 +3519,6 @@ export interface DockerLists {
 export interface EndUserSessions {
 	/** User id or username. Empty for the calling user. */
 	user?: string;
-}
-
-/** Execute a terminal command on the given server. */
-export interface ExecuteTerminalBody {
-	/** The target to create terminal for. */
-	target: TerminalTarget;
-	/**
-	 * Terminal name to connect to.
-	 * If it may not exist yet, also pass 'init' params
-	 * to include initialization.
-	 * Default: Depends on target.
-	 */
-	terminal?: string;
-	/** The command to execute. */
-	command: string;
-	/**
-	 * Pass to init the terminal session
-	 * for when the terminal doesn't already exist.
-	 */
-	init?: InitTerminal;
 }
 
 /**
@@ -4205,7 +3869,6 @@ export interface GetTag {
  * Without the Inspect permission either, the output of the logs
  * quoting file contents (a resolved compose config, a file or
  * dockerfile written) reads "Hidden: needs Inspect on the <type>.".
- * A user's own SendAlert Update is returned as stored.
  */
 export interface GetUpdate {
 	/** The update id. */
@@ -4516,15 +4179,6 @@ export interface ListApiKeys {
 export interface ListApiKeysForServiceUser {
 	/** Id or username */
 	user: string;
-}
-
-/**
- * List all compose projects on the target server.
- * Response: [ListComposeProjectsResponse].
- */
-export interface ListComposeProjects {
-	/** Id or name */
-	server: string;
 }
 
 /**
@@ -4876,58 +4530,6 @@ export interface ListTags {
 	query?: MongoDocument;
 }
 
-export enum TerminalSortBy {
-	/** Sort by name. Default. */
-	Name = "Name",
-	/** Sort by target. */
-	Target = "Target",
-	/** Sort by init command. */
-	Command = "Command",
-	/** Sort by stored size. */
-	Size = "Size",
-	/** Sort by created timestamp. */
-	Created = "Created",
-}
-
-/**
- * List Terminals.
- * Response: [ListTerminalsResponse].
- */
-export interface ListTerminals {
-	/** Filter the Terminals returned by the Target. */
-	target?: TerminalTarget;
-	/** Return results with resource names instead of ids. */
-	use_names?: boolean;
-	/**
-	 * Filter by terminal name.
-	 * Returned terminals have names which contain all terms.
-	 */
-	terms?: string[];
-	/**
-	 * Retrieve more results by incrementing the page.
-	 * `page: 0` is default.
-	 */
-	page?: U64;
-	/**
-	 * Set the limit for number of terminals per-page.
-	 * If not provided, uses the Core config
-	 * `default_pagination_limit` (default: 50).
-	 * 
-	 * Passing `limit: 0` returns all results (unlimited).
-	 * 
-	 * Note: the page logic relies on this being consistent
-	 * across queries for more pages.
-	 */
-	limit?: U64;
-	/**
-	 * Sort the results by this field.
-	 * Defaults to Name.
-	 */
-	sort_by?: TerminalSortBy;
-	/** Reverse the sort direction. */
-	sort_desc?: boolean;
-}
-
 /**
  * Paginated endpoint for updates matching optional query.
  * More recent updates will be returned first.
@@ -5088,94 +4690,6 @@ export interface NtfyAlerterEndpoint {
 	email?: string;
 }
 
-/** Pauses all containers on the target server. Response: [Update] */
-export interface PauseAllContainers {
-	/** Name or id */
-	server: string;
-}
-
-/**
- * Pauses the container on the target server. Response: [Update]
- * 
- * 1. Runs `docker pause ${container_name}`.
- */
-export interface PauseContainer {
-	/** Name or id */
-	server: string;
-	/** The container name */
-	container: string;
-}
-
-/**
- * Prunes the docker buildx cache on the target server. Response: [Update].
- * 
- * 1. Runs `docker buildx prune -a -f`.
- */
-export interface PruneBuildx {
-	/** Id or name */
-	server: string;
-}
-
-/**
- * Prunes the docker containers on the target server. Response: [Update].
- * 
- * 1. Runs `docker container prune -f`.
- */
-export interface PruneContainers {
-	/** Id or name */
-	server: string;
-}
-
-/**
- * Prunes the docker builders on the target server. Response: [Update].
- * 
- * 1. Runs `docker builder prune -a -f`.
- */
-export interface PruneDockerBuilders {
-	/** Id or name */
-	server: string;
-}
-
-/**
- * Prunes the docker images on the target server. Response: [Update].
- * 
- * 1. Runs `docker image prune -a -f`.
- */
-export interface PruneImages {
-	/** Id or name */
-	server: string;
-}
-
-/**
- * Prunes the docker networks on the target server. Response: [Update].
- * 
- * 1. Runs `docker network prune -f`.
- */
-export interface PruneNetworks {
-	/** Id or name */
-	server: string;
-}
-
-/**
- * Prunes the docker system on the target server, including volumes. Response: [Update].
- * 
- * 1. Runs `docker system prune -a -f --volumes`.
- */
-export interface PruneSystem {
-	/** Id or name */
-	server: string;
-}
-
-/**
- * Prunes the docker volumes on the target server. Response: [Update].
- * 
- * 1. Runs `docker volume prune -a -f`.
- */
-export interface PruneVolumes {
-	/** Id or name */
-	server: string;
-}
-
 /**
  * Push a resource to the front of the users 10 most recently viewed resources.
  * Response: [NoData].
@@ -5235,24 +4749,6 @@ export interface RenameUserGroup {
 	id: string;
 	/** The new name for the UserGroup */
 	name: string;
-}
-
-/** Restarts all containers on the target server. Response: [Update] */
-export interface RestartAllContainers {
-	/** Name or id */
-	server: string;
-}
-
-/**
- * Restarts the container on the target server. Response: [Update]
- * 
- * 1. Runs `docker restart ${container_name}`.
- */
-export interface RestartContainer {
-	/** Name or id */
-	server: string;
-	/** The container name */
-	container: string;
 }
 
 /**
@@ -5339,22 +4835,6 @@ export interface SearchContainerLog {
 	timestamps?: boolean;
 }
 
-/** Send a custom alert message to configured Alerters. Response: [Update]. */
-export interface SendAlert {
-	/** The alert level. */
-	level?: SeverityLevel;
-	/** The alert message. Required. */
-	message: string;
-	/** The alert details. Optional. */
-	details?: string;
-	/**
-	 * Specific alerter names or ids.
-	 * If empty / not passed, sends to all configured alerters
-	 * with the `Custom` alert type whitelisted / not blacklisted.
-	 */
-	alerters?: string[];
-}
-
 /**
  * **Admin only.** Set `everyone` property of User Group.
  * Response: [UserGroup]
@@ -5401,52 +4881,6 @@ export interface SlackAlerterEndpoint {
 	url: string;
 }
 
-/** Starts all containers on the target server. Response: [Update] */
-export interface StartAllContainers {
-	/** Name or id */
-	server: string;
-}
-
-/**
- * Starts the container on the target server. Response: [Update]
- * 
- * 1. Runs `docker start ${container_name}`.
- */
-export interface StartContainer {
-	/** Name or id */
-	server: string;
-	/** The container name */
-	container: string;
-}
-
-/** Stops all containers on the target server. Response: [Update] */
-export interface StopAllContainers {
-	/** Name or id */
-	server: string;
-}
-
-/**
- * Stops the container on the target server. Response: [Update]
- * 
- * 1. Runs `docker stop ${container_name}`.
- */
-export interface StopContainer {
-	/** Name or id */
-	server: string;
-	/** The container name */
-	container: string;
-	/** Override the default termination signal. */
-	signal?: TerminationSignal;
-	/** Override the default termination max time. */
-	time?: number;
-}
-
-/** JSON structure to send new terminal window dimensions */
-export interface TerminalResizeMessage {
-	rows: number;
-	cols: number;
-}
-
 /** Tests an Alerters ability to reach the configured endpoint. Response: [Update] */
 export interface TestAlerter {
 	/** Name or id */
@@ -5471,26 +4905,6 @@ export interface TotalGpuUsage {
 	mem_used_gb: number;
 	/** Total GPU memory in GB */
 	mem_total_gb: number;
-}
-
-/** Unpauses all containers on the target server. Response: [Update] */
-export interface UnpauseAllContainers {
-	/** Name or id */
-	server: string;
-}
-
-/**
- * Unpauses the container on the target server. Response: [Update]
- * 
- * 1. Runs `docker unpause ${container_name}`.
- * 
- * Note. This is the only way to restart a paused container.
- */
-export interface UnpauseContainer {
-	/** Name or id */
-	server: string;
-	/** The container name */
-	container: string;
 }
 
 /**
@@ -5521,8 +4935,8 @@ export interface UpdateAlerter {
  * A disabled key is refused (`401`) like an unknown one, though
  * before its secret is checked (no bcrypt) and not counted against
  * the client's auth rate limit, whatever the secret (the key id is
- * no guess), and a connection opened with it (a terminal,
- * the update stream) closes; enabling it brings it back, with the
+ * no guess), and a connection opened with it (the update
+ * stream) closes; enabling it brings it back, with the
  * same key and secret. Enabling a key again, or a whitelist letting
  * in addresses the stored one does not, needs, from a login
  * session, a login within `reauthentication_window_seconds` (`403
@@ -5739,8 +5153,8 @@ export interface UpdateServiceUserDescription {
  * 
  * A disabled key is refused (`401`) like an unknown one, though
  * not counted against the client's auth rate limit (its signature
- * verified: no guess), and a connection opened with it (a terminal,
- * the update stream) closes; enabling it brings it back. Enabling a
+ * verified: no guess), and a connection opened with it (the update
+ * stream) closes; enabling it brings it back. Enabling a
  * key again, or a whitelist letting in addresses the stored one
  * does not, needs, from a login session, a login within
  * `reauthentication_window_seconds` (`403 Reauthentication required
@@ -5852,28 +5266,6 @@ export enum DayOfWeek {
 
 export type ExecuteRequest = 
 	| { type: "TestAlerter", params: TestAlerter }
-	| { type: "SendAlert", params: SendAlert }
-	| { type: "StartContainer", params: StartContainer }
-	| { type: "RestartContainer", params: RestartContainer }
-	| { type: "PauseContainer", params: PauseContainer }
-	| { type: "UnpauseContainer", params: UnpauseContainer }
-	| { type: "StopContainer", params: StopContainer }
-	| { type: "DestroyContainer", params: DestroyContainer }
-	| { type: "StartAllContainers", params: StartAllContainers }
-	| { type: "RestartAllContainers", params: RestartAllContainers }
-	| { type: "PauseAllContainers", params: PauseAllContainers }
-	| { type: "UnpauseAllContainers", params: UnpauseAllContainers }
-	| { type: "StopAllContainers", params: StopAllContainers }
-	| { type: "PruneContainers", params: PruneContainers }
-	| { type: "DeleteNetwork", params: DeleteNetwork }
-	| { type: "PruneNetworks", params: PruneNetworks }
-	| { type: "DeleteImage", params: DeleteImage }
-	| { type: "PruneImages", params: PruneImages }
-	| { type: "DeleteVolume", params: DeleteVolume }
-	| { type: "PruneVolumes", params: PruneVolumes }
-	| { type: "PruneDockerBuilders", params: PruneDockerBuilders }
-	| { type: "PruneBuildx", params: PruneBuildx }
-	| { type: "PruneSystem", params: PruneSystem }
 	| { type: "ScanDisk", params: ScanDisk }
 	| { type: "CleanDisk", params: CleanDisk }
 	| { type: "BackupCoreDatabase", params: BackupCoreDatabase }
@@ -5982,14 +5374,12 @@ export type ReadRequest =
 	| { type: "GetServerActionState", params: GetServerActionState }
 	| { type: "ListServers", params: ListServers }
 	| { type: "ListFullServers", params: ListFullServers }
-	| { type: "ListTerminals", params: ListTerminals }
 	| { type: "GetContainersSummary", params: GetContainersSummary }
 	| { type: "ListAllContainers", params: ListAllContainers }
 	| { type: "ListContainers", params: ListContainers }
 	| { type: "InspectContainer", params: InspectContainer }
 	| { type: "GetContainerLog", params: GetContainerLog }
 	| { type: "SearchContainerLog", params: SearchContainerLog }
-	| { type: "ListComposeProjects", params: ListComposeProjects }
 	| { type: "ListNetworks", params: ListNetworks }
 	| { type: "InspectNetwork", params: InspectNetwork }
 	| { type: "ListImages", params: ListImages }
@@ -6038,8 +5428,8 @@ export type ReadRequest =
 /** The specific types of permission that a User or UserGroup can have on a resource. */
 export enum SpecificPermission {
 	/**
-	 * On **Server**
-	 * - Access the terminal apis
+	 * Gave access to the terminals of a Server, before v3. Kept so
+	 * that permissions stored with it load.
 	 */
 	Terminal = "Terminal",
 	/**
@@ -6072,13 +5462,8 @@ export type WriteRequest =
 	| { type: "DeleteServer", params: DeleteServer }
 	| { type: "UpdateServer", params: UpdateServer }
 	| { type: "RenameServer", params: RenameServer }
-	| { type: "CreateNetwork", params: CreateNetwork }
 	| { type: "UpdateServerPublicKey", params: UpdateServerPublicKey }
 	| { type: "RotateServerKeys", params: RotateServerKeys }
-	| { type: "CreateTerminal", params: CreateTerminal }
-	| { type: "DeleteTerminal", params: DeleteTerminal }
-	| { type: "DeleteAllTerminals", params: DeleteAllTerminals }
-	| { type: "BatchDeleteAllTerminals", params: BatchDeleteAllTerminals }
 	| { type: "CreateAlerter", params: CreateAlerter }
 	| { type: "CopyAlerter", params: CopyAlerter }
 	| { type: "DeleteAlerter", params: DeleteAlerter }

@@ -1,4 +1,4 @@
-use std::{fmt::Write, sync::Arc};
+use std::sync::Arc;
 
 use anyhow::{Context, anyhow};
 use futures_util::{SinkExt as _, TryStreamExt};
@@ -12,7 +12,6 @@ use typeshare::typeshare;
 
 use crate::{Credentials, KomodoClient};
 
-pub mod terminal;
 pub mod update;
 
 #[typeshare]
@@ -37,10 +36,9 @@ impl WsLoginMessage {
 }
 
 impl KomodoClient {
-  async fn connect_login_user_websocket(
+  pub(crate) async fn connect_login_user_websocket(
     &self,
     path: &str,
-    query: Option<&str>,
   ) -> anyhow::Result<WebSocketStream<MaybeTlsStream<TcpStream>>> {
     let ws_address = if let Some(rest) =
       self.address.strip_prefix("http://")
@@ -52,10 +50,7 @@ impl KomodoClient {
       self.address.clone()
     };
     // The path Core receives, which a signed upgrade is signed for.
-    let mut path_and_query = format!("/ws{path}");
-    if let Some(query) = query {
-      write!(&mut path_and_query, "?{query}")?;
-    }
+    let path_and_query = format!("/ws{path}");
     let endpoint = format!("{ws_address}{path_and_query}");
     let login = match &self.credentials {
       Credentials::ApiKey { key, secret } => WsLogin::Message(

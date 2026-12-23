@@ -200,14 +200,8 @@ function refuseUpgrade(status) {
 const signingKey = (url) =>
   KomodoClient(url, { type: "signing-key", params: { privateKey } });
 
-test("requests are signed as the user, the auth and terminal apis included", async () => {
+test("requests are signed as the user, the auth api included", async () => {
   const komodo = await server((req, res) => {
-    if (req.url === "/terminal/execute") {
-      res.writeHead(200, { "content-type": "text/plain" });
-      res.write("line 1\n");
-      res.end("__KOMODO_EXIT_CODE:0\n");
-      return;
-    }
     json(res, req.url === "/user" ? { username: "u" } : { version: "2.4.0" });
   });
   try {
@@ -217,14 +211,6 @@ test("requests are signed as the user, the auth and terminal apis included", asy
     await client.execute("ScanDisk", { server: "s" });
     assert.deepEqual(await client.getUser(), { username: "u" });
     await client.auth.manage("GetUserId", {});
-    const lines = [];
-    let code;
-    await client.execute_server_terminal(
-      { server: "srv", command: "echo 1" },
-      { onLine: (line) => lines.push(line), onFinish: (c) => (code = c) },
-    );
-    assert.deepEqual(lines, ["line 1"]);
-    assert.equal(code, "0");
 
     assert.deepEqual(
       komodo.requests.map((r) => [r.method, r.url]),
@@ -234,7 +220,6 @@ test("requests are signed as the user, the auth and terminal apis included", asy
         ["POST", "/execute/ScanDisk"],
         ["GET", "/user"],
         ["POST", "/auth/manage/GetUserId"],
-        ["POST", "/terminal/execute"],
       ],
     );
     for (const request of komodo.requests) {
@@ -408,13 +393,6 @@ test("the update websocket logs in by its signed upgrade", async () => {
     assert.throws(
       () => client.get_update_websocket({ on_update: () => {} }),
       /subscribe_to_update_websocket/,
-    );
-    assert.throws(
-      () =>
-        client.connect_terminal({
-          query: { target: { type: "Server", params: { server: "s" } } },
-        }),
-      /execute_terminal/,
     );
   } finally {
     komodo.end();

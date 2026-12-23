@@ -1,20 +1,18 @@
 use anyhow::{Context, anyhow};
-use formatting::{bold, format_serror};
+use formatting::bold;
 use komodo_client::{
   api::write::*,
   entities::{
     Operation,
     permission::PermissionLevel,
     server::{PartialServerConfig, Server, ServerConfig, ServerInfo},
-    to_docker_compatible_name,
-    update::{Update, UpdateStatus},
+    update::Update,
     user::User,
   },
 };
 use mogh_error::{AddStatusCode, AddStatusCodeError};
 use mogh_pki::{PkiKind, pq::HybridPublicKey};
 use mogh_resolver::Resolve;
-use periphery_client::api;
 use reqwest::StatusCode;
 
 use crate::{
@@ -23,10 +21,7 @@ use crate::{
     LoginKeyStore as _, ServerKeys, check_listed_post_quantum,
     replace_stale_connection,
   },
-  helpers::{
-    reachable_periphery_client,
-    update::{add_update, make_update, update_update},
-  },
+  helpers::update::{add_update, make_update},
   permission::{
     get_check_permissions, get_user_permission_on_resource,
   },
@@ -359,7 +354,7 @@ impl Resolve<WriteArgs> for CreateServer {
 /// The config of a Server copied from `source`. Its `address` only
 /// for a user who can write to the source (`can_write`): the copy of
 /// an outbound Server is another handle on the Periphery at that
-/// address, with the Terminal and the rest its creator gets. Without
+/// address, with the permissions its creator gets. Without
 /// it, the copy is an inbound Server (no address). The Periphery
 /// public key is never copied either (it isn't config): a Periphery
 /// is the identity of one Server.
@@ -475,58 +470,6 @@ impl Resolve<WriteArgs> for RenameServer {
     Ok(resource::rename::<Server>(&self.id, &self.name, user).await?)
   }
 }
-
-impl Resolve<WriteArgs> for CreateNetwork {
-  #[instrument(
-    "CreateNetwork",
-    skip_all,
-    fields(
-      operator = user.id,
-      server = self.server,
-      network = self.name
-    )
-  )]
-  async fn resolve(
-    self,
-    WriteArgs { user, .. }: &WriteArgs,
-  ) -> mogh_error::Result<Update> {
-    let server = get_check_permissions::<Server>(
-      &self.server,
-      user,
-      PermissionLevel::Write.into(),
-    )
-    .await?;
-
-    let periphery =
-      reachable_periphery_client(&server, "create network").await?;
-
-    let mut update =
-      make_update(&server, Operation::CreateNetwork, user);
-    update.status = UpdateStatus::InProgress;
-    update.id = add_update(update.clone()).await?;
-
-    match periphery
-      .request(api::docker::CreateNetwork {
-        name: to_docker_compatible_name(&self.name),
-        driver: None,
-      })
-      .await
-    {
-      Ok(log) => update.logs.push(log),
-      Err(e) => update.push_error_log(
-        "create network",
-        format_serror(&e.context("Failed to create network").into()),
-      ),
-    };
-
-    update.finalize();
-    update_update(update.clone()).await?;
-
-    Ok(update)
-  }
-}
-
-//
 
 impl Resolve<WriteArgs> for UpdateServerPublicKey {
   #[instrument(

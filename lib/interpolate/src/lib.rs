@@ -70,6 +70,36 @@ impl<'a> Interpolator<'a> {
   }
 }
 
+/// Replaces each secret value in `text` with its `<NAME>`
+/// placeholder, like [svi::replace_in_string], but longest value
+/// first. The replacers come out of sets, in any order, and a secret
+/// replaced before a longer one containing it (`admin` before
+/// `admin:<password hash>`) leaves the rest of the longer one in
+/// plaintext.
+pub fn replace_secrets<'a>(
+  text: &str,
+  replacers: impl IntoIterator<Item = &'a (String, String)>,
+) -> String {
+  svi::replace_in_string(text, longest_first(replacers))
+}
+
+/// The replacers to apply in order, longest value first. Empty
+/// values are left out: they would put the placeholder between
+/// every char.
+fn longest_first<'a>(
+  replacers: impl IntoIterator<Item = &'a (String, String)>,
+) -> Vec<&'a (String, String)> {
+  let mut replacers = replacers
+    .into_iter()
+    .filter(|(value, _)| !value.is_empty())
+    .collect::<Vec<_>>();
+  // Equal lengths are ordered too, so the result
+  // never depends on the order they came in.
+  replacers
+    .sort_by(|a, b| b.0.len().cmp(&a.0.len()).then_with(|| a.cmp(b)));
+  replacers
+}
+
 #[cfg(test)]
 mod tests {
   use super::*;
@@ -130,6 +160,47 @@ mod tests {
         String::from("hunter2"),
         String::from("PASSWORD")
       )])
+    );
+  }
+
+  fn replacers(pairs: &[(&str, &str)]) -> Vec<(String, String)> {
+    pairs
+      .iter()
+      .map(|(value, name)| (value.to_string(), name.to_string()))
+      .collect()
+  }
+
+  /// A secret contained in another is replaced after it, whatever
+  /// order the replacers come in, so none of the longer one stays.
+  #[test]
+  fn secrets_are_replaced_longest_first() {
+    let user = ("admin", "BASIC_AUTH_USER");
+    let auth = ("admin:$apr1$Qx..$hash", "BASIC_AUTH");
+    let text = "user admin, auth admin:$apr1$Qx..$hash";
+    let expected = "user <BASIC_AUTH_USER>, auth <BASIC_AUTH>";
+    assert_eq!(
+      replace_secrets(text, &replacers(&[user, auth])),
+      expected
+    );
+    assert_eq!(
+      replace_secrets(text, &replacers(&[auth, user])),
+      expected
+    );
+    // The interpolator hands them over in a set.
+    let set = replacers(&[user, auth])
+      .into_iter()
+      .collect::<std::collections::HashSet<_>>();
+    assert_eq!(replace_secrets(text, &set), expected);
+  }
+
+  #[test]
+  fn empty_secret_values_are_skipped() {
+    assert_eq!(
+      replace_secrets(
+        "abc hunter2",
+        &replacers(&[("", "EMPTY"), ("hunter2", "PASSWORD")])
+      ),
+      "abc <PASSWORD>"
     );
   }
 }

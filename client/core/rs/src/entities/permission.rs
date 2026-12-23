@@ -157,8 +157,8 @@ impl Default for &PermissionLevel {
 )]
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 pub enum SpecificPermission {
-  /// On **Server**
-  ///   - Access the terminal apis
+  /// Gave access to the terminals of a Server, before v3. Kept so
+  /// that permissions stored with it load.
   Terminal,
   /// Allowed other resources to be attached to the target, before v3.
   /// Kept so that permissions stored with it load.
@@ -235,16 +235,6 @@ impl PermissionLevel {
       level: self,
       specific: [specific].into_iter().collect(),
     }
-  }
-
-  /// Operation requires Terminal permission
-  pub fn terminal(self) -> PermissionLevelAndSpecifics {
-    self.specific(SpecificPermission::Terminal)
-  }
-
-  /// Operation requires Attach permission
-  pub fn attach(self) -> PermissionLevelAndSpecifics {
-    self.specific(SpecificPermission::Attach)
   }
 
   /// Operation requires Inspect permission
@@ -364,16 +354,6 @@ impl PermissionLevelAndSpecifics {
       level: self.level,
       specific: self.specific,
     }
-  }
-
-  /// Operation requires Terminal permission
-  pub fn terminal(self) -> PermissionLevelAndSpecifics {
-    self.specific(SpecificPermission::Terminal)
-  }
-
-  /// Operation requires Attach permission
-  pub fn attach(self) -> PermissionLevelAndSpecifics {
-    self.specific(SpecificPermission::Attach)
   }
 
   /// Operation requires Inspect permission

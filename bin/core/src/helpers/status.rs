@@ -3,8 +3,8 @@
 //! (`403`, [forbidden]), malformed requests (`400`, [bad_request]),
 //! conflicts with the current state (`409`, [conflict]) and lookups
 //! of what the request names which found nothing (`404`,
-//! [not_found]). The read / write / execute /
-//! terminal APIs answer an error carrying one of these markers
+//! [not_found]). The read / write / execute
+//! APIs answer an error carrying one of these markers
 //! anywhere in its chain with that status rather than `500`
 //! ([marked_status]). Where the status can be attached directly,
 //! use `.status_code(..)` instead.

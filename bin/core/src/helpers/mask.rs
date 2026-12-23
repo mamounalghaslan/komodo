@@ -572,7 +572,7 @@ mod tests {
     // The same placeholder the logs get.
     assert_eq!(
       masker.mask("hunter2"),
-      command::replace_secrets(
+      interpolate::replace_secrets(
         "hunter2",
         &[(String::from("hunter2"), String::from("DB_PASSWORD"))]
       )

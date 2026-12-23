@@ -212,7 +212,7 @@ fn monitored_server(alert: &Alert) -> Option<&str> {
     | ServerMem
     | ServerDisk
     | ServerVersionMismatch => {}
-    None | Test | Custom | Removed => return Option::None,
+    None | Test | Removed => return Option::None,
   };
   match &alert.target {
     ResourceTarget::Server(id) => Some(id),
@@ -492,9 +492,12 @@ mod tests {
           r#type: String::from("Build"),
           id: String::from("build-1"),
         },
-        AlertData::Custom {
-          message: String::from("custom"),
-          details: String::new(),
+        AlertData::Removed {
+          r#type: String::from("Custom"),
+          data: serde_json::json!({
+            "message": "custom",
+            "details": "",
+          }),
         },
       )),
       None

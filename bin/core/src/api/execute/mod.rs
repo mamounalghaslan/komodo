@@ -6,10 +6,7 @@ use axum_extra::{TypedHeader, headers::ContentType};
 use formatting::format_serror;
 use komodo_client::{
   api::execute::*,
-  entities::{
-    update::{Log, Update},
-    user::User,
-  },
+  entities::{update::Update, user::User},
 };
 use mogh_error::JsonString;
 use mogh_error::{Json, Variant};
@@ -34,7 +31,6 @@ use crate::{
 mod alerter;
 mod disk;
 mod maintenance;
-mod server;
 mod target;
 
 use disk::DiskWork;
@@ -43,23 +39,6 @@ pub use target::{
   check_execution_target, create_execution_update,
   init_execution_update,
 };
-
-/// The logs a Periphery response gives an Update.
-trait IntoLogs {
-  fn into_logs(self) -> Vec<Log>;
-}
-
-impl IntoLogs for Log {
-  fn into_logs(self) -> Vec<Log> {
-    vec![self]
-  }
-}
-
-impl IntoLogs for Vec<Log> {
-  fn into_logs(self) -> Vec<Log> {
-    self
-  }
-}
 
 pub struct ExecuteArgs {
   /// The task id.
@@ -84,30 +63,6 @@ pub struct ExecuteArgs {
 pub enum ExecuteRequest {
   // ==== ALERTER ====
   TestAlerter(TestAlerter),
-  SendAlert(SendAlert),
-
-  // ==== SERVER ====
-  StartContainer(StartContainer),
-  RestartContainer(RestartContainer),
-  PauseContainer(PauseContainer),
-  UnpauseContainer(UnpauseContainer),
-  StopContainer(StopContainer),
-  DestroyContainer(DestroyContainer),
-  StartAllContainers(StartAllContainers),
-  RestartAllContainers(RestartAllContainers),
-  PauseAllContainers(PauseAllContainers),
-  UnpauseAllContainers(UnpauseAllContainers),
-  StopAllContainers(StopAllContainers),
-  PruneContainers(PruneContainers),
-  DeleteNetwork(DeleteNetwork),
-  PruneNetworks(PruneNetworks),
-  DeleteImage(DeleteImage),
-  PruneImages(PruneImages),
-  DeleteVolume(DeleteVolume),
-  PruneVolumes(PruneVolumes),
-  PruneDockerBuilders(PruneDockerBuilders),
-  PruneBuildx(PruneBuildx),
-  PruneSystem(PruneSystem),
 
   // ==== DISK ====
   ScanDisk(ScanDisk),
@@ -166,10 +121,6 @@ pub fn inner_handler(
 
     // Refuse the user before looking into, or recording, anything.
     let target = check_execution_target(&request, &user).await?;
-
-    // What the request itself makes impossible is refused before its
-    // Update is stored, so the caller gets the 4xx.
-    validate_request(&request, &user).await?;
 
     // Last, as it keeps the Server from here on. Given back when it is
     // dropped, also when anything below fails.
@@ -342,23 +293,6 @@ where
   handle_resolve_result(res, &update_id).await
 }
 
-/// Refuses what the request itself makes impossible. Run before the
-/// execution's Update is stored ([inner_handler], and
-/// [init_execution_update] for the inline runs): a refusal from
-/// inside the resolver only fails the Update the caller already has,
-/// so its status never reaches the caller. The resolvers keep their
-/// own checks. Covers SendAlert without an Alerter to send to (`403` /
-/// `400`).
-pub async fn validate_request(
-  request: &ExecuteRequest,
-  user: &User,
-) -> anyhow::Result<()> {
-  if let ExecuteRequest::SendAlert(request) = request {
-    alerter::send_alert_targets(request, user).await?;
-  }
-  Ok(())
-}
-
 #[cfg(test)]
 mod tests {
   use mogh_error::StatusCode;
@@ -388,7 +322,19 @@ mod tests {
   async fn malformed_requests_are_422() {
     let e = variant_error("RunNothing", json!({})).await;
     assert_eq!(e.status, StatusCode::UNPROCESSABLE_ENTITY);
-    let e = variant_error("StartContainer", json!({})).await;
+    let e = variant_error("ScanDisk", json!({})).await;
     assert_eq!(e.status, StatusCode::UNPROCESSABLE_ENTITY);
+    // Gone since 2.4.
+    for (variant, params) in [
+      (
+        "StopContainer",
+        json!({ "server": "web", "container": "db" }),
+      ),
+      ("PruneSystem", json!({ "server": "web" })),
+      ("SendAlert", json!({ "message": "hello" })),
+    ] {
+      let e = variant_error(variant, params).await;
+      assert_eq!(e.status, StatusCode::UNPROCESSABLE_ENTITY);
+    }
   }
 }

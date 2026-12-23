@@ -167,16 +167,6 @@ pub enum AlertData {
     core_version: String,
   },
 
-  /// Custom header / body.
-  /// Produced using `/execute/SendAlert`
-  Custom {
-    /// The alert message.
-    message: String,
-    /// Message details. May be empty string.
-    #[serde(default)]
-    details: String,
-  },
-
   /// An alert of a kind this version doesn't have, kept as it was
   /// recorded. Must stay the last variant.
   #[typeshare(skip)]

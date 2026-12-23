@@ -16,15 +16,7 @@ import {
   WriteResponses,
 } from "./responses.js";
 import {
-  clientError,
-  KOMODO_EXIT_CODE,
-  terminal_methods,
-  TerminalCallbacks,
-} from "./terminal.js";
-import {
-  ConnectTerminalQuery,
   ExecuteRequest,
-  ExecuteTerminalBody,
   ReadRequest,
   Update,
   UpdateListItem,
@@ -48,11 +40,21 @@ export type {
   ExecuteResponses,
   ReadResponses,
   WriteResponses,
-  TerminalCallbacks,
   RequestError,
 };
 
-export { KOMODO_EXIT_CODE };
+// The client rejects with mogh_auth_client's `RequestError`: its
+// `status` is the http status, `1` when Core wasn't reached (network /
+// CORS failure, no answer in time, or a redirect, which a request with
+// a credential doesn't follow), and `0` when the client gave up
+// on its own (eg. polling an Update past the given deadline). `server`
+// is set when the error body is Core's own (not a proxy's page, nor an
+// auth gateway's `401` / `403` in front of Core).
+
+/** What the client rejects with when it gives up on its own (`status: 0`). */
+function clientError(error: string, trace: string[] = []): RequestError {
+  return { status: 0, result: { error, trace } };
+}
 
 /**
  * How long polling an Update waits for it to complete by default.
@@ -148,7 +150,7 @@ const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
  *   whose public key was given to it. A `file:` spec isn't read: pass
  *   the file's contents. Every request is signed with it right before
  *   it is sent, for the host of the address (Core's `host` or one of
- *   its `extra_hosts`), `auth.manage` and the terminal executions
+ *   its `extra_hosts`), `auth.manage`
  *   included, and the key itself is never sent. A request Core
  *   refused for its timestamp (a slow connect, clocks apart) is sent
  *   once more, signed anew. Signing uses WebCrypto (node 22 or later,
@@ -165,7 +167,7 @@ const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
  *   `subscribe_to_update_websocket` logs the socket in by
  *   its signed upgrade, which needs a `WebSocket` sending the headers
  *   it is given (node's does, a browser's can't: the subscription
- *   rejects there); `get_update_websocket` and `connect_terminal` take
+ *   rejects there); `get_update_websocket` takes
  *   the other credentials. A key which doesn't parse rejects every
  *   request and the subscription (`status: 1`, the reason as the
  *   `trace`, never the key), and an address without a host or with
@@ -245,7 +247,7 @@ export function KomodoClient(url: string, options: InitOptions) {
 
   /**
    * Rejects with a [RequestError]. Sent by mogh_auth_client's
-   * `fetchJsonWithCredential`, as the terminal executions are: signed
+   * `fetchJsonWithCredential`: signed
    * with a signing key (`state.sign`: with both keys where the runtime
    * has ML-DSA-65, with the Ed25519 key alone otherwise, see
    * [InitOptions]; a refusal of the Ed25519 key alone says why in the
@@ -692,15 +694,6 @@ export function KomodoClient(url: string, options: InitOptions) {
     }
   };
 
-  const {
-    connect_terminal,
-    execute_terminal,
-    execute_terminal_stream,
-    execute_server_terminal,
-    execute_container_terminal,
-    execute_container_exec,
-  } = terminal_methods(url, state);
-
   return {
     /**
      * Call the `/auth` api.
@@ -820,140 +813,5 @@ export function KomodoClient(url: string, options: InitOptions) {
      * browser's, for a signing key) or a url it refuses.
      */
     subscribe_to_update_websocket,
-    /**
-     * Subscribes to terminal io over websocket message,
-     * for use with xtermjs.
-     */
-    connect_terminal,
-    /**
-     * Executes a command on a given target / terminal,
-     * and gives callbacks to handle the output as it comes in.
-     *
-     * ```ts
-     * await komodo.execute_terminal(
-     *   {
-     *     target: {
-     *       type: "Server",
-     *       params: {
-     *         server: "my-server"
-     *       }
-     *     },
-     *     terminal: "name",
-     *     command: 'for i in {1..3}; do echo "$i"; sleep 1; done',
-     *     init: {
-     *       command: "bash",
-     *       recreate: Types.TerminalRecreateMode.Always
-     *     }
-     *   },
-     *   {
-     *     onLine: (line) => console.log(line),
-     *     onFinish: (code) => console.log("Finished:", code),
-     *   }
-     * );
-     * ```
-     */
-    execute_terminal,
-    /**
-     * Executes a command on a given target / terminal,
-     * and returns a stream to process the output as it comes in.
-     *
-     * Note. The final line of the stream will usually be
-     * `__KOMODO_EXIT_CODE:0` (see `KOMODO_EXIT_CODE`). The number
-     * is the exit code of the command.
-     *
-     * If this line is NOT present, it means the stream
-     * was terminated early, ie like running `exit`.
-     *
-     * ```ts
-     * const stream = await komodo.execute_terminal_stream({
-     *   target: {
-     *     type: "Server",
-     *     params: {
-     *       server: "my-server"
-     *     }
-     *   },
-     *   terminal: "name",
-     *   command: 'for i in {1..3}; do echo "$i"; sleep 1; done',
-     *   init: {
-     *     command: "bash",
-     *     recreate: Types.TerminalRecreateMode.Always
-     *   }
-     * });
-     *
-     * for await (const line of stream) {
-     *   console.log(line);
-     * }
-     * ```
-     */
-    execute_terminal_stream,
-    /**
-     * Executes a command on a given Server / terminal,
-     * and gives callbacks to handle the output as it comes in.
-     *
-     * ```ts
-     * await komodo.execute_server_terminal(
-     *   {
-     *     server: "my-server",
-     *     terminal: "name",
-     *     command: 'for i in {1..3}; do echo "$i"; sleep 1; done',
-     *     init: {
-     *       command: "bash",
-     *       recreate: Types.TerminalRecreateMode.Always
-     *     }
-     *   },
-     *   {
-     *     onLine: (line) => console.log(line),
-     *     onFinish: (code) => console.log("Finished:", code),
-     *   }
-     * );
-     * ```
-     */
-    execute_server_terminal,
-    /**
-     * Executes a command on a given Server / Container / terminal,
-     * and gives callbacks to handle the output as it comes in.
-     *
-     * ```ts
-     * await komodo.execute_container_terminal(
-     *   {
-     *     server: "my-server",
-     *     container: "my-container",
-     *     terminal: "name",
-     *     command: 'for i in {1..3}; do echo "$i"; sleep 1; done',
-     *     init: {
-     *       command: "bash",
-     *       recreate: Types.TerminalRecreateMode.Always
-     *     }
-     *   },
-     *   {
-     *     onLine: (line) => console.log(line),
-     *     onFinish: (code) => console.log("Finished:", code),
-     *   }
-     * );
-     * ```
-     */
-    execute_container_terminal,
-    /**
-     * Executes a command on a given Server / Container / terminal,
-     * and gives callbacks to handle the output as it comes in.
-     *
-     * ```ts
-     * await komodo.execute_container_exec(
-     *   {
-     *     server: "my-server",
-     *     container: "my-container",
-     *     command: 'for i in {1..3}; do echo "$i"; sleep 1; done',
-     *     shell: "bash",
-     *     terminal: "name",
-     *     recreate: Types.TerminalRecreateMode.Always,
-     *   },
-     *   {
-     *     onLine: (line) => console.log(line),
-     *     onFinish: (code) => console.log("Finished:", code),
-     *   }
-     * );
-     * ```
-     */
-    execute_container_exec,
   };
 }

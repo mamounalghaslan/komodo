@@ -37,8 +37,7 @@ use crate::{
     },
   },
   permission::{
-    check_user_target_access, is_own_send_alert,
-    user_resource_target_query,
+    check_user_target_access, user_resource_target_query,
   },
   state::db_client,
 };
@@ -239,14 +238,7 @@ impl Resolve<ReadArgs> for GetUpdate {
       .not_found_context("no update exists with given id")?;
     // Transparent mode is applied by the target check,
     // which keeps System targets admin only.
-    if user.admin
-      || is_own_send_alert(
-        stored.target(),
-        stored.operation(),
-        stored.operator(),
-        user,
-      )
-    {
+    if user.admin {
       return Ok(stored.open().await);
     }
     check_user_target_access(

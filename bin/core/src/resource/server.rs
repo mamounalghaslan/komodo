@@ -55,7 +55,6 @@ impl super::KomodoResource for Server {
 
   fn creator_specific_permissions() -> IndexSet<SpecificPermission> {
     [
-      SpecificPermission::Terminal,
       SpecificPermission::Inspect,
       SpecificPermission::Attach,
       SpecificPermission::Logs,
@@ -93,19 +92,11 @@ impl super::KomodoResource for Server {
         )
       })
       .unwrap_or_default();
-    let (
-      version,
-      public_ip,
-      terminals_disabled,
-      container_terminals_disabled,
-    ) = match periphery_info {
-      Some(info) => (
-        Some(info.version.clone()),
-        info.public_ip.clone(),
-        info.terminals_disabled,
-        info.container_terminals_disabled,
-      ),
-      None => (None, None, true, true),
+    let (version, public_ip) = match periphery_info {
+      Some(info) => {
+        (Some(info.version.clone()), info.public_ip.clone())
+      }
+      None => (None, None),
     };
     let public_key = shown_public_key(
       periphery_connections()
@@ -139,8 +130,6 @@ impl super::KomodoResource for Server {
           server.info.attempted_public_key,
         ),
         public_ip,
-        terminals_disabled,
-        container_terminals_disabled,
       },
     }
   }
@@ -1146,8 +1135,8 @@ mod tests {
 
   use super::*;
 
-  /// The alert settings of 2.4 are gone from the type, not from the
-  /// stored documents.
+  /// The alert settings of 2.4 and `auto_prune` are gone from the
+  /// type, not from the stored documents.
   #[test]
   fn a_2_4_server_document_still_loads() {
     use database::bson::from_document;

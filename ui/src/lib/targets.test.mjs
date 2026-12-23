@@ -27,7 +27,7 @@ function operationValues() {
 
 test("every Operation of the generated types has its target type", () => {
   const generated = operationValues();
-  assert.ok(generated.length > 50);
+  assert.ok(generated.length > 25);
   assert.deepEqual(Object.keys(OPERATION_TARGETS).sort(), generated.sort());
 });
 

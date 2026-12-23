@@ -22,7 +22,6 @@ mod helpers;
 mod keys;
 mod state;
 mod stats;
-mod terminal;
 #[cfg(test)]
 mod test_dir;
 
@@ -145,8 +144,7 @@ async fn run() -> anyhow::Result<()> {
   let res = tokio::select! {
     res = tokio::spawn(app()) => res.map_err(Into::into).and_then(|res| res),
     _ = term_signal.recv() => {
-      info!("Exiting all active Terminals for shutdown");
-      terminal::delete_all_terminals().await;
+      info!("Shutting down");
       Ok(())
     },
   };

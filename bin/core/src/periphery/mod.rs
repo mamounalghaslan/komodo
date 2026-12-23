@@ -13,8 +13,6 @@ use crate::{
   connection::PeripheryConnectionArgs, state::periphery_connections,
 };
 
-pub mod terminal;
-
 /// Sends requests over the current connection of a Server. It holds
 /// only the id: each request looks the connection up and registers
 /// its response channel on that same connection, which may have been
@@ -170,8 +168,8 @@ impl PeripheryClient {
   }
 }
 
-/// A channel registered in a connection's channel map ([ResponseChannels],
-/// [TerminalChannels](crate::connection::TerminalChannels)), which
+/// A channel registered in a connection's
+/// [ResponseChannels](crate::connection::ResponseChannels), which
 /// takes it out again when dropped: also when the future waiting on
 /// it is dropped mid-request (a timeout around the request, an api
 /// handler whose client went away), which would otherwise leave it in
@@ -285,17 +283,6 @@ mod tests {
       periphery_client::transport::EncodedTransportMessage,
     >,
   ) -> Uuid {
-    answer_request_with(connection, receiver, b"{}").await
-  }
-
-  /// [answer_request], with the JSON `body`.
-  async fn answer_request_with(
-    connection: &PeripheryConnection,
-    receiver: &mut transport::channel::BufferedReceiver<
-      periphery_client::transport::EncodedTransportMessage,
-    >,
-    body: &[u8],
-  ) -> Uuid {
     use encoding::{
       CastBytes as _, Encode as _, EncodedChannel,
       EncodedJsonMessage, Response, WithChannel,
@@ -322,7 +309,7 @@ mod tests {
         .unwrap();
     let response = ResponseMessage::new(
       channel,
-      Response::Ok(EncodedJsonMessage::from_vec(body.to_vec()))
+      Response::Ok(EncodedJsonMessage::from_vec(b"{}".to_vec()))
         .encode(),
     )
     .encode()
@@ -646,74 +633,6 @@ mod tests {
       "{e:#}"
     );
     assert_eq!(started.elapsed(), Duration::ZERO);
-  }
-
-  /// O-K-21: a terminal goes over the connection its request went out
-  /// on: that of a Periphery which connected again while the request
-  /// waited for it, not the one the Server had when the request came,
-  /// which never connects again.
-  #[tokio::test(start_paused = true)]
-  async fn a_terminal_goes_over_the_connection_of_its_request() {
-    use komodo_client::entities::terminal::{
-      TerminalStdinMessageVariant, TerminalTarget,
-    };
-    use periphery_client::transport::TransportMessage;
-
-    let _own = own_periphery_connections::take();
-    let connections = periphery_connections();
-    let id = format!("server-{}", Uuid::new_v4());
-    let server = inbound_server(&id, "key");
-    let (_ended, _ended_receiver) = connections
-      .insert(
-        id.clone(),
-        PeripheryConnectionArgs::from_server(&server),
-      )
-      .await;
-    let periphery = periphery_logs_in_again(
-      &server,
-      None,
-      Duration::from_millis(300),
-    );
-    let client = PeripheryClient { id: id.clone() };
-    let terminal = tokio::spawn(async move {
-      client
-        .connect_terminal(
-          String::from("terminal"),
-          TerminalTarget::Server { server: None },
-        )
-        .await
-    });
-
-    let (connection, mut receiver) = periphery.await.unwrap();
-    let channel = Uuid::new_v4();
-    answer_request_with(
-      &connection,
-      &mut receiver,
-      format!("\"{channel}\"").as_bytes(),
-    )
-    .await;
-    let terminal = terminal.await.unwrap().unwrap();
-    assert_eq!(terminal.channel, channel);
-    // Its first message, on the connection of the login.
-    let message =
-      tokio::time::timeout(Duration::from_secs(5), receiver.recv())
-        .await
-        .expect("the terminal began on another connection")
-        .unwrap();
-    let TransportMessage::Terminal(message) =
-      message.decode().unwrap()
-    else {
-      panic!("expected a terminal message");
-    };
-    let begin = message.decode().unwrap();
-    assert_eq!(begin.channel, channel);
-    assert_eq!(
-      begin.data.unwrap(),
-      vec![TerminalStdinMessageVariant::Begin.as_byte()]
-    );
-    assert!(connection.terminals.get(&channel).await.is_some());
-
-    connections.remove(&id).await;
   }
 
   #[tokio::test]
