@@ -4,8 +4,8 @@
 //! index dropped, would otherwise turn a lookup into a scan of the
 //! collection without any test noticing.
 //!
-//! [live_database] and [planned_index] check the same against a real
-//! MongoDB's query planner, in the `#[ignore]`d tests:
+//! And the databases of their own the `#[ignore]`d tests run on
+//! ([live_database]):
 //! `KOMODO_TEST_MONGO_URI=mongodb://127.0.0.1:27017 cargo test -p
 //! komodo_core -- --ignored`, against a throwaway server (eg.
 //! `docker run --rm --ulimit nofile=64000:64000 -p
@@ -18,10 +18,6 @@
 use database::{
   mongo_indexed::{Document, Indexed, doc},
   mungos::mongodb::{Client, Database},
-};
-use komodo_client::entities::{
-  Operation, ResourceTarget, Version,
-  update::{Update, UpdateStatus},
 };
 
 /// The keys of every index `T` declares. Field indexes are ascending.
@@ -154,112 +150,18 @@ pub async fn insert_unwritable(db: &Database, collection: &str) {
     .expect("Failed to insert the document");
 }
 
-/// A [live_database] with Komodo's collections and indexes, and
-/// thousands of Updates of Builds and Repos: enough for the query
-/// planner to choose between the indexes as on a real install.
-pub async fn live_updates(name: &str) -> Database {
-  let db = live_database(name).await;
-  let client = database::Client::from_database(db.clone())
-    .await
-    .expect("Failed to create the collections");
-  let operations = [
-    Operation::RunBuild,
-    Operation::CancelBuild,
-    Operation::UpdateBuild,
-    Operation::CloneRepo,
-    Operation::PullRepo,
-    Operation::BuildRepo,
-  ];
-  let updates = (0..6000).map(|i: i64| Update {
-    target: if i % 2 == 0 {
-      ResourceTarget::Build(format!("b{}", i % 40))
-    } else {
-      ResourceTarget::Repo(format!("r{}", i % 40))
-    },
-    operation: operations[(i % 6) as usize].clone(),
-    start_ts: i,
-    status: UpdateStatus::Complete,
-    success: i % 7 != 0,
-    version: Version {
-      major: 1,
-      minor: (i % 5) as i32,
-      patch: 0,
-    },
-    ..Default::default()
-  });
-  client
-    .updates
-    .insert_many(updates)
-    .await
-    .expect("Failed to insert the Updates");
-  db
-}
-
-/// The index the server's query planner reads `filter` sorted by
-/// `sort` along, on the `collection`. None when its plan scans the
-/// collection, or sorts in memory.
-pub async fn planned_index(
-  db: &Database,
-  collection: &str,
-  filter: Document,
-  sort: Document,
-) -> Option<String> {
-  let explain = db
-    .run_command(doc! {
-      "explain": { "find": collection, "filter": filter, "sort": sort },
-      "verbosity": "queryPlanner",
-    })
-    .await
-    .expect("Failed to explain the query");
-  let winning = explain
-    .get_document("queryPlanner")
-    .and_then(|planner| planner.get_document("winningPlan"))
-    .expect("No winning plan in the explain");
-  // The slot based engine nests the stages under `queryPlan`.
-  let plan = winning.get_document("queryPlan").unwrap_or(winning);
-  let mut stages = Vec::new();
-  collect_stages(plan, &mut stages);
-  if stages.iter().any(|(stage, _)| stage == "SORT") {
-    return None;
-  }
-  stages.into_iter().find_map(|(stage, index)| {
-    (stage == "IXSCAN").then_some(index)?
-  })
-}
-
-/// The run index of the Updates.
-pub const RUN_INDEX: &str =
-  "target.type_1_target.id_1_operation_1_start_ts_-1";
-
-fn collect_stages(
-  plan: &Document,
-  stages: &mut Vec<(String, Option<String>)>,
-) {
-  stages.push((
-    plan.get_str("stage").unwrap_or_default().to_string(),
-    plan.get_str("indexName").ok().map(str::to_string),
-  ));
-  if let Ok(input) = plan.get_document("inputStage") {
-    collect_stages(input, stages);
-  }
-  if let Ok(inputs) = plan.get_array("inputStages") {
-    for input in inputs.iter().filter_map(|input| input.as_document())
-    {
-      collect_stages(input, stages);
-    }
-  }
-}
-
 #[cfg(test)]
 mod tests {
+  use komodo_client::entities::update::Update;
+
   use super::*;
 
   #[test]
   fn index_use_is_told_from_a_scan() {
     let run = doc! {
-      "target.type": "Build",
+      "target.type": "Server",
       "target.id": "b",
-      "operation": "RunBuild",
+      "operation": "ScanDisk",
       "success": true,
     };
     let latest = doc! { "start_ts": -1 };
@@ -268,13 +170,13 @@ mod tests {
     assert!(serves::<Update>(&run, &doc! { "start_ts": 1 }));
     // The embedded document as a whole matches no index key.
     let embedded = doc! {
-      "target": { "type": "Build", "id": "b" },
-      "operation": "RunBuild",
+      "target": { "type": "Server", "id": "b" },
+      "operation": "ScanDisk",
     };
     assert!(!serves::<Update>(&embedded, &doc! { "_id": -1 }));
     // A range is no equality.
     assert!(!serves::<Update>(
-      &doc! { "target.type": { "$ne": "Build" } },
+      &doc! { "target.type": { "$ne": "Server" } },
       &latest
     ));
     // A prefix of a compound index, without a sort.
@@ -285,9 +187,9 @@ mod tests {
     // `$in` merges.
     assert!(serves::<Update>(
       &doc! {
-        "target.type": "Repo",
+        "target.type": "Server",
         "target.id": "r",
-        "operation": { "$in": ["CloneRepo", "PullRepo"] },
+        "operation": { "$in": ["ScanDisk", "CleanDisk"] },
       },
       &latest
     ));

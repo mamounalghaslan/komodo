@@ -1,10 +1,7 @@
 use std::{
   ffi::OsString,
   path::{Path, PathBuf},
-  sync::{
-    Mutex, OnceLock,
-    atomic::{AtomicBool, Ordering},
-  },
+  sync::{Mutex, OnceLock},
 };
 
 use anyhow::Context;
@@ -244,32 +241,6 @@ pub fn monitoring_interval() -> async_timing_util::Timelength {
   })
 }
 
-/// The example `webhook_secret` values of the bundled config files.
-/// Anyone can sign webhooks with them.
-const EXAMPLE_WEBHOOK_SECRETS: [&str; 2] =
-  ["a_random_secret", "a_random_webhook_secret"];
-
-/// Whether [core_config] dropped an example `webhook_secret`, which
-/// is logged once logging is set up.
-pub fn example_webhook_secret_dropped() -> bool {
-  EXAMPLE_WEBHOOK_SECRET_DROPPED.load(Ordering::Relaxed)
-}
-
-static EXAMPLE_WEBHOOK_SECRET_DROPPED: AtomicBool =
-  AtomicBool::new(false);
-
-/// The `webhook_secret` to use: none in place of an example one.
-/// Webhooks of resources without their own secret are refused then,
-/// rather than accepted from anyone who read the example.
-fn webhook_secret(configured: String) -> String {
-  if EXAMPLE_WEBHOOK_SECRETS.contains(&configured.as_str()) {
-    EXAMPLE_WEBHOOK_SECRET_DROPPED.store(true, Ordering::Relaxed);
-    String::new()
-  } else {
-    configured
-  }
-}
-
 const INCLUDE_FILE_NAME: &str = ".kcoreinclude";
 
 /// Loads the config files (the files listed, and in the directories
@@ -411,8 +382,6 @@ fn load_core_config(
     &env,
     &vars,
   );
-  config.webhook_secret =
-    webhook_secret(std::mem::take(&mut config.webhook_secret));
   // A PEM key ends in a newline; an empty one is no key.
   config.init_admin_signing_key = config
     .init_admin_signing_key
@@ -761,18 +730,21 @@ mod tests {
     }
   }
 
-  /// The settings of the Procedures, Actions and Syncs, which v3
-  /// removed: a config file which still has them is reported as
+  /// The settings of the features which v3 removed: a config file which still has them is reported as
   /// above, their variables are ignored, and Core starts with both.
   #[test]
   fn the_settings_of_removed_features_do_not_stop_core() {
-    const REMOVED: [(&str, &str); 6] = [
+    const REMOVED: [(&str, &str); 10] = [
       ("disable_init_resources", "true"),
       ("enable_fancy_toml", "true"),
       ("sync_directory", "\"/syncs\""),
       ("action_directory", "\"/action-cache\""),
       ("action_listen_address", "\"127.0.0.1:0\""),
       ("unhealthy_alert_dwell", "\"1-min\""),
+      ("resource_poll_interval", "\"1-hr\""),
+      ("repo_directory", "\"/repo-cache\""),
+      ("webhook_secret", "\"a_random_secret\""),
+      ("webhook_base_url", "\"https://hooks.example.com\""),
     ];
     let dir = TestDir::new("removed_settings");
     let mut contents = String::from("title = \"Old install\"\n");
@@ -787,6 +759,13 @@ mod tests {
         value.trim_matches('"').into(),
       ));
     }
+    // The credentials were tables, the first with variables of its own.
+    contents.push_str(
+      "[aws]\naccess_key_id = \"hunter2\"\n\
+      [[git_provider]]\ndomain = \"github.com\"\n\
+      [[image_registry]]\ndomain = \"docker.io\"\n",
+    );
+    vars.push(("KOMODO_AWS_ACCESS_KEY_ID".into(), "hunter2".into()));
     dir.write("config.toml", &contents);
     let (config, unknown_keys, _) =
       load_core_config(vars).unwrap_or_else(|e| panic!("{e:#}"));
@@ -796,7 +775,11 @@ mod tests {
       .map(|key| key.path.as_str())
       .collect::<Vec<_>>();
     unknown.sort();
-    let mut removed = REMOVED.map(|(key, _)| key);
+    let mut removed = REMOVED
+      .iter()
+      .map(|(key, _)| *key)
+      .chain(["aws", "git_provider", "image_registry"])
+      .collect::<Vec<_>>();
     removed.sort();
     assert_eq!(unknown, removed);
   }
@@ -843,20 +826,5 @@ mod tests {
     )])
     .unwrap();
     assert_eq!(template.x_xss_protection, "0");
-  }
-
-  #[test]
-  fn example_webhook_secrets_are_not_used() {
-    assert_eq!(webhook_secret(String::from("a_random_secret")), "");
-    assert_eq!(
-      webhook_secret(String::from("a_random_webhook_secret")),
-      ""
-    );
-    assert!(example_webhook_secret_dropped());
-    assert_eq!(webhook_secret(String::new()), "");
-    assert_eq!(
-      webhook_secret(String::from("4f6c0e1e2b9d")),
-      "4f6c0e1e2b9d"
-    );
   }
 }

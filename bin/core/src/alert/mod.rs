@@ -768,7 +768,7 @@ mod tests {
     let mut alerter = Alerter::default();
     alerter.config.enabled = false;
     alerter.config.alert_types =
-      vec![AlertDataVariant::BuildFailed.into()];
+      vec![AlertDataVariant::ServerDisk.into()];
     alerter.config.resources =
       vec![ResourceTarget::Server(String::from("s1"))];
     let ts = komodo_timestamp();

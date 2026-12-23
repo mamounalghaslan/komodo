@@ -26,14 +26,14 @@ use serde::Deserialize;
 
 use crate::{
   helpers::{
-    contents::{FileContentsAccess, target_file_contents_access},
     mask::SecretMasker,
     query::{
       check_update_query, user_query_error, user_query_max_time,
     },
     status::{NotFoundContext as _, request_object_id},
     update::{
-      UpdateListFields, find_sealed_update, mask_update_for_access,
+      FileContentsAccess, UpdateListFields, find_sealed_update,
+      mask_update_for_access, target_file_contents_access,
     },
   },
   permission::{
@@ -47,8 +47,8 @@ use super::ReadArgs;
 
 const UPDATES_PER_PAGE: i64 = 100;
 
-/// The resource types which were removed (or are being removed) and
-/// had a collection, as `(target.type, collection)`. An upgrade never
+/// The resource types which were removed and had a
+/// collection, as `(target.type, collection)`. An upgrade never
 /// writes or drops these collections, so history can still show what
 /// its targets were called. Read as plain documents, as the types of
 /// these resources are gone. No other name is ever looked up.

@@ -80,7 +80,6 @@ mod tests {
     alerter::{
       Alerter, AlerterConfig, AlerterEndpoint, SlackAlerterEndpoint,
     },
-    build::{Build, BuildConfig},
     resource::Resource,
     server::{Server, ServerConfig},
   };
@@ -121,23 +120,6 @@ mod tests {
     assert!(toml.contains("Slack"), "{toml}");
     assert!(toml.contains(database::encryption::REDACTED), "{toml}");
     assert!(!toml.contains("hunter2"), "{toml}");
-  }
-
-  /// The secret args of a Build keep their names, not their values.
-  #[tokio::test]
-  async fn secret_args_are_redacted() {
-    let build = Build {
-      name: String::from("api"),
-      config: BuildConfig {
-        secret_args: String::from("NPM_TOKEN=hunter2\nOTHER=hunter3"),
-        ..Default::default()
-      },
-      ..Default::default()
-    };
-    let toml = config_toml::<Build>(&build).await.unwrap();
-    assert!(toml.contains("secret_args"), "{toml}");
-    assert!(toml.contains(database::encryption::REDACTED), "{toml}");
-    assert!(!toml.contains("hunter"), "{toml}");
   }
 
   #[test]

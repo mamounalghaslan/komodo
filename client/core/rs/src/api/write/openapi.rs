@@ -20,27 +20,6 @@ use crate::api::write;
     write::create_network,
     write::update_server_public_key,
     write::rotate_server_keys,
-    // build
-    write::create_build,
-    write::copy_build,
-    write::delete_build,
-    write::update_build,
-    write::rename_build,
-    write::write_build_file_contents,
-    write::refresh_build_cache,
-    // repo
-    write::create_repo,
-    write::copy_repo,
-    write::delete_repo,
-    write::update_repo,
-    write::rename_repo,
-    write::refresh_repo_cache,
-    // builder
-    write::create_builder,
-    write::copy_builder,
-    write::delete_builder,
-    write::update_builder,
-    write::rename_builder,
     // alerter
     write::create_alerter,
     write::copy_alerter,
@@ -97,13 +76,6 @@ use crate::api::write;
     write::create_signing_key_for_service_user,
     write::delete_signing_key_for_service_user,
     write::update_signing_key,
-    // provider
-    write::create_git_provider_account,
-    write::update_git_provider_account,
-    write::delete_git_provider_account,
-    write::create_image_registry_account,
-    write::update_image_registry_account,
-    write::delete_image_registry_account,
   ),
 )]
 pub struct KomodoWriteApi;

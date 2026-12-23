@@ -15,9 +15,7 @@ use database::mungos::{
 use komodo_client::{
   api::read::*,
   entities::{
-    I64,
     permission::PermissionLevel,
-    repo::Repo,
     server::{
       Server, ServerActionState, ServerListItem, ServerSortBy,
       ServerState,
@@ -107,56 +105,6 @@ async fn servers_summary(
     }
   }
   Ok(res)
-}
-
-impl Resolve<ReadArgs> for GetServerResourceCounts {
-  async fn resolve(
-    self,
-    ReadArgs { user }: &ReadArgs,
-  ) -> mogh_error::Result<GetServerResourceCountsResponse> {
-    Ok(
-      server_resource_counts(
-        &all_resources_cache().load_full(),
-        user,
-        self.server_ids,
-      )
-      .await?,
-    )
-  }
-}
-
-/// The user's Repos counted by their `server_id`, for each of
-/// `server_ids` (in order), from the all resources cache: the Servers
-/// table shows the counts, which it read by listing every one of
-/// them.
-async fn server_resource_counts(
-  all: &AllResourcesById,
-  user: &User,
-  server_ids: Vec<String>,
-) -> anyhow::Result<Vec<ServerResourceCounts>> {
-  let repos = cached_resources_for_user::<Repo>(
-    all,
-    user,
-    PermissionLevel::Read.into(),
-  )
-  .await?;
-  let mut counts = HashMap::<&str, I64>::new();
-  for repo in &repos {
-    // Not every Repo is on a Server.
-    if !repo.config.server_id.is_empty() {
-      *counts.entry(&repo.config.server_id).or_default() += 1;
-    }
-  }
-  Ok(
-    server_ids
-      .into_iter()
-      .map(|server_id| {
-        let repos =
-          counts.get(server_id.as_str()).copied().unwrap_or_default();
-        ServerResourceCounts { server_id, repos }
-      })
-      .collect(),
-  )
 }
 
 impl Resolve<ReadArgs> for GetServer {
@@ -720,49 +668,6 @@ mod tests {
     assert_eq!(
       res.disabled,
       1 + i64::from(ServerState::default() == ServerState::Disabled)
-    );
-  }
-
-  /// The Repos on each given Server, in the given order: unknown ids
-  /// count nothing, Repos on no Server count for none.
-  #[tokio::test]
-  async fn resources_are_counted_per_server() {
-    let repo = |id: &str, server_id: &str| {
-      let mut repo = Repo {
-        id: id.to_string(),
-        ..Default::default()
-      };
-      repo.config.server_id = server_id.to_string();
-      (repo.id.clone(), repo)
-    };
-    let all = AllResourcesById {
-      repos: HashMap::from([
-        repo("r1", "b"),
-        repo("r2", ""),
-        repo("r3", "a"),
-        repo("r4", "a"),
-      ]),
-      ..Default::default()
-    };
-    let admin = User {
-      admin: true,
-      ..Default::default()
-    };
-    let ids = ["b", "unknown", "a", ""].map(String::from).to_vec();
-    let counts =
-      server_resource_counts(&all, &admin, ids).await.unwrap();
-    let counts = counts
-      .into_iter()
-      .map(|c| (c.server_id, c.repos))
-      .collect::<Vec<_>>();
-    assert_eq!(
-      counts,
-      [
-        (String::from("b"), 1),
-        (String::from("unknown"), 0),
-        (String::from("a"), 2),
-        (String::new(), 0),
-      ]
     );
   }
 

@@ -23,7 +23,8 @@ use super::{ResourceTarget, Version};
 // these compounds' prefix, and none filters by `success` or
 // `operator` first. `database::Client` drops the indexes declared on
 // them before 2.4.
-// The dominant query: latest update of an operation on a resource.
+// The updates of an operation on a resource (the Updates page
+// filtered by both).
 #[cfg_attr(feature = "mongo", doc_index({ "target.type": 1, "target.id": 1, "operation": 1, "start_ts": -1 }))]
 // The updates of a resource, latest first (its page in the UI).
 #[cfg_attr(feature = "mongo", doc_index({ "target.type": 1, "target.id": 1, "start_ts": -1 }))]
@@ -58,7 +59,7 @@ pub struct Update {
   ///
   /// Also can take these values for operations triggered automatically:
   /// - `Procedure`: The operation was triggered as part of a procedure run (before v3)
-  /// - `Github`: The operation was triggered by a github webhook
+  /// - `Github`: The operation was triggered by a git webhook (before v3)
   /// - `Auto Redeploy`: The operation (always `Deploy`) was triggered by an attached build finishing (before v3).
   pub operator: String,
 
@@ -84,7 +85,7 @@ pub struct Update {
   /// from before this field existed).
   #[serde(default)]
   pub no_op: bool,
-  /// An optional version on the update, ie build version or deployed version.
+  /// The version a build or deploy was of (before v3).
   #[serde(default, skip_serializing_if = "Version::is_none")]
   pub version: Version,
   /// An optional commit hash associated with the update, ie cloned hash or deployed hash.
@@ -152,7 +153,7 @@ pub struct UpdateListItem {
   ///
   /// Also can take these values for operations triggered automatically:
   /// - `Procedure`: The operation was triggered as part of a procedure run (before v3)
-  /// - `Github`: The operation was triggered by a github webhook
+  /// - `Github`: The operation was triggered by a git webhook (before v3)
   /// - `Auto Redeploy`: The operation (always `Deploy`) was triggered by an attached build finishing (before v3).
   pub operator: String,
   /// The target resource to which this update refers
@@ -169,7 +170,7 @@ pub struct UpdateListItem {
   /// Whether the run found nothing to do (see [Update::no_op]).
   #[serde(default)]
   pub no_op: bool,
-  /// An optional version on the update, ie build version or deployed version.
+  /// The version a build or deploy was of (before v3).
   #[serde(default, skip_serializing_if = "Version::is_none")]
   pub version: Version,
   /// Some unstructured, operation specific data. Not for general usage.
@@ -178,9 +179,9 @@ pub struct UpdateListItem {
 }
 
 /// The stages of the logs which quote file contents: a Stack's
-/// resolved compose config (each deploy), a file written to a Stack's
-/// repo / host (both before v3, which has no Stacks: history keeps
-/// them), a Build's dockerfile written to its repo / host. Core
+/// resolved compose config, a file written to a Stack's repo / host,
+/// a Build's dockerfile written to its repo / host. All are from
+/// before v3, which has neither: history keeps them. Core
 /// returns their output only to users with Write or the Inspect
 /// permission on the Update's target, as it does the files cached on
 /// the resource (the writers name their logs with these, so the list

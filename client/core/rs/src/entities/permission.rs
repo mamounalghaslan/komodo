@@ -160,16 +160,12 @@ pub enum SpecificPermission {
   /// On **Server**
   ///   - Access the terminal apis
   Terminal,
-  /// On **Server**
-  ///   - Allowed to attach Repos, Builders to the Server
-  /// On **Builder**
-  ///   - Allowed to attach Builds to the Builder
+  /// Allowed other resources to be attached to the target, before v3.
+  /// Kept so that permissions stored with it load.
   Attach,
   /// On **Server**
   ///   - Access the `docker inspect` apis: containers, images (and their history),
   ///     networks and volumes
-  /// On **Build**
-  ///   - See the dockerfile cached on the info (users with Write see it too)
   Inspect,
   /// On **Server**
   ///   - Read all container logs on the server

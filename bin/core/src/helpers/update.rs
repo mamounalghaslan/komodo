@@ -19,6 +19,7 @@ use database::{
 use formatting::format_serror;
 use komodo_client::entities::{
   Operation, ResourceTarget, Version, komodo_timestamp,
+  permission::PermissionLevel,
   update::{
     Log, Update, UpdateListItem, UpdateStatus, file_contents_stage,
   },
@@ -29,9 +30,10 @@ use serde::Deserialize;
 use crate::{
   encryption,
   helpers::{
-    contents::FileContentsAccess,
     mask::{SecretMasker, mask_logs},
+    status::Forbidden,
   },
+  permission::check_user_target_access,
   state::db_client,
 };
 
@@ -90,9 +92,16 @@ pub async fn insert_update(
 
 pub async fn update_update(update: Update) -> anyhow::Result<()> {
   let (document, fields) = store_update(update).await?;
-  update_one_by_id(&db_client().updates, &fields.id, rewrite(document), None)
-    .await
-    .context("failed to update the update on db. the update build process was deleted")?;
+  update_one_by_id(
+    &db_client().updates,
+    &fields.id,
+    rewrite(document),
+    None,
+  )
+  .await
+  .context(
+    "failed to update the update on db. the update was deleted",
+  )?;
   // The broadcast never fails the write it follows.
   let _ = send_update(update_list_item(fields).await).await;
   Ok(())
@@ -148,7 +157,7 @@ pub(crate) fn stored_update(
 }
 
 /// [stored_update], on the blocking pool when the Update holds much
-/// text ([work_on_texts]): the output of a build or a script can be
+/// text ([work_on_texts]): the output of an execution can be
 /// megabytes, which take a tenth of a second and more to compress,
 /// and every execution writes its Update again after each stage.
 async fn store_update(
@@ -312,17 +321,51 @@ fn put_opened(
   }
 }
 
+/// How much of the file contents quoted in the logs of an Update a
+/// user is returned.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FileContentsAccess {
+  /// Admins and users with Write: the contents as they are.
+  Write,
+  /// Users with the Inspect permission: the contents,
+  /// with the secrets Core knows masked.
+  Inspect,
+  /// Everyone else: the contents are removed.
+  None,
+}
+
+/// The user's [FileContentsAccess] on the target of an Update, which
+/// may be gone since (then only the permissions on every resource of
+/// its type count, see [check_user_target_access]). Admins have
+/// Write; a System target gives non admins nothing.
+pub async fn target_file_contents_access(
+  target: &ResourceTarget,
+  user: &User,
+) -> anyhow::Result<FileContentsAccess> {
+  if user.admin {
+    return Ok(FileContentsAccess::Write);
+  }
+  for (required, access) in [
+    (PermissionLevel::Write.into(), FileContentsAccess::Write),
+    (PermissionLevel::Read.inspect(), FileContentsAccess::Inspect),
+  ] {
+    match check_user_target_access(target, user, required).await {
+      Ok(()) => return Ok(access),
+      Err(e) if e.downcast_ref::<Forbidden>().is_some() => {}
+      Err(e) => return Err(e),
+    }
+  }
+  Ok(FileContentsAccess::None)
+}
+
 /// The (opened) Update as a user with `access` on its target is
 /// returned it (GetUpdate). With Write (or as an admin) as it is.
 /// Otherwise its tomls and every log's command and output are masked
-/// with the secrets Core knows, as the config contents are
-/// ([crate::resource::contents::mask_config]): they quote the config
+/// with the secrets Core knows: they quote the config
 /// (a create's "Config", a delete's toml, the `docker run` command
 /// line with the environment, ...). And without the Inspect
 /// permission either, the output of the logs which quote file
-/// contents ([file_contents_stage]) is replaced by a short note, as
-/// the files cached on the resource are removed for such a user
-/// ([crate::helpers::contents]).
+/// contents ([file_contents_stage]) is replaced by a short note.
 pub fn mask_update_for_access(
   update: &mut Update,
   access: FileContentsAccess,
@@ -381,7 +424,7 @@ pub async fn find_update(id: &str) -> anyhow::Result<Option<Update>> {
 }
 
 /// Command output is not limited in size. An Update which would be
-/// too large to store (eg. a build logging tens of MB) has its largest
+/// too large to store (eg. an agent logging tens of MB) has its largest
 /// log outputs shortened, keeping the start and end of each, rather
 /// than failing the write (and with it, the execution). The size is
 /// the one of the Update with its texts in their places, about 15 MiB
@@ -519,51 +562,6 @@ impl UpdateListFields {
       version: self.version,
       other_data: self.other_data,
       username,
-    }
-  }
-}
-
-/// What the lookups of a resource's latest runs read of an Update
-/// (the resource states, cancels): how and when the run went. Not its logs, which hold the run's output (a build's,
-/// up to [MAX_UPDATE_BYTES]), nor its tomls.
-#[derive(Debug, Clone, Default, Deserialize)]
-pub struct UpdateRun {
-  #[serde(
-    rename = "_id",
-    with = "database::mungos::mongodb::bson::serde_helpers::hex_string_as_object_id"
-  )]
-  pub id: String,
-  pub operation: Operation,
-  pub start_ts: i64,
-  #[serde(default)]
-  pub end_ts: Option<i64>,
-  pub success: bool,
-  pub status: UpdateStatus,
-}
-
-impl UpdateRun {
-  /// The projection reading Updates as [UpdateRun]s.
-  pub fn projection() -> Document {
-    doc! {
-      "_id": 1,
-      "operation": 1,
-      "start_ts": 1,
-      "end_ts": 1,
-      "success": 1,
-      "status": 1,
-    }
-  }
-}
-
-impl From<&Update> for UpdateRun {
-  fn from(update: &Update) -> Self {
-    UpdateRun {
-      id: update.id.clone(),
-      operation: update.operation.clone(),
-      start_ts: update.start_ts,
-      end_ts: update.end_ts,
-      success: update.success,
-      status: update.status,
     }
   }
 }
@@ -721,41 +719,6 @@ mod tests {
     assert_eq!(mask_secrets(&failed, "text"), "text");
   }
 
-  /// The latest run lookups read Updates projected to the fields of
-  /// [UpdateRun], which reads them without the rest.
-  #[test]
-  fn runs_are_read_from_their_projection() {
-    let mut update = Update {
-      id: database::bson::oid::ObjectId::new().to_hex(),
-      operation: Operation::RunBuild,
-      start_ts: 5,
-      end_ts: Some(9),
-      success: false,
-      status: UpdateStatus::Complete,
-      logs: vec![Log::simple("Build", "x".repeat(4096))],
-      ..Default::default()
-    };
-    update.version.major = 1;
-    let projection = UpdateRun::projection();
-    let document: Document = to_document(&update)
-      .unwrap()
-      .into_iter()
-      .filter(|(field, _)| projection.contains_key(field))
-      .collect();
-    assert!(!document.contains_key("logs"));
-    let run: UpdateRun =
-      database::bson::from_document(document).unwrap();
-    let from_update = UpdateRun::from(&update);
-    assert_eq!(
-      (run.id, run.operation, run.start_ts, run.end_ts),
-      (from_update.id, Operation::RunBuild, 5, Some(9))
-    );
-    assert_eq!(
-      (run.success, run.status),
-      (false, UpdateStatus::Complete)
-    );
-  }
-
   /// The Update as it is stored.
   fn stored(update: &Update) -> Document {
     let mut update = update.clone();
@@ -840,14 +803,17 @@ mod tests {
     .unwrap()
   }
 
-  /// An Update with each kind of text set, as a Repo's config change,
-  /// a Deployment's deploy (of an earlier version), and a Build's
-  /// dockerfile write log them.
+  /// An Update with each kind of text set, as an earlier version
+  /// logged a Repo's config change, a Deployment's deploy and a
+  /// Build's dockerfile write.
   fn update_with_every_text() -> Update {
     let mut update = Update {
       id: ObjectId::new().to_hex(),
-      operation: Operation::UpdateRepo,
-      target: ResourceTarget::Repo(String::from("repo-id")),
+      operation: Operation::Removed(String::from("UpdateRepo")),
+      target: ResourceTarget::Removed {
+        r#type: String::from("Repo"),
+        id: String::from("repo-id"),
+      },
       prev_toml: String::from(
         "[[repo]]\nname = \"api\"\n[repo.config]\nenvironment = \"\"\n",
       ),
@@ -1165,7 +1131,7 @@ mod tests {
       serde_json::to_value(&read).unwrap(),
       serde_json::to_value(&update).unwrap()
     );
-    // The typed readers (the lists, the run lookups) still read it.
+    // The typed reader of the lists still reads it.
     let listed = client
       .updates
       .clone_with_type::<UpdateListFields>()
@@ -1173,7 +1139,10 @@ mod tests {
       .await
       .unwrap()
       .unwrap();
-    assert_eq!(listed.operation, Operation::UpdateRepo);
+    assert_eq!(
+      listed.operation,
+      Operation::Removed(String::from("UpdateRepo"))
+    );
 
     // A document of before (its tomls and a log in their places),
     // rewritten by the next stage of its run.

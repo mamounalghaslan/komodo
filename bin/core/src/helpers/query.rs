@@ -13,13 +13,10 @@ use database::{
   },
 };
 use komodo_client::entities::{
-  Operation, ResourceTarget, ResourceTargetVariant,
+  ResourceTarget,
   alerter::Alerter,
-  build::Build,
-  builder::Builder,
   monitor_settings::MonitorSettings,
   permission::{PermissionLevel, PermissionLevelAndSpecifics},
-  repo::Repo,
   server::{Server, ServerState},
   tag::{Tag, TagColor},
   user::{User, admin_service_user},
@@ -28,12 +25,9 @@ use komodo_client::entities::{
 
 use crate::{
   config::core_config,
-  helpers::{
-    status::{
-      NotFoundContext as _, bad_request, conflict,
-      conflict_on_duplicate, forbidden,
-    },
-    update::UpdateRun,
+  helpers::status::{
+    NotFoundContext as _, bad_request, conflict,
+    conflict_on_duplicate, forbidden,
   },
   permission::get_user_permission_on_resource,
   state::{db_client, server_status_cache},
@@ -468,15 +462,6 @@ pub async fn get_user_permission_on_target(
     ResourceTarget::Server(id) => {
       get_user_permission_on_resource::<Server>(user, id).await
     }
-    ResourceTarget::Build(id) => {
-      get_user_permission_on_resource::<Build>(user, id).await
-    }
-    ResourceTarget::Repo(id) => {
-      get_user_permission_on_resource::<Repo>(user, id).await
-    }
-    ResourceTarget::Builder(id) => {
-      get_user_permission_on_resource::<Builder>(user, id).await
-    }
     ResourceTarget::Alerter(id) => {
       get_user_permission_on_resource::<Alerter>(user, id).await
     }
@@ -494,119 +479,6 @@ pub fn id_or_username_filter(id_or_username: &str) -> Document {
   match ObjectId::from_str(id_or_username) {
     Ok(id) => doc! { "_id": id },
     Err(_) => doc! { "username": id_or_username },
-  }
-}
-
-/// The latest `limit` Updates of the `operations` on the resource,
-/// newest first, also matching `filter` (eg. a `status`), read as
-/// [UpdateRun]s: how and when each run went, without its logs. The
-/// callers (the resource states, cancels) need no more, and a run's logs hold its output: megabytes for a build.
-/// The `{target.type, target.id, operation, start_ts}` index serves
-/// it ([latest_runs_query]).
-pub async fn latest_runs(
-  target_type: ResourceTargetVariant,
-  id: &str,
-  operations: &[Operation],
-  filter: Document,
-  limit: i64,
-) -> anyhow::Result<Vec<UpdateRun>> {
-  let (filter, sort) =
-    latest_runs_query(target_type, id, operations, filter);
-  find_collect(
-    &db_client().updates.clone_with_type::<UpdateRun>(),
-    filter,
-    FindOptions::builder()
-      .sort(sort)
-      .limit(limit)
-      .projection(UpdateRun::projection())
-      .build(),
-  )
-  .await
-  .with_context(|| {
-    format!("Failed to query the latest runs of {target_type} {id}")
-  })
-}
-
-/// The latest Update of the `operation` on the resource matching
-/// `filter`, see [latest_runs].
-pub async fn latest_run(
-  target_type: ResourceTargetVariant,
-  id: &str,
-  operation: Operation,
-  filter: Document,
-) -> anyhow::Result<Option<UpdateRun>> {
-  latest_runs(target_type, id, &[operation], filter, 1)
-    .await
-    .map(|runs| runs.into_iter().next())
-}
-
-/// The filter and sort of [latest_runs].
-fn latest_runs_query(
-  target_type: ResourceTargetVariant,
-  id: &str,
-  operations: &[Operation],
-  filter: Document,
-) -> (Document, Document) {
-  let mut query = doc! {
-    "target.type": target_type.as_ref(),
-    "target.id": id,
-  };
-  match operations {
-    [operation] => query.insert("operation", operation.as_ref()),
-    operations => query.insert(
-      "operation",
-      doc! {
-        "$in": operations
-          .iter()
-          .map(|operation| operation.as_ref())
-          .collect::<Vec<_>>()
-      },
-    ),
-  };
-  query.extend(filter);
-  (query, doc! { "start_ts": -1 })
-}
-
-/// Which of a resource's Updates its state is read from: the latest
-/// `latest` runs of the `operations` on it. The state refreshes read
-/// them with [StateRuns::read], and Update pruning keeps them however
-/// old (`crate::resource::STATE_RUNS`), so that pruning never changes
-/// what a resource shows.
-#[derive(Debug, PartialEq)]
-pub struct StateRuns {
-  pub target: ResourceTargetVariant,
-  pub operations: &'static [Operation],
-  pub latest: i64,
-}
-
-impl StateRuns {
-  /// These runs of the resource, newest first.
-  pub async fn read(
-    &self,
-    id: &str,
-  ) -> anyhow::Result<Vec<UpdateRun>> {
-    latest_runs(
-      self.target,
-      id,
-      self.operations,
-      Document::new(),
-      self.latest,
-    )
-    .await
-  }
-}
-
-#[cfg(test)]
-impl StateRuns {
-  /// What [StateRuns::read] reads, of a resource's `updates` held in
-  /// memory (newest first).
-  pub fn read_from(&self, updates: &[UpdateRun]) -> Vec<UpdateRun> {
-    updates
-      .iter()
-      .filter(|update| self.operations.contains(&update.operation))
-      .take(self.latest as usize)
-      .cloned()
-      .collect()
   }
 }
 
@@ -645,105 +517,7 @@ pub async fn check_server_reachable(
 
 #[cfg(test)]
 mod tests {
-  use komodo_client::entities::update::{Update, UpdateStatus};
-
-  use crate::helpers::index_use;
-
   use super::*;
-
-  /// [latest_runs_are_read_along_an_index], by a real MongoDB's
-  /// query planner: along an index of the resource's Updates, no sort
-  /// in memory.
-  #[tokio::test]
-  #[ignore = "needs a throwaway MongoDB at KOMODO_TEST_MONGO_URI"]
-  async fn latest_runs_use_the_run_index_on_mongodb() {
-    let db = index_use::live_updates("latest_runs").await;
-    let queries = [
-      latest_runs_query(
-        ResourceTargetVariant::Build,
-        "b2",
-        &[Operation::RunBuild],
-        doc! {},
-      ),
-      latest_runs_query(
-        ResourceTargetVariant::Build,
-        "b2",
-        &[Operation::CancelBuild],
-        doc! { "success": true },
-      ),
-      latest_runs_query(
-        ResourceTargetVariant::Repo,
-        "r3",
-        &[
-          Operation::CloneRepo,
-          Operation::PullRepo,
-          Operation::BuildRepo,
-        ],
-        doc! {},
-      ),
-      latest_runs_query(
-        ResourceTargetVariant::Build,
-        "b2",
-        &[Operation::RunBuild],
-        doc! { "status": UpdateStatus::Complete.as_ref() },
-      ),
-    ];
-    for (filter, sort) in queries {
-      let index =
-        index_use::planned_index(&db, "Update", filter.clone(), sort)
-          .await;
-      // The run index, or (for several operations) the resource's
-      // Updates in order, the operations filtered while reading: no
-      // other resource's Updates read either way.
-      assert!(
-        [
-          index_use::RUN_INDEX,
-          "target.type_1_target.id_1_start_ts_-1"
-        ]
-        .contains(&index.as_deref().unwrap_or_default()),
-        "{filter} | {index:?}"
-      );
-    }
-    db.drop().await.unwrap();
-  }
-
-  /// The latest run lookups (of one operation or several, with or
-  /// without a status) are read along an index of the Updates.
-  #[test]
-  fn latest_runs_are_read_along_an_index() {
-    for (operations, filter) in [
-      (&[Operation::RunBuild][..], doc! {}),
-      (
-        &[Operation::RunBuild],
-        doc! { "status": UpdateStatus::Complete.as_ref() },
-      ),
-      (&[Operation::CancelBuild], doc! { "success": true }),
-      (
-        &[
-          Operation::CloneRepo,
-          Operation::PullRepo,
-          Operation::BuildRepo,
-        ],
-        doc! {},
-      ),
-      // The run a cancel is for (validate_cancel_run).
-      (
-        &[Operation::BuildRepo, Operation::PullRepo],
-        doc! { "status": UpdateStatus::InProgress.as_ref() },
-      ),
-    ] {
-      let (filter, sort) = latest_runs_query(
-        ResourceTargetVariant::Build,
-        "id",
-        operations,
-        filter,
-      );
-      assert!(
-        index_use::serves::<Update>(&filter, &sort),
-        "{filter}"
-      );
-    }
-  }
 
   /// What every by id or name lookup (user groups, users,
   /// permission targets, tags) filters with.
@@ -772,10 +546,10 @@ mod tests {
     // What the UI sends.
     check_user_query(&doc! {
       "$or": [
-        { "target.type": "Repo", "target.id": "a" },
+        { "target.type": "Alerter", "target.id": "a" },
         {
-          "target.type": "Build",
-          "operation": { "$in": ["RunBuild", "CancelBuild"] },
+          "target.type": "Server",
+          "operation": { "$in": ["ScanDisk", "CleanDisk"] },
         },
       ]
     })
@@ -820,28 +594,28 @@ mod tests {
     use crate::helpers::status::BadRequest;
     for query in [
       // What the UI sends (getUpdateQuery, NOT_NO_OP_QUERY, the
-      // Updates page, the Build / Repo pages).
-      doc! { "target.type": "Repo", "target.id": "a" },
+      // Updates page, the resource pages).
+      doc! { "target.type": "Alerter", "target.id": "a" },
       doc! { "no_op": { "$in": [false, null] } },
       doc! {
-        "target.type": "Build",
+        "target.type": "Server",
         "target.id": "b",
-        "operation": "RunBuild",
+        "operation": "ScanDisk",
         "no_op": { "$in": [false, null] },
       },
       doc! { "$or": [
         { "target.type": "Server", "target.id": "d" },
         {
-          "target.type": "Build",
+          "target.type": "Server",
           "target.id": "b",
-          "operation": { "$in": ["RunBuild", "CancelBuild"] },
+          "operation": { "$in": ["ScanDisk", "CleanDisk"] },
         },
       ] },
       // The logs by what isn't a text.
       doc! { "logs.stage": { "$regex": "^Docker" } },
       doc! { "logs.0.success": false, "logs.12.end_ts": { "$gt": 1 } },
       doc! { "logs": { "$elemMatch": {
-        "stage": "Docker Build",
+        "stage": "Docker Pull",
         "success": false,
         "$or": [{ "start_ts": { "$gt": 1 } }, { "end_ts": null }],
       } } },
@@ -850,7 +624,7 @@ mod tests {
       doc! { "logs": { "$not": { "$elemMatch": { "success": false } } } },
       doc! { "logs": { "$all": [
         { "$elemMatch": { "stage": "Pull" } },
-        { "$elemMatch": { "stage": "Build" } },
+        { "$elemMatch": { "stage": "Delete" } },
       ] } },
       doc! { "$nor": [{ "status": "InProgress" }], "version.major": 1 },
       // Fields which only start like a text field.
@@ -923,7 +697,7 @@ mod tests {
       ),
       (
         doc! { "$or": [
-          { "target.type": "Repo" },
+          { "target.type": "Alerter" },
           { "$and": [{ "$nor": [{ "prev_toml": "x" }] }] },
         ] },
         "prev_toml",
@@ -1048,8 +822,7 @@ mod tests {
 
   /// D-K15, the rest: the requests a user makes of a Server which
   /// called `periphery_client` without a state check (container logs,
-  /// processes, terminals, the secrets / providers / registries of a
-  /// Server, CreateNetwork, RenameRepo) refuse a NotOk Server with
+  /// processes, terminals, CreateNetwork) refuse a NotOk Server with
   /// the `409`, before any connection is tried: it was the connection
   /// error, a `500` (as `periphery_client` still answers, for Core's
   /// own polling).

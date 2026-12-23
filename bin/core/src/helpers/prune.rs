@@ -1,19 +1,11 @@
-use std::str::FromStr as _;
-
-use anyhow::{Context, anyhow};
+use anyhow::Context;
 use async_timing_util::{
   ONE_DAY_MS, Timelength, unix_timestamp_ms, wait_until_timelength,
 };
-use database::mungos::mongodb::{
-  Collection,
-  bson::{Document, doc, oid::ObjectId},
-};
-use futures_util::StreamExt;
-use komodo_client::entities::{ResourceTargetVariant, alert::Alert};
+use database::mungos::mongodb::{Collection, bson::doc};
+use komodo_client::entities::alert::Alert;
 
-use crate::{
-  config::core_config, resource::STATE_RUNS, state::db_client,
-};
+use crate::{config::core_config, state::db_client};
 
 pub fn spawn_prune_loop() {
   tokio::spawn(async move {
@@ -132,16 +124,12 @@ async fn prune_updates() -> anyhow::Result<()> {
   }
   let delete_before_ts =
     (unix_timestamp_ms() - days as u128 * ONE_DAY_MS) as i64;
-  let keep = latest_state_updates()
-    .await
-    .context("failed to find the latest updates to keep")?;
   let res = db_client()
     .updates
     .delete_many(doc! {
       "start_ts": { "$lt": delete_before_ts },
       // Never prune updates which are still running.
       "status": "Complete",
-      "_id": { "$nin": keep },
     })
     .await
     .context("failed to delete old updates from db")?;
@@ -149,61 +137,6 @@ async fn prune_updates() -> anyhow::Result<()> {
     info!("deleted {} updates from db", res.deleted_count);
   }
   Ok(())
-}
-
-/// The latest Updates which resource states and last run times are
-/// read from (eg. a Build whose last run failed, or a Repo whose last
-/// build was cancelled after a pull): every resource's [STATE_RUNS],
-/// the very runs the state refreshes read. These are kept however
-/// old, so pruning doesn't change what a resource shows.
-async fn latest_state_updates() -> anyhow::Result<Vec<ObjectId>> {
-  let db = db_client();
-  let (builds, repos) = tokio::try_join!(
-    resource_ids(&db.builds),
-    resource_ids(&db.repos),
-  )?;
-  let mut keep = Vec::new();
-  for runs in STATE_RUNS {
-    let ids = match runs.target {
-      ResourceTargetVariant::Build => &builds,
-      ResourceTargetVariant::Repo => &repos,
-      target => {
-        return Err(anyhow!(
-          "No resource ids loaded for the {target} state runs"
-        ));
-      }
-    };
-    for id in ids {
-      for run in runs.read(&id.to_hex()).await? {
-        keep.push(
-          ObjectId::from_str(&run.id)
-            .context("Update id is not ObjectId")?,
-        );
-      }
-    }
-  }
-  Ok(keep)
-}
-
-/// The ids of every resource in `collection`.
-async fn resource_ids<T: Send + Sync>(
-  collection: &Collection<T>,
-) -> anyhow::Result<Vec<ObjectId>> {
-  let mut cursor = collection
-    .clone_with_type::<Document>()
-    .find(Document::new())
-    .projection(doc! { "_id": 1 })
-    .await
-    .context("failed to query db for resource ids")?;
-  let mut ids = Vec::new();
-  while let Some(resource) = cursor.next().await {
-    let resource =
-      resource.context("failed to read resource id from db")?;
-    if let Ok(id) = resource.get_object_id("_id") {
-      ids.push(id);
-    }
-  }
-  Ok(ids)
 }
 
 #[cfg(test)]

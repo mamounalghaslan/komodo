@@ -6,7 +6,7 @@ use typeshare::typeshare;
 
 use crate::entities::{I64, MongoId};
 
-use super::{_Serror, ResourceTarget, Version};
+use super::{_Serror, ResourceTarget};
 
 /// Representation of an alert in the system.
 #[typeshare]
@@ -165,32 +165,6 @@ pub enum AlertData {
     server_version: String,
     /// The core version
     core_version: String,
-  },
-
-  /// An AWS builder failed to terminate.
-  AwsBuilderTerminationFailed {
-    /// The id of the aws instance which failed to terminate
-    instance_id: String,
-    /// A reason for the failure
-    message: String,
-  },
-
-  /// A build has failed
-  BuildFailed {
-    /// The id of the build
-    id: String,
-    /// The name of the build
-    name: String,
-    /// The version that failed to build
-    version: Version,
-  },
-
-  /// A repo has failed
-  RepoBuildFailed {
-    /// The id of the repo
-    id: String,
-    /// The name of the repo
-    name: String,
   },
 
   /// Custom header / body.

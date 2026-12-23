@@ -48,8 +48,8 @@ impl KomodoClient {
   /// Poll an [Update] (returned by the `execute` calls) until its
   /// [UpdateStatus] is `Complete`, and then return it. Polls again
   /// after a second, then backs off to every 5 seconds while the
-  /// Update is in progress. For the Updates of a batch execution,
-  /// [Self::poll_updates_until_complete] polls them together.
+  /// Update is in progress. [Self::poll_updates_until_complete]
+  /// polls several of them together.
   ///
   /// A failed poll which may succeed later (Core, or a proxy in front
   /// of it, unreachable, restarting, or answering 5xx / 408 / 429) is
@@ -104,7 +104,7 @@ impl KomodoClient {
     }
   }
 
-  /// Polls several Updates (eg. the ones of a batch execution) until
+  /// Polls several Updates (eg. of a scan on each Server) until
   /// each is complete, with one `ListUpdates` request a poll for all
   /// of them rather than a `GetUpdate` each: every request costs Core
   /// an api key check. Polls back off and retry like
@@ -170,8 +170,8 @@ impl KomodoClient {
   /// Poll an [Update] (returned by the `execute` calls) until its
   /// [UpdateStatus] is `Complete`, and then return it. Polls again
   /// after a second, then backs off to every 5 seconds while the
-  /// Update is in progress. For the Updates of a batch execution,
-  /// [Self::poll_updates_until_complete] polls them together.
+  /// Update is in progress. [Self::poll_updates_until_complete]
+  /// polls several of them together.
   ///
   /// A failed poll which may succeed later (Core, or a proxy in front
   /// of it, unreachable, restarting, or answering 5xx / 408 / 429) is
@@ -704,7 +704,7 @@ mod tests {
   }
 
   #[test]
-  fn batches_report_each_update_once() {
+  fn several_updates_are_each_reported_once() {
     let [a, b, c] = [(); 3].map(|_| ObjectId::new());
     let mut pending = vec![a, b, c];
     let mut reported = Vec::new();
@@ -736,11 +736,11 @@ mod tests {
     assert!(update_object_ids(&[String::from("not-an-id")]).is_err());
   }
 
-  /// A batch is followed with one `ListUpdates` a poll, not
+  /// Several are followed with one `ListUpdates` a poll, not
   /// a `GetUpdate` each.
   #[cfg(not(feature = "blocking"))]
   #[tokio::test]
-  async fn batches_are_polled_together() {
+  async fn several_updates_are_polled_together() {
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
     let [a, b] = [(); 2].map(|_| ObjectId::new());
     let listener =

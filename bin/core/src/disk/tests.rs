@@ -34,7 +34,7 @@ use serde_json::{Value, json};
 
 use crate::{
   api::{
-    execute::{ExecuteRequest, ExecutionResult, inner_handler},
+    execute::{ExecuteRequest, inner_handler},
     read::ReadArgs,
     write::WriteArgs,
   },
@@ -212,11 +212,9 @@ async fn run(
 async fn start(
   request: ExecuteRequest,
 ) -> Result<Update, mogh_error::Error> {
-  match inner_handler(request, admin()).await {
-    Ok(ExecutionResult::Single(update)) => Ok(*update),
-    Ok(ExecutionResult::Batch(_)) => panic!("no batch"),
-    Err(e) => Err(marked_status(e.into())),
-  }
+  inner_handler(request, admin())
+    .await
+    .map_err(|e| marked_status(e.into()))
 }
 
 fn scan_request(server: &Server) -> ExecuteRequest {

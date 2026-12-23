@@ -536,8 +536,7 @@ function showRequestError(
  * `useSecretMutation`, as every write and execution of the app is: many
  * carry a credential one way or the other (a minted api key secret or
  * private key, a pasted private key, a password, a secret variable's
- * value, a provider token, a webhook secret in a resource config), and
- * react-query would otherwise keep the params and the answer in the
+ * value), and react-query would otherwise keep the params and the answer in the
  * hook and in the mutation cache after the dialog showing them closed.
  * So the hook forgets each request once it settled: what a caller does
  * with the answer goes in `onSuccess` (or after `mutateAsync`), never

@@ -36,11 +36,6 @@ impl fmt::Display for FieldId {
 
 pub const VARIABLE_VALUE: FieldId = FieldId::new("Variable", "value");
 
-pub const GIT_ACCOUNT_TOKEN: FieldId =
-  FieldId::new("GitProviderAccount", "token");
-pub const REGISTRY_ACCOUNT_TOKEN: FieldId =
-  FieldId::new("ImageRegistryAccount", "token");
-
 pub const USER_TOTP_SECRET: FieldId =
   FieldId::new("User", "totp.secret");
 pub const USER_TOTP_RECOVERY_CODES: FieldId =
@@ -56,35 +51,8 @@ pub const LOGIN_PROVIDER_CLIENT_SECRET: FieldId =
 pub const SUPPORTER_KEY: FieldId =
   FieldId::new("SupporterKey", "key");
 
-pub const BUILD_WEBHOOK_SECRET: FieldId =
-  FieldId::new("Build", "config.webhook_secret");
-pub const REPO_WEBHOOK_SECRET: FieldId =
-  FieldId::new("Repo", "config.webhook_secret");
-
 pub const ALERTER_ENDPOINT_URL: FieldId =
   FieldId::new("Alerter", "config.endpoint.params.url");
-
-/// The file contents Core caches on resource infos, which can hold
-/// any secret written in a repo or on a host.
-pub const BUILD_BUILT_CONTENTS: FieldId =
-  FieldId::new("Build", "info.built_contents");
-pub const BUILD_REMOTE_CONTENTS: FieldId =
-  FieldId::new("Build", "info.remote_contents");
-pub const BUILD_REMOTE_ERROR: FieldId =
-  FieldId::new("Build", "info.remote_error");
-
-/// The environments, secret args and file contents written in the UI
-/// on resource configs, which are meant to hold secrets (the
-/// environments and secret args) or can (a dockerfile). Unlike the
-/// config secrets, they are returned to everyone who can read the
-/// resource: as they are with Write on it, otherwise masked with the
-/// secrets Core knows (the secret args withheld).
-pub const REPO_ENVIRONMENT: FieldId =
-  FieldId::new("Repo", "config.environment");
-pub const BUILD_SECRET_ARGS: FieldId =
-  FieldId::new("Build", "config.secret_args");
-pub const BUILD_DOCKERFILE: FieldId =
-  FieldId::new("Build", "config.dockerfile");
 
 /// The texts of an Update, which quote what the operation worked on:
 /// the TOML of a resource before and after a config change, and each
@@ -96,15 +64,14 @@ pub const BUILD_DOCKERFILE: FieldId =
 /// and leaves their own places empty; where it reads an Update back,
 /// it opens them into their places.
 ///
-/// Unlike the fields of the registries, they are not swept (the
-/// collection grows without bound). Passes of their own go over them
-/// in batches ([crate::encryption::updates]): a key rotation rewraps
-/// the ones under the previous keys, so an Update never needs a key
-/// which is discarded, and each start of Core seals the texts which
-/// are stored in their own places in the background (the Updates
-/// written before 2.4, a log pushed without sealing). Only an Update
-/// tampered with, or sealed under a key which was lost, doesn't show
-/// its texts.
+/// Unlike the fields of the registry, they are not swept (the
+/// collection grows without bound). A pass of their own goes over them
+/// in batches, in the background on each start of Core
+/// ([crate::encryption::updates]): it rewraps the ones under a
+/// previous key, so after it no Update needs that key, and seals the
+/// texts which are stored in their own places (the Updates written
+/// before 2.4, a log pushed without sealing). Only an Update tampered
+/// with, or sealed under a key which was lost, doesn't show its texts.
 pub const UPDATE_SEALED: FieldId = FieldId::new("Update", "sealed");
 
 #[cfg(test)]

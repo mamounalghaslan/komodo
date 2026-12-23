@@ -11,32 +11,6 @@ use super::KomodoExecuteRequest;
 #[cfg(feature = "utoipa")]
 #[utoipa::path(
   post,
-  path = "/ClearRepoCache",
-  description = "Clears all repos from the Core repo cache.",
-  request_body(content = ClearRepoCache),
-  responses(
-    (status = 200, description = "The update", body = Update),
-  ),
-)]
-pub fn clear_repo_cache() {}
-
-/// **Admin only.** Clears all repos from the Core repo cache.
-/// Response: [Update]
-#[typeshare]
-#[derive(
-  Debug, Clone, PartialEq, Serialize, Deserialize, Resolve,
-)]
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
-#[empty_traits(KomodoExecuteRequest)]
-#[response(Update)]
-#[error(mogh_error::Error)]
-pub struct ClearRepoCache {}
-
-//
-
-#[cfg(feature = "utoipa")]
-#[utoipa::path(
-  post,
   path = "/BackupCoreDatabase",
   description = "Backs up the Komodo Core database to compressed jsonl files.",
   request_body(content = BackupCoreDatabase),
@@ -130,40 +104,3 @@ pub struct RotateCoreKeys {
   #[serde(default)]
   pub force: bool,
 }
-
-//
-
-#[cfg(feature = "utoipa")]
-#[utoipa::path(
-  post,
-  path = "/RotateEncryptionKey",
-  description = "Rotates the database encryption key, when encryption_key is a `file:` path.",
-  request_body(content = RotateEncryptionKey),
-  responses(
-    (status = 200, description = "The update", body = Update),
-  ),
-)]
-pub fn rotate_encryption_key() {}
-
-/// **Admin only.** Rotates the database encryption key
-/// when `encryption_key` is a `file:` path (the default).
-/// Response: [Update].
-///
-/// Generates a new key, writes it to the key file, keeps the
-/// previous key at `<key file>.old`, and re-encrypts every
-/// stored secret under the new key. Back up the new key file
-/// afterwards. The previous key at `<key file>.old` is needed to
-/// restore database backups taken before the rotation.
-///
-/// A key given directly in the config is rotated through the
-/// config instead: set `last_encryption_key` to the current key and
-/// `encryption_key` to the new one, then restart Core.
-#[typeshare]
-#[derive(
-  Debug, Clone, PartialEq, Serialize, Deserialize, Resolve,
-)]
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
-#[empty_traits(KomodoExecuteRequest)]
-#[response(Update)]
-#[error(mogh_error::Error)]
-pub struct RotateEncryptionKey {}

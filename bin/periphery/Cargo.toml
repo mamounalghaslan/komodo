@@ -16,11 +16,8 @@ path = "src/main.rs"
 # local
 komodo_client = { workspace = true, features = ["periphery"] }
 periphery_client.workspace = true
-environment.workspace = true
-interpolate.workspace = true
 mogh_server.workspace = true
 mogh_secret_file.workspace = true
-formatting.workspace = true
 transport.workspace = true
 encoding.workspace = true
 command.workspace = true
@@ -29,7 +26,6 @@ mogh_logger = { workspace = true, features = ["init", "custom_ca"] }
 mogh_cache.workspace = true
 mogh_pki = { workspace = true, features = ["hybrid"] }
 mogh_rate_limit.workspace = true
-git.workspace = true
 # mogh
 mogh_error = { workspace = true, features = ["axum"] }
 async_timing_util.workspace = true

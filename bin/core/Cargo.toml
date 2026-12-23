@@ -29,7 +29,6 @@ mogh_config.workspace = true
 mogh_logger = { workspace = true, features = ["init", "custom_ca"] }
 mogh_cache.workspace = true
 mogh_pki = { workspace = true, features = ["hybrid"] }
-git.workspace = true
 # mogh
 mogh_error = { workspace = true, features = ["axum"] }
 mogh_auth_client = { workspace = true, features = ["utoipa"] }
@@ -43,13 +42,9 @@ mogh_server.workspace = true
 toml_pretty.workspace = true
 slack.workspace = true
 # external
-aws-credential-types.workspace = true
 english-to-cron.workspace = true
-data-encoding.workspace = true
 futures-util.workspace = true
-aws-sdk-ec2.workspace = true
 urlencoding.workspace = true
-aws-config.workspace = true
 tokio-util.workspace = true
 axum-extra.workspace = true
 # The password prompt of `core set-password`.
@@ -57,7 +52,6 @@ rustix.workspace = true
 serde_json.workspace = true
 typeshare.workspace = true
 indexmap.workspace = true
-wildcard.workspace = true
 arc-swap.workspace = true
 serde_qs.workspace = true
 colored.workspace = true
@@ -74,17 +68,14 @@ bytes.workspace = true
 tokio.workspace = true
 serde.workspace = true
 strum.workspace = true
-regex.workspace = true
 axum.workspace = true
 uuid.workspace = true
 zeroize.workspace = true
-hmac.workspace = true
 sha2.workspace = true
-hex.workspace = true
 url.workspace = true
-libc.workspace = true
 
 [dev-dependencies]
+data-encoding.workspace = true
 # The websocket tests connect to the handlers as a client.
 tokio-tungstenite.workspace = true
 # Paused time, for the tests of what happens after a while.

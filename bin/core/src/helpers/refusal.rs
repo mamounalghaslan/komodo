@@ -3,8 +3,7 @@ use std::fmt;
 use mogh_rate_limit::FailedAttempt;
 
 /// Shows an error the failure rate limiter returned (a refused
-/// Periphery login, a refused webhook) in a log line once, with its
-/// causes. On a refusal it counts, the limiter puts [FailedAttempt] on
+/// Periphery login) in a log line once, with its causes. On a refusal it counts, the limiter puts [FailedAttempt] on
 /// top, which shows the error of the attempt with its causes, followed
 /// by the attempts left. The chain below it would show them all again
 /// (`{:#}`), so only that is shown. Any other error (a `429`, a

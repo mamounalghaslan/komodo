@@ -70,9 +70,11 @@ pub struct SealedField {
   pub extra_projection: &'static [&'static str],
 }
 
-/// The fields Core encrypts (users, variables, accounts, login
-/// providers, the supporter key). The collection handles keep their
-/// physical names (eg. the legacy registry account collection).
+/// The fields Core encrypts: of users, variables, login providers,
+/// the supporter key, and the alerters' endpoint urls. The old
+/// collections of removed features hold sealed values too: those are
+/// never read or written, and stay under the key they were sealed
+/// with.
 pub fn registry() -> Vec<SealedField> {
   vec![
     SealedField {
@@ -90,12 +92,6 @@ pub fn registry() -> Vec<SealedField> {
       },
       extra_projection: &["name", "is_secret"],
     },
-    sealed(fields::GIT_ACCOUNT_TOKEN, |client| {
-      client.git_accounts.clone_with_type()
-    }),
-    sealed(fields::REGISTRY_ACCOUNT_TOKEN, |client| {
-      client.registry_accounts.clone_with_type()
-    }),
     sealed(fields::USER_TOTP_SECRET, users),
     SealedField {
       shape: Shape::StrArray,
@@ -114,48 +110,10 @@ pub fn registry() -> Vec<SealedField> {
     sealed(fields::SUPPORTER_KEY, |client| {
       client.db.collection("SupporterKey")
     }),
-  ]
-}
-
-/// The resource config secrets (webhook secrets, alerter
-/// endpoint urls), kept apart from [registry] so Core can
-/// enable them separately.
-pub fn resource_registry() -> Vec<SealedField> {
-  vec![
-    sealed(fields::BUILD_WEBHOOK_SECRET, |client| {
-      client.builds.clone_with_type()
-    }),
-    sealed(fields::REPO_WEBHOOK_SECRET, |client| {
-      client.repos.clone_with_type()
-    }),
     sealed(fields::ALERTER_ENDPOINT_URL, |client| {
       client.alerters.clone_with_type()
     }),
   ]
-}
-
-/// The file contents Core caches on resource infos (a Build's
-/// dockerfile and remote error), which can hold any secret, and the
-/// environments, secret args and file contents written in the UI on
-/// resource configs (see [fields::REPO_ENVIRONMENT]). Kept apart from
-/// [registry] like [resource_registry].
-pub fn contents_registry() -> Vec<SealedField> {
-  vec![
-    sealed(fields::BUILD_BUILT_CONTENTS, builds),
-    sealed(fields::BUILD_REMOTE_CONTENTS, builds),
-    sealed(fields::BUILD_REMOTE_ERROR, builds),
-    sealed(fields::REPO_ENVIRONMENT, repos),
-    sealed(fields::BUILD_SECRET_ARGS, builds),
-    sealed(fields::BUILD_DOCKERFILE, builds),
-  ]
-}
-
-/// [registry], [resource_registry] and [contents_registry].
-pub fn full_registry() -> Vec<SealedField> {
-  let mut fields = registry();
-  fields.extend(resource_registry());
-  fields.extend(contents_registry());
-  fields
 }
 
 /// An always sealed string field, keyed by `_id`,
@@ -177,14 +135,6 @@ fn sealed(
 
 fn users(client: &Client) -> Collection<Document> {
   client.users.clone_with_type()
-}
-
-fn builds(client: &Client) -> Collection<Document> {
-  client.builds.clone_with_type()
-}
-
-fn repos(client: &Client) -> Collection<Document> {
-  client.repos.clone_with_type()
 }
 
 impl SealedField {
@@ -240,11 +190,10 @@ impl SealedField {
   /// value, the doc key and the fields `desired` reads, so a
   /// concurrent rename or secret toggle is a conflict too.
   ///
-  /// A long text is pinned by its head ([pin]). It can be megabytes
-  /// (the dockerfile cached on a Build), and the whole value in the
-  /// filter next to its sealed form in the `$set` made a command over
-  /// the 16 MiB + 16 KiB MongoDB 4.4 and 7.0 accept, which failed the
-  /// sweep (and with it Core's start, or the rotation). The rest (the
+  /// A long text is pinned by its head ([pin]): the whole value in the
+  /// filter next to its sealed form in the `$set` can make a command
+  /// over the 16 MiB + 16 KiB MongoDB 4.4 and 7.0 accept, which would
+  /// fail the sweep (and with it Core's start). The rest (the
   /// TOTP recovery codes, a passkey stored before encryption) is
   /// short, and compared whole.
   fn cas_filter(
@@ -520,30 +469,6 @@ pub struct SweepReport {
 }
 
 impl SweepReport {
-  pub fn encrypted_total(&self) -> u64 {
-    self.by_field.iter().map(|f| f.encrypted).sum()
-  }
-
-  pub fn rotated_total(&self) -> u64 {
-    self.by_field.iter().map(|f| f.rotated).sum()
-  }
-
-  pub fn verified_total(&self) -> u64 {
-    self.by_field.iter().map(|f| f.verified).sum()
-  }
-
-  pub fn conflicts_total(&self) -> u64 {
-    self.by_field.iter().map(|f| f.conflicts).sum()
-  }
-
-  pub fn auth_failures_total(&self) -> usize {
-    self.by_field.iter().map(|f| f.auth_failures.len()).sum()
-  }
-
-  pub fn malformed_total(&self) -> usize {
-    self.by_field.iter().map(|f| f.malformed.len()).sum()
-  }
-
   /// Log the non zero counts per field, and each failure
   /// with its field and doc key.
   pub fn log_summary(&self) {
@@ -1143,35 +1068,31 @@ mod tests {
   }
 
   #[test]
-  fn registries_are_distinct_and_complete() {
-    let full = full_registry();
+  fn the_registry_is_distinct_and_complete() {
+    let fields = registry();
     assert_eq!(
-      full.len(),
-      registry().len()
-        + resource_registry().len()
-        + contents_registry().len()
+      fields.iter().map(|f| f.field).collect::<Vec<_>>(),
+      [
+        fields::VARIABLE_VALUE,
+        fields::USER_TOTP_SECRET,
+        fields::USER_TOTP_RECOVERY_CODES,
+        fields::USER_PASSKEY,
+        fields::LOGIN_PROVIDER_CLIENT_SECRET,
+        fields::SUPPORTER_KEY,
+        fields::ALERTER_ENDPOINT_URL,
+      ]
     );
-    let mut config_contents = 0;
-    for field in contents_registry() {
-      assert_eq!(field.shape, Shape::Str, "{}", field.field);
-      assert_eq!((field.desired)(&doc! {}), Desired::Sealed);
-      assert!(
-        field.field.path.starts_with("info.")
-          || field.field.path.starts_with("config."),
-        "{}",
-        field.field
-      );
-      if field.field.path.starts_with("config.") {
-        config_contents += 1;
-      }
-    }
-    assert_eq!(config_contents, 3);
-    for (i, a) in full.iter().enumerate() {
-      for b in &full[i + 1..] {
+    for (i, a) in fields.iter().enumerate() {
+      for b in &fields[i + 1..] {
         assert_ne!(a.field, b.field);
       }
     }
-    let variable = registry()
+    for field in &fields {
+      if field.field != fields::VARIABLE_VALUE {
+        assert_eq!((field.desired)(&doc! {}), Desired::Sealed);
+      }
+    }
+    let variable = fields
       .into_iter()
       .find(|f| f.field == fields::VARIABLE_VALUE)
       .unwrap();
@@ -1207,21 +1128,21 @@ mod tests {
   /// compared whole.
   #[test]
   fn cas_filter_pins_large_values_small() {
-    let field = |id| {
-      full_registry().into_iter().find(|f| f.field == id).unwrap()
-    };
+    let field =
+      |id| registry().into_iter().find(|f| f.field == id).unwrap();
     let size = |doc: &Document| bson::to_vec(doc).unwrap().len();
     let id = Bson::from("abc");
-    let dockerfile = "RUN make install\n".repeat(100_000);
-    let build = field(fields::BUILD_DOCKERFILE);
-    let doc =
-      doc! { "_id": "abc", "config": { "dockerfile": &dockerfile } };
-    let filter =
-      build.cas_filter(&id, &doc, &Bson::from(&dockerfile));
+    let url = "https://hooks.example/".repeat(100_000);
+    let alerter = field(fields::ALERTER_ENDPOINT_URL);
+    let doc = doc! {
+      "_id": "abc",
+      "config": { "endpoint": { "params": { "url": &url } } },
+    };
+    let filter = alerter.cas_filter(&id, &doc, &Bson::from(&url));
     assert!(size(&filter) < 1024, "{}", size(&filter));
     assert!(
       filter
-        .get_document("config.dockerfile")
+        .get_document("config.endpoint.params.url")
         .unwrap()
         .contains_key("$regex")
     );
@@ -1236,8 +1157,8 @@ mod tests {
   }
 
   /// On a real MongoDB (a throwaway one at `KOMODO_TEST_MONGO_URI`):
-  /// the sweep seals, and a rotation's sweep rewraps, a value of
-  /// megabytes (a Build's dockerfile of 9 MiB), which MongoDB 4.4 and
+  /// the sweep seals, and after a change of the key rewraps, a value
+  /// of megabytes (an alerter url of 9 MiB), which MongoDB 4.4 and
   /// 7.0 refused to write while the filter held the whole value next
   /// to its sealed form.
   #[tokio::test]
@@ -1253,54 +1174,62 @@ mod tests {
       .database("komodo_test_sweep_large");
     db.drop().await.unwrap();
     let client = Client::from_database(db.clone()).await.unwrap();
-    let line = "RUN make install\n";
-    let dockerfile = line.repeat(9 * 1024 * 1024 / line.len());
-    let build = ObjectId::new();
-    let builds = client.builds.clone_with_type::<Document>();
-    builds
+    let part = "https://hooks.example/";
+    let url = part.repeat(9 * 1024 * 1024 / part.len());
+    let alerter = ObjectId::new();
+    let alerters = client.alerters.clone_with_type::<Document>();
+    alerters
       .insert_one(doc! {
-        "_id": build,
-        "name": "build",
-        "config": { "dockerfile": &dockerfile },
+        "_id": alerter,
+        "name": "alerter",
+        "config": { "endpoint": { "params": { "url": &url } } },
       })
       .await
       .unwrap();
-    let fields = contents_registry();
+    let fields = registry();
     let read = async |keys: &EncryptionKeys| {
-      let doc = builds
-        .find_one(doc! { "_id": build })
+      let doc = alerters
+        .find_one(doc! { "_id": alerter })
         .await
         .unwrap()
         .unwrap();
-      let stored = get_path(&doc, "config.dockerfile")
+      let stored = get_path(&doc, "config.endpoint.params.url")
         .unwrap()
         .as_str()
         .unwrap();
       let opened = keys
-        .open(stored, &fields::BUILD_DOCKERFILE.aad(&build.to_hex()))
+        .open(
+          stored,
+          &fields::ALERTER_ENDPOINT_URL.aad(&alerter.to_hex()),
+        )
         .unwrap()
         .to_string();
       (classify(stored), opened)
     };
 
+    // Encrypted, rotated and conflicts, over every field.
+    let counts = |report: &SweepReport| {
+      report.by_field.iter().fold((0, 0, 0), |(e, r, c), field| {
+        (e + field.encrypted, r + field.rotated, c + field.conflicts)
+      })
+    };
+
     // Sealed at the start under A.
     let a = keys(1, &[]);
     let report = sweep(&client, &fields, &a).await.unwrap();
-    assert_eq!(report.encrypted_total(), 1);
-    assert_eq!(report.conflicts_total(), 0);
+    assert_eq!(counts(&report), (1, 0, 0));
     let (class, opened) = read(&a).await;
     assert_eq!(class, Classified::Sealed(a.current_id()));
-    assert_eq!(opened, dockerfile);
+    assert_eq!(opened, url);
 
-    // A rotation to B rewraps it.
+    // The key changed to B: rewrapped.
     let b = keys(2, &[1]);
     let report = sweep(&client, &fields, &b).await.unwrap();
-    assert_eq!(report.rotated_total(), 1);
-    assert_eq!(report.conflicts_total(), 0);
+    assert_eq!(counts(&report), (0, 1, 0));
     let only_b = keys(2, &[]);
     let (class, opened) = read(&only_b).await;
     assert_eq!(class, Classified::Sealed(only_b.current_id()));
-    assert_eq!(opened, dockerfile);
+    assert_eq!(opened, url);
     db.drop().await.unwrap();
   }
 }

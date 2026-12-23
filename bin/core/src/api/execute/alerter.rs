@@ -266,7 +266,7 @@ mod tests {
     assert!(takes_alert(&alerter, &[String::from("a1")]));
     assert!(!takes_alert(&alerter, &[String::from("dev")]));
     alerter.config.alert_types =
-      vec![AlertDataVariant::BuildFailed.into()];
+      vec![AlertDataVariant::ServerDisk.into()];
     assert!(!takes_alert(&alerter, &[]));
     alerter
       .config

@@ -38,8 +38,11 @@ export default function HistoryTarget({
       );
     case "Alerter":
       return <DestinationTarget id={target.id} name={name} />;
-    default:
-      return <PlainTarget type={fmtResourceType(target.type)} name={name} />;
+    default: {
+      // The generated types only have what this version still knows.
+      const { type } = target as { type: string };
+      return <PlainTarget type={fmtResourceType(type)} name={name} />;
+    }
   }
 }
 

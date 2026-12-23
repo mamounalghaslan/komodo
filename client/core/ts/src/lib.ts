@@ -22,8 +22,6 @@ import {
   TerminalCallbacks,
 } from "./terminal.js";
 import {
-  BatchExecutionResponse,
-  BatchExecutionResponseItem,
   ConnectTerminalQuery,
   ExecuteRequest,
   ExecuteTerminalBody,
@@ -113,18 +111,6 @@ function withNote(error: unknown, note: string): unknown {
       trace: [...(Array.isArray(e.result.trace) ? e.result.trace : []), note],
     },
   };
-}
-
-/** The `{ error, trace }` of a rejection, for a batch item. */
-function errorResult(error: unknown): { error: string; trace: string[] } {
-  const result = (error as Partial<RequestError> | undefined)?.result;
-  if (result && typeof result.error === "string") {
-    return {
-      error: result.error,
-      trace: Array.isArray(result.trace) ? result.trace : [],
-    };
-  }
-  return { error: String(error), trace: [] };
 }
 
 /**
@@ -337,34 +323,7 @@ export function KomodoClient(url: string, options: InitOptions) {
     options?: PollOptions,
   ) => {
     const res = await execute(type, params);
-    // Check if its a batch of updates or a single update;
-    if (Array.isArray(res)) {
-      const batch = res as any as BatchExecutionResponse;
-      return await Promise.all(
-        batch.map(
-          async (item): Promise<Update | BatchExecutionResponseItem> => {
-            if (item.status === "Err") {
-              return item;
-            }
-            try {
-              return await poll_execution_update(item.data, options);
-            } catch (error) {
-              // Reported with the item, the others are still followed.
-              return {
-                status: "Err",
-                data: {
-                  name: item.data.target?.id ?? "",
-                  error: errorResult(error),
-                },
-              };
-            }
-          },
-        ),
-      );
-    } else {
-      // it is a single update
-      return await poll_execution_update(res as any as Update, options);
-    }
+    return await poll_execution_update(res as any as Update, options);
   };
 
   /** Follows the Update an execute call answered with until it completes. */
@@ -782,10 +741,10 @@ export function KomodoClient(url: string, options: InitOptions) {
      * Call the `/write` api.
      *
      * ```
-     * const build = await komodo.write("UpdateBuild", {
-     *   id: "my-build",
+     * const server = await komodo.write("UpdateServer", {
+     *   id: "my-server",
      *   config: {
-     *     version: "1.0.4"
+     *     enabled: true
      *   }
      * });
      * ```
@@ -797,8 +756,8 @@ export function KomodoClient(url: string, options: InitOptions) {
      * Call the `/execute` api.
      *
      * ```
-     * const update = await komodo.execute("RunBuild", {
-     *   build: "my-build"
+     * const update = await komodo.execute("TestAlerter", {
+     *   alerter: "my-alerter"
      * });
      * ```
      *
@@ -812,15 +771,13 @@ export function KomodoClient(url: string, options: InitOptions) {
      * Call the `/execute` api, and poll the update until the task has completed.
      *
      * ```
-     * const update = await komodo.execute_and_poll("RunBuild", {
-     *   build: "my-build"
+     * const update = await komodo.execute_and_poll("TestAlerter", {
+     *   alerter: "my-alerter"
      * });
      * ```
      *
      * Polls like [poll_update_until_complete], which takes the same `options`.
      * Rejects when the Update can't be followed (Core answered without its id).
-     * For a batch execution, an Update which can't be followed to completion is
-     * returned as an `Err` item, like the executions which failed to start.
      *
      * https://docs.rs/komodo_client/latest/komodo_client/api/execute/index.html
      */

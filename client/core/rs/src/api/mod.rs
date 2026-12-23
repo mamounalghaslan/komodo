@@ -31,21 +31,21 @@
 //!
 //! ## Curl Example
 //!
-//! Putting it all together, here is an example `curl` for [write::UpdateBuild], to update the version:
+//! Putting it all together, here is an example `curl` for [write::UpdateServer], to update the region:
 //!
 //! ```text
 //! curl --header "Content-Type: application/json" \
 //!     --header "X-Api-Key: your_api_key" \
 //!     --header "X-Api-Secret: your_api_secret" \
-//!     --data '{ "id": "my-build", "config": { "version": "2.0.0" } }' \
-//!     https://komodo.example.com/write/UpdateBuild
+//!     --data '{ "id": "my-server", "config": { "region": "eu" } }' \
+//!     https://komodo.example.com/write/UpdateServer
 //! ```
 //!
 //! ## Modules
 //!
 //! - [auth]: Requests relating to logging in / obtaining authentication tokens.
 //! - [read]: Read only requests which retrieve data from Komodo.
-//! - [execute]: Run actions on Komodo resources, eg [execute::RunBuild].
+//! - [execute]: Run actions on Komodo resources, eg [execute::ScanDisk].
 //! - [mod@write]: Requests which alter data, like create / update / delete resources.
 //!
 //! ## Errors

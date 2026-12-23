@@ -1,15 +1,11 @@
 use komodo_client::entities::{
   docker::DockerLists,
-  repo::Repo,
   server::{PeripheryInformation, Server, ServerState},
   stats::{SystemInformation, SystemStats},
 };
 use mogh_error::Serror;
 
-use crate::state::{
-  CachedRepoStatus, CachedServerStatus, repo_status_cache,
-  server_status_cache,
-};
+use crate::state::{CachedServerStatus, server_status_cache};
 
 /// Writes the Server status to the cache.
 #[allow(clippy::too_many_arguments)]
@@ -37,13 +33,4 @@ pub async fn insert_server_status(
       .into(),
     )
     .await;
-}
-
-pub async fn insert_repos_status_unknown(repos: Vec<Repo>) {
-  let status_cache = repo_status_cache();
-  for repo in repos {
-    status_cache
-      .insert(repo.id.clone(), CachedRepoStatus::default().into())
-      .await;
-  }
 }

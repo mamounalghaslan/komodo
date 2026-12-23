@@ -26,6 +26,7 @@ use periphery_client::api as periphery;
 use crate::{
   api::read::{ReadArgs, list_limit},
   helpers::{
+    inspect::inspect_for_user,
     log_search::periphery_log_search_terms,
     periphery_client,
     query::{check_server_reachable, get_all_tags},
@@ -224,12 +225,7 @@ impl Resolve<ReadArgs> for InspectContainer {
       })
       .await?;
     // Masked without Write on the Server.
-    Ok(
-      resource::contents::inspect_for_user::<Server, _>(
-        res, user, &server.id,
-      )
-      .await?,
-    )
+    Ok(inspect_for_user(res, user, &server.id).await?)
   }
 }
 
@@ -365,12 +361,7 @@ impl Resolve<ReadArgs> for InspectNetwork {
       })
       .await?;
     // Masked without Write on the Server.
-    Ok(
-      resource::contents::inspect_for_user::<Server, _>(
-        res, user, &server.id,
-      )
-      .await?,
-    )
+    Ok(inspect_for_user(res, user, &server.id).await?)
   }
 }
 
@@ -489,12 +480,7 @@ impl Resolve<ReadArgs> for InspectImage {
       .request(periphery::docker::InspectImage { name: self.image })
       .await?;
     // Masked without Write on the Server.
-    Ok(
-      resource::contents::inspect_for_user::<Server, _>(
-        res, user, &server.id,
-      )
-      .await?,
-    )
+    Ok(inspect_for_user(res, user, &server.id).await?)
   }
 }
 
@@ -515,12 +501,7 @@ impl Resolve<ReadArgs> for ListImageHistory {
       .request(periphery::docker::ImageHistory { name: self.image })
       .await?;
     // Masked without Write on the Server.
-    Ok(
-      resource::contents::inspect_for_user::<Server, _>(
-        res, user, &server.id,
-      )
-      .await?,
-    )
+    Ok(inspect_for_user(res, user, &server.id).await?)
   }
 }
 
@@ -597,12 +578,7 @@ impl Resolve<ReadArgs> for InspectVolume {
       .request(periphery::docker::InspectVolume { name: self.volume })
       .await?;
     // Masked without Write on the Server.
-    Ok(
-      resource::contents::inspect_for_user::<Server, _>(
-        res, user, &server.id,
-      )
-      .await?,
-    )
+    Ok(inspect_for_user(res, user, &server.id).await?)
   }
 }
 

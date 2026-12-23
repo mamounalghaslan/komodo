@@ -19,7 +19,6 @@ pub mod execute;
 pub mod read;
 pub mod write;
 
-mod listener;
 mod terminal;
 pub(crate) mod ws;
 
@@ -44,12 +43,6 @@ pub fn app() -> Router {
     .nest("/write", write::router())
     .nest("/execute", execute::router())
     .nest("/terminal", terminal::router())
-    // Webhooks are unauthenticated: no details for any 5xx.
-    .nest(
-      "/listener",
-      listener::router()
-        .layer(hide_server_error_details(ServerErrorDetail::Generic)),
-    )
     .nest("/ws", ws::router())
     .layer(memory_session_layer(config))
     .fallback_service(serve_static_ui(
@@ -76,8 +69,7 @@ fn user_router() -> Router {
 /// user"), and some are meant for the user, eg. "An admin can reset
 /// the users 2fa if this persists" when a user's 2fa credentials
 /// can't be decrypted, which the status' reason alone would lose
-/// (X1a-4, as Cicada's auth router). The webhook `/listener` answers
-/// only the status' reason.
+/// (X1a-4, as Cicada's auth router).
 ///
 /// `/auth/manage` is authenticated, and like the other authenticated
 /// apis keeps the details (mogh_error's default, not changed process

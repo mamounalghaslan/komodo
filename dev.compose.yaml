@@ -14,8 +14,6 @@ services:
       KOMODO_ENABLE_NEW_USERS: true
       KOMODO_LOCAL_AUTH: true
       KOMODO_JWT_SECRET: a_random_jwt_secret_for_development_only
-    volumes:
-      - repo-cache:/repo-cache
 
   periphery:
     build:
@@ -29,8 +27,6 @@ services:
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
       - /proc:/proc
-      - repos:/etc/komodo/repos
-      - stacks:/etc/komodo/stacks
     environment:
       PERIPHERY_INCLUDE_DISK_MOUNTS: /etc/hostname
 
@@ -51,6 +47,3 @@ networks:
 
 volumes:
   data:
-  repo-cache:
-  repos:
-  stacks:

@@ -74,9 +74,6 @@ export type AlerterEndpoint =
 export type ResourceTarget = 
 	| { type: "System", id: string }
 	| { type: "Server", id: string }
-	| { type: "Build", id: string }
-	| { type: "Repo", id: string }
-	| { type: "Builder", id: string }
 	| { type: "Alerter", id: string };
 
 /** Types of maintenance schedules */
@@ -229,500 +226,6 @@ export interface AlerterQuerySpecifics {
 
 export type AlerterQuery = ResourceQuery<AlerterQuerySpecifics>;
 
-export type BatchExecutionResponseItem = 
-	| { status: "Ok", data: Update }
-	| { status: "Err", data: BatchExecutionResponseItemErr };
-
-export type BatchExecutionResponse = BatchExecutionResponseItem[];
-
-export enum Operation {
-	None = "None",
-	CreateServer = "CreateServer",
-	UpdateServer = "UpdateServer",
-	UpdateServerKey = "UpdateServerKey",
-	DeleteServer = "DeleteServer",
-	RenameServer = "RenameServer",
-	StartContainer = "StartContainer",
-	RestartContainer = "RestartContainer",
-	PauseContainer = "PauseContainer",
-	UnpauseContainer = "UnpauseContainer",
-	StopContainer = "StopContainer",
-	DestroyContainer = "DestroyContainer",
-	StartAllContainers = "StartAllContainers",
-	RestartAllContainers = "RestartAllContainers",
-	PauseAllContainers = "PauseAllContainers",
-	UnpauseAllContainers = "UnpauseAllContainers",
-	StopAllContainers = "StopAllContainers",
-	PruneContainers = "PruneContainers",
-	CreateNetwork = "CreateNetwork",
-	DeleteNetwork = "DeleteNetwork",
-	PruneNetworks = "PruneNetworks",
-	DeleteImage = "DeleteImage",
-	PruneImages = "PruneImages",
-	DeleteVolume = "DeleteVolume",
-	PruneVolumes = "PruneVolumes",
-	PruneDockerBuilders = "PruneDockerBuilders",
-	PruneBuildx = "PruneBuildx",
-	PruneSystem = "PruneSystem",
-	ScanDisk = "ScanDisk",
-	CleanDisk = "CleanDisk",
-	CreateBuild = "CreateBuild",
-	UpdateBuild = "UpdateBuild",
-	RenameBuild = "RenameBuild",
-	DeleteBuild = "DeleteBuild",
-	RunBuild = "RunBuild",
-	CancelBuild = "CancelBuild",
-	WriteDockerfile = "WriteDockerfile",
-	CreateRepo = "CreateRepo",
-	UpdateRepo = "UpdateRepo",
-	RenameRepo = "RenameRepo",
-	DeleteRepo = "DeleteRepo",
-	CloneRepo = "CloneRepo",
-	PullRepo = "PullRepo",
-	BuildRepo = "BuildRepo",
-	CancelRepoBuild = "CancelRepoBuild",
-	CreateBuilder = "CreateBuilder",
-	UpdateBuilder = "UpdateBuilder",
-	RenameBuilder = "RenameBuilder",
-	DeleteBuilder = "DeleteBuilder",
-	CreateAlerter = "CreateAlerter",
-	UpdateAlerter = "UpdateAlerter",
-	RenameAlerter = "RenameAlerter",
-	DeleteAlerter = "DeleteAlerter",
-	TestAlerter = "TestAlerter",
-	SendAlert = "SendAlert",
-	ClearRepoCache = "ClearRepoCache",
-	BackupCoreDatabase = "BackupCoreDatabase",
-	RotateAllServerKeys = "RotateAllServerKeys",
-	RotateCoreKeys = "RotateCoreKeys",
-	RotateEncryptionKey = "RotateEncryptionKey",
-	/** The disk limits or a daily job changed. */
-	UpdateMonitorSettings = "UpdateMonitorSettings",
-	/** Core upgraded the database of an older version. */
-	UpgradeDatabase = "UpgradeDatabase",
-	CreateVariable = "CreateVariable",
-	UpdateVariableValue = "UpdateVariableValue",
-	/**
-	 * A Variable made secret, or no longer secret (which discloses
-	 * its value to every user from then on).
-	 */
-	UpdateVariableIsSecret = "UpdateVariableIsSecret",
-	DeleteVariable = "DeleteVariable",
-	CreateGitProviderAccount = "CreateGitProviderAccount",
-	UpdateGitProviderAccount = "UpdateGitProviderAccount",
-	DeleteGitProviderAccount = "DeleteGitProviderAccount",
-	CreateDockerRegistryAccount = "CreateDockerRegistryAccount",
-	UpdateDockerRegistryAccount = "UpdateDockerRegistryAccount",
-	DeleteDockerRegistryAccount = "DeleteDockerRegistryAccount",
-	CreateLoginProvider = "CreateLoginProvider",
-	UpdateLoginProvider = "UpdateLoginProvider",
-	DeleteLoginProvider = "DeleteLoginProvider",
-	CreateTrustedIssuer = "CreateTrustedIssuer",
-	UpdateTrustedIssuer = "UpdateTrustedIssuer",
-	DeleteTrustedIssuer = "DeleteTrustedIssuer",
-}
-
-/** Represents the output of some command being run */
-export interface Log {
-	/** A label for the log */
-	stage: string;
-	/** The command which was executed */
-	command: string;
-	/** The output of the command in the standard channel */
-	stdout: string;
-	/** The output of the command in the error channel */
-	stderr: string;
-	/** Whether the command run was successful */
-	success: boolean;
-	/** The start time of the command execution */
-	start_ts: I64;
-	/** The end time of the command execution */
-	end_ts: I64;
-}
-
-/** An update's status */
-export enum UpdateStatus {
-	/** The run is in the system but hasn't started yet */
-	Queued = "Queued",
-	/** The run is currently running */
-	InProgress = "InProgress",
-	/** The run is complete */
-	Complete = "Complete",
-}
-
-export interface Version {
-	major: number;
-	minor: number;
-	patch: number;
-}
-
-/** Represents an action performed by Komodo. */
-export interface Update {
-	/**
-	 * The Mongo ID of the update.
-	 * This field is de/serialized from/to JSON as
-	 * `{ "_id": { "$oid": "..." }, ...(rest of serialized Update) }`
-	 */
-	_id?: MongoId;
-	/** The operation performed */
-	operation: Operation;
-	/** The time the operation started */
-	start_ts: I64;
-	/** Whether the operation was successful */
-	success: boolean;
-	/**
-	 * The user id that triggered the update.
-	 * 
-	 * Also can take these values for operations triggered automatically:
-	 * - `Procedure`: The operation was triggered as part of a procedure run (before v3)
-	 * - `Github`: The operation was triggered by a github webhook
-	 * - `Auto Redeploy`: The operation (always `Deploy`) was triggered by an attached build finishing (before v3).
-	 */
-	operator: string;
-	/** The target resource to which this update refers */
-	target: ResourceTarget;
-	/**
-	 * Logs produced as the operation is performed. Their texts are
-	 * masked for users without Write on the target, and some hidden
-	 * without the Inspect permission (see
-	 * [GetUpdate][crate::api::read::GetUpdate]).
-	 */
-	logs: Log[];
-	/** The time the operation completed. */
-	end_ts?: I64;
-	/**
-	 * The status of the update
-	 * - `Queued`
-	 * - `InProgress`
-	 * - `Complete`
-	 */
-	status: UpdateStatus;
-	/**
-	 * Whether the run found nothing to do, eg. a `DeployStackIfChanged`
-	 * (before v3) which detected no changes. The Update records that the check ran,
-	 * and the lists of what happened (the topbar) leave it out: query
-	 * `{ "no_op": { "$in": [false, null] } }` (`null` matches the Updates
-	 * from before this field existed).
-	 */
-	no_op?: boolean;
-	/** An optional version on the update, ie build version or deployed version. */
-	version?: Version;
-	/** An optional commit hash associated with the update, ie cloned hash or deployed hash. */
-	commit_hash?: string;
-	/** Some unstructured, operation specific data. Not for general usage. */
-	other_data?: string;
-	/**
-	 * If the update is for resource config update, give the previous toml contents.
-	 * Masked for users without Write on the target (see
-	 * [GetUpdate][crate::api::read::GetUpdate]).
-	 */
-	prev_toml?: string;
-	/**
-	 * If the update is for resource config update, give the current (at time of Update) toml contents.
-	 * Masked for users without Write on the target (see
-	 * [GetUpdate][crate::api::read::GetUpdate]).
-	 */
-	current_toml?: string;
-}
-
-export type BoxUpdate = Update;
-
-/** Configuration for an image registry */
-export interface ImageRegistryConfig {
-	/**
-	 * Specify the registry provider domain, eg `docker.io`.
-	 * If not provided, will not push to any registry.
-	 */
-	domain?: string;
-	/** Specify an account to use with the registry. */
-	account?: string;
-	/**
-	 * Optional. Specify an organization to push the image under.
-	 * Empty string means no organization.
-	 */
-	organization?: string;
-}
-
-export interface SystemCommand {
-	path?: string;
-	command?: string;
-	shell_mode?: boolean;
-}
-
-/** The build configuration. */
-export interface BuildConfig {
-	/** Which builder is used to build the image. */
-	builder_id?: string;
-	/** The current version of the build. */
-	version?: Version;
-	/**
-	 * Whether to automatically increment the patch on every build.
-	 * Default is `true`
-	 */
-	auto_increment_version: boolean;
-	/**
-	 * An alternate name for the image pushed to the repository.
-	 * If this is empty, it will use the build name.
-	 * 
-	 * Can be used in conjunction with `image_tag` to direct multiple builds
-	 * with different configs to push to the same image registry, under different,
-	 * independantly versioned tags.
-	 */
-	image_name?: string;
-	/**
-	 * An extra tag put after the build version, for the image pushed to the repository.
-	 * Eg. in image tag of `aarch64` would push to moghtech/komodo-core:1.13.2-aarch64.
-	 * If this is empty, the image tag will just be the build version.
-	 * 
-	 * Can be used in conjunction with `image_name` to direct multiple builds
-	 * with different configs to push to the same image registry, under different,
-	 * independantly versioned tags.
-	 */
-	image_tag?: string;
-	/** Push `:latest` / `:latest-image_tag` tags. */
-	include_latest_tag: boolean;
-	/** Push build version semver `:1.19.5` + `1.19` / `:1.19.5-image_tag` tags. */
-	include_version_tags: boolean;
-	/** Push commit hash `:a6v8h83` / `:a6v8h83-image_tag` tags. */
-	include_commit_tag: boolean;
-	/** Configure quick links that are displayed in the resource header */
-	links?: string[];
-	/** Choose a Komodo Repo (Resource) to source the build files. */
-	linked_repo?: string;
-	/** The git provider domain. Default: github.com */
-	git_provider: string;
-	/**
-	 * Whether to use https to clone the repo (versus http). Default: true
-	 * 
-	 * Note. Komodo does not currently support cloning repos via ssh.
-	 */
-	git_https: boolean;
-	/**
-	 * The git account used to access private repos.
-	 * Passing empty string can only clone public repos.
-	 * 
-	 * Note. A token for the account must be available in the core config or the builder server's periphery config
-	 * for the configured git provider.
-	 */
-	git_account?: string;
-	/** The repo used as the source of the build. */
-	repo?: string;
-	/** The branch of the repo. */
-	branch: string;
-	/** Optionally set a specific commit hash. */
-	commit?: string;
-	/** Whether incoming webhooks actually trigger action. */
-	webhook_enabled: boolean;
-	/**
-	 * Optionally provide an alternate webhook secret for this build.
-	 * If its an empty string, use the default secret from the config.
-	 */
-	webhook_secret?: string;
-	/**
-	 * If this is checked, the build will source the files on the host.
-	 * Use `build_path` and `dockerfile_path` to specify the path on the host.
-	 * This is useful for those who wish to setup their files on the host,
-	 * rather than defining the contents in UI or in a git repo.
-	 */
-	files_on_host?: boolean;
-	/**
-	 * The path of the docker build context relative to the root of the repo.
-	 * Default: "." (the root of the repo).
-	 */
-	build_path: string;
-	/** The path of the dockerfile relative to the build path. */
-	dockerfile_path: string;
-	/** Configuration for the registry/s to push the built image to. */
-	image_registry?: ImageRegistryConfig[];
-	/**
-	 * Whether to skip the interpolation of Variables and secrets into
-	 * the Build fields (build args, secret args, labels, the Dockerfile,
-	 * the pre build command, and extra args).
-	 */
-	skip_secret_interp?: boolean;
-	/** Whether to use buildx to build (eg `docker buildx build ...`) */
-	use_buildx?: boolean;
-	/** Any extra docker cli arguments to be included in the build command */
-	extra_args?: string[];
-	/** The optional command run after repo clone and before docker build. */
-	pre_build?: SystemCommand;
-	/**
-	 * UI defined dockerfile contents.
-	 * Supports variable / secret interpolation.
-	 * 
-	 * Returned as is to users with Write on the Build, masked for
-	 * everyone else (the secrets Komodo knows shown as `<NAME>`).
-	 */
-	dockerfile?: string;
-	/**
-	 * Docker build arguments.
-	 * 
-	 * These values are visible in the final image by running `docker inspect`.
-	 */
-	build_args?: string;
-	/**
-	 * Secret arguments.
-	 * 
-	 * These values remain hidden in the final image by using
-	 * docker secret mounts. See <https://docs.docker.com/build/building/secrets>.
-	 * 
-	 * The values can be used in RUN commands:
-	 * ```sh
-	 * RUN --mount=type=secret,id=SECRET_KEY \
-	 * SECRET_KEY=$(cat /run/secrets/SECRET_KEY) ...
-	 * ```
-	 * 
-	 * Returned as is to users with Write on the Build. Everyone else
-	 * gets them redacted (`##############`), and they are redacted in
-	 * the Update logs, like a secret.
-	 */
-	secret_args?: string;
-	/** Docker labels */
-	labels?: string;
-}
-
-export interface BuildInfo {
-	/** The timestamp build was last built. */
-	last_built_at: I64;
-	/** Latest built short commit hash, or null. */
-	built_hash?: string;
-	/** Latest built commit message, or null. */
-	built_message?: string;
-	/**
-	 * The last built dockerfile contents.
-	 * This is updated whenever Komodo successfully runs the build: the
-	 * UI defined dockerfile, or the one on the host / in the repo as
-	 * read right after the build (null when the repo had moved on to
-	 * another commit by then).
-	 * Returned as is with Write on the Build, masked with only the
-	 * Inspect permission, null without either (see
-	 * [GetBuild][crate::api::read::GetBuild]).
-	 */
-	built_contents?: string;
-	/** The absolute path to the file */
-	remote_path?: string;
-	/**
-	 * The remote dockerfile contents, whether on host or in repo.
-	 * This is updated whenever Komodo refreshes the build cache.
-	 * It will be empty if the dockerfile is defined directly in the build config.
-	 * Returned as is with Write on the Build, masked with only the
-	 * Inspect permission, null without either (see
-	 * [GetBuild][crate::api::read::GetBuild]).
-	 */
-	remote_contents?: string;
-	/**
-	 * If there was an error in getting the remote contents, it will be here.
-	 * Returned as is with Write on the Build, masked with only the
-	 * Inspect permission, null without either (see
-	 * [GetBuild][crate::api::read::GetBuild]).
-	 */
-	remote_error?: string;
-	/** Latest remote short commit hash, or null. */
-	latest_hash?: string;
-	/** Latest remote commit message, or null */
-	latest_message?: string;
-}
-
-export type Build = Resource<BuildConfig, BuildInfo>;
-
-export enum BuildState {
-	/** Currently building */
-	Building = "Building",
-	/** Last build successful (or never built) */
-	Ok = "Ok",
-	/** Last build failed */
-	Failed = "Failed",
-	/** Other case */
-	Unknown = "Unknown",
-}
-
-export interface BuildListItemInfo {
-	/** State of the build. Reflects whether most recent build successful. */
-	state: BuildState;
-	/** Unix timestamp in milliseconds of last build */
-	last_built_at: I64;
-	/** The current version of the build */
-	version: Version;
-	/** The builder attached to build. */
-	builder_id: string;
-	/** The name of the builder attached to build. */
-	builder_name?: string;
-	/** Whether build is in files on host mode. */
-	files_on_host: boolean;
-	/** Whether build has UI defined dockerfile contents */
-	dockerfile_contents: boolean;
-	/** Linked repo, if one is attached. */
-	linked_repo: string;
-	/** The name of the linked repo, if one is attached. */
-	linked_repo_name?: string;
-	/** The git provider domain */
-	git_provider: string;
-	/** The repo used as the source of the build */
-	repo: string;
-	/** The branch of the repo */
-	branch: string;
-	/** Full link to the repo. */
-	repo_link: string;
-	/** Latest built short commit hash, or null. */
-	built_hash?: string;
-	/** Latest short commit hash, or null. */
-	latest_hash?: string;
-	/** The first listed image registry domain */
-	image_registry_domain?: string;
-}
-
-export type BuildListItem = ResourceListItem<BuildListItemInfo>;
-
-export interface BuildQuerySpecifics {
-	builder_ids?: string[];
-	repos?: string[];
-	/**
-	 * Query only for Builds with these linked repos.
-	 * Only accepts Repo id (not name).
-	 */
-	linked_repos?: string[];
-	/**
-	 * query for builds last built more recently than this timestamp
-	 * defaults to 0 which is a no op
-	 */
-	built_since?: I64;
-	/**
-	 * Query only for Builds matching these states.
-	 * If empty, does not filter by state.
-	 */
-	states?: BuildState[];
-}
-
-export type BuildQuery = ResourceQuery<BuildQuerySpecifics>;
-
-export type BuilderConfig = 
-	/** Use a Periphery address as a Builder. */
-	| { type: "Url", params: UrlBuilderConfig }
-	/** Use a connected server as a Builder. */
-	| { type: "Server", params: ServerBuilderConfig }
-	/** Use EC2 instances spawned on demand as a Builder. */
-	| { type: "Aws", params: AwsBuilderConfig };
-
-export type Builder = Resource<BuilderConfig, undefined>;
-
-export interface BuilderListItemInfo {
-	/** 'Url', 'Server', or 'Aws' */
-	builder_type: string;
-	/**
-	 * If 'Url': null
-	 * If 'Server': the server id
-	 * If 'Aws': the instance type (eg. c5.xlarge)
-	 */
-	instance_type?: string;
-}
-
-export type BuilderListItem = ResourceListItem<BuilderListItemInfo>;
-
-export interface BuilderQuerySpecifics {
-}
-
-export type BuilderQuery = ResourceQuery<BuilderQuerySpecifics>;
-
 /**
  * ⚠️ DO NOT USE DIRECTLY
  * This is a copy of [mogh_auth_client::api::manage::CreateApiKeyResponse] for local typeshare.
@@ -734,64 +237,6 @@ export interface CreateApiKeyResponse {
 }
 
 export type CreateApiKeyForServiceUserResponse = CreateApiKeyResponse;
-
-/**
- * Configuration to access private git repos from various git providers.
- * Note. Cannot create two accounts with the same domain and username.
- */
-export interface GitProviderAccount {
-	/**
-	 * The Mongo ID of the git provider account.
-	 * This field is de/serialized from/to JSON as
-	 * `{ "_id": { "$oid": "..." }, ...(rest of serialized User) }`
-	 */
-	_id?: MongoId;
-	/**
-	 * The domain of the provider.
-	 * 
-	 * For git, this cannot include the protocol eg 'http://',
-	 * which is controlled with 'https' field.
-	 */
-	domain: string;
-	/** Whether git provider is accessed over http or https. */
-	https: boolean;
-	/** The account username */
-	username?: string;
-	/**
-	 * The account's access token. Encrypted on the database with
-	 * Core's encryption key (see `encryption_key` in the Core config).
-	 */
-	token?: string;
-}
-
-export type CreateGitProviderAccountResponse = GitProviderAccount;
-
-/** Configuration to access private image repositories on various registries. */
-export interface ImageRegistryAccount {
-	/**
-	 * The Mongo ID of the docker registry account.
-	 * This field is de/serialized from/to JSON as
-	 * `{ "_id": { "$oid": "..." }, ...(rest of ImageRegistryAccount) }`
-	 */
-	_id?: MongoId;
-	/**
-	 * The domain of the provider.
-	 * 
-	 * For docker registry, this can include 'http://...',
-	 * however this is not recommended and won't work unless "insecure registries" are enabled
-	 * on your hosts. See <https://docs.docker.com/reference/cli/dockerd/#insecure-registries>.
-	 */
-	domain: string;
-	/** The account username */
-	username?: string;
-	/**
-	 * The account's access token. Encrypted on the database with
-	 * Core's encryption key (see `encryption_key` in the Core config).
-	 */
-	token?: string;
-}
-
-export type CreateImageRegistryAccountResponse = ImageRegistryAccount;
 
 export type UserConfig = 
 	/** User that logs in with username / password */
@@ -928,8 +373,6 @@ export interface User {
 	admin?: boolean;
 	/** Whether the user has permission to create servers. */
 	create_server_permissions?: boolean;
-	/** Whether the user has permission to create builds */
-	create_build_permissions?: boolean;
 	/** The primary user login. */
 	config: UserConfig;
 	/**
@@ -980,8 +423,8 @@ export interface CreateSigningKeyResponse {
 export type CreateSigningKeyForServiceUserResponse = CreateSigningKeyResponse;
 
 /**
- * A non-secret global variable which can be interpolated into build
- * environment variable values and build argument values.
+ * A non-secret global variable which can be interpolated into the
+ * urls of Alerters.
  */
 export interface Variable {
 	/**
@@ -1012,10 +455,6 @@ export interface NoData {
 }
 
 export type DeleteApiKeyForServiceUserResponse = NoData;
-
-export type DeleteGitProviderAccountResponse = GitProviderAccount;
-
-export type DeleteImageRegistryAccountResponse = ImageRegistryAccount;
 
 /**
  * An public key used to authenticate new Periphery -> Core connections
@@ -1065,8 +504,6 @@ export interface OnboardingKey {
 	 * the Server.
 	 */
 	copy_server?: string;
-	/** Also create a Builder for the Server. */
-	create_builder?: boolean;
 }
 
 export type DeleteOnboardingKeyResponse = OnboardingKey;
@@ -1196,29 +633,6 @@ export type AlertData =
 	/** The core version */
 	core_version: string;
 }}
-	/** An AWS builder failed to terminate. */
-	| { type: "AwsBuilderTerminationFailed", data: {
-	/** The id of the aws instance which failed to terminate */
-	instance_id: string;
-	/** A reason for the failure */
-	message: string;
-}}
-	/** A build has failed */
-	| { type: "BuildFailed", data: {
-	/** The id of the build */
-	id: string;
-	/** The name of the build */
-	name: string;
-	/** The version that failed to build */
-	version: Version;
-}}
-	/** A repo has failed */
-	| { type: "RepoBuildFailed", data: {
-	/** The id of the repo */
-	id: string;
-	/** The name of the repo */
-	name: string;
-}}
 	/**
 	 * Custom header / body.
 	 * Produced using `/execute/SendAlert`
@@ -1256,21 +670,25 @@ export type GetAlertResponse = Alert;
 
 export type GetAlerterResponse = Alerter;
 
-export interface BuildActionState {
-	building: boolean;
+/** Represents the output of some command being run */
+export interface Log {
+	/** A label for the log */
+	stage: string;
+	/** The command which was executed */
+	command: string;
+	/** The output of the command in the standard channel */
+	stdout: string;
+	/** The output of the command in the error channel */
+	stderr: string;
+	/** Whether the command run was successful */
+	success: boolean;
+	/** The start time of the command execution */
+	start_ts: I64;
+	/** The end time of the command execution */
+	end_ts: I64;
 }
 
-export type GetBuildActionStateResponse = BuildActionState;
-
-export type GetBuildResponse = Build;
-
-export type GetBuilderResponse = Builder;
-
 export type GetContainerLogResponse = Log;
-
-export type GetGitProviderAccountResponse = GitProviderAccount;
-
-export type GetImageRegistryAccountResponse = ImageRegistryAccount;
 
 /** The disk usage, in percent, from which a disk alert opens. */
 export interface DiskLimits {
@@ -1390,113 +808,6 @@ export type GetPeripheryInformationResponse = PeripheryInformation;
 
 export type GetPermissionResponse = PermissionLevelAndSpecifics;
 
-export interface RepoActionState {
-	/** Whether Repo currently cloning on the attached Server */
-	cloning: boolean;
-	/** Whether Repo currently pulling on the attached Server */
-	pulling: boolean;
-	/** Whether Repo currently building using the attached Builder. */
-	building: boolean;
-	/** Whether Repo currently renaming. */
-	renaming: boolean;
-}
-
-export type GetRepoActionStateResponse = RepoActionState;
-
-export interface RepoConfig {
-	/** The server to clone the repo on. */
-	server_id?: string;
-	/** Attach a builder to 'build' the repo. */
-	builder_id?: string;
-	/** The git provider domain. Default: github.com */
-	git_provider: string;
-	/**
-	 * Whether to use https to clone the repo (versus http). Default: true
-	 * 
-	 * Note. Komodo does not currently support cloning repos via ssh.
-	 */
-	git_https: boolean;
-	/**
-	 * The git account used to access private repos.
-	 * Passing empty string can only clone public repos.
-	 * 
-	 * Note. A token for the account must be available in the core config or the builder server's periphery config
-	 * for the configured git provider.
-	 */
-	git_account?: string;
-	/** The github repo to clone. */
-	repo?: string;
-	/** The repo branch. */
-	branch: string;
-	/** Optionally set a specific commit hash. */
-	commit?: string;
-	/**
-	 * Explicitly specify the folder to clone the repo in.
-	 * - If absolute (has leading '/')
-	 * - Used directly as the path
-	 * - If relative
-	 * - Taken relative to Periphery `repo_dir` (ie `${root_directory}/repos`)
-	 */
-	path?: string;
-	/** Whether incoming webhooks actually trigger action. */
-	webhook_enabled: boolean;
-	/**
-	 * Optionally provide an alternate webhook secret for this repo.
-	 * If its an empty string, use the default secret from the config.
-	 */
-	webhook_secret?: string;
-	/**
-	 * Command to be run after the repo is cloned.
-	 * The path is relative to the root of the repo.
-	 */
-	on_clone?: SystemCommand;
-	/**
-	 * Command to be run after the repo is pulled.
-	 * The path is relative to the root of the repo.
-	 */
-	on_pull?: SystemCommand;
-	/** Configure quick links that are displayed in the resource header */
-	links?: string[];
-	/**
-	 * The environment variables passed to the compose file.
-	 * They will be written to path defined in env_file_path,
-	 * which is given relative to the run directory.
-	 * 
-	 * If it is empty, no file will be written.
-	 * 
-	 * Returned as is to users with Write on the Repo, masked for
-	 * everyone else (the secrets Komodo knows shown as `<NAME>`).
-	 */
-	environment?: string;
-	/**
-	 * The name of the written environment file before `docker compose up`.
-	 * Relative to the repo root.
-	 * Default: .env
-	 */
-	env_file_path: string;
-	/** Whether to skip secret interpolation into the repo environment variable file. */
-	skip_secret_interp?: boolean;
-}
-
-export interface RepoInfo {
-	/** When repo was last pulled */
-	last_pulled_at?: I64;
-	/** When repo was last built */
-	last_built_at?: I64;
-	/** Latest built short commit hash, or null. */
-	built_hash?: string;
-	/** Latest built commit message, or null. */
-	built_message?: string;
-	/** Latest remote short commit hash, or null. */
-	latest_hash?: string;
-	/** Latest remote commit message, or null */
-	latest_message?: string;
-}
-
-export type Repo = Resource<RepoConfig, RepoInfo>;
-
-export type GetRepoResponse = Repo;
-
 /** Current pending actions on the server. */
 export interface ServerActionState {
 	/** Server currently pruning networks */
@@ -1532,20 +843,6 @@ export interface ServerActionState {
 }
 
 export type GetServerActionStateResponse = ServerActionState;
-
-/** The resources on one Server, see [GetServerResourceCounts]. */
-export interface ServerResourceCounts {
-	/** The Server id, as given. */
-	server_id: string;
-	/** The Repos on the Server. */
-	repos: I64;
-}
-
-/**
- * One [ServerResourceCounts] per given server id, in the given
- * order.
- */
-export type GetServerResourceCountsResponse = ServerResourceCounts[];
 
 /** Which disk limits a server follows. */
 export type DiskAlertRule = 
@@ -1863,6 +1160,151 @@ export interface Tag {
 }
 
 export type GetTagResponse = Tag;
+
+export enum Operation {
+	None = "None",
+	CreateServer = "CreateServer",
+	UpdateServer = "UpdateServer",
+	UpdateServerKey = "UpdateServerKey",
+	DeleteServer = "DeleteServer",
+	RenameServer = "RenameServer",
+	StartContainer = "StartContainer",
+	RestartContainer = "RestartContainer",
+	PauseContainer = "PauseContainer",
+	UnpauseContainer = "UnpauseContainer",
+	StopContainer = "StopContainer",
+	DestroyContainer = "DestroyContainer",
+	StartAllContainers = "StartAllContainers",
+	RestartAllContainers = "RestartAllContainers",
+	PauseAllContainers = "PauseAllContainers",
+	UnpauseAllContainers = "UnpauseAllContainers",
+	StopAllContainers = "StopAllContainers",
+	PruneContainers = "PruneContainers",
+	CreateNetwork = "CreateNetwork",
+	DeleteNetwork = "DeleteNetwork",
+	PruneNetworks = "PruneNetworks",
+	DeleteImage = "DeleteImage",
+	PruneImages = "PruneImages",
+	DeleteVolume = "DeleteVolume",
+	PruneVolumes = "PruneVolumes",
+	PruneDockerBuilders = "PruneDockerBuilders",
+	PruneBuildx = "PruneBuildx",
+	PruneSystem = "PruneSystem",
+	ScanDisk = "ScanDisk",
+	CleanDisk = "CleanDisk",
+	CreateAlerter = "CreateAlerter",
+	UpdateAlerter = "UpdateAlerter",
+	RenameAlerter = "RenameAlerter",
+	DeleteAlerter = "DeleteAlerter",
+	TestAlerter = "TestAlerter",
+	SendAlert = "SendAlert",
+	BackupCoreDatabase = "BackupCoreDatabase",
+	RotateAllServerKeys = "RotateAllServerKeys",
+	RotateCoreKeys = "RotateCoreKeys",
+	/** The disk limits or a daily job changed. */
+	UpdateMonitorSettings = "UpdateMonitorSettings",
+	/** Core upgraded the database of an older version. */
+	UpgradeDatabase = "UpgradeDatabase",
+	CreateVariable = "CreateVariable",
+	UpdateVariableValue = "UpdateVariableValue",
+	/**
+	 * A Variable made secret, or no longer secret (which discloses
+	 * its value to every user from then on).
+	 */
+	UpdateVariableIsSecret = "UpdateVariableIsSecret",
+	DeleteVariable = "DeleteVariable",
+	CreateLoginProvider = "CreateLoginProvider",
+	UpdateLoginProvider = "UpdateLoginProvider",
+	DeleteLoginProvider = "DeleteLoginProvider",
+	CreateTrustedIssuer = "CreateTrustedIssuer",
+	UpdateTrustedIssuer = "UpdateTrustedIssuer",
+	DeleteTrustedIssuer = "DeleteTrustedIssuer",
+}
+
+/** An update's status */
+export enum UpdateStatus {
+	/** The run is in the system but hasn't started yet */
+	Queued = "Queued",
+	/** The run is currently running */
+	InProgress = "InProgress",
+	/** The run is complete */
+	Complete = "Complete",
+}
+
+export interface Version {
+	major: number;
+	minor: number;
+	patch: number;
+}
+
+/** Represents an action performed by Komodo. */
+export interface Update {
+	/**
+	 * The Mongo ID of the update.
+	 * This field is de/serialized from/to JSON as
+	 * `{ "_id": { "$oid": "..." }, ...(rest of serialized Update) }`
+	 */
+	_id?: MongoId;
+	/** The operation performed */
+	operation: Operation;
+	/** The time the operation started */
+	start_ts: I64;
+	/** Whether the operation was successful */
+	success: boolean;
+	/**
+	 * The user id that triggered the update.
+	 * 
+	 * Also can take these values for operations triggered automatically:
+	 * - `Procedure`: The operation was triggered as part of a procedure run (before v3)
+	 * - `Github`: The operation was triggered by a git webhook (before v3)
+	 * - `Auto Redeploy`: The operation (always `Deploy`) was triggered by an attached build finishing (before v3).
+	 */
+	operator: string;
+	/** The target resource to which this update refers */
+	target: ResourceTarget;
+	/**
+	 * Logs produced as the operation is performed. Their texts are
+	 * masked for users without Write on the target, and some hidden
+	 * without the Inspect permission (see
+	 * [GetUpdate][crate::api::read::GetUpdate]).
+	 */
+	logs: Log[];
+	/** The time the operation completed. */
+	end_ts?: I64;
+	/**
+	 * The status of the update
+	 * - `Queued`
+	 * - `InProgress`
+	 * - `Complete`
+	 */
+	status: UpdateStatus;
+	/**
+	 * Whether the run found nothing to do, eg. a `DeployStackIfChanged`
+	 * (before v3) which detected no changes. The Update records that the check ran,
+	 * and the lists of what happened (the topbar) leave it out: query
+	 * `{ "no_op": { "$in": [false, null] } }` (`null` matches the Updates
+	 * from before this field existed).
+	 */
+	no_op?: boolean;
+	/** The version a build or deploy was of (before v3). */
+	version?: Version;
+	/** An optional commit hash associated with the update, ie cloned hash or deployed hash. */
+	commit_hash?: string;
+	/** Some unstructured, operation specific data. Not for general usage. */
+	other_data?: string;
+	/**
+	 * If the update is for resource config update, give the previous toml contents.
+	 * Masked for users without Write on the target (see
+	 * [GetUpdate][crate::api::read::GetUpdate]).
+	 */
+	prev_toml?: string;
+	/**
+	 * If the update is for resource config update, give the current (at time of Update) toml contents.
+	 * Masked for users without Write on the target (see
+	 * [GetUpdate][crate::api::read::GetUpdate]).
+	 */
+	current_toml?: string;
+}
 
 export type GetUpdateResponse = Update;
 
@@ -2977,19 +2419,6 @@ export type ListApiKeysForServiceUserResponse = ApiKey[];
 
 export type ListApiKeysResponse = ApiKey[];
 
-export interface BuildVersionResponseItem {
-	version: Version;
-	ts: I64;
-}
-
-export type ListBuildVersionsResponse = BuildVersionResponseItem[];
-
-export type ListBuildersResponse = BuilderListItem[];
-
-export type ListBuildsResponse = BuildListItem[];
-
-export type ListCommonBuildExtraArgsResponse = string[];
-
 /** A compose project, as `docker compose ls` lists it. */
 export interface ComposeProject {
 	/** The compose project name. */
@@ -3018,33 +2447,7 @@ export type ListDiskScanHistoryResponse = DiskScanPoint[];
 
 export type ListFullAlertersResponse = Alerter[];
 
-export type ListFullBuildersResponse = Builder[];
-
-export type ListFullBuildsResponse = Build[];
-
-export type ListFullReposResponse = Repo[];
-
 export type ListFullServersResponse = Server[];
-
-export type ListGitProviderAccountsResponse = GitProviderAccount[];
-
-export interface ProviderAccount {
-	/** The account username. Required. */
-	username: string;
-	/** The account access token. Required. */
-	token?: string;
-}
-
-export interface GitProvider {
-	/** The git provider domain. Default: `github.com`. */
-	domain: string;
-	/** Whether to use https. Default: true. */
-	https: boolean;
-	/** The accounts on the git provider. Required. */
-	accounts: ProviderAccount[];
-}
-
-export type ListGitProvidersFromConfigResponse = GitProvider[];
 
 /** individual image layer information in response to ImageHistory operation */
 export interface ImageHistoryResponseItem {
@@ -3057,22 +2460,6 @@ export interface ImageHistoryResponseItem {
 }
 
 export type ListImageHistoryResponse = ImageHistoryResponseItem[];
-
-export interface ImageRegistry {
-	/** The image provider domain. Default: `docker.io`. */
-	domain: string;
-	/** The accounts on the registry. Required. */
-	accounts: ProviderAccount[];
-	/**
-	 * Available organizations on the registry provider.
-	 * Used to push an image under an organization's repo rather than an account's repo.
-	 */
-	organizations?: string[];
-}
-
-export type ListImageRegistriesFromConfigResponse = ImageRegistry[];
-
-export type ListImageRegistryAccountsResponse = ImageRegistryAccount[];
 
 export interface ImageListItem {
 	/**
@@ -3299,58 +2686,6 @@ export interface Permission {
 }
 
 export type ListPermissionsResponse = Permission[];
-
-export enum RepoState {
-	/** Currently cloning */
-	Cloning = "Cloning",
-	/** Currently pulling */
-	Pulling = "Pulling",
-	/** Currently building */
-	Building = "Building",
-	/** Last clone / pull successful (or never cloned) */
-	Ok = "Ok",
-	/** Last clone / pull failed */
-	Failed = "Failed",
-	/** Unknown case */
-	Unknown = "Unknown",
-}
-
-export interface RepoListItemInfo {
-	/** The server that repo sits on. */
-	server_id: string;
-	/** The name of the server that repo sits on. */
-	server_name?: string;
-	/** The builder that builds the repo. */
-	builder_id: string;
-	/** The name of the builder that builds the repo. */
-	builder_name?: string;
-	/** Repo last cloned / pulled timestamp in ms. */
-	last_pulled_at: I64;
-	/** Repo last built timestamp in ms. */
-	last_built_at: I64;
-	/** The git provider domain */
-	git_provider: string;
-	/** The configured repo */
-	repo: string;
-	/** The configured branch */
-	branch: string;
-	/** Full link to the repo. */
-	repo_link: string;
-	/** The repo state */
-	state: RepoState;
-	/** If the repo is cloned, will be the cloned short commit hash. */
-	cloned_hash?: string;
-	/** If the repo is cloned, will be the cloned commit message. */
-	cloned_message?: string;
-	/** If the repo is built, will be the latest built short commit hash. */
-	built_hash?: string;
-	/** Will be the latest remote short commit hash. */
-	latest_hash?: string;
-}
-
-export type RepoListItem = ResourceListItem<RepoListItemInfo>;
-
-export type ListReposResponse = RepoListItem[];
 
 export type ListSecretsResponse = string[];
 
@@ -3644,24 +2979,6 @@ export type MongoDocument = any;
 
 export type PushRecentlyViewedResponse = NoData;
 
-export interface RepoQuerySpecifics {
-	/** Filter repos by their repo. */
-	repos?: string[];
-	/**
-	 * Query only for Repos on these Servers.
-	 * If empty, does not filter by Server.
-	 * Only accepts Server id (not name).
-	 */
-	server_ids?: string[];
-	/**
-	 * Query only for Repos matching these states.
-	 * If empty, does not filter by state.
-	 */
-	states?: RepoState[];
-}
-
-export type RepoQuery = ResourceQuery<RepoQuerySpecifics>;
-
 export type SearchContainerLogResponse = Log;
 
 export interface ServerQuerySpecifics {
@@ -3679,10 +2996,6 @@ export type SetLastSeenUpdateResponse = NoData;
 
 /** The updated api key, without its secret. */
 export type UpdateApiKeyResponse = ApiKey;
-
-export type UpdateGitProviderAccountResponse = GitProviderAccount;
-
-export type UpdateImageRegistryAccountResponse = ImageRegistryAccount;
 
 export type UpdateOnboardingKeyResponse = OnboardingKey;
 
@@ -3709,25 +3022,9 @@ export type UpdateVariableValueResponse = Variable;
 
 export type _PartialAlerterConfig = Partial<AlerterConfig>;
 
-export type _PartialAwsBuilderConfig = Partial<AwsBuilderConfig>;
-
-export type _PartialBuildConfig = Partial<BuildConfig>;
-
-export type _PartialBuilderConfig = Partial<BuilderConfig>;
-
-export type _PartialGitProviderAccount = Partial<GitProviderAccount>;
-
-export type _PartialImageRegistryAccount = Partial<ImageRegistryAccount>;
-
-export type _PartialRepoConfig = Partial<RepoConfig>;
-
-export type _PartialServerBuilderConfig = Partial<ServerBuilderConfig>;
-
 export type _PartialServerConfig = Partial<ServerConfig>;
 
 export type _PartialTag = Partial<Tag>;
-
-export type _PartialUrlBuilderConfig = Partial<UrlBuilderConfig>;
 
 /** **Admin only.** Add a user to a user group. Response: [UserGroup] */
 export interface AddUserToUserGroup {
@@ -3735,70 +3032,6 @@ export interface AddUserToUserGroup {
 	user_group: string;
 	/** The id or username of the user to add */
 	user: string;
-}
-
-/** Configuration for an AWS builder. */
-export interface AwsBuilderConfig {
-	/** The AWS region to create the instance in */
-	region: string;
-	/** The instance type to create for the build */
-	instance_type: string;
-	/** The size of the builder volume in gb */
-	volume_gb: number;
-	/**
-	 * The EC2 ami id to create.
-	 * The ami should have the periphery client configured to start on startup,
-	 * and should have the necessary github / dockerhub accounts configured.
-	 */
-	ami_id?: string;
-	/** The subnet id to create the instance in. */
-	subnet_id?: string;
-	/** The key pair name to attach to the instance */
-	key_pair_name?: string;
-	/**
-	 * Whether to assign the instance a public IP address.
-	 * Likely needed for the instance to be able to reach the open internet.
-	 */
-	assign_public_ip?: boolean;
-	/**
-	 * Whether core should use the public IP address to communicate with periphery on the builder.
-	 * If false, core will communicate with the instance using the private IP.
-	 */
-	use_public_ip?: boolean;
-	/**
-	 * The security group ids to attach to the instance.
-	 * This should include a security group to allow core inbound access to the periphery port.
-	 */
-	security_group_ids?: string[];
-	/** The user data to deploy the instance with. */
-	user_data?: string;
-	/**
-	 * The port periphery will be running on.
-	 * Default: `8120`
-	 */
-	port: number;
-	use_https: boolean;
-	/**
-	 * An expected public key associated with Periphery private key.
-	 * If empty, doesn't validate Periphery public key.
-	 * 
-	 * Given as Periphery logs it at startup: with the fingerprint of
-	 * its post-quantum key behind it (`<public key>.<fingerprint>`),
-	 * Periphery has to prove both.
-	 */
-	periphery_public_key?: string;
-	/** Whether to validate the Periphery tls certificates. */
-	insecure_tls: boolean;
-	/** Which git providers are available on the AMI */
-	git_providers?: GitProvider[];
-	/**
-	 * Which image registries are available on the AMI.
-	 * 
-	 * Pre v2.3.0, called `docker_registries`
-	 */
-	image_registries?: ImageRegistry[];
-	/** Which secrets are available on the AMI. */
-	secrets?: string[];
 }
 
 /**
@@ -3814,50 +3047,6 @@ export interface AwsBuilderConfig {
 export interface BackupCoreDatabase {
 }
 
-/** Builds multiple Repos in parallel that match pattern. Response: [BatchExecutionResponse]. */
-export interface BatchBuildRepo {
-	/**
-	 * Id or name or wildcard pattern or regex.
-	 * Supports multiline and comma delineated combinations of the above.
-	 * 
-	 * Example:
-	 * ```text
-	 * # match all foo-* repos
-	 * foo-*
-	 * # add some more
-	 * extra-repo-1, extra-repo-2
-	 * ```
-	 */
-	pattern: string;
-	/**
-	 * Filter matches by tag.
-	 * If empty, skips tag filtering.
-	 */
-	tags?: string[];
-}
-
-/** Clones multiple Repos in parallel that match pattern. Response: [BatchExecutionResponse]. */
-export interface BatchCloneRepo {
-	/**
-	 * Id or name or wildcard pattern or regex.
-	 * Supports multiline and comma delineated combinations of the above.
-	 * 
-	 * Example:
-	 * ```text
-	 * # match all foo-* repos
-	 * foo-*
-	 * # add some more
-	 * extra-repo-1, extra-repo-2
-	 * ```
-	 */
-	pattern: string;
-	/**
-	 * Filter matches by tag.
-	 * If empty, skips tag filtering.
-	 */
-	tags?: string[];
-}
-
 /**
  * Delete all terminals on many or all Servers.
  * Response: [NoData]
@@ -3865,99 +3054,6 @@ export interface BatchCloneRepo {
 export interface BatchDeleteAllTerminals {
 	/** Optional structured query to filter servers. */
 	query?: ServerQuery;
-}
-
-export interface BatchExecutionResponseItemErr {
-	name: string;
-	error: _Serror;
-}
-
-/** Pulls multiple Repos in parallel that match pattern. Response: [BatchExecutionResponse]. */
-export interface BatchPullRepo {
-	/**
-	 * Id or name or wildcard pattern or regex.
-	 * Supports multiline and comma delineated combinations of the above.
-	 * 
-	 * Example:
-	 * ```text
-	 * # match all foo-* repos
-	 * foo-*
-	 * # add some more
-	 * extra-repo-1, extra-repo-2
-	 * ```
-	 */
-	pattern: string;
-	/**
-	 * Filter matches by tag.
-	 * If empty, skips tag filtering.
-	 */
-	tags?: string[];
-}
-
-/** Runs multiple builds in parallel that match pattern. Response: [BatchExecutionResponse]. */
-export interface BatchRunBuild {
-	/**
-	 * Id or name or wildcard pattern or regex.
-	 * Supports multiline and comma delineated combinations of the above.
-	 * 
-	 * Example:
-	 * ```text
-	 * # match all foo-* builds
-	 * foo-*
-	 * # add some more
-	 * extra-build-1, extra-build-2
-	 * ```
-	 */
-	pattern: string;
-	/**
-	 * Filter matches by tag.
-	 * If empty, skips tag filtering.
-	 */
-	tags?: string[];
-}
-
-/**
- * Builds the target repo, using the attached builder. Response: [Update].
- * 
- * Note. Repo must have builder attached at `builder_id`.
- * 
- * 1. Spawns the target builder instance (For AWS type. For Server type, just use CloneRepo).
- * 2. Clones the repo on the builder using `git clone https://{$token?}@github.com/${repo} -b ${branch}`.
- * The token will only be used if a github account is specified,
- * and must be declared in the periphery configuration on the builder instance.
- * 3. If `on_clone` and `on_pull` are specified, they will be executed.
- * `on_clone` will be executed before `on_pull`.
- */
-export interface BuildRepo {
-	/** Id or name */
-	repo: string;
-}
-
-/** Item in [GetBuildMonthlyStatsResponse] */
-export interface BuildStatsDay {
-	time: number;
-	count: number;
-	ts: number;
-}
-
-/**
- * Cancels the target build.
- * Only does anything if the build is `building` when called.
- * Response: [Update]
- */
-export interface CancelBuild {
-	/** Can be id or name */
-	build: string;
-}
-
-/**
- * Cancels the target repo build.
- * Only does anything if the repo build is `building` when called.
- * Response: [Update]
- */
-export interface CancelRepoBuild {
-	/** Can be id or name */
-	repo: string;
 }
 
 /** Names an item of a scan. */
@@ -3980,29 +3076,6 @@ export interface CleanDisk {
 	scan_id: string;
 	/** The items of that scan to delete. */
 	items: CleanDiskItem[];
-}
-
-/**
- * **Admin only.** Clears all repos from the Core repo cache.
- * Response: [Update]
- */
-export interface ClearRepoCache {
-}
-
-/**
- * Clones the target repo. Response: [Update].
- * 
- * Note. Repo must have server attached at `server_id`.
- * 
- * 1. Clones the repo on the target server using `git clone https://{$token?}@github.com/${repo} -b ${branch}`.
- * The token will only be used if a github account is specified,
- * and must be declared in the periphery configuration on the target server.
- * 2. If `on_clone` and `on_pull` are specified, they will be executed.
- * `on_clone` will be executed before `on_pull`.
- */
-export interface CloneRepo {
-	/** Id or name */
-	repo: string;
 }
 
 /**
@@ -4296,39 +3369,6 @@ export interface CopyAlerter {
 }
 
 /**
- * Creates a new build with given `name` and the configuration
- * of the build at the given `id`. Response: [Build].
- */
-export interface CopyBuild {
-	/** The name of the new build. */
-	name: string;
-	/** The id of the build to copy. */
-	id: string;
-}
-
-/**
- * Creates a new builder with given `name` and the configuration
- * of the builder at the given `id`. Response: [Builder]
- */
-export interface CopyBuilder {
-	/** The name of the new builder. */
-	name: string;
-	/** The id of the builder to copy. */
-	id: string;
-}
-
-/**
- * Creates a new repo with given `name` and the configuration
- * of the repo at the given `id`. Response: [Repo].
- */
-export interface CopyRepo {
-	/** The name of the new repo. */
-	name: string;
-	/** The id of the repo to copy. */
-	id: string;
-}
-
-/**
  * Creates a new server with given `name` and the configuration
  * of the server at the given `id`. The `address` is copied only for
  * a user with Write on the source, otherwise the copy has none (an
@@ -4376,50 +3416,6 @@ export interface CreateApiKeyForServiceUser {
 	 * Empty (the default) means all ips are allowed.
 	 */
 	cidr_whitelist?: string[];
-}
-
-/** Create a build. Response: [Build]. */
-export interface CreateBuild {
-	/** The name given to newly created build. */
-	name: string;
-	/** Optional partial config to initialize the build with. */
-	config?: _PartialBuildConfig;
-}
-
-/** Partial representation of [BuilderConfig] */
-export type PartialBuilderConfig = 
-	| { type: "Url", params: _PartialUrlBuilderConfig }
-	| { type: "Server", params: _PartialServerBuilderConfig }
-	| { type: "Aws", params: _PartialAwsBuilderConfig };
-
-/** Create a builder. Response: [Builder]. */
-export interface CreateBuilder {
-	/** The name given to newly created builder. */
-	name: string;
-	/** Optional partial config to initialize the builder with. */
-	config?: PartialBuilderConfig;
-}
-
-/**
- * **Admin only.** Create a git provider account.
- * Response: [GitProviderAccount].
- */
-export interface CreateGitProviderAccount {
-	/**
-	 * The initial account config. Anything in the _id field will be ignored,
-	 * as this is generated on creation.
-	 */
-	account: _PartialGitProviderAccount;
-}
-
-/**
- * **Admin only.** Create an image registry account.
- * Response: [ImageRegistryAccount].
- * 
- * Pre v2.3.0, called `CreateDockerRegistryAccount`
- */
-export interface CreateImageRegistryAccount {
-	account: _PartialImageRegistryAccount;
 }
 
 /**
@@ -4487,8 +3483,6 @@ export interface CreateOnboardingKey {
 	privileged?: boolean;
 	/** Optional. New Servers copy this Server's config. */
 	copy_server?: string;
-	/** Optional. Whether to also create a Builder for the Server. */
-	create_builder?: boolean;
 }
 
 /** The response for [CreateOnboardingKey] */
@@ -4497,14 +3491,6 @@ export interface CreateOnboardingKeyResponse {
 	private_key: string;
 	/** The created ServerOnboardingKey */
 	created: OnboardingKey;
-}
-
-/** Create a repo. Response: [Repo]. */
-export interface CreateRepo {
-	/** The name given to newly created repo. */
-	name: string;
-	/** Optional partial config to initialize the repo with. */
-	config?: _PartialRepoConfig;
 }
 
 /** Create a server. Response: [Server]. */
@@ -4671,33 +3657,6 @@ export interface DeleteApiKeyForServiceUser {
 }
 
 /**
- * Deletes the build at the given id, and returns the deleted build.
- * Response: [Build]
- */
-export interface DeleteBuild {
-	/** The id or name of the build to delete. */
-	id: string;
-}
-
-/**
- * Deletes the builder at the given id, and returns the deleted builder.
- * Response: [Builder]
- */
-export interface DeleteBuilder {
-	/** The id or name of the builder to delete. */
-	id: string;
-}
-
-/**
- * **Admin only.** Delete a git provider account.
- * Response: [DeleteGitProviderAccountResponse].
- */
-export interface DeleteGitProviderAccount {
-	/** The id of the git provider to delete */
-	id: string;
-}
-
-/**
  * Delete a docker image.
  * Response: [Update]
  */
@@ -4706,17 +3665,6 @@ export interface DeleteImage {
 	server: string;
 	/** The name of the image to delete. */
 	name: string;
-}
-
-/**
- * **Admin only.** Delete an image registry account.
- * Response: [ImageRegistryAccount].
- * 
- * Pre v2.3.0, called `DeleteDockerRegistryAccount`
- */
-export interface DeleteImageRegistryAccount {
-	/** The id of the image registry account to delete */
-	id: string;
 }
 
 /**
@@ -4736,15 +3684,6 @@ export interface DeleteNetwork {
  */
 export interface DeleteOnboardingKey {
 	public_key: string;
-}
-
-/**
- * Deletes the repo at the given id, and returns the deleted repo.
- * Response: [Repo]
- */
-export interface DeleteRepo {
-	/** The id or name of the repo to delete. */
-	id: string;
 }
 
 /**
@@ -4878,11 +3817,6 @@ export interface EndUserSessions {
 	user?: string;
 }
 
-export interface EnvironmentVar {
-	variable: string;
-	value: string;
-}
-
 /** Execute a terminal command on the given server. */
 export interface ExecuteTerminalBody {
 	/** The target to create terminal for. */
@@ -4901,13 +3835,6 @@ export interface ExecuteTerminalBody {
 	 * for when the terminal doesn't already exist.
 	 */
 	init?: InitTerminal;
-}
-
-export interface FileContents {
-	/** The path to the file */
-	path: string;
-	/** The contents of the file */
-	contents: string;
 }
 
 /**
@@ -4988,89 +3915,6 @@ export interface GetAlertersSummaryResponse {
 }
 
 /**
- * Get a specific build. Response: [Build].
- * 
- * The cached dockerfile contents on `info` (`built_contents`,
- * `remote_contents`, `remote_error`) are a permission outcome: as
- * they are for admins and users with Write on the Build, masked for
- * users with only the Inspect permission (the secrets Komodo knows
- * replaced by their `<NAME>`, so not to be written back as they
- * are), and null for everyone else.
- */
-export interface GetBuild {
-	/** Id or name */
-	build: string;
-}
-
-/** Get current action state for the build. Response: [BuildActionState]. */
-export interface GetBuildActionState {
-	/** Id or name */
-	build: string;
-}
-
-/**
- * Gets summary and timeseries breakdown of the last months build count / time for charting.
- * Response: [GetBuildMonthlyStatsResponse].
- * 
- * Note. This method is paginated. One page is 30 days of data.
- * Query for older pages by incrementing the page, starting at 0.
- */
-export interface GetBuildMonthlyStats {
-	/**
-	 * Query for older data by incrementing the page.
-	 * `page: 0` is the default, and will return the most recent data.
-	 */
-	page?: number;
-}
-
-/** Response for [GetBuildMonthlyStats]. */
-export interface GetBuildMonthlyStatsResponse {
-	total_time: number;
-	total_count: number;
-	days: BuildStatsDay[];
-}
-
-/** Get a specific builder by id or name. Response: [Builder]. */
-export interface GetBuilder {
-	/** Id or name */
-	builder: string;
-}
-
-/**
- * Gets a summary of data relating to all builders.
- * Response: [GetBuildersSummaryResponse].
- */
-export interface GetBuildersSummary {
-}
-
-/** Response for [GetBuildersSummary]. */
-export interface GetBuildersSummaryResponse {
-	/** The total number of builders. */
-	total: number;
-}
-
-/**
- * Gets a summary of data relating to all builds.
- * Response: [GetBuildsSummaryResponse].
- */
-export interface GetBuildsSummary {
-}
-
-/** Response for [GetBuildsSummary]. */
-export interface GetBuildsSummaryResponse {
-	/** The total number of builds in Komodo. */
-	total: number;
-	/** The number of builds with Ok state. */
-	ok: number;
-	/** The number of builds with Failed state. */
-	failed: number;
-	/** The number of builds currently building. */
-	building: number;
-	/** The number of builds with unknown state. */
-	unknown: number;
-}
-
-/**
  * Get the container log's tail, split by stdout/stderr.
  * Response: [Log].
  * 
@@ -5127,8 +3971,6 @@ export interface GetCoreInfoResponse {
 	title: string;
 	/** The monitoring interval of this core api. */
 	monitoring_interval: Timelength;
-	/** The webhook base url. */
-	webhook_base_url: string;
 	/** Whether transparent mode is enabled, which gives all users read access to all resources. */
 	transparent_mode: boolean;
 	/** Whether UI write access should be disabled */
@@ -5152,14 +3994,6 @@ export interface GetCoreInfoResponse {
 	public_key: string;
 	/** Default pagination limit for the UI to use. */
 	default_pagination_limit: U64;
-}
-
-/**
- * Get a specific git provider account.
- * Response: [GetGitProviderAccountResponse].
- */
-export interface GetGitProviderAccount {
-	id: string;
 }
 
 /**
@@ -5241,16 +4075,6 @@ export interface GetHistoricalServerStatsResponse {
 }
 
 /**
- * Get a specific image registry account.
- * Response: [GetImageRegistryAccountResponse].
- * 
- * Pre v2.3.0, called `GetDockerRegistryAccount`
- */
-export interface GetImageRegistryAccount {
-	id: string;
-}
-
-/**
  * Get the disk limits every server follows, and the settings of the
  * daily jobs. The defaults while nothing was changed.
  * Response: [GetMonitorSettingsResponse].
@@ -5278,43 +4102,6 @@ export interface GetPermission {
 	target: ResourceTarget;
 }
 
-/** Get a specific repo. Response: [Repo]. */
-export interface GetRepo {
-	/** Id or name */
-	repo: string;
-}
-
-/** Get current action state for the repo. Response: [RepoActionState]. */
-export interface GetRepoActionState {
-	/** Id or name */
-	repo: string;
-}
-
-/**
- * Gets a summary of data relating to all repos.
- * Response: [GetReposSummaryResponse].
- */
-export interface GetReposSummary {
-}
-
-/** Response for [GetReposSummary] */
-export interface GetReposSummaryResponse {
-	/** The total number of repos */
-	total: number;
-	/** The number of repos with Ok state. */
-	ok: number;
-	/** The number of repos currently cloning. */
-	cloning: number;
-	/** The number of repos currently pulling. */
-	pulling: number;
-	/** The number of repos currently building. */
-	building: number;
-	/** The number of repos with failed state. */
-	failed: number;
-	/** The number of repos with unknown state. */
-	unknown: number;
-}
-
 /** Get a specific server. Response: [Server]. */
 export interface GetServer {
 	/** Id or name */
@@ -5325,17 +4112,6 @@ export interface GetServer {
 export interface GetServerActionState {
 	/** Id or name */
 	server: string;
-}
-
-/**
- * Counts the Repos on each of the given Servers (their `server_id`),
- * of those the user can read: what `ListRepos` lists for the Server
- * (`server_ids`), without listing them.
- * Response: [GetServerResourceCountsResponse].
- */
-export interface GetServerResourceCounts {
-	/** The Server ids to count the resources of. */
-	server_ids: string[];
 }
 
 /** Get the state of the target server. Response: [GetServerStateResponse]. */
@@ -5538,31 +4314,6 @@ export interface InspectVolume {
 	volume: string;
 }
 
-export interface LatestCommit {
-	hash: string;
-	message: string;
-}
-
-/**
- * List all resources the user can read which currently have
- * an operation in progress, grouped by resource type.
- * Response: [ListActiveResourcesResponse].
- * 
- * Includes:
- * - Builds: `Building`
- * - Repos: `Cloning`, `Pulling`, `Building`
- */
-export interface ListActiveResources {
-}
-
-/** Response for [ListActiveResources]. */
-export interface ListActiveResourcesResponse {
-	/** Builds which are `Building`. */
-	builds: BuildListItem[];
-	/** Repos which are `Cloning`, `Pulling`, or `Building`. */
-	repos: RepoListItem[];
-}
-
 export enum AlerterSortBy {
 	/** Sort by name. Default. */
 	Name = "Name",
@@ -5748,110 +4499,6 @@ export interface ListApiKeysForServiceUser {
 }
 
 /**
- * Retrieve versions of the build that were built in the past and available for deployment,
- * sorted by most recent first.
- * Response: [ListBuildVersionsResponse].
- */
-export interface ListBuildVersions {
-	/** Id or name */
-	build: string;
-	/** Filter to only include versions matching this major version. */
-	major?: number;
-	/** Filter to only include versions matching this minor version. */
-	minor?: number;
-	/** Filter to only include versions matching this patch version. */
-	patch?: number;
-	/** Limit the number of included results. Default is no limit. */
-	limit?: I64;
-}
-
-export enum BuilderSortBy {
-	/** Sort by name. Default. */
-	Name = "Name",
-	/** Sort by builder provider type. */
-	Provider = "Provider",
-	/** Sort by instance type. */
-	InstanceType = "InstanceType",
-}
-
-/** List builders matching structured query. Response: [ListBuildersResponse]. */
-export interface ListBuilders {
-	query?: BuilderQuery;
-	/**
-	 * Retrieve more results by incrementing the page.
-	 * `page: 0` is default.
-	 */
-	page?: U64;
-	/**
-	 * Set the limit for number of resources per-page.
-	 * If not provided, uses the Core config
-	 * `default_pagination_limit` (default: 50).
-	 * 
-	 * Passing `limit: 0` returns all results (unlimited).
-	 * 
-	 * Note: the page logic relies on this being consistent
-	 * across queries for more pages.
-	 */
-	limit?: U64;
-	/**
-	 * Sort the results by this field.
-	 * Defaults to Name. Non-Name sorts are applied in memory
-	 * after querying all matching resources.
-	 */
-	sort_by?: BuilderSortBy;
-	/** Reverse the sort direction. */
-	sort_desc?: boolean;
-}
-
-export enum BuildSortBy {
-	/** Sort by name. Default. */
-	Name = "Name",
-	/** Sort by source repo. */
-	Source = "Source",
-	/** Sort by state. */
-	State = "State",
-}
-
-/** List builds matching optional query. Response: [ListBuildsResponse]. */
-export interface ListBuilds {
-	/** optional structured query to filter builds. */
-	query?: BuildQuery;
-	/**
-	 * Retrieve more results by incrementing the page.
-	 * `page: 0` is default.
-	 */
-	page?: U64;
-	/**
-	 * Set the limit for number of resources per-page.
-	 * If not provided, uses the Core config
-	 * `default_pagination_limit` (default: 50).
-	 * 
-	 * Passing `limit: 0` returns all results (unlimited).
-	 * 
-	 * Note: the page logic relies on this being consistent
-	 * across queries for more pages.
-	 */
-	limit?: U64;
-	/**
-	 * Sort the results by this field.
-	 * Defaults to Name. Non-Name sorts are applied in memory
-	 * after querying all matching resources.
-	 */
-	sort_by?: BuildSortBy;
-	/** Reverse the sort direction. */
-	sort_desc?: boolean;
-}
-
-/**
- * Gets a list of existing values used as extra args across other builds.
- * Useful to offer suggestions. Response: [ListCommonBuildExtraArgsResponse]
- */
-export interface ListCommonBuildExtraArgs {
-	/** optional structured query to filter builds. */
-	query?: BuildQuery;
-}
-
-/**
  * List all compose projects on the target server.
  * Response: [ListComposeProjectsResponse].
  */
@@ -5905,76 +4552,6 @@ export interface ListFullAlerters {
 	limit?: U64;
 }
 
-/** List builders matching structured query. Response: [ListFullBuildersResponse]. */
-export interface ListFullBuilders {
-	query?: BuilderQuery;
-	/**
-	 * Retrieve more results by incrementing the page.
-	 * `page: 0` is default.
-	 */
-	page?: U64;
-	/**
-	 * Set the limit for number of resources per-page.
-	 * If not provided, uses the Core config
-	 * `default_pagination_limit` (default: 50).
-	 * 
-	 * Passing `limit: 0` returns all results (unlimited).
-	 * 
-	 * Note: the page logic relies on this being consistent
-	 * across queries for more pages.
-	 */
-	limit?: U64;
-}
-
-/**
- * List builds matching optional query. Response: [ListFullBuildsResponse].
- * 
- * As [GetBuild], each one's cached file contents on `info`
- * depend on the user's permission on it.
- */
-export interface ListFullBuilds {
-	/** optional structured query to filter builds. */
-	query?: BuildQuery;
-	/**
-	 * Retrieve more results by incrementing the page.
-	 * `page: 0` is default.
-	 */
-	page?: U64;
-	/**
-	 * Set the limit for number of resources per-page.
-	 * If not provided, uses the Core config
-	 * `default_pagination_limit` (default: 50).
-	 * 
-	 * Passing `limit: 0` returns all results (unlimited).
-	 * 
-	 * Note: the page logic relies on this being consistent
-	 * across queries for more pages.
-	 */
-	limit?: U64;
-}
-
-/** List repos matching optional query. Response: [ListFullReposResponse]. */
-export interface ListFullRepos {
-	/** optional structured query to filter repos. */
-	query?: RepoQuery;
-	/**
-	 * Retrieve more results by incrementing the page.
-	 * `page: 0` is default.
-	 */
-	page?: U64;
-	/**
-	 * Set the limit for number of resources per-page.
-	 * If not provided, uses the Core config
-	 * `default_pagination_limit` (default: 50).
-	 * 
-	 * Passing `limit: 0` returns all results (unlimited).
-	 * 
-	 * Note: the page logic relies on this being consistent
-	 * across queries for more pages.
-	 */
-	limit?: U64;
-}
-
 /** List servers matching optional query. Response: [ListFullServersResponse]. */
 export interface ListFullServers {
 	/** optional structured query to filter servers. */
@@ -5998,38 +4575,6 @@ export interface ListFullServers {
 }
 
 /**
- * List git provider accounts matching optional query.
- * Response: [ListGitProviderAccountsResponse].
- */
-export interface ListGitProviderAccounts {
-	/** Optionally filter by accounts with a specific domain. */
-	domain?: string;
-	/** Optionally filter by accounts with a specific username. */
-	username?: string;
-}
-
-/**
- * List the git providers available in Core / Periphery config files,
- * and the stored git provider accounts. Open to every user: the
- * accounts are listed by username, never with a token.
- * Response: [ListGitProvidersFromConfigResponse].
- * 
- * Includes:
- * - providers in core config
- * - providers on the optional Server or Builder (none from a Server
- * which can't be reached now: the rest is still listed)
- * - the stored accounts (Settings > Providers, `ListGitProviderAccounts`)
- * - providers configured on builds, repos
- */
-export interface ListGitProvidersFromConfig {
-	/**
-	 * Accepts an optional Server or Builder target to expand the core list with
-	 * providers available on that specific resource.
-	 */
-	target?: ResourceTarget;
-}
-
-/**
  * Get image history from the server. Response: [ListImageHistoryResponse].
  * 
  * Needs the Inspect permission on the Server. For users without
@@ -6044,41 +4589,6 @@ export interface ListImageHistory {
 	server: string;
 	/** The image name */
 	image: string;
-}
-
-/**
- * List the image registry providers available in Core / Periphery config files,
- * and the stored image registry accounts. Open to every user: the
- * accounts are listed by username, never with a token.
- * Response: [ListImageRegistriesFromConfigResponse].
- * 
- * Includes:
- * - registries in core config
- * - registries on the optional Server or Builder (none from a
- * Server which can't be reached now: the rest is still listed)
- * - the stored accounts (Settings > Providers, `ListImageRegistryAccounts`)
- * 
- * Pre v2.3.0, called `ListDockerRegistriesFromConfig`
- */
-export interface ListImageRegistriesFromConfig {
-	/**
-	 * Accepts an optional Server or Builder target to expand the core list with
-	 * providers available on that specific resource.
-	 */
-	target?: ResourceTarget;
-}
-
-/**
- * List image registry accounts matching optional query.
- * Response: [ListImageRegistryAccountsResponse].
- * 
- * Pre v2.3.0, called `ListDockerRegistryAccounts`
- */
-export interface ListImageRegistryAccounts {
-	/** Optionally filter by accounts with a specific domain. */
-	domain?: string;
-	/** Optionally filter by accounts with a specific username. */
-	username?: string;
 }
 
 /**
@@ -6214,59 +4724,17 @@ export interface ListOnboardingKeys {
 export interface ListPermissions {
 }
 
-export enum RepoSortBy {
-	/** Sort by name. Default. */
-	Name = "Name",
-	/** Sort by the git repo. */
-	Repo = "Repo",
-	/** Sort by branch. */
-	Branch = "Branch",
-	/** Sort by state. */
-	State = "State",
-}
-
-/** List repos matching optional query. Response: [ListReposResponse]. */
-export interface ListRepos {
-	/** optional structured query to filter repos. */
-	query?: RepoQuery;
-	/**
-	 * Retrieve more results by incrementing the page.
-	 * `page: 0` is default.
-	 */
-	page?: U64;
-	/**
-	 * Set the limit for number of resources per-page.
-	 * If not provided, uses the Core config
-	 * `default_pagination_limit` (default: 50).
-	 * 
-	 * Passing `limit: 0` returns all results (unlimited).
-	 * 
-	 * Note: the page logic relies on this being consistent
-	 * across queries for more pages.
-	 */
-	limit?: U64;
-	/**
-	 * Sort the results by this field.
-	 * Defaults to Name. Non-Name sorts are applied in memory
-	 * after querying all matching resources.
-	 */
-	sort_by?: RepoSortBy;
-	/** Reverse the sort direction. */
-	sort_desc?: boolean;
-}
-
 /**
  * List the secret keys (not values) in the core configuration file.
  * Response: [ListSecretsResponse].
  * 
- * With a Server or Builder target, also the secret keys of that
- * Periphery (or of the Builder's first Server, or an AWS Builder's).
+ * With a Server target, also the secret keys of its Periphery.
  * A Server which can't be reached now adds none: the rest is still
  * listed.
  */
 export interface ListSecrets {
 	/**
-	 * Accepts an optional Server or Builder target to expand the core list with
+	 * Accepts an optional Server target to expand the core list with
 	 * the secrets available on that specific resource.
 	 */
 	target?: ResourceTarget;
@@ -6476,7 +4944,7 @@ export interface UpdateListItem {
 	 * 
 	 * Also can take these values for operations triggered automatically:
 	 * - `Procedure`: The operation was triggered as part of a procedure run (before v3)
-	 * - `Github`: The operation was triggered by a github webhook
+	 * - `Github`: The operation was triggered by a git webhook (before v3)
 	 * - `Auto Redeploy`: The operation (always `Deploy`) was triggered by an attached build finishing (before v3).
 	 */
 	operator: string;
@@ -6496,7 +4964,7 @@ export interface UpdateListItem {
 	status: UpdateStatus;
 	/** Whether the run found nothing to do (see [Update::no_op]). */
 	no_op?: boolean;
-	/** An optional version on the update, ie build version or deployed version. */
+	/** The version a build or deploy was of (before v3). */
 	version?: Version;
 	/** Some unstructured, operation specific data. Not for general usage. */
 	other_data?: string;
@@ -6678,19 +5146,6 @@ export interface PruneVolumes {
 }
 
 /**
- * Pulls the target repo. Response: [Update].
- * 
- * Note. Repo must have server attached at `server_id`.
- * 
- * 1. Pulls the repo on the target server using `git pull`.
- * 2. If `on_pull` is specified, it will be executed after the pull is complete.
- */
-export interface PullRepo {
-	/** Id or name */
-	repo: string;
-}
-
-/**
  * Push a resource to the front of the users 10 most recently viewed resources.
  * Response: [NoData].
  */
@@ -6703,18 +5158,6 @@ export interface PushRecentlyViewed {
 export interface PushoverAlerterEndpoint {
 	/** The pushover URL including application and user tokens in parameters. */
 	url: string;
-}
-
-/** Trigger a refresh of the cached latest hash and message. */
-export interface RefreshBuildCache {
-	/** Id or name */
-	build: string;
-}
-
-/** Trigger a refresh of the cached latest hash and message. */
-export interface RefreshRepoCache {
-	/** Id or name */
-	repo: string;
 }
 
 /** **Admin only.** Remove a user from a user group. Response: [UserGroup] */
@@ -6731,39 +5174,6 @@ export interface RemoveUserFromUserGroup {
  */
 export interface RenameAlerter {
 	/** The id or name of the Alerter to rename. */
-	id: string;
-	/** The new name. */
-	name: string;
-}
-
-/**
- * Rename the Build at id to the given name.
- * Response: [Update].
- */
-export interface RenameBuild {
-	/** The id or name of the Build to rename. */
-	id: string;
-	/** The new name. */
-	name: string;
-}
-
-/**
- * Rename the Builder at id to the given name.
- * Response: [Update].
- */
-export interface RenameBuilder {
-	/** The id or name of the Builder to rename. */
-	id: string;
-	/** The new name. */
-	name: string;
-}
-
-/**
- * Rename the Repo at id to the given name.
- * Response: [Update].
- */
-export interface RenameRepo {
-	/** The id or name of the Repo to rename. */
 	id: string;
 	/** The new name. */
 	name: string;
@@ -6794,56 +5204,6 @@ export interface RenameUserGroup {
 	id: string;
 	/** The new name for the UserGroup */
 	name: string;
-}
-
-export enum DefaultRepoFolder {
-	/** /${root_directory}/builds */
-	Builds = "Builds",
-	/** /${root_directory}/repos */
-	Repos = "Repos",
-	/**
-	 * If the repo is only cloned in the core repo cache,
-	 * this isn't relevant.
-	 */
-	NotApplicable = "NotApplicable",
-}
-
-export interface RepoExecutionArgs {
-	/** Resource name (eg Build name, Repo name) */
-	name: string;
-	/** Git provider domain. Default: `github.com` */
-	provider: string;
-	/** Use https (vs http). */
-	https: boolean;
-	/** Configure the account used to access repo (if private) */
-	account?: string;
-	/**
-	 * Full repo identifier. {namespace}/{repo_name}
-	 * Its optional to force checking and produce error if not defined.
-	 */
-	repo?: string;
-	/** Git Branch. Default: `main` */
-	branch: string;
-	/** Specific commit hash. Optional */
-	commit?: string;
-	/** The clone destination path */
-	destination?: string;
-	/**
-	 * The default folder to use.
-	 * Depends on the resource type.
-	 */
-	default_folder: DefaultRepoFolder;
-}
-
-export interface RepoExecutionResponse {
-	/** Response logs */
-	logs: Log[];
-	/** Absolute path to the repo root on the host. */
-	path: string;
-	/** Latest short commit hash, if it could be retrieved */
-	commit_hash?: string;
-	/** Latest commit message, if it could be retrieved */
-	commit_message?: string;
 }
 
 /** Restarts all containers on the target server. Response: [Update] */
@@ -6894,48 +5254,12 @@ export interface RotateCoreKeys {
 }
 
 /**
- * **Admin only.** Rotates the database encryption key
- * when `encryption_key` is a `file:` path (the default).
- * Response: [Update].
- * 
- * Generates a new key, writes it to the key file, keeps the
- * previous key at `<key file>.old`, and re-encrypts every
- * stored secret under the new key. Back up the new key file
- * afterwards. The previous key at `<key file>.old` is needed to
- * restore database backups taken before the rotation.
- * 
- * A key given directly in the config is rotated through the
- * config instead: set `last_encryption_key` to the current key and
- * `encryption_key` to the new one, then restart Core.
- */
-export interface RotateEncryptionKey {
-}
-
-/**
  * Rotates the private / public keys for the server.
  * Response: [Update]
  */
 export interface RotateServerKeys {
 	/** Server Id or name */
 	server: string;
-}
-
-/**
- * Runs the target build. Response: [Update].
- * 
- * 1. Get a handle to the builder. If using AWS builder, this means starting a builder ec2 instance.
- * 
- * 2. Clone the repo on the builder. If an `on_clone` commmand is given, it will be executed.
- * 
- * 3. Execute `docker build {...params}`, where params are determined using the builds configuration.
- * 
- * 4. If a docker registry is configured, the build will be pushed to the registry.
- * 
- * 5. If using AWS builder, destroy the builder ec2 instance.
- */
-export interface RunBuild {
-	/** Can be build id or name */
-	build: string;
 }
 
 /**
@@ -6998,16 +5322,6 @@ export interface SendAlert {
 	 * with the `Custom` alert type whitelisted / not blacklisted.
 	 */
 	alerters?: string[];
-}
-
-/** Configuration for a Komodo Server Builder. */
-export interface ServerBuilderConfig {
-	/**
-	 * The server ids of the builders.
-	 * If multiple are given, builds will overflow
-	 * to later specified servers as needed.
-	 */
-	server_ids?: string[];
 }
 
 /**
@@ -7205,40 +5519,6 @@ export interface UpdateApiKey {
 }
 
 /**
- * Update the build at the given id, and return the updated build.
- * Response: [Build].
- * 
- * Note. This method updates only the fields which are set in the [_PartialBuildConfig],
- * effectively merging diffs into the final document.
- * This is helpful when multiple users are using
- * the same resources concurrently by ensuring no unintentional
- * field changes occur from out of date local state.
- */
-export interface UpdateBuild {
-	/** The id or name of the build to update. */
-	id: string;
-	/** The partial config update to apply. */
-	config: _PartialBuildConfig;
-}
-
-/**
- * Update the builder at the given id, and return the updated builder.
- * Response: [Builder].
- * 
- * Note. This method updates only the fields which are set in the [PartialBuilderConfig],
- * effectively merging diffs into the final document.
- * This is helpful when multiple users are using
- * the same resources concurrently by ensuring no unintentional
- * field changes occur from out of date local state.
- */
-export interface UpdateBuilder {
-	/** The id of the builder to update. */
-	id: string;
-	/** The partial config update to apply. */
-	config: PartialBuilderConfig;
-}
-
-/**
  * **Admin only.** Set the disk limits of every server without a rule
  * of its own. They apply from the next poll of the servers, also to
  * the open alerts.
@@ -7252,30 +5532,6 @@ export interface UpdateDiskLimits {
 	warning: number;
 	/** Usage percentage which makes it CRITICAL: at most 100. */
 	critical: number;
-}
-
-/**
- * **Admin only.** Update a git provider account.
- * Response: [GitProviderAccount].
- */
-export interface UpdateGitProviderAccount {
-	/** The id of the git provider account to update. */
-	id: string;
-	/** The partial git provider account. */
-	account: _PartialGitProviderAccount;
-}
-
-/**
- * **Admin only.** Update a image registry account.
- * Response: [ImageRegistryAccount].
- * 
- * Pre v2.3.0, called `UpdateDockerRegistryAccount`
- */
-export interface UpdateImageRegistryAccount {
-	/** The id of the image registry to update */
-	id: string;
-	/** The partial image registry account. */
-	account: _PartialImageRegistryAccount;
 }
 
 /**
@@ -7315,8 +5571,6 @@ export interface UpdateOnboardingKey {
 	privileged?: boolean;
 	/** Update the copy server */
 	copy_server?: string;
-	/** Update whether to create Builder */
-	create_builder?: boolean;
 }
 
 /**
@@ -7326,7 +5580,7 @@ export interface UpdateOnboardingKey {
 export interface UpdatePermissionOnResourceType {
 	/** Specify the user or user group. */
 	user_target: UserTarget;
-	/** The resource type: eg. Server, Build, Repo, etc. */
+	/** The resource type: eg. Server, Alerter. */
 	resource_type: ResourceTarget["type"];
 	/** The base permission level. */
 	permission: PermissionLevelAndSpecifics | PermissionLevel;
@@ -7343,26 +5597,6 @@ export interface UpdatePermissionOnTarget {
 	resource_target: ResourceTarget;
 	/** Specify the permission level. */
 	permission: PermissionLevelAndSpecifics | PermissionLevel;
-}
-
-/**
- * Update the repo at the given id, and return the updated repo.
- * Response: [Repo].
- * 
- * Note. If the attached server for the repo changes,
- * the repo will be deleted / cleaned up on the old server.
- * 
- * Note. This method updates only the fields which are set in the [_PartialRepoConfig],
- * effectively merging diffs into the final document.
- * This is helpful when multiple users are using
- * the same resources concurrently by ensuring no unintentional
- * field changes occur from out of date local state.
- */
-export interface UpdateRepo {
-	/** The id of the repo to update. */
-	id: string;
-	/** The partial config update to apply. */
-	config: _PartialRepoConfig;
 }
 
 /**
@@ -7545,8 +5779,6 @@ export interface UpdateUserBasePermissions {
 	enabled?: boolean;
 	/** If specified, will update user's ability to create servers. */
 	create_servers?: boolean;
-	/** If specified, will update user's ability to create builds. */
-	create_builds?: boolean;
 }
 
 /** **Admin only.** Update variable description. Response: [Variable]. */
@@ -7573,31 +5805,6 @@ export interface UpdateVariableValue {
 	value: string;
 }
 
-/** Configuration for a Komodo Url Builder. */
-export interface UrlBuilderConfig {
-	/** The address of the Periphery agent */
-	address: string;
-	/**
-	 * An expected public key associated with Periphery private key.
-	 * If empty, doesn't validate Periphery public key.
-	 * 
-	 * Given as Periphery logs it at startup: with the fingerprint of
-	 * its post-quantum key behind it (`<public key>.<fingerprint>`),
-	 * Periphery has to prove both.
-	 */
-	periphery_public_key?: string;
-	/** Whether to validate the Periphery tls certificates. */
-	insecure_tls: boolean;
-}
-
-/** Update dockerfile contents in Files on Server or Git Repo mode. Response: [Update]. */
-export interface WriteBuildFileContents {
-	/** The name or id of the target Build. */
-	build: string;
-	/** The dockerfile contents to write. */
-	contents: string;
-}
-
 /**
  * Days of the week. Parses the full names (as the UI and the
  * serialized form write them), lowercase names and abbreviations.
@@ -7613,16 +5820,6 @@ export enum DayOfWeek {
 }
 
 export type ExecuteRequest = 
-	| { type: "RunBuild", params: RunBuild }
-	| { type: "BatchRunBuild", params: BatchRunBuild }
-	| { type: "CancelBuild", params: CancelBuild }
-	| { type: "CloneRepo", params: CloneRepo }
-	| { type: "BatchCloneRepo", params: BatchCloneRepo }
-	| { type: "PullRepo", params: PullRepo }
-	| { type: "BatchPullRepo", params: BatchPullRepo }
-	| { type: "BuildRepo", params: BuildRepo }
-	| { type: "BatchBuildRepo", params: BatchBuildRepo }
-	| { type: "CancelRepoBuild", params: CancelRepoBuild }
 	| { type: "TestAlerter", params: TestAlerter }
 	| { type: "SendAlert", params: SendAlert }
 	| { type: "StartContainer", params: StartContainer }
@@ -7648,11 +5845,9 @@ export type ExecuteRequest =
 	| { type: "PruneSystem", params: PruneSystem }
 	| { type: "ScanDisk", params: ScanDisk }
 	| { type: "CleanDisk", params: CleanDisk }
-	| { type: "ClearRepoCache", params: ClearRepoCache }
 	| { type: "BackupCoreDatabase", params: BackupCoreDatabase }
 	| { type: "RotateAllServerKeys", params: RotateAllServerKeys }
-	| { type: "RotateCoreKeys", params: RotateCoreKeys }
-	| { type: "RotateEncryptionKey", params: RotateEncryptionKey };
+	| { type: "RotateCoreKeys", params: RotateCoreKeys };
 
 /**
  * One representative IANA zone for each distinct base UTC offset in the tz database.
@@ -7749,11 +5944,7 @@ export type ReadRequest =
 	| { type: "GetVersion", params: GetVersion }
 	| { type: "GetCoreInfo", params: GetCoreInfo }
 	| { type: "ListSecrets", params: ListSecrets }
-	| { type: "ListGitProvidersFromConfig", params: ListGitProvidersFromConfig }
-	| { type: "ListImageRegistriesFromConfig", params: ListImageRegistriesFromConfig }
-	| { type: "ListActiveResources", params: ListActiveResources }
 	| { type: "GetServersSummary", params: GetServersSummary }
-	| { type: "GetServerResourceCounts", params: GetServerResourceCounts }
 	| { type: "GetServer", params: GetServer }
 	| { type: "GetServerState", params: GetServerState }
 	| { type: "GetPeripheryInformation", params: GetPeripheryInformation }
@@ -7781,23 +5972,6 @@ export type ReadRequest =
 	| { type: "GetSystemStats", params: GetSystemStats }
 	| { type: "GetHistoricalServerStats", params: GetHistoricalServerStats }
 	| { type: "ListSystemProcesses", params: ListSystemProcesses }
-	| { type: "GetBuildsSummary", params: GetBuildsSummary }
-	| { type: "GetBuild", params: GetBuild }
-	| { type: "GetBuildActionState", params: GetBuildActionState }
-	| { type: "GetBuildMonthlyStats", params: GetBuildMonthlyStats }
-	| { type: "ListBuildVersions", params: ListBuildVersions }
-	| { type: "ListBuilds", params: ListBuilds }
-	| { type: "ListFullBuilds", params: ListFullBuilds }
-	| { type: "ListCommonBuildExtraArgs", params: ListCommonBuildExtraArgs }
-	| { type: "GetReposSummary", params: GetReposSummary }
-	| { type: "GetRepo", params: GetRepo }
-	| { type: "GetRepoActionState", params: GetRepoActionState }
-	| { type: "ListRepos", params: ListRepos }
-	| { type: "ListFullRepos", params: ListFullRepos }
-	| { type: "GetBuildersSummary", params: GetBuildersSummary }
-	| { type: "GetBuilder", params: GetBuilder }
-	| { type: "ListBuilders", params: ListBuilders }
-	| { type: "ListFullBuilders", params: ListFullBuilders }
 	| { type: "GetAlertersSummary", params: GetAlertersSummary }
 	| { type: "GetAlerter", params: GetAlerter }
 	| { type: "ListAlerters", params: ListAlerters }
@@ -7827,17 +6001,7 @@ export type ReadRequest =
 	| { type: "ListJobs", params: ListJobs }
 	| { type: "GetVariable", params: GetVariable }
 	| { type: "ListVariables", params: ListVariables }
-	| { type: "GetGitProviderAccount", params: GetGitProviderAccount }
-	| { type: "ListGitProviderAccounts", params: ListGitProviderAccounts }
-	| { type: "GetImageRegistryAccount", params: GetImageRegistryAccount }
-	| { type: "ListImageRegistryAccounts", params: ListImageRegistryAccounts }
 	| { type: "ListOnboardingKeys", params: ListOnboardingKeys };
-
-export enum RepoWebhookAction {
-	Clone = "Clone",
-	Pull = "Pull",
-	Build = "Build",
-}
 
 /** The specific types of permission that a User or UserGroup can have on a resource. */
 export enum SpecificPermission {
@@ -7847,18 +6011,14 @@ export enum SpecificPermission {
 	 */
 	Terminal = "Terminal",
 	/**
-	 * On **Server**
-	 * - Allowed to attach Repos, Builders to the Server
-	 * On **Builder**
-	 * - Allowed to attach Builds to the Builder
+	 * Allowed other resources to be attached to the target, before v3.
+	 * Kept so that permissions stored with it load.
 	 */
 	Attach = "Attach",
 	/**
 	 * On **Server**
 	 * - Access the `docker inspect` apis: containers, images (and their history),
 	 * networks and volumes
-	 * On **Build**
-	 * - See the dockerfile cached on the info (users with Write see it too)
 	 */
 	Inspect = "Inspect",
 	/**
@@ -7887,24 +6047,6 @@ export type WriteRequest =
 	| { type: "DeleteTerminal", params: DeleteTerminal }
 	| { type: "DeleteAllTerminals", params: DeleteAllTerminals }
 	| { type: "BatchDeleteAllTerminals", params: BatchDeleteAllTerminals }
-	| { type: "CreateBuild", params: CreateBuild }
-	| { type: "CopyBuild", params: CopyBuild }
-	| { type: "DeleteBuild", params: DeleteBuild }
-	| { type: "UpdateBuild", params: UpdateBuild }
-	| { type: "RenameBuild", params: RenameBuild }
-	| { type: "WriteBuildFileContents", params: WriteBuildFileContents }
-	| { type: "RefreshBuildCache", params: RefreshBuildCache }
-	| { type: "CreateRepo", params: CreateRepo }
-	| { type: "CopyRepo", params: CopyRepo }
-	| { type: "DeleteRepo", params: DeleteRepo }
-	| { type: "UpdateRepo", params: UpdateRepo }
-	| { type: "RenameRepo", params: RenameRepo }
-	| { type: "RefreshRepoCache", params: RefreshRepoCache }
-	| { type: "CreateBuilder", params: CreateBuilder }
-	| { type: "CopyBuilder", params: CopyBuilder }
-	| { type: "DeleteBuilder", params: DeleteBuilder }
-	| { type: "UpdateBuilder", params: UpdateBuilder }
-	| { type: "RenameBuilder", params: RenameBuilder }
 	| { type: "CreateAlerter", params: CreateAlerter }
 	| { type: "CopyAlerter", params: CopyAlerter }
 	| { type: "DeleteAlerter", params: DeleteAlerter }
@@ -7946,12 +6088,6 @@ export type WriteRequest =
 	| { type: "UpdateVariableDescription", params: UpdateVariableDescription }
 	| { type: "UpdateVariableIsSecret", params: UpdateVariableIsSecret }
 	| { type: "DeleteVariable", params: DeleteVariable }
-	| { type: "CreateGitProviderAccount", params: CreateGitProviderAccount }
-	| { type: "UpdateGitProviderAccount", params: UpdateGitProviderAccount }
-	| { type: "DeleteGitProviderAccount", params: DeleteGitProviderAccount }
-	| { type: "CreateImageRegistryAccount", params: CreateImageRegistryAccount }
-	| { type: "UpdateImageRegistryAccount", params: UpdateImageRegistryAccount }
-	| { type: "DeleteImageRegistryAccount", params: DeleteImageRegistryAccount }
 	| { type: "CloseAlert", params: CloseAlert }
 	| { type: "UpdateDiskLimits", params: UpdateDiskLimits }
 	| { type: "UpdateJob", params: UpdateJob };

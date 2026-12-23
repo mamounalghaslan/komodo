@@ -1,15 +1,10 @@
-use komodo_client::entities::{
-  config::{GitProvider, ImageRegistry},
-  update::Log,
-};
+use komodo_client::entities::update::Log;
 use mogh_resolver::Resolve;
 use serde::{Deserialize, Serialize};
 
-pub mod build;
 pub mod container;
 pub mod disk;
 pub mod docker;
-pub mod git;
 pub mod keys;
 pub mod poll;
 pub mod stats;
@@ -50,31 +45,6 @@ pub struct GetVersion {}
 pub struct GetVersionResponse {
   pub version: String,
 }
-
-//
-
-#[derive(Serialize, Deserialize, Debug, Clone, Resolve)]
-#[response(ListGitProvidersResponse)]
-#[error(anyhow::Error)]
-pub struct ListGitProviders {}
-
-pub type ListGitProvidersResponse = Vec<GitProvider>;
-
-//
-
-#[derive(Serialize, Deserialize, Debug, Clone, Resolve)]
-#[response(ListImageRegistriesResponse)]
-#[error(anyhow::Error)]
-pub struct ListImageRegistries {}
-
-pub type ListImageRegistriesResponse = Vec<ImageRegistry>;
-
-//
-
-#[derive(Serialize, Deserialize, Debug, Clone, Resolve)]
-#[response(Vec<String>)]
-#[error(anyhow::Error)]
-pub struct ListSecrets {}
 
 //
 

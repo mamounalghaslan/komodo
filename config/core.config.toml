@@ -120,19 +120,15 @@ trusted_proxies = []
 private_key = "file:/config/keys/core.key"
 
 ## The key used to encrypt the secrets Komodo stores on the database:
-## secret Variables, git provider / image registry account tokens,
-## 2FA credentials, login provider client secrets, webhook secrets,
-## alerter endpoints, the file contents cached on Builds, and the
-## environments, secret args and file contents written in the UI.
+## secret Variables, 2FA credentials, login provider client secrets,
+## alerter endpoints, and the texts of Updates.
 ## A 32 byte key, base64 encoded. Generate one with
 ## `openssl rand -base64 32`.
 ## If using `file:/path/to/file` and the file doesn't exist yet,
 ## Core will generate and write a new key to the path.
 ## This is refused if the database already holds values encrypted with another key.
 ##
-## With `file:/path/to/file`, admins can rotate the key while Core runs
-## with the `RotateEncryptionKey` execution. The previous key is kept
-## at `/path/to/file.old`. The file's directory must be writable.
+## To change the key, see `last_encryption_key` below.
 ##
 ## WARNING. The encrypted values can't be recovered without this key.
 ## Back it up separately from the database backups.
@@ -142,11 +138,15 @@ private_key = "file:/config/keys/core.key"
 ## Default: file:/config/keys/encryption.key
 encryption_key = "file:/config/keys/encryption.key"
 
-## Only used to rotate the encryption key through the config
-## (for any key, eg. one given directly). Set the previous key here,
-## and the new key as `encryption_key`. On startup, all values still
-## encrypted with this key are re-encrypted with `encryption_key`,
-## after which this can be removed.
+## Only set this to change the encryption key: the previous key goes here,
+## the new one in `encryption_key`. For a key file, move the file (eg. to
+## `encryption.old.key`) and name its new path here: Core generates a new key
+## at the old path. When Core starts, it encrypts everything it still uses again
+## with the new key, and logs when that is done. Nothing Komodo still uses
+## needs the old key then, and this can be removed.
+##
+## Keep a copy of the old key somewhere safe all the same: going back to Komodo 2.4,
+## or restoring a database backup from before the change, needs it.
 ## Env: KOMODO_LAST_ENCRYPTION_KEY or KOMODO_LAST_ENCRYPTION_KEY_FILE
 ## Default: None
 # last_encryption_key = "file:/config/keys/encryption.old.key"
@@ -157,7 +157,7 @@ encryption_key = "file:/config/keys/encryption.key"
 ##
 ## Accepts public keys files using `file:/path/to/periphery.pub`
 ##
-## Note: If used, the public key can still be overridden on individual Servers / Builders
+## Note: If used, the public key can still be overridden on individual Servers
 ##
 ## A key followed by `.<fingerprint>` (as Periphery logs it from v2.4) also requires its post-quantum key.
 ## Docs: https://komo.do/docs/setup/connect-servers#post-quantum-authentication
@@ -201,12 +201,6 @@ disable_confirm_dialog = false
 ## Env: KOMODO_DISABLE_WEBSOCKET_RECONNECT
 ## Default: false
 disable_websocket_reconnect = false
-
-## Configure the repo directory (inside the container).
-## There shouldn't be a need to change this, just mount a volume.
-## Env: KOMODO_REPO_DIRECTORY
-## Default: /repo-cache
-repo_directory = "/repo-cache"
 
 ## The directory of the built UI which Core serves (inside the container).
 ## There shouldn't be a need to change this.
@@ -623,11 +617,8 @@ github_oauth_enabled = false
 ## If clients try too many calls which fail to authenticate,
 ## they will be temporarily blocked from making further attempts,
 ## mitigating brute force attacks.
-## Passwords, 2FA codes, passkeys and webhook secrets are limited strictly:
+## Passwords, 2FA codes and passkeys are limited strictly:
 ## a burst of concurrent attempts can't go past the limit either.
-## Failed webhooks count apart, per client IP and resource: a stale or
-## misconfigured webhook from a git host blocks only its own resource's
-## webhooks, not the host's others (nor the logins behind the same IP).
 ## Failed token exchanges (`/auth/token`) count too. Hosted CI runners
 ## share ips, so keep the limit generous if workloads come from them.
 ## Separately, after 10 wrong TOTP / recovery codes within 15 minutes,
@@ -749,9 +740,9 @@ referrer_policy = "strict-origin-when-cross-origin"
 ## Default: ""
 content_security_policy = ""
 
-##################
-# POLL INTERVALS #
-##################
+##############
+# MONITORING #
+##############
 
 ## Controls the rate at which servers are polled for health, system stats, and container status.
 ## This affects network usage, and the size of the stats stored in mongo.
@@ -759,12 +750,6 @@ content_security_policy = ""
 ## Options: https://docs.rs/komodo_client/latest/komodo_client/entities/enum.Timelength.html
 ## Default: 15-sec
 monitoring_interval = "15-sec"
-
-## Interval at which to poll Resources for any updates / automated actions.
-## Env: KOMODO_RESOURCE_POLL_INTERVAL
-## Options: https://docs.rs/komodo_client/latest/komodo_client/entities/enum.Timelength.html
-## Default: 1-hr
-resource_poll_interval = "1-hr"
 
 ############
 # Security #
@@ -832,30 +817,6 @@ ssl_cert_file = "/config/ssl/cert.pem"
 ## Env: KOMODO_DATABASE_APP_NAME
 ## Default: komodo_core.
 # database.app_name = "komodo_core"
-
-############
-# WEBHOOKS #
-############
-
-## This token must be given to git provider during repo webhook config.
-## The secret configured on the git provider side must match the secret configured here.
-## Use a random secret, eg. `openssl rand -hex 32`.
-## If not provided, incoming webhooks are rejected unless the resource
-## configures its own custom webhook secret.
-## The example values of earlier example configs, `a_random_secret` and
-## `a_random_webhook_secret`, are public: Core treats them as not provided,
-## and logs an error at startup.
-## Env: KOMODO_WEBHOOK_SECRET or KOMODO_WEBHOOK_SECRET_FILE
-## Optional, no default.
-# webhook_secret = ""
-
-## An alternate base url that is used to recieve git webhook requests.
-## If empty or not specified, will use 'host' address as base.
-## This is useful if Komodo is on an internal network, but can have a
-## proxy just allowing through the webhook listener api using NGINX.
-## Env: KOMODO_WEBHOOK_BASE_URL
-## Default: empty (none)
-webhook_base_url = ""
 
 ###########
 # LOGGING #
@@ -945,8 +906,7 @@ keep_alerts_for_days = 14
 
 ## The number of days to keep Updates (and their logs) around, or 0 to disable pruning.
 ## Finished Updates older than this number of days are deleted on a daily cycle
-## and when Core starts, except the latest ones which resource states and last run
-## times are derived from (eg. a Build's last run, which failed).
+## and when Core starts.
 ## Env: KOMODO_KEEP_UPDATES_FOR_DAYS
 ## Default: 0
 keep_updates_for_days = 0
@@ -971,82 +931,14 @@ keep_updates_for_days = 0
 ## Default: 14
 # max_backups = 14
 
-###################
-# CLOUD PROVIDERS #
-###################
-
-## Komodo can build images by deploying AWS EC2 instances,
-## running the build, and afterwards destroying the instance.
-
-## Provide AWS api keys for ephemeral builders
-## Env: KOMODO_AWS_ACCESS_KEY_ID or KOMODO_AWS_ACCESS_KEY_ID_FILE
-aws.access_key_id = ""
-## Env: KOMODO_AWS_SECRET_ACCESS_KEY or KOMODO_AWS_SECRET_ACCESS_KEY_FILE
-aws.secret_access_key = ""
-
-#################
-# GIT PROVIDERS #
-#################
-
-## These will be available to attach to Builds and Repos.
-## They allow these Resources to clone private repositories.
-## They cannot be configured on the environment.
-
-## configure git providers
-# [[git_provider]]
-# domain = "github.com"
-# accounts = [
-# 	{ username = "mbecker20", token = "access_token_for_account" },
-# 	{ username = "moghtech", token = "access_token_for_other_account" },
-# ]
-
-# [[git_provider]]
-# domain = "git.mogh.tech" # use a custom provider, like self-hosted gitea
-# accounts = [
-# 	{ username = "mbecker20", token = "access_token_for_account" },
-# ]
-
-# [[git_provider]]
-# domain = "localhost:8000" # use a custom provider, like self-hosted gitea
-# https = false # use http://localhost:8000 as base-url for clone
-# accounts = [
-# 	{ username = "mbecker20", token = "access_token_for_account" },
-# ]
-
-######################
-# REGISTRY PROVIDERS #
-######################
-
-## These will be available to attach to Builds.
-## They allow these Resources to pull private images.
-## They cannot be configured on the environment.
-
-## configure image registries
-# [[image_registry]]
-# domain = "docker.io"
-# accounts = [
-# 	{ username = "mbecker2020", token = "access_token_for_account" }
-# ]
-# organizations = ["DockerhubOrganization"]
-
-# [[image_registry]]
-# domain = "git.mogh.tech" # use a custom provider, like self-hosted gitea
-# accounts = [
-# 	{ username = "mbecker20", token = "access_token_for_account" },
-# ]
-# organizations = ["Mogh"] # These become available in the UI
-
 ###########
 # SECRETS #
 ###########
 
 ## Provide Core based secrets.
-## These will be available to interpolate into your Build and Repo configs.
-## The API doesn't return their values, and logs mask them, but they show wherever
-## they are filled in, eg. in the files a build writes.
+## These will be available to interpolate into the urls of your Alerters.
+## The API doesn't return their values, and logs mask them.
 ## Docs: https://komo.do/docs/configuration/variables
-## These are available to use on any Periphery (Server),
-## but you can also limit access more by placing them in a single Periphery's config file instead.
 ## These cannot be configured in the Komodo Core environment, they must be passed in the file.
 
 # [secrets]

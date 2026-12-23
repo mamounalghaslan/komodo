@@ -7,14 +7,10 @@ pub mod openapi;
 
 mod alert;
 mod alerter;
-mod build;
-mod builder;
 mod disk;
 mod docker;
 mod onboarding_key;
 mod permission;
-mod provider;
-mod repo;
 mod server;
 mod settings;
 mod tag;
@@ -26,14 +22,10 @@ mod variable;
 
 pub use alert::*;
 pub use alerter::*;
-pub use build::*;
-pub use builder::*;
 pub use disk::*;
 pub use docker::*;
 pub use onboarding_key::*;
 pub use permission::*;
-pub use provider::*;
-pub use repo::*;
 pub use server::*;
 pub use settings::*;
 pub use tag::*;
@@ -43,12 +35,7 @@ pub use user::*;
 pub use user_group::*;
 pub use variable::*;
 
-use crate::entities::{
-  ResourceTarget, Timelength, U64,
-  build::BuildListItem,
-  config::{GitProvider, ImageRegistry},
-  repo::RepoListItem,
-};
+use crate::entities::{ResourceTarget, Timelength, U64};
 
 pub trait KomodoReadRequest: HasResponse {}
 
@@ -118,8 +105,6 @@ pub struct GetCoreInfoResponse {
   pub title: String,
   /// The monitoring interval of this core api.
   pub monitoring_interval: Timelength,
-  /// The webhook base url.
-  pub webhook_base_url: String,
   /// Whether transparent mode is enabled, which gives all users read access to all resources.
   pub transparent_mode: bool,
   /// Whether UI write access should be disabled
@@ -148,97 +133,12 @@ pub struct GetCoreInfoResponse {
 #[cfg(feature = "utoipa")]
 #[utoipa::path(
   post,
-  path = "/ListGitProvidersFromConfig",
-  description = "List the git providers available in Core / Periphery config files, and the stored git provider accounts (by username, never with a token).",
-  request_body(content = ListGitProvidersFromConfig),
-  responses(
-    (status = 200, description = "The available git providers", body = [GitProvider]),
-    (status = 400, description = "Target must be `Server` or `Builder`", body = mogh_error::Serror),
-    (status = 500, description = "Failed", body = mogh_error::Serror),
-  ),
-)]
-pub fn list_git_providers_from_config() {}
-
-/// List the git providers available in Core / Periphery config files,
-/// and the stored git provider accounts. Open to every user: the
-/// accounts are listed by username, never with a token.
-/// Response: [ListGitProvidersFromConfigResponse].
-///
-/// Includes:
-///   - providers in core config
-///   - providers on the optional Server or Builder (none from a Server
-///     which can't be reached now: the rest is still listed)
-///   - the stored accounts (Settings > Providers, `ListGitProviderAccounts`)
-///   - providers configured on builds, repos
-#[typeshare]
-#[derive(Serialize, Deserialize, Debug, Clone, Resolve)]
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
-#[empty_traits(KomodoReadRequest)]
-#[response(ListGitProvidersFromConfigResponse)]
-#[error(mogh_error::Error)]
-pub struct ListGitProvidersFromConfig {
-  /// Accepts an optional Server or Builder target to expand the core list with
-  /// providers available on that specific resource.
-  pub target: Option<ResourceTarget>,
-}
-
-#[typeshare]
-pub type ListGitProvidersFromConfigResponse = Vec<GitProvider>;
-
-//
-
-#[cfg(feature = "utoipa")]
-#[utoipa::path(
-  post,
-  path = "/ListImageRegistriesFromConfig",
-  description = "List the image registry providers available in Core / Periphery config files, and the stored image registry accounts (by username, never with a token).",
-  request_body(content = ListImageRegistriesFromConfig),
-  responses(
-    (status = 200, description = "The available image registries", body = [ImageRegistry]),
-    (status = 400, description = "Target must be `Server` or `Builder`", body = mogh_error::Serror),
-    (status = 500, description = "Failed", body = mogh_error::Serror),
-  ),
-)]
-pub fn list_image_registries_from_config() {}
-
-/// List the image registry providers available in Core / Periphery config files,
-/// and the stored image registry accounts. Open to every user: the
-/// accounts are listed by username, never with a token.
-/// Response: [ListImageRegistriesFromConfigResponse].
-///
-/// Includes:
-///   - registries in core config
-///   - registries on the optional Server or Builder (none from a
-///     Server which can't be reached now: the rest is still listed)
-///   - the stored accounts (Settings > Providers, `ListImageRegistryAccounts`)
-///
-/// Pre v2.3.0, called `ListDockerRegistriesFromConfig`
-#[typeshare]
-#[derive(Serialize, Deserialize, Debug, Clone, Resolve)]
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
-#[empty_traits(KomodoReadRequest)]
-#[response(ListImageRegistriesFromConfigResponse)]
-#[error(mogh_error::Error)]
-pub struct ListImageRegistriesFromConfig {
-  /// Accepts an optional Server or Builder target to expand the core list with
-  /// providers available on that specific resource.
-  pub target: Option<ResourceTarget>,
-}
-
-#[typeshare]
-pub type ListImageRegistriesFromConfigResponse = Vec<ImageRegistry>;
-
-//
-
-#[cfg(feature = "utoipa")]
-#[utoipa::path(
-  post,
   path = "/ListSecrets",
   description = "List the secret keys (not values) in the core configuration file.",
   request_body(content = ListSecrets),
   responses(
     (status = 200, description = "The available secret keys", body = [String]),
-    (status = 400, description = "Target must be `Server` or `Builder`", body = mogh_error::Serror),
+    (status = 400, description = "Target must be a `Server`", body = mogh_error::Serror),
     (status = 500, description = "Failed", body = mogh_error::Serror),
   ),
 )]
@@ -247,8 +147,7 @@ pub fn list_secrets() {}
 /// List the secret keys (not values) in the core configuration file.
 /// Response: [ListSecretsResponse].
 ///
-/// With a Server or Builder target, also the secret keys of that
-/// Periphery (or of the Builder's first Server, or an AWS Builder's).
+/// With a Server target, also the secret keys of its Periphery.
 /// A Server which can't be reached now adds none: the rest is still
 /// listed.
 #[typeshare]
@@ -258,58 +157,10 @@ pub fn list_secrets() {}
 #[response(ListSecretsResponse)]
 #[error(mogh_error::Error)]
 pub struct ListSecrets {
-  /// Accepts an optional Server or Builder target to expand the core list with
+  /// Accepts an optional Server target to expand the core list with
   /// the secrets available on that specific resource.
   pub target: Option<ResourceTarget>,
 }
 
 #[typeshare]
 pub type ListSecretsResponse = Vec<String>;
-
-//
-
-#[cfg(feature = "utoipa")]
-#[utoipa::path(
-  post,
-  path = "/ListActiveResources",
-  description = "List all resources the user can read which currently have an operation in progress.",
-  request_body(content = ListActiveResources),
-  responses(
-    (status = 200, description = "The active resources", body = ListActiveResourcesResponse),
-  ),
-)]
-pub fn list_active_resources() {}
-
-/// List all resources the user can read which currently have
-/// an operation in progress, grouped by resource type.
-/// Response: [ListActiveResourcesResponse].
-///
-/// Includes:
-///   - Builds: `Building`
-///   - Repos: `Cloning`, `Pulling`, `Building`
-#[typeshare]
-#[derive(Serialize, Deserialize, Debug, Clone, Default, Resolve)]
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
-#[empty_traits(KomodoReadRequest)]
-#[response(ListActiveResourcesResponse)]
-#[error(mogh_error::Error)]
-pub struct ListActiveResources {}
-
-/// Response for [ListActiveResources].
-#[typeshare]
-#[derive(Serialize, Deserialize, Debug, Clone, Default)]
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
-pub struct ListActiveResourcesResponse {
-  /// Builds which are `Building`.
-  #[cfg_attr(
-    feature = "utoipa",
-    schema(value_type = Vec<crate::entities::build::BuildListItemSchema>)
-  )]
-  pub builds: Vec<BuildListItem>,
-  /// Repos which are `Cloning`, `Pulling`, or `Building`.
-  #[cfg_attr(
-    feature = "utoipa",
-    schema(value_type = Vec<crate::entities::repo::RepoListItemSchema>)
-  )]
-  pub repos: Vec<RepoListItem>,
-}

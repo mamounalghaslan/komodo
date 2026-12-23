@@ -4,26 +4,24 @@ use anyhow::{Context, anyhow};
 use encoding::Decode as _;
 use mogh_cache::CloneCache;
 use mogh_resolver::HasResponse;
-use periphery_client::api;
 use serde::{Serialize, de::DeserializeOwned};
 use serde_json::json;
 use transport::channel::channel;
 use uuid::Uuid;
 
 use crate::{
-  connection::{PeripheryConnection, PeripheryConnectionArgs},
-  state::periphery_connections,
+  connection::PeripheryConnectionArgs, state::periphery_connections,
 };
 
 pub mod terminal;
 
-/// Sends requests over the current connection of a Server (or
-/// Builder). It holds only the id: each request looks the connection
-/// up and registers its response channel on that same connection,
-/// which may have been replaced since the client was created.
+/// Sends requests over the current connection of a Server. It holds
+/// only the id: each request looks the connection up and registers
+/// its response channel on that same connection, which may have been
+/// replaced since the client was created.
 #[derive(Debug)]
 pub struct PeripheryClient {
-  /// Usually the server id
+  /// The Server id.
   pub id: String,
 }
 
@@ -91,15 +89,6 @@ impl PeripheryClient {
     }
   }
 
-  pub async fn cleanup(self) -> Option<Arc<PeripheryConnection>> {
-    periphery_connections().remove(&self.id).await
-  }
-
-  pub async fn health_check(&self) -> anyhow::Result<()> {
-    self.request(api::GetHealth {}).await?;
-    Ok(())
-  }
-
   pub async fn request<T>(
     &self,
     request: T,
@@ -113,10 +102,7 @@ impl PeripheryClient {
 
   /// [Self::request], on the response channel `channel_id` chosen by
   /// the caller, which must be unique (a fresh [Uuid::new_v4]).
-  /// Periphery handles the request by that id: a deploy is
-  /// registered by it there, so a cancel can name the deploy it is
-  /// for ([api::CancelDeploy::request]).
-  pub async fn request_on<T>(
+  async fn request_on<T>(
     &self,
     channel_id: Uuid,
     request: T,
@@ -187,9 +173,9 @@ impl PeripheryClient {
 /// A channel registered in a connection's channel map ([ResponseChannels],
 /// [TerminalChannels](crate::connection::TerminalChannels)), which
 /// takes it out again when dropped: also when the future waiting on
-/// it is dropped mid-request (a cancelled Build, a timeout around the
-/// request, an api handler whose client went away), which would
-/// otherwise leave it in the map for the life of the connection.
+/// it is dropped mid-request (a timeout around the request, an api
+/// handler whose client went away), which would otherwise leave it in
+/// the map for the life of the connection.
 pub struct RegisteredChannel<T: Clone + Send + Sync + 'static> {
   channels: Arc<CloneCache<Uuid, T>>,
   channel: Uuid,
@@ -237,9 +223,11 @@ impl<T: Clone + Send + Sync + 'static> Drop for RegisteredChannel<T> {
 #[cfg(test)]
 mod tests {
   use komodo_client::entities::server::Server;
+  use periphery_client::api;
 
   use crate::{
-    connection::RELOGIN_BUDGET, state::own_periphery_connections,
+    connection::{PeripheryConnection, RELOGIN_BUDGET},
+    state::own_periphery_connections,
   };
 
   use super::*;
@@ -730,12 +718,12 @@ mod tests {
 
   #[tokio::test]
   async fn requests_register_on_the_connection_they_send_on() {
-    use komodo_client::entities::builder::UrlBuilderConfig;
-
     let id = format!("server-{}", Uuid::new_v4());
-    let config = UrlBuilderConfig::default();
-    let args =
-      PeripheryConnectionArgs::from_url_builder(&id, &config);
+    let server = komodo_client::entities::server::Server {
+      id: id.clone(),
+      ..Default::default()
+    };
+    let args = PeripheryConnectionArgs::from_server(&server);
     let connections = periphery_connections();
     let (_old, _old_receiver) =
       connections.insert(id.clone(), args).await;

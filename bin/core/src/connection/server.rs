@@ -15,13 +15,9 @@ use axum::{
 use database::mungos::mongodb::bson::{doc, oid::ObjectId};
 use formatting::{bold, format_serror};
 use komodo_client::{
-  api::write::{
-    CreateBuilder, CreateServer, UpdateResourceMeta, UpdateServer,
-  },
+  api::write::{CreateServer, UpdateResourceMeta, UpdateServer},
   entities::{
-    Operation,
-    builder::{PartialBuilderConfig, PartialServerBuilderConfig},
-    komodo_timestamp,
+    Operation, komodo_timestamp,
     onboarding_key::OnboardingKey,
     server::{PartialServerConfig, Server, ServerInfo},
     update::Update,
@@ -1294,12 +1290,11 @@ async fn onboard_new_server_handler(
     };
 
     let server_id =
-      match create_server_maybe_builder(
+      match create_onboarded_server(
         server_query,
         public_key,
         onboarding_key.copy_server,
         onboarding_key.tags,
-        onboarding_key.create_builder,
       )
       .await
       {
@@ -1343,12 +1338,11 @@ async fn onboard_new_server_handler(
   }))
 }
 
-async fn create_server_maybe_builder(
+async fn create_onboarded_server(
   server_query: String,
   public_key: String,
   copy_server: String,
   tags: Vec<String>,
-  create_builder: bool,
 ) -> anyhow::Result<String> {
   let config = if copy_server.is_empty() {
     PartialServerConfig {
@@ -1421,25 +1415,6 @@ async fn create_server_maybe_builder(
   {
     warn!("{e:#}");
   };
-
-  if create_builder {
-    // Don't need to fail, only warn on this
-    if let Err(e) = (CreateBuilder {
-      name: server_query,
-      config: PartialBuilderConfig::Server(
-        PartialServerBuilderConfig {
-          server_ids: Some(vec![server.id.clone()]),
-        },
-      ),
-    })
-    .resolve(&args)
-    .await
-    .map_err(|e| e.error)
-    .context("Server onboarding flow failed at Builder creation")
-    {
-      warn!("{e:#}");
-    };
-  }
 
   Ok(server.id)
 }

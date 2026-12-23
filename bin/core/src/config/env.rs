@@ -84,14 +84,13 @@ const FLAT_PREFIXES: [(&str, &str); 5] = [
 /// derived from the config type: every leaf of `CoreConfig::default()`
 /// (as it serializes, so a field added to the config gets its
 /// variable with it), named `KOMODO_` and its path uppercased, but
-/// for the lists of tables and the map read from config files only
-/// (`git_providers`, `image_registries`, `secrets`). The older names,
-/// the keys a field is also read under and the tables spelled flat
-/// are listed here, as the type doesn't carry them.
+/// for the map read from config files only (`secrets`). The older
+/// names, the keys a field is also read under and the tables spelled
+/// flat are listed here, as the type doesn't carry them.
 pub(super) fn core_env_source() -> EnvSource {
   let env = EnvSource::new("KOMODO_")
     .fields_of(&CoreConfig::default())
-    .without(["git_providers", "image_registries", "secrets"])
+    .without(["secrets"])
     // Empty in the default, which `DatabaseConfig` leaves out as
     // it serializes (it serializes elsewhere too, the skips stay).
     .fields([
@@ -276,15 +275,12 @@ mod tests {
     "KOMODO_JWT_TTL" = "3-day" => |c| c.jwt_ttl == Timelength::ThreeDays;
     "KOMODO_REAUTHENTICATION_WINDOW_SECONDS" = "60" => |c| c.reauthentication_window_seconds == 60;
     "KOMODO_KEEP_LOGIN_RECORDS_FOR_DAYS" = "7" => |c| c.keep_login_records_for_days == 7;
-    "KOMODO_RESOURCE_POLL_INTERVAL" = "5-min" => |c| c.resource_poll_interval == Timelength::FiveMinutes;
     "KOMODO_MONITORING_INTERVAL" = "30-sec" => |c| c.monitoring_interval == Timelength::ThirtySeconds;
     "KOMODO_KEEP_STATS_FOR_DAYS" = "3" => |c| c.keep_stats_for_days == 3;
     "KOMODO_KEEP_ALERTS_FOR_DAYS" = "4" => |c| c.keep_alerts_for_days == 4;
     "KOMODO_KEEP_UPDATES_FOR_DAYS" = "5" => |c| c.keep_updates_for_days == 5;
     "KOMODO_BACKUPS_FOLDER" = "/env/backups" => |c| c.backups_folder == Path::new("/env/backups");
     "KOMODO_MAX_BACKUPS" = "6" => |c| c.max_backups == 6;
-    "KOMODO_WEBHOOK_SECRET" = "env-webhook-secret" => |c| c.webhook_secret == "env-webhook-secret";
-    "KOMODO_WEBHOOK_BASE_URL" = "https://webhooks.env.example" => |c| c.webhook_base_url == "https://webhooks.env.example";
     "KOMODO_TRANSPARENT_MODE" = "true" => |c| c.transparent_mode;
     "KOMODO_DEFAULT_PAGINATION_LIMIT" = "25" => |c| c.default_pagination_limit == 25;
     "KOMODO_UI_WRITE_DISABLED" = "true" => |c| c.ui_write_disabled;
@@ -352,8 +348,6 @@ mod tests {
     "KOMODO_DATABASE_PASSWORD" = "env-password" => |c| c.database.password == "env-password";
     "KOMODO_DATABASE_APP_NAME" = "env_app" => |c| c.database.app_name == "env_app";
     "KOMODO_DATABASE_DB_NAME" = "env_db" => |c| c.database.db_name == "env_db";
-    "KOMODO_AWS_ACCESS_KEY_ID" = "AKIAENV" => |c| c.aws.access_key_id == "AKIAENV";
-    "KOMODO_AWS_SECRET_ACCESS_KEY" = "env-aws-secret" => |c| c.aws.secret_access_key == "env-aws-secret";
     "KOMODO_LOGGING_LEVEL" = "debug" => |c| c.logging.level == LogLevel::Debug;
     "KOMODO_LOGGING_STDIO" = "json" => |c| c.logging.stdio == StdioLogMode::Json;
     "KOMODO_LOGGING_PRETTY" = "true" => |c| c.logging.pretty;
@@ -371,7 +365,6 @@ mod tests {
     "KOMODO_SSL_CERT_FILE" = "/env/ssl/cert.pem" => |c| c.ssl_cert_file == "/env/ssl/cert.pem";
     "KOMODO_UI_PATH" = "/env/ui" => |c| c.ui_path == "/env/ui";
     "KOMODO_UI_INDEX_FORCE_NO_CACHE" = "true" => |c| c.ui_index_force_no_cache;
-    "KOMODO_REPO_DIRECTORY" = "/env/repos" => |c| c.repo_directory == Path::new("/env/repos");
   };
 
   /// The older names, still read, and `TZ` (when KOMODO_TIMEZONE
@@ -651,7 +644,7 @@ mod tests {
     let dir = TestDir::new("blank");
     dir.write(
       "config.toml",
-      "title = \"File Title\"\njwt_ttl = \"2-day\"\noidc_allowed_groups = [\"file-group\"]\nwebhook_secret = \"file-secret\"\n",
+      "title = \"File Title\"\njwt_ttl = \"2-day\"\noidc_allowed_groups = [\"file-group\"]\n",
     );
     let paths = dir.0.display().to_string();
     let config = load(&[
@@ -659,7 +652,6 @@ mod tests {
       ("KOMODO_TITLE", ""),
       ("KOMODO_JWT_TTL", "  "),
       ("KOMODO_OIDC_ALLOWED_GROUPS", " , "),
-      ("KOMODO_WEBHOOK_SECRET", ""),
       ("KOMODO_PORT", ""),
       ("KOMODO_LOCAL_AUTH", " "),
       ("KOMODO_JWT_SECRET_FILE", ""),
@@ -668,7 +660,6 @@ mod tests {
     assert_eq!(config.title, "File Title");
     assert_eq!(config.jwt_ttl, Timelength::TwoDays);
     assert_eq!(config.oidc.allowed_groups, ["file-group"]);
-    assert_eq!(config.webhook_secret, "file-secret");
     assert_eq!(config.port, 9120);
     assert!(!config.local_auth);
   }
@@ -761,16 +752,6 @@ mod tests {
     assert_eq!(config.database.address, "env:27017");
     assert_eq!(config.database.username, "file-user");
     assert_eq!(config.github_oauth.client_id, "env-id");
-  }
-
-  /// An `[aws]` section is optional: one of its variables alone
-  /// configures it.
-  #[test]
-  fn aws_credentials_can_come_from_the_environment_alone() {
-    let config =
-      load(&[("KOMODO_AWS_ACCESS_KEY_ID", "AKIAENV")]).unwrap();
-    assert_eq!(config.aws.access_key_id, "AKIAENV");
-    assert_eq!(config.aws.secret_access_key, "");
   }
 
   /// `TZ` sets the timezone when KOMODO_TIMEZONE doesn't, also when

@@ -15,19 +15,13 @@ use std::sync::{Arc, Mutex};
 
 use anyhow::anyhow;
 use komodo_client::{
-  busy::Busy,
-  entities::{
-    build::BuildActionState, repo::RepoActionState,
-    server::ServerActionState,
-  },
+  busy::Busy, entities::server::ServerActionState,
 };
 use mogh_cache::CloneCache;
 
 #[derive(Default)]
 pub struct ActionStates {
   pub server: CloneCache<String, Arc<ActionState<ServerActionState>>>,
-  pub build: CloneCache<String, Arc<ActionState<BuildActionState>>>,
-  pub repo: CloneCache<String, Arc<ActionState<RepoActionState>>>,
 }
 
 /// Thread-safe state container for resource executions.
@@ -64,39 +58,6 @@ impl<States: Default + Busy + Copy + Send + 'static>
         .lock()
         .map_err(|e| anyhow!("Action state lock poisoned | {e:?}"))?
         .busy(),
-    )
-  }
-
-  /// Acquires lock, checks if resource is busy, and if not,
-  /// runs the provided update function on the states.
-  ///
-  /// Returns an `UpdateGuard` that automatically resets the state
-  /// to default (not busy) when dropped.
-  ///
-  /// # Errors
-  ///
-  /// Returns an error if:
-  /// - The lock is poisoned
-  /// - The resource is currently busy
-  ///
-  /// # Example
-  ///
-  /// ```rust
-  /// let guard = action_state.update(|state| {
-  ///   *state = SomeNewState;
-  /// })?;
-  /// // State is locked and marked as busy
-  /// // ... perform work ...
-  /// drop(guard) // Guard is dropped, state returns to default
-  /// ```
-  pub fn update(
-    &self,
-    update_fn: impl Fn(&mut States),
-  ) -> anyhow::Result<UpdateGuard<'_, States>> {
-    self.update_custom(
-      update_fn,
-      |states| *states = States::default(),
-      true,
     )
   }
 

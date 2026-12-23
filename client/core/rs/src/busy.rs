@@ -1,7 +1,4 @@
-use crate::entities::{
-  build::BuildActionState, repo::RepoActionState,
-  server::ServerActionState,
-};
+use crate::entities::server::ServerActionState;
 
 /// Whether an execution is in progress on the resource. While
 /// it is, `ActionState::update` refuses to start another one.
@@ -31,18 +28,6 @@ impl Busy for ServerActionState {
       || self.destroying_containers > 0
       || self.scanning_disk
       || self.cleaning_disk
-  }
-}
-
-impl Busy for BuildActionState {
-  fn busy(&self) -> bool {
-    self.building
-  }
-}
-
-impl Busy for RepoActionState {
-  fn busy(&self) -> bool {
-    self.cloning || self.pulling || self.building || self.renaming
   }
 }
 
@@ -85,7 +70,5 @@ mod tests {
   #[test]
   fn every_action_state_field_makes_busy() {
     assert_every_field_busy::<ServerActionState>("Server");
-    assert_every_field_busy::<BuildActionState>("Build");
-    assert_every_field_busy::<RepoActionState>("Repo");
   }
 }

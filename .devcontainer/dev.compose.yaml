@@ -6,8 +6,6 @@ services:
       - ../:/workspace:cached
       - /var/run/docker.sock:/var/run/docker.sock
       - /proc:/proc
-      - repos:/etc/komodo/repos
-      - stacks:/etc/komodo/stacks
     command: sleep infinity
     ports:
       - "9120:9120"
@@ -34,6 +32,3 @@ services:
 
 volumes:
   data:
-  repo-cache:
-  repos:
-  stacks:

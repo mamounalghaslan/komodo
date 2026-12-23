@@ -174,7 +174,6 @@ async fn apply(
     let mut set = doc! {
       "admin": admin,
       "create_server_permissions": admin,
-      "create_build_permissions": admin,
       "config.data.subject": subject,
       "updated_at": komodo_timestamp(),
     };
@@ -225,7 +224,6 @@ fn user_changed(
 ) -> bool {
   user.admin != admin
     || user.create_server_permissions != admin
-    || user.create_build_permissions != admin
     || workload_subject(user) != subject
     || enabled.is_some_and(|enabled| enabled != user.enabled)
 }
@@ -497,7 +495,6 @@ mod tests {
       enabled,
       admin,
       create_server_permissions: admin,
-      create_build_permissions: admin,
       config: UserConfig::Workload {
         issuer_id: String::from("ci"),
         rule_id: String::from("deploy"),
@@ -571,9 +568,9 @@ mod tests {
     assert!(!user_changed(&user, true, "repo:org/app", Some(true)));
     assert!(user_changed(&user, false, "repo:org/app", Some(true)));
     assert!(user_changed(&user, true, "repo:org/other", None));
-    // The create permissions follow the admin status.
+    // The create permission follows the admin status.
     let user = User {
-      create_build_permissions: false,
+      create_server_permissions: false,
       ..workload_user(true, true)
     };
     assert!(user_changed(&user, true, "repo:org/app", None));

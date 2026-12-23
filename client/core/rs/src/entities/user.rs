@@ -57,10 +57,6 @@ pub struct User {
   #[serde(default)]
   pub create_server_permissions: bool,
 
-  /// Whether the user has permission to create builds
-  #[serde(default)]
-  pub create_build_permissions: bool,
-
   /// The primary user login.
   pub config: UserConfig,
 
@@ -142,7 +138,6 @@ impl User {
       admin,
       super_admin,
       create_server_permissions: admin,
-      create_build_permissions: admin,
       updated_at,
       last_update_view: 0,
       config,

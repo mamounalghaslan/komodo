@@ -15,7 +15,6 @@ mod alert;
 mod api;
 mod auth;
 mod backup;
-mod cloud;
 mod config;
 mod connection;
 mod disk;
@@ -93,16 +92,6 @@ async fn app() -> anyhow::Result<()> {
     // form to give a Periphery's 'core_public_keys'.
     info!("Public Key: {}", config::core_public_key());
 
-    if config::example_webhook_secret_dropped() {
-      error!(
-        "'webhook_secret' (KOMODO_WEBHOOK_SECRET) is the example value from the bundled config, which anyone can sign webhooks with. It is not used: incoming webhooks are rejected unless the resource configures a custom webhook secret. Set it to a random secret, eg. 'openssl rand -hex 32'."
-      );
-    } else if config.webhook_secret.is_empty() {
-      warn!(
-        "'webhook_secret' is not configured. Incoming webhooks will be rejected unless the resource configures a custom webhook secret."
-      );
-    }
-
     // The session cookie ('Secure' for an https host), passkeys and
     // oauth redirects all go by 'host'.
     if matches!(
@@ -173,10 +162,7 @@ async fn app() -> anyhow::Result<()> {
 
     // Spawn background tasks
     monitor::spawn_monitoring_loop();
-    resource::spawn_resource_refresh_loop();
-    resource::spawn_all_resources_cache_refresh_loop();
-    resource::spawn_build_state_refresh_loop();
-    resource::spawn_repo_state_refresh_loop();
+    helpers::all_resources::spawn_all_resources_cache_refresh_loop();
     jobs::spawn_jobs();
     helpers::prune::spawn_prune_loop();
 

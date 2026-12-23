@@ -1,8 +1,8 @@
 use serde::{Deserialize, Serialize};
 use typeshare::typeshare;
 
-/// A non-secret global variable which can be interpolated into build
-/// environment variable values and build argument values.
+/// A non-secret global variable which can be interpolated into the
+/// urls of Alerters.
 #[typeshare]
 #[derive(Serialize, Deserialize, Debug, Clone, Default)]
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]

@@ -29,7 +29,7 @@
 //!
 //! println!("{servers:#?}");
 //!
-//! let update = client.execute(RunBuild { build: "test-build".to_string() }).await?:
+//! let update = client.execute(BackupCoreDatabase {}).await?;
 //! ```
 
 use std::{

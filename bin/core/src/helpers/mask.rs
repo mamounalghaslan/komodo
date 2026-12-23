@@ -346,11 +346,9 @@ impl SecretMasker {
   }
 }
 
-/// Masks the logs of an execution (eg. the ones Periphery returns for
-/// a Build), before they are stored on the Update, which every user
-/// with Read on its target can see. Periphery only sanitizes the
-/// secrets interpolated into the Build, but the logs can show any
-/// secret in plaintext: the output can quote a file in the repo.
+/// Masks the logs of an execution, before they are stored on the
+/// Update, which every user with Read on its target can see: they can
+/// show any secret in plaintext.
 ///
 /// `masker` is loaded once for the execution. When it failed to load,
 /// the logs are kept as they are, with a warning log after them,

@@ -49,27 +49,10 @@
 ###########
 
 ## Specify the root directory used by Periphery agent.
-## The repos and builds it manages are kept inside this directory.
-## - ROOT_DIRECTORY (/etc/komodo)
-## --- ./repos
-## ------ ./my_repo_1
-## --- ./builds
-## Each specific sub-directory (like ./repos) can be overridden below.
+## Its keys, and the self signed ssl certificate, are kept inside this directory.
 ## Env: PERIPHERY_ROOT_DIRECTORY
 ## Default: /etc/komodo
 root_directory = "/etc/komodo"
-
-## Optional. Override the directory periphery will use to manage repos.
-## The periphery user must have write access to this directory.
-## Env: PERIPHERY_REPO_DIR
-## Default: ${root_directory}/repos
-# repo_dir = "/etc/komodo/repos"
-
-## Optional. Override the directory periphery will use to manage builds.
-## The periphery user must have write access to this directory.
-## Env: PERIPHERY_BUILD_DIR
-## Default: ${root_directory}/builds
-# build_dir = "/etc/komodo/builds"
 
 ## Set the default terminal command used to init the shell.
 ## For example, `bash` or `zsh`.
@@ -335,61 +318,3 @@ logging.pretty = false
 ## Env: PERIPHERY_PRETTY_STARTUP_CONFIG
 ## Default: false
 pretty_startup_config = false
-
-#################
-# GIT PROVIDERS #
-#################
-
-## configure Periphery based git providers
-## These can't be configured in the environment, only in a config file.
-# [[git_provider]]
-# domain = "github.com"
-# accounts = [
-# 	{ username = "mbecker20", token = "access_token_for_account" },
-# 	{ username = "moghtech", token = "access_token_for_other_account" },
-# ]
-
-# [[git_provider]]
-# domain = "git.mogh.tech" # use a custom provider, like self-hosted gitea
-# accounts = [
-# 	{ username = "mbecker20", token = "access_token_for_account" },
-# ]
-
-# [[git_provider]]
-# domain = "localhost:8000" # use a custom provider, like self-hosted gitea
-# https = false # use http://localhost:8000 as base-url for clone
-# accounts = [
-# 	{ username = "mbecker20", token = "access_token_for_account" },
-# ]
-
-######################
-# REGISTRY PROVIDERS #
-######################
-
-## Configure Periphery based image registries
-## These can't be configured in the environment, only in a config file.
-# [[image_registry]]
-# domain = "docker.io"
-# accounts = [
-# 	{ username = "mbecker2020", token = "access_token_for_account" }
-# ]
-# organizations = ["DockerhubOrganization"]
-
-# [[image_registry]]
-# domain = "git.mogh.tech" # use a custom provider, like self-hosted gitea
-# accounts = [
-# 	{ username = "mbecker20", token = "access_token_for_account" },
-# ]
-# organizations = ["Mogh"] # These become available in the UI
-
-###########
-# SECRETS #
-###########
-
-## Provide periphery-based secrets, for the resources on this Server.
-## Periphery fills them in itself, so Core never sends them. But Core also can't
-## mask them in what goes back to Core, eg. a file a build prints. Docs: https://komo.do/docs/configuration/variables
-## These can't be configured in the environment, only in a config file.
-# [secrets]
-# SECRET_1 = "value_1"
-# SECRET_2 = "value_2"

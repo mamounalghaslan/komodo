@@ -10,10 +10,7 @@ use komodo_client::entities::{
     NtfyAlerterEndpoint, PartialAlerterConfig,
     PushoverAlerterEndpoint, SlackAlerterEndpoint,
   },
-  build::Build,
-  builder::Builder,
   permission::{PermissionLevel, PermissionLevelAndSpecifics},
-  repo::Repo,
   resource::Resource,
   server::Server,
   update::Update,
@@ -252,8 +249,7 @@ async fn validate_config(
 /// sends the alerts of every resource, so asking more of a listed
 /// resource (it was Attach) kept nothing from the Alerter's writers,
 /// while Attach can't be granted on most resource types (the
-/// permission editor offers it where a resource is used by another:
-/// Servers, Builds, Repos, Builders).
+/// permission editor offers it for Servers only).
 fn filter_target_permission() -> PermissionLevelAndSpecifics {
   PermissionLevel::Read.into()
 }
@@ -285,13 +281,7 @@ async fn resolve_targets(
       };
     }
     // New resource types need to be added here manually.
-    resolve_target_id!(
-      (Server, Server),
-      (Build, Build),
-      (Repo, Repo),
-      (Builder, Builder),
-      (Alerter, Alerter),
-    );
+    resolve_target_id!((Server, Server), (Alerter, Alerter),);
   }
   Ok(())
 }

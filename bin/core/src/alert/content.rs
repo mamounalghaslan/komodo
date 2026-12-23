@@ -29,7 +29,7 @@ pub struct AlertContent {
   /// alone in it, with the title below. Otherwise the header shows
   /// the [headline](AlertContent::headline).
   pub level_header: bool,
-  /// The first line, eg. "Build **x** failed".
+  /// The first line, eg. "**x** is unreachable".
   pub title: Line,
   /// The lines below the title, eg. "image: **x**".
   pub details: Vec<Line>,
@@ -223,33 +223,6 @@ impl AlertContent {
             .bold(format!("{total_gb:.1} GiB")),
         )
         .link(link_to(ResourceTargetVariant::Server, id))
-      }
-
-      AlertData::AwsBuilderTerminationFailed {
-        instance_id,
-        message,
-      } => AlertContent::with_level(
-        level,
-        text("Failed to terminate AWS builder instance"),
-      )
-      .detail(text("instance id: ").bold(instance_id))
-      .detail(text(message)),
-
-      AlertData::BuildFailed { id, name, version } => {
-        AlertContent::with_level(
-          level,
-          text("Build ").bold(name).text(" failed"),
-        )
-        .detail(text("version: ").bold(format!("v{version}")))
-        .link(link_to(ResourceTargetVariant::Build, id))
-      }
-
-      AlertData::RepoBuildFailed { id, name } => {
-        AlertContent::with_level(
-          level,
-          text("Repo build for ").bold(name).text(" failed"),
-        )
-        .link(link_to(ResourceTargetVariant::Repo, id))
       }
 
       AlertData::Custom { message, details } => {

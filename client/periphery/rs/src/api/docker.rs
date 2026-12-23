@@ -31,10 +31,6 @@ pub struct ImageHistory {
 
 //
 
-//
-
-//
-
 #[derive(Serialize, Deserialize, Debug, Clone, Resolve)]
 #[response(Log)]
 #[error(anyhow::Error)]
@@ -115,3 +111,19 @@ pub struct DeleteVolume {
 #[response(Log)]
 #[error(anyhow::Error)]
 pub struct PruneVolumes {}
+
+// ===========
+// BUILD CACHE
+// ===========
+
+#[derive(Serialize, Deserialize, Debug, Clone, Resolve)]
+#[response(Log)]
+#[error(anyhow::Error)]
+pub struct PruneBuilders {}
+
+//
+
+#[derive(Serialize, Deserialize, Debug, Clone, Resolve)]
+#[response(Log)]
+#[error(anyhow::Error)]
+pub struct PruneBuildx {}

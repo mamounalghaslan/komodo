@@ -3,42 +3,29 @@ use std::{collections::HashSet, sync::OnceLock, time::Duration};
 use async_timing_util::{
   Timelength, get_timelength_in_ms, wait_until_timelength,
 };
-use futures_util::{
-  StreamExt as _,
-  stream::{self, FuturesUnordered},
-};
+use futures_util::{StreamExt as _, stream::FuturesUnordered};
 use komodo_client::entities::{
-  komodo_timestamp, optional_string,
-  repo::Repo,
   server::{Server, ServerState},
   stats::SystemStats,
 };
 use mogh_cache::{CacheEntry, TimeoutCache};
 use mogh_error::Serror;
-use periphery_client::api::{
-  self, git::GetLatestCommit, poll::PollStatusResponse,
-};
+use periphery_client::api::{self, poll::PollStatusResponse};
 use tokio::sync::OwnedMutexGuard;
 
 use crate::{
   config::monitoring_interval,
   helpers::periphery_client,
   monitor::{alert::check_alerts, record::record_server_stats},
-  periphery::PeripheryClient,
   resource,
-  state::{
-    CachedRepoStatus, periphery_connections, repo_status_cache,
-  },
+  state::periphery_connections,
 };
 
-use self::helpers::{
-  insert_repos_status_unknown, insert_server_status,
-};
+use self::helpers::insert_server_status;
 
 mod alert;
 mod helpers;
 mod record;
-mod repos;
 
 const ADDITIONAL_MS: u128 = 500;
 
@@ -90,15 +77,10 @@ async fn refresh_all_server_cache(
       return HashSet::new();
     }
   };
-  // The Repos of every Server at once.
-  let mut repos = repos::of_every_server().await;
-  refresh_all(servers, deadline, |server| {
-    let repos = repos.remove(&server.id).unwrap_or_default();
-    async move {
-      refresh_server_cache_with(&server, false, Some(repos))
-        .await
-        .then_some(server.id)
-    }
+  refresh_all(servers, deadline, |server| async move {
+    refresh_server_cache(&server, false)
+      .await
+      .then_some(server.id)
   })
   .await
 }
@@ -212,17 +194,6 @@ pub fn refresh_server_cache(
   server: &Server,
   force: bool,
 ) -> impl Future<Output = bool> + Send + '_ {
-  refresh_server_cache_with(server, force, None)
-}
-
-/// [refresh_server_cache], with the `repos` of the Server already
-/// read for the monitoring tick, or `None` to read them.
-#[allow(clippy::manual_async_fn)]
-fn refresh_server_cache_with(
-  server: &Server,
-  force: bool,
-  repos: Option<Vec<Repo>>,
-) -> impl Future<Output = bool> + Send + '_ {
   async move {
     let Some(_gate) =
       server_refresh_gate().enter(&server.id, force).await
@@ -230,16 +201,8 @@ fn refresh_server_cache_with(
       return false;
     };
 
-    let now = komodo_timestamp();
-
-    let repos = match repos {
-      Some(repos) => repos,
-      None => repos::of_server(server).await,
-    };
-
     // Handle server disabled
     if !server.config.enabled {
-      insert_repos_status_unknown(repos).await;
       insert_server_status(
         server,
         ServerState::Disabled,
@@ -257,7 +220,6 @@ fn refresh_server_cache_with(
     let periphery = match periphery_client(server).await {
       Ok(periphery) => periphery,
       Err(e) => {
-        insert_repos_status_unknown(repos).await;
         insert_server_status(
           server,
           ServerState::NotOk,
@@ -287,7 +249,6 @@ fn refresh_server_cache_with(
     {
       Ok(info) => info,
       Err(e) => {
-        insert_repos_status_unknown(repos).await;
         insert_server_status(
           server,
           ServerState::NotOk,
@@ -329,89 +290,8 @@ fn refresh_server_cache_with(
     )
     .await;
 
-    refresh_repo_commits(&periphery, repos, now).await;
-
     true
   }
-}
-
-/// How often the commit of a Repo's clone is read again when Komodo
-/// didn't Clone / Pull it since, to see changes made on the host.
-const REPO_COMMIT_RECHECK_MS: i64 = 5 * 60 * 1_000;
-
-/// How many Repos of a Server have their commit read at once.
-const REPO_COMMIT_CONCURRENCY: usize = 8;
-
-/// Reads the commit of each Repo's clone on the Server, a few at a
-/// time, when [repo_commit_stale]. It changes when the Repo is cloned
-/// or pulled, which Komodo records on the Repo, not on every tick:
-/// each read is a round trip and two git processes on the host,
-/// within the Server's refresh. A failed read keeps the last known
-/// commit, and is tried again next tick.
-async fn refresh_repo_commits(
-  periphery: &PeripheryClient,
-  repos: Vec<Repo>,
-  now: i64,
-) {
-  let status_cache = repo_status_cache();
-  stream::iter(repos)
-    .for_each_concurrent(REPO_COMMIT_CONCURRENCY, |repo| async move {
-      let cached = status_cache.get(&repo.id).await;
-      if !repo_commit_stale(
-        cached.as_deref(),
-        repo.info.last_pulled_at,
-        now,
-      ) {
-        return;
-      }
-      let commit = match periphery
-        .request(GetLatestCommit {
-          name: repo.name.clone(),
-          path: optional_string(&repo.config.path),
-        })
-        .await
-      {
-        Ok(commit) => commit,
-        Err(e) => {
-          debug!(
-            "Failed to get the latest commit of Repo {} | {e:#}",
-            repo.name
-          );
-          return;
-        }
-      };
-      let (latest_hash, latest_message) =
-        commit.map(|c| (c.hash, c.message)).unzip();
-      status_cache
-        .insert(
-          repo.id,
-          CachedRepoStatus {
-            latest_hash,
-            latest_message,
-            checked_at: now,
-            pulled_at: repo.info.last_pulled_at,
-          }
-          .into(),
-        )
-        .await;
-    })
-    .await;
-}
-
-/// Whether the cached commit of a Repo's clone is to be read again:
-/// never read, Cloned / Pulled by Komodo since, or read over
-/// [REPO_COMMIT_RECHECK_MS] ago.
-fn repo_commit_stale(
-  cached: Option<&CachedRepoStatus>,
-  last_pulled_at: i64,
-  now: i64,
-) -> bool {
-  let Some(cached) = cached else {
-    return true;
-  };
-  cached.checked_at == 0
-    || cached.pulled_at != last_pulled_at
-    || now - cached.checked_at >= REPO_COMMIT_RECHECK_MS
 }
 
 fn filter_volumes(
@@ -562,33 +442,5 @@ mod tests {
     tokio::time::advance(Duration::from_millis(1_001)).await;
     gate.forget("busy").await;
     assert!(gate.0.is_empty().await);
-  }
-
-  #[test]
-  fn repo_commits_are_read_again_only_when_stale() {
-    let now = 10 * REPO_COMMIT_RECHECK_MS;
-    let read = |checked_at, pulled_at| CachedRepoStatus {
-      latest_hash: Some(String::from("abc123")),
-      checked_at,
-      pulled_at,
-      ..Default::default()
-    };
-    // Never read, or unknown (the Server was unreachable).
-    assert!(repo_commit_stale(None, 0, now));
-    assert!(repo_commit_stale(
-      Some(&CachedRepoStatus::default()),
-      0,
-      now
-    ));
-    // Read on the last tick, not pulled since.
-    assert!(!repo_commit_stale(Some(&read(now - 15_000, 7)), 7, now));
-    // Cloned / Pulled by Komodo since.
-    assert!(repo_commit_stale(Some(&read(now - 15_000, 7)), 8, now));
-    // Due for the recheck.
-    assert!(repo_commit_stale(
-      Some(&read(now - REPO_COMMIT_RECHECK_MS, 7)),
-      7,
-      now
-    ));
   }
 }

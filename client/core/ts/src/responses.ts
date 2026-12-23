@@ -4,13 +4,9 @@ export type ReadResponses = {
   GetVersion: Types.GetVersionResponse;
   GetCoreInfo: Types.GetCoreInfoResponse;
   ListSecrets: Types.ListSecretsResponse;
-  ListGitProvidersFromConfig: Types.ListGitProvidersFromConfigResponse;
-  ListImageRegistriesFromConfig: Types.ListImageRegistriesFromConfigResponse;
-  ListActiveResources: Types.ListActiveResourcesResponse;
 
   // ==== SERVER ====
   GetServersSummary: Types.GetServersSummaryResponse;
-  GetServerResourceCounts: Types.GetServerResourceCountsResponse;
   GetServer: Types.GetServerResponse;
   GetServerState: Types.GetServerStateResponse;
   GetPeripheryInformation: Types.GetPeripheryInformationResponse;
@@ -44,29 +40,6 @@ export type ReadResponses = {
   GetSystemStats: Types.GetSystemStatsResponse;
   GetHistoricalServerStats: Types.GetHistoricalServerStatsResponse;
   ListSystemProcesses: Types.ListSystemProcessesResponse;
-
-  // ==== BUILD ====
-  GetBuildsSummary: Types.GetBuildsSummaryResponse;
-  GetBuild: Types.GetBuildResponse;
-  GetBuildActionState: Types.GetBuildActionStateResponse;
-  GetBuildMonthlyStats: Types.GetBuildMonthlyStatsResponse;
-  ListBuilds: Types.ListBuildsResponse;
-  ListFullBuilds: Types.ListFullBuildsResponse;
-  ListBuildVersions: Types.ListBuildVersionsResponse;
-  ListCommonBuildExtraArgs: Types.ListCommonBuildExtraArgsResponse;
-
-  // ==== REPO ====
-  GetReposSummary: Types.GetReposSummaryResponse;
-  GetRepo: Types.GetRepoResponse;
-  GetRepoActionState: Types.GetRepoActionStateResponse;
-  ListRepos: Types.ListReposResponse;
-  ListFullRepos: Types.ListFullReposResponse;
-
-  // ==== BUILDER ====
-  GetBuildersSummary: Types.GetBuildersSummaryResponse;
-  GetBuilder: Types.GetBuilderResponse;
-  ListBuilders: Types.ListBuildersResponse;
-  ListFullBuilders: Types.ListFullBuildersResponse;
 
   // ==== ALERTER ====
   GetAlertersSummary: Types.GetAlertersSummaryResponse;
@@ -115,12 +88,6 @@ export type ReadResponses = {
   GetVariable: Types.GetVariableResponse;
   ListVariables: Types.ListVariablesResponse;
 
-  // ==== PROVIDER ====
-  GetGitProviderAccount: Types.GetGitProviderAccountResponse;
-  ListGitProviderAccounts: Types.ListGitProviderAccountsResponse;
-  GetImageRegistryAccount: Types.GetImageRegistryAccountResponse;
-  ListImageRegistryAccounts: Types.ListImageRegistryAccountsResponse;
-
   // ==== ONBOARDING KEY ====
   ListOnboardingKeys: Types.ListOnboardingKeysResponse;
 };
@@ -144,30 +111,6 @@ export type WriteResponses = {
   DeleteTerminal: Types.NoData;
   DeleteAllTerminals: Types.NoData;
   BatchDeleteAllTerminals: Types.NoData;
-
-  // ==== BUILD ====
-  CreateBuild: Types.Build;
-  CopyBuild: Types.Build;
-  DeleteBuild: Types.Build;
-  UpdateBuild: Types.Build;
-  RenameBuild: Types.Update;
-  WriteBuildFileContents: Types.Update;
-  RefreshBuildCache: Types.NoData;
-
-  // ==== REPO ====
-  CreateRepo: Types.Repo;
-  CopyRepo: Types.Repo;
-  DeleteRepo: Types.Repo;
-  UpdateRepo: Types.Repo;
-  RenameRepo: Types.Update;
-  RefreshRepoCache: Types.NoData;
-
-  // ==== BUILDER ====
-  CreateBuilder: Types.Builder;
-  CopyBuilder: Types.Builder;
-  DeleteBuilder: Types.Builder;
-  UpdateBuilder: Types.Builder;
-  RenameBuilder: Types.Update;
 
   // ==== ALERTER ====
   CreateAlerter: Types.Alerter;
@@ -226,14 +169,6 @@ export type WriteResponses = {
   UpdateVariableIsSecret: Types.UpdateVariableIsSecretResponse;
   DeleteVariable: Types.DeleteVariableResponse;
 
-  // ==== PROVIDER ====
-  CreateGitProviderAccount: Types.CreateGitProviderAccountResponse;
-  UpdateGitProviderAccount: Types.UpdateGitProviderAccountResponse;
-  DeleteGitProviderAccount: Types.DeleteGitProviderAccountResponse;
-  CreateImageRegistryAccount: Types.CreateImageRegistryAccountResponse;
-  UpdateImageRegistryAccount: Types.UpdateImageRegistryAccountResponse;
-  DeleteImageRegistryAccount: Types.DeleteImageRegistryAccountResponse;
-
   // ==== ALERT ====
   CloseAlert: Types.NoData;
 
@@ -243,21 +178,6 @@ export type WriteResponses = {
 };
 
 export type ExecuteResponses = {
-
-  // ==== BUILD ====
-  RunBuild: Types.Update;
-  BatchRunBuild: Types.BatchExecutionResponse;
-  CancelBuild: Types.Update;
-
-  // ==== REPO ====
-  CloneRepo: Types.Update;
-  BatchCloneRepo: Types.BatchExecutionResponse;
-  PullRepo: Types.Update;
-  BatchPullRepo: Types.BatchExecutionResponse;
-  BuildRepo: Types.Update;
-  BatchBuildRepo: Types.BatchExecutionResponse;
-  CancelRepoBuild: Types.Update;
-
   // ==== ALERTER ====
   TestAlerter: Types.Update;
   SendAlert: Types.Update;
@@ -290,9 +210,7 @@ export type ExecuteResponses = {
   CleanDisk: Types.Update;
 
   // ==== MAINTENANCE ====
-  ClearRepoCache: Types.Update;
   BackupCoreDatabase: Types.Update;
   RotateAllServerKeys: Types.Update;
   RotateCoreKeys: Types.Update;
-  RotateEncryptionKey: Types.Update;
 };

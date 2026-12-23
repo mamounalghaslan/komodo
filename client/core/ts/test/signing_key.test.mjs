@@ -213,8 +213,8 @@ test("requests are signed as the user, the auth and terminal apis included", asy
   try {
     const client = signingKey(komodo.url);
     assert.equal(await client.core_version(), "2.4.0");
-    await client.write("UpdateBuild", { id: "b", config: {} });
-    await client.execute("RunBuild", { build: "b" });
+    await client.write("UpdateServer", { id: "s", config: {} });
+    await client.execute("ScanDisk", { server: "s" });
     assert.deepEqual(await client.getUser(), { username: "u" });
     await client.auth.manage("GetUserId", {});
     const lines = [];
@@ -230,8 +230,8 @@ test("requests are signed as the user, the auth and terminal apis included", asy
       komodo.requests.map((r) => [r.method, r.url]),
       [
         ["POST", "/read/GetVersion"],
-        ["POST", "/write/UpdateBuild"],
-        ["POST", "/execute/RunBuild"],
+        ["POST", "/write/UpdateServer"],
+        ["POST", "/execute/ScanDisk"],
         ["GET", "/user"],
         ["POST", "/auth/manage/GetUserId"],
         ["POST", "/terminal/execute"],
@@ -249,7 +249,7 @@ test("requests are signed as the user, the auth and terminal apis included", asy
     }
     assert.equal(
       komodo.requests[1].body,
-      JSON.stringify({ id: "b", config: {} }),
+      JSON.stringify({ id: "s", config: {} }),
     );
     assert.equal(komodo.requests[3].body, "");
   } finally {

@@ -3,9 +3,7 @@ use std::sync::{Arc, OnceLock};
 use anyhow::{Context, anyhow};
 use arc_swap::ArcSwap;
 use komodo_client::entities::{
-  build::BuildState,
   docker::DockerLists,
-  repo::RepoState,
   server::{PeripheryInformation, ServerState},
   stats::{SystemInformation, SystemStats},
 };
@@ -16,7 +14,6 @@ use crate::{
   connection::PeripheryConnections,
   helpers::{
     action_state::ActionStates, all_resources::AllResourcesById,
-    builder::BuilderUsage,
   },
 };
 
@@ -152,55 +149,9 @@ pub fn server_status_cache() -> &'static ServerStatusCache {
   SERVER_STATUS_CACHE.get_or_init(Default::default)
 }
 
-pub type BuildStateCache = CloneCache<String, BuildState>;
-
-pub fn build_state_cache() -> &'static BuildStateCache {
-  static BUILD_STATE_CACHE: OnceLock<BuildStateCache> =
-    OnceLock::new();
-  BUILD_STATE_CACHE.get_or_init(Default::default)
-}
-
-#[derive(Default, Clone, Debug)]
-pub struct CachedRepoStatus {
-  pub latest_hash: Option<String>,
-  pub latest_message: Option<String>,
-  /// When the commit was read from Periphery (ms), 0 if never.
-  pub checked_at: i64,
-  /// The Repo's `info.last_pulled_at` when the commit was read: a
-  /// Clone / Pull run by Komodo since changes it.
-  pub pulled_at: i64,
-}
-
-pub type RepoStatusCache = CloneCache<String, Arc<CachedRepoStatus>>;
-
-pub fn repo_status_cache() -> &'static RepoStatusCache {
-  static REPO_STATUS_CACHE: OnceLock<RepoStatusCache> =
-    OnceLock::new();
-  REPO_STATUS_CACHE.get_or_init(Default::default)
-}
-
-pub type RepoStateCache = CloneCache<String, RepoState>;
-
-pub fn repo_state_cache() -> &'static RepoStateCache {
-  static REPO_STATE_CACHE: OnceLock<RepoStateCache> = OnceLock::new();
-  REPO_STATE_CACHE.get_or_init(Default::default)
-}
-
 /// Store all resources in local cache for fast lookup
 pub fn all_resources_cache() -> &'static ArcSwap<AllResourcesById> {
   static ALL_RESOURCES: OnceLock<ArcSwap<AllResourcesById>> =
     OnceLock::new();
   ALL_RESOURCES.get_or_init(Default::default)
-}
-
-/// Maps Builder id => downstream count map (eg server id => active count)
-type BuilderUsageCache = CloneCache<String, Arc<BuilderUsage>>;
-
-/// For builders with multiple downstream machines to choose.
-/// Stores active build count for each downstream.
-/// Maps Builder id => downstream count map
-pub fn builder_usage_cache() -> &'static BuilderUsageCache {
-  static BUILDER_USAGE_CACHE: OnceLock<BuilderUsageCache> =
-    OnceLock::new();
-  BUILDER_USAGE_CACHE.get_or_init(Default::default)
 }

@@ -68,7 +68,7 @@ pub fn update_permission_on_resource_type() {}
 pub struct UpdatePermissionOnResourceType {
   /// Specify the user or user group.
   pub user_target: UserTarget,
-  /// The resource type: eg. Server, Build, Repo, etc.
+  /// The resource type: eg. Server, Alerter.
   pub resource_type: ResourceTargetVariant,
   /// The base permission level.
   pub permission: PermissionLevelAndSpecifics,
@@ -111,8 +111,6 @@ pub struct UpdateUserBasePermissions {
   pub enabled: Option<bool>,
   /// If specified, will update user's ability to create servers.
   pub create_servers: Option<bool>,
-  /// If specified, will update user's ability to create builds.
-  pub create_builds: Option<bool>,
 }
 
 #[typeshare]

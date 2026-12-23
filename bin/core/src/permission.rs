@@ -8,12 +8,9 @@ use futures_util::TryStreamExt;
 use komodo_client::entities::{
   Operation, ResourceTarget,
   alerter::Alerter,
-  build::Build,
-  builder::Builder,
   permission::{
     Permission, PermissionLevel, PermissionLevelAndSpecifics,
   },
-  repo::Repo,
   resource::Resource,
   server::Server,
   user::User,
@@ -372,7 +369,7 @@ where
   let mut skipped = 0;
   let mut resources = Vec::new();
 
-  while let Some(mut resource) = cursor
+  while let Some(resource) = cursor
     .try_next()
     .await
     .context("Failed to pull next resource from db cursor")?
@@ -380,10 +377,6 @@ where
     if !permits.permitted::<T>(&resource) {
       continue;
     }
-    crate::resource::contents::open_config::<T>(
-      &resource.id,
-      &mut resource.config,
-    );
     let Some(resource) = filter(resource).await else {
       continue;
     };
@@ -496,26 +489,14 @@ pub async fn user_resource_target_query(
     // The groups are shared by the lookups.
     let groups = get_user_user_groups(&user.id).await?;
     let groups = groups.as_slice();
-    let (
-      server_query,
-      build_query,
-      repo_query,
-      builder_query,
-      alerter_query,
-    ) = tokio::try_join!(
+    let (server_query, alerter_query) = tokio::try_join!(
       readable_target_query::<Server>(user, groups),
-      readable_target_query::<Build>(user, groups),
-      readable_target_query::<Repo>(user, groups),
-      readable_target_query::<Builder>(user, groups),
       readable_target_query::<Alerter>(user, groups),
     )?;
 
     let visible = doc! {
       "$or": [
         server_query,
-        build_query,
-        repo_query,
-        builder_query,
         alerter_query,
         own_send_alert_query(user),
       ]
@@ -611,15 +592,6 @@ pub async fn check_user_target_access(
     ResourceTarget::Server(id) => {
       check_target::<Server>(id, user, required).await
     }
-    ResourceTarget::Build(id) => {
-      check_target::<Build>(id, user, required).await
-    }
-    ResourceTarget::Repo(id) => {
-      check_target::<Repo>(id, user, required).await
-    }
-    ResourceTarget::Builder(id) => {
-      check_target::<Builder>(id, user, required).await
-    }
     ResourceTarget::Alerter(id) => {
       check_target::<Alerter>(id, user, required).await
     }
@@ -691,14 +663,14 @@ mod tests {
 
   fn row(
     user_target: UserTarget,
-    repo: &str,
+    server: &str,
     level: PermissionLevel,
     specific: &[SpecificPermission],
   ) -> Permission {
     Permission {
       id: Default::default(),
       user_target,
-      resource_target: ResourceTarget::Repo(repo.to_string()),
+      resource_target: ResourceTarget::Server(server.to_string()),
       level,
       specific: specific.iter().cloned().collect(),
     }
@@ -708,7 +680,7 @@ mod tests {
   /// row, or the resource's own base permission, makes one readable.
   #[test]
   fn readable_ids_are_checked_on_the_cached_resources() {
-    let repo = |id: &str, base: PermissionLevel| Repo {
+    let server = |id: &str, base: PermissionLevel| Server {
       id: id.to_string(),
       name: id.to_string(),
       base_permission: base.into(),
@@ -716,11 +688,11 @@ mod tests {
     };
     let cached = HashMap::from(
       [
-        repo("granted", PermissionLevel::None),
-        repo("hidden", PermissionLevel::None),
-        repo("public", PermissionLevel::Read),
+        server("granted", PermissionLevel::None),
+        server("hidden", PermissionLevel::None),
+        server("public", PermissionLevel::Read),
       ]
-      .map(|repo| (repo.id.clone(), repo)),
+      .map(|server| (server.id.clone(), server)),
     );
     let permits = ListPermits::Fine(FineListPermits {
       required: PermissionLevel::Read.into(),
@@ -732,12 +704,12 @@ mod tests {
         &[],
       )]),
     });
-    let mut ids = readable_ids::<Repo>(&permits, &cached);
+    let mut ids = readable_ids::<Server>(&permits, &cached);
     ids.sort();
     assert_eq!(ids, ["granted", "public"]);
     // Unrestricted lists need no ids at all.
     let all = ListPermits::Unrestricted;
-    assert_eq!(readable_ids::<Repo>(&all, &cached).len(), 3);
+    assert_eq!(readable_ids::<Server>(&all, &cached).len(), 3);
   }
 
   #[test]

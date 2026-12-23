@@ -31,7 +31,7 @@ use crate::{
   },
 };
 
-use super::{GitProvider, ImageRegistry, empty_or_redacted};
+use super::empty_or_redacted;
 
 /// # Core Configuration File
 ///
@@ -152,16 +152,15 @@ pub struct CoreConfig {
   /// `KOMODO_PRIVATE_KEY_FILE` holding a shorter raw value (the value
   /// was trimmed and zero padded before 2.4) stops Core at startup.
   ///
-  /// Note. The private key used can be overridden for individual Servers / Builders.
+  /// Note. The private key used can be overridden for individual Servers.
   ///
   /// Default: file:/config/keys/core.key
   #[serde(default = "default_private_key")]
   pub private_key: String,
 
   /// The key used to encrypt secrets stored on the database:
-  /// secret Variables, git provider / image registry tokens,
-  /// 2fa credentials, login provider client secrets,
-  /// webhook secrets, and alerter endpoints.
+  /// secret Variables, 2fa credentials, login provider client
+  /// secrets, alerter endpoints, and the texts of Updates.
   ///
   /// A 32 byte key, base64 encoded. Generate one with
   /// `openssl rand -base64 32`.
@@ -178,10 +177,14 @@ pub struct CoreConfig {
   #[serde(default = "default_encryption_key")]
   pub encryption_key: String,
 
-  /// To rotate the encryption key, set the previous key here
-  /// and the new key as `encryption_key`. On startup, all values
-  /// still encrypted with this key are re-encrypted with `encryption_key`.
-  /// After that, it is no longer used and can be removed.
+  /// To change the encryption key, set the previous key here
+  /// and the new key as `encryption_key`. When Core starts, it encrypts
+  /// everything it still uses again with `encryption_key`. Nothing Komodo
+  /// still uses needs the previous key then, and this can be removed.
+  ///
+  /// Keep a copy of the previous key somewhere safe all the same: going
+  /// back to Komodo 2.4, or restoring a database backup from before the
+  /// change, needs it.
   ///
   /// Supports `file:/path/to/encryption.old.key`.
   #[serde(default)]
@@ -201,7 +204,7 @@ pub struct CoreConfig {
   /// of its post-quantum key behind it (`<public key>.<fingerprint>`),
   /// requires the Periphery to prove both.
   ///
-  /// Note: If used, the accepted public key can still be overridden on individual Servers / Builders
+  /// Note: If used, the accepted public key can still be overridden on individual Servers
   #[serde(
     default,
     alias = "periphery_public_key",
@@ -471,10 +474,9 @@ pub struct CoreConfig {
   pub auth_rate_limit_disabled: bool,
 
   /// Set the max allowed failed attempts per client ip (IPv6 clients
-  /// per /64) within the window. Password, 2fa and webhook secret
-  /// attempts are counted strictly: a burst of concurrent attempts
-  /// can't go past the limit either. Failed webhooks count apart, per
-  /// client ip and resource.
+  /// per /64) within the window. Password and 2fa attempts are
+  /// counted strictly: a burst of concurrent attempts can't go past
+  /// the limit either.
   /// Default: 5
   #[serde(default = "default_auth_rate_limit_max_attempts")]
   pub auth_rate_limit_max_attempts: u16,
@@ -612,29 +614,6 @@ pub struct CoreConfig {
   #[serde(default)]
   pub content_security_policy: String,
 
-  // ============
-  // = Webhooks =
-  // ============
-  /// Used to verify validity from webhooks.
-  /// Should be some secure hash maybe 20-40 chars.
-  /// It is given to git provider when configuring the webhook.
-  ///
-  /// The example values of the bundled config files
-  /// (`a_random_secret`, `a_random_webhook_secret`) are public:
-  /// Core doesn't use them, and logs an error. Without a webhook
-  /// secret, webhooks are refused unless the resource sets its own.
-  #[serde(default)]
-  pub webhook_secret: String,
-
-  /// Override the webhook listener base url, if None will use the address defined as 'host'.
-  /// Example: `https://webhooks.komo.do`
-  ///
-  /// This can be used if Komodo Core sits on an internal network which is
-  /// unreachable directly from the open internet.
-  /// A reverse proxy in a public network can forward webhooks to Komodo.
-  #[serde(default)]
-  pub webhook_base_url: String,
-
   // ===========
   // = Logging =
   // ===========
@@ -670,9 +649,7 @@ pub struct CoreConfig {
 
   /// Number of days to keep Updates (and their logs), or 0 to disable
   /// pruning. Finished Updates older than this number of days are
-  /// deleted on a daily cycle and when Core starts, except the latest
-  /// ones which resource states and last run times are derived from
-  /// (eg. a Build's last run, which failed).
+  /// deleted on a daily cycle and when Core starts.
   /// Default: 0
   #[serde(default)]
   pub keep_updates_for_days: u64,
@@ -694,55 +671,18 @@ pub struct CoreConfig {
   #[serde(default = "default_max_backups")]
   pub max_backups: u16,
 
-  // ==================
-  // = Poll Intervals =
-  // ==================
-  /// Interval at which to poll resources for any updates / automated actions.
-  /// Options: https://docs.rs/komodo_client/latest/komodo_client/entities/enum.Timelength.html
-  /// Default: `1-hr`.
-  #[serde(default = "default_poll_interval")]
-  pub resource_poll_interval: Timelength,
-
+  // ==============
+  // = Monitoring =
+  // ==============
   /// Interval at which to collect server stats and send any alerts.
   /// Default: `15-sec`
   #[serde(default = "default_monitoring_interval")]
   pub monitoring_interval: Timelength,
 
-  // ===================
-  // = Cloud Providers =
-  // ===================
-  /// Configure AWS credentials to use with AWS builds / server launches.
-  #[serde(default)]
-  pub aws: AwsCredentials,
-
-  // =================
-  // = Git Providers =
-  // =================
-  /// Configure git credentials used to clone private repos.
-  /// Supports any git provider.
-  #[serde(default, alias = "git_provider")]
-  pub git_providers: Vec<GitProvider>,
-
-  // ======================
-  // = Registry Providers =
-  // ======================
-  /// Configure image registry credentials used to push / pull images.
-  ///
-  /// Pre v2.3.0, called `docker_registries`
-  #[serde(
-    default,
-    alias = "image_registry",
-    alias = "docker_registry",
-    alias = "docker_registries"
-  )]
-  pub image_registries: Vec<ImageRegistry>,
-
   // ===========
   // = Secrets =
   // ===========
-  /// Configure core-based secrets. These will be preferentially interpolated into
-  /// values if they contain a matching secret. Otherwise, the periphery will have to have the
-  /// secret configured.
+  /// Configure core-based secrets, to interpolate into the urls of Alerters.
   #[serde(default)]
   pub secrets: HashMap<String, String>,
 
@@ -765,12 +705,6 @@ pub struct CoreConfig {
   /// is served within a minute, without a restart.
   #[serde(default = "default_ssl_cert_file")]
   pub ssl_cert_file: String,
-
-  /// Specify the directory used to clone repo / build repos, for latest hash / contents.
-  /// The default is fine when using a container.
-  /// Default: `/repo-cache`
-  #[serde(default = "default_repo_directory")]
-  pub repo_directory: PathBuf,
 
   /// The path to the built ui folder.
   /// Default: `/app/ui`
@@ -953,16 +887,8 @@ fn default_max_backups() -> u16 {
   14
 }
 
-fn default_repo_directory() -> PathBuf {
-  PathBuf::from("/repo-cache")
-}
-
 fn default_prune_days() -> u64 {
   14
-}
-
-fn default_poll_interval() -> Timelength {
-  Timelength::OneHour
 }
 
 fn default_monitoring_interval() -> Timelength {
@@ -1049,8 +975,6 @@ impl Default for CoreConfig {
       x_xss_protection: default_x_xss_protection(),
       referrer_policy: default_referrer_policy(),
       content_security_policy: Default::default(),
-      webhook_secret: Default::default(),
-      webhook_base_url: Default::default(),
       logging: Default::default(),
       pretty_startup_config: Default::default(),
       unsafe_unsanitized_startup_config: Default::default(),
@@ -1059,18 +983,13 @@ impl Default for CoreConfig {
       keep_updates_for_days: Default::default(),
       backups_folder: default_backups_folder(),
       max_backups: default_max_backups(),
-      resource_poll_interval: default_poll_interval(),
       monitoring_interval: default_monitoring_interval(),
-      aws: Default::default(),
-      git_providers: Default::default(),
-      image_registries: Default::default(),
       secrets: Default::default(),
       ssl_enabled: Default::default(),
       ssl_key_file: default_ssl_key_file(),
       ssl_cert_file: default_ssl_cert_file(),
       ui_path: default_ui_path(),
       ui_index_force_no_cache: Default::default(),
-      repo_directory: default_repo_directory(),
     }
   }
 }
@@ -1132,7 +1051,6 @@ impl CoreConfig {
         .signed_request_post_quantum_signatures,
       keep_login_records_for_days: config.keep_login_records_for_days,
       internet_interface: config.internet_interface,
-      resource_poll_interval: config.resource_poll_interval,
       monitoring_interval: config.monitoring_interval,
       keep_stats_for_days: config.keep_stats_for_days,
       keep_alerts_for_days: config.keep_alerts_for_days,
@@ -1226,64 +1144,19 @@ impl CoreConfig {
       x_xss_protection: config.x_xss_protection,
       referrer_policy: config.referrer_policy,
       content_security_policy: config.content_security_policy,
-      webhook_secret: empty_or_redacted(&config.webhook_secret),
-      webhook_base_url: redact_url_credentials(
-        &config.webhook_base_url,
-      ),
       database: config.database.sanitized(),
-      aws: AwsCredentials {
-        access_key_id: empty_or_redacted(&config.aws.access_key_id),
-        secret_access_key: empty_or_redacted(
-          &config.aws.secret_access_key,
-        ),
-      },
       secrets: config
         .secrets
         .into_iter()
         .map(|(id, secret)| (id, empty_or_redacted(&secret)))
-        .collect(),
-      git_providers: config
-        .git_providers
-        .into_iter()
-        .map(|mut provider| {
-          provider.accounts.iter_mut().for_each(|account| {
-            account.token = empty_or_redacted(&account.token);
-          });
-          provider
-        })
-        .collect(),
-      image_registries: config
-        .image_registries
-        .into_iter()
-        .map(|mut provider| {
-          provider.accounts.iter_mut().for_each(|account| {
-            account.token = empty_or_redacted(&account.token);
-          });
-          provider
-        })
         .collect(),
       ssl_enabled: config.ssl_enabled,
       ssl_key_file: config.ssl_key_file,
       ssl_cert_file: config.ssl_cert_file,
       ui_path: config.ui_path,
       ui_index_force_no_cache: config.ui_index_force_no_cache,
-      repo_directory: config.repo_directory,
     }
   }
-}
-
-/// Provide AWS credentials for Komodo to use.
-///
-/// Each field is optional: a variable alone (eg.
-/// `KOMODO_AWS_ACCESS_KEY_ID`) sets its field without an `[aws]`
-/// section in the config file.
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
-#[serde(default)]
-pub struct AwsCredentials {
-  /// The aws ACCESS_KEY_ID
-  pub access_key_id: String,
-  /// The aws SECRET_ACCESS_KEY
-  pub secret_access_key: String,
 }
 
 impl mogh_server::ServerConfig for &CoreConfig {
@@ -1407,9 +1280,6 @@ mod tests {
       first_server_address: Some(String::from(
         "wss://ci:hunter3@periphery:8120",
       )),
-      webhook_base_url: String::from(
-        "https://hook:hunter4@komodo.example.com",
-      ),
       cors_allowed_origins: vec![String::from(
         "https://ui:hunter5@ui.example.com",
       )],

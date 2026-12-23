@@ -178,30 +178,6 @@ impl<T> NotFoundContext<T> for Option<T> {
   }
 }
 
-/// The error without its [NotFound] marker, same messages: for a
-/// lookup of an id Core stored (eg. a Build's linked Repo) rather
-/// than one the request names. What it finds missing is Core's data
-/// being inconsistent, which stays `500`.
-pub fn unmark_not_found(e: anyhow::Error) -> anyhow::Error {
-  // Rebuilding the chain would drop the other markers too, which
-  // take precedence over NotFound anyway.
-  if e.downcast_ref::<NotFound>().is_none()
-    || e.downcast_ref::<Forbidden>().is_some()
-    || e.downcast_ref::<BadRequest>().is_some()
-    || e.downcast_ref::<Conflict>().is_some()
-  {
-    return e;
-  }
-  let mut messages =
-    e.chain().map(ToString::to_string).collect::<Vec<_>>();
-  let mut error =
-    anyhow::Error::msg(messages.pop().unwrap_or_default());
-  while let Some(message) = messages.pop() {
-    error = error.context(message);
-  }
-  error
-}
-
 /// `403` for an error carrying [Forbidden], else `400` for one
 /// carrying [BadRequest], else `409` for one carrying [Conflict],
 /// else `404` for one carrying [NotFound], unless it was given
@@ -234,27 +210,27 @@ mod tests {
     let deep: anyhow::Result<()> = Err(forbidden("admin only"));
     let e = deep
       .context("Failed to validate config")
-      .context("Failed to update Repo")
+      .context("Failed to update Server")
       .unwrap_err();
     let e = marked_status(e.into());
     assert_eq!(e.status, StatusCode::FORBIDDEN);
     // The message stays as it was.
     assert_eq!(
       format!("{:#}", e.error),
-      "Failed to update Repo: Failed to validate config: admin only"
+      "Failed to update Server: Failed to validate config: admin only"
     );
   }
 
   #[test]
   fn not_found_anywhere_in_the_chain_is_404() {
     let deep: anyhow::Result<()> =
-      None.not_found_context("Did not find any Build matching b1");
-    let e = deep.context("Failed to get Build").unwrap_err();
+      None.not_found_context("Did not find any Server matching s1");
+    let e = deep.context("Failed to get Server").unwrap_err();
     let e = marked_status(e.into());
     assert_eq!(e.status, StatusCode::NOT_FOUND);
     assert_eq!(
       format!("{:#}", e.error),
-      "Failed to get Build: Did not find any Build matching b1"
+      "Failed to get Server: Did not find any Server matching s1"
     );
     let e = None::<()>
       .with_not_found_context(|| {
@@ -270,30 +246,6 @@ mod tests {
   fn forbidden_wins_over_not_found() {
     let e = anyhow::Error::new(NotFound(String::from("x")))
       .context(Forbidden(String::from("admin only")));
-    assert_eq!(marked_status(e.into()).status, StatusCode::FORBIDDEN);
-  }
-
-  #[test]
-  fn unmarked_not_found_is_500_with_the_same_messages() {
-    let e = None::<()>
-      .with_not_found_context(|| "Did not find any Repo matching r1")
-      .context("Failed to get linked Repo")
-      .unwrap_err();
-    let e = unmark_not_found(e);
-    assert!(e.downcast_ref::<NotFound>().is_none());
-    assert_eq!(
-      e.chain().map(ToString::to_string).collect::<Vec<_>>(),
-      [
-        "Failed to get linked Repo",
-        "Did not find any Repo matching r1"
-      ]
-    );
-    assert_eq!(
-      marked_status(e.into()).status,
-      StatusCode::INTERNAL_SERVER_ERROR
-    );
-    // Anything else is left as it is.
-    let e = unmark_not_found(forbidden("admin only"));
     assert_eq!(marked_status(e.into()).status, StatusCode::FORBIDDEN);
   }
 
@@ -322,21 +274,17 @@ mod tests {
 
   #[test]
   fn conflict_anywhere_in_the_chain_is_409() {
-    let e = conflict("Repo busy").context("Failed to update Repo");
+    let e =
+      conflict("Server busy").context("Failed to update Server");
     let e = marked_status(e.into());
     assert_eq!(e.status, StatusCode::CONFLICT);
     assert_eq!(
       format!("{:#}", e.error),
-      "Failed to update Repo: Repo busy"
+      "Failed to update Server: Server busy"
     );
     // A refusal wins over it.
     let e = conflict("busy").context(Forbidden(String::from("no")));
     assert_eq!(marked_status(e.into()).status, StatusCode::FORBIDDEN);
-    // And it's kept by unmark_not_found.
-    let e = unmark_not_found(
-      conflict("x").context(NotFound(String::from("y"))),
-    );
-    assert_eq!(marked_status(e.into()).status, StatusCode::CONFLICT);
   }
 
   /// A taken unique key is a 409 naming what is taken, in each form

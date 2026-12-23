@@ -27,21 +27,10 @@ fn kid(byte: u8) -> KeyId {
   keys(byte, &[]).current_id()
 }
 
-/// What a rotation's pass picks: the sealed texts under `kids`.
-fn under(kids: &[KeyId]) -> Picked<'_> {
-  Picked {
-    kids,
-    in_place: false,
-  }
-}
-
 /// What the startup pass picks: the texts in their own places, and
 /// the sealed texts under `kids`.
 fn startup(kids: &[KeyId]) -> Picked<'_> {
-  Picked {
-    kids,
-    in_place: true,
-  }
+  Picked { kids }
 }
 
 /// Every count of a write: of its statement, and the rest.
@@ -237,10 +226,10 @@ fn sealed_data(doc: &Document) -> Vec<u8> {
   }
 }
 
-/// What each pass picks of the forms an Update is stored in, and the
+/// What the pass picks of the forms an Update is stored in, and the
 /// filter it asks the database with.
 #[test]
-fn passes_pick_by_what_an_update_holds() {
+fn the_pass_picks_by_what_an_update_holds() {
   let (a, b) = (keys(1, &[]), keys(2, &[1]));
   let id = ObjectId::new();
   let plain = plain_update(id);
@@ -269,33 +258,24 @@ fn passes_pick_by_what_an_update_holds() {
     "logs": [{ "stage": "Pull", "command": "", "stdout": "", "stderr": "" }],
   };
   let previous = [kid(1)];
-  let rotation = under(&previous);
   let start = startup(&previous);
-  // (the Update, picked by the rotation's pass, by the startup's)
-  for (doc, by_rotation, by_start) in [
-    (&plain, false, true),
-    (&under_a, true, true),
-    (&under_b, false, false),
-    (&pushed, false, true),
-    (&looks_sealed, false, true),
-    (&none, false, false),
+  for (doc, picked) in [
+    (&plain, true),
+    (&under_a, true),
+    (&under_b, false),
+    (&pushed, true),
+    (&looks_sealed, true),
+    (&none, false),
   ] {
-    assert_eq!(rotation.picks(doc), by_rotation, "{doc}");
-    assert_eq!(start.picks(doc), by_start, "{doc}");
+    assert_eq!(start.picks(doc), picked, "{doc}");
   }
-  // A startup pass without previous keys: the texts in place only.
+  // Without previous keys: the texts in place only.
   assert!(!startup(&[]).picks(&under_a));
   assert!(startup(&[]).picks(&plain));
   assert!(startup(&[]).picks(&pushed));
 
-  // The filters: the key id of the sealed texts, and each place of a
-  // text.
-  assert_eq!(
-    rotation.filter(),
-    doc! {
-      "$or": [{ "sealed.kid": { "$in": [kid(1).to_string()] } }],
-    }
-  );
+  // The filter: each place of a text, and the key id of the sealed
+  // texts.
   assert_eq!(
     startup(&[]).filter(),
     doc! {
@@ -308,11 +288,15 @@ fn passes_pick_by_what_an_update_holds() {
       ],
     }
   );
-  assert_eq!(start.filter().get_array("$or").unwrap().len(), 6);
-  // Nothing picked: a filter which matches nothing.
-  assert!(under(&[]).is_nothing());
-  assert_eq!(under(&[]).filter(), doc! { "_id": { "$in": [] } });
-  assert!(!under(&[]).picks(&under_a));
+  let filter = start.filter();
+  let conditions = filter.get_array("$or").unwrap();
+  assert_eq!(conditions.len(), 6);
+  assert_eq!(
+    conditions[5],
+    Bson::Document(
+      doc! { "sealed.kid": { "$in": [kid(1).to_string()] } }
+    )
+  );
 
   // The Updates which need a key other than the given ones.
   assert_eq!(
@@ -326,17 +310,18 @@ fn passes_pick_by_what_an_update_holds() {
   );
 }
 
-/// A rotation's pass on an Update of 2.4: the key layer of its sealed
+/// An Update sealed under a previous key: the key layer of its sealed
 /// texts is written under the current key, the data stays.
 #[test]
-fn a_rotation_rewraps_the_sealed_texts() {
+fn a_changed_key_rewraps_the_sealed_texts() {
   let old = keys(1, &[]);
   let keys = keys(2, &[1]);
   let id = ObjectId::new();
   let doc = sealed_update(&plain_update(id), &old);
   assert!(sealed_under_key(&doc, kid(1)));
 
-  let write = document_write(&doc, under(&[kid(1)]), &keys).unwrap();
+  let write =
+    document_write(&doc, startup(&[kid(1)]), &keys).unwrap();
   assert_eq!(
     counts(&write),
     UpdatesRewrap {
@@ -358,15 +343,16 @@ fn a_rotation_rewraps_the_sealed_texts() {
   assert_ne!(sealed_key(&stored), sealed_key(&doc));
   // Reads under the new key alone, and is done.
   assert_eq!(read(&stored, &self::keys(2, &[])), PLAIN_TEXTS);
-  assert!(!under(&[kid(1)]).picks(&stored));
+  assert!(!startup(&[kid(1)]).picks(&stored));
   assert!(
-    document_write(&stored, under(&[kid(1)]), &keys)
+    document_write(&stored, startup(&[kid(1)]), &keys)
       .unwrap()
       .is_empty()
   );
 
   // Under another key than the picked ones: untouched.
-  let write = document_write(&doc, under(&[kid(3)]), &keys).unwrap();
+  let write =
+    document_write(&doc, startup(&[kid(3)]), &keys).unwrap();
   assert!(write.is_empty());
   assert_eq!(counts(&write), UpdatesRewrap::default());
 
@@ -375,13 +361,13 @@ fn a_rotation_rewraps_the_sealed_texts() {
   let mut moved = doc.clone();
   moved.insert("_id", ObjectId::new());
   let write =
-    document_write(&moved, under(&[kid(1)]), &keys).unwrap();
+    document_write(&moved, startup(&[kid(1)]), &keys).unwrap();
   assert!(write.is_empty());
   assert_eq!(write.left.failed, BTreeMap::from([(kid(1), 1)]));
   let mut later = doc.clone();
   set_at(&mut later, "sealed.v", 2);
   let write =
-    document_write(&later, under(&[kid(1)]), &keys).unwrap();
+    document_write(&later, startup(&[kid(1)]), &keys).unwrap();
   assert!(write.is_empty());
   assert_eq!(write.left.malformed, 1);
 }
@@ -394,7 +380,6 @@ fn a_pass_seals_the_plaintext_texts() {
   let id = ObjectId::new();
   let doc = plain_update(id);
   assert!(startup(&[]).picks(&doc));
-  assert!(!under(&[kid(1)]).picks(&doc));
 
   let write = document_write(&doc, startup(&[]), &keys).unwrap();
   assert_eq!(
@@ -460,11 +445,6 @@ fn a_pass_seals_the_plaintext_texts() {
   let other = other.get_object_id("_id").unwrap().to_hex();
   assert!(open_texts(&keys, &sealed, &other).is_err());
 
-  // A rotation's pass leaves plaintext alone.
-  let write = document_write(&doc, under(&[kid(1)]), &keys).unwrap();
-  assert!(write.is_empty());
-  assert_eq!(counts(&write), UpdatesRewrap::default());
-
   // A text which reads like a sealed value (output can be any text)
   // is a text in its place like any other: sealed with the others,
   // and read back as it was.
@@ -519,7 +499,7 @@ fn a_pushed_log_is_sealed_with_the_others() {
   assert!(sealed_under_key(&stored, kid(1)));
   assert_eq!(read(&stored, &a), expected);
 
-  // After a rotation: the sealed texts move to the current key with
+  // After a change of the key: the sealed texts move to the current key with
   // the log (counted once), in the one statement.
   let write = document_write(&doc, startup(&[kid(1)]), &b).unwrap();
   assert_eq!(
@@ -816,14 +796,14 @@ async fn a_large_update_is_sealed_through_the_store() {
   assert_eq!(texts[3], big);
   assert!(!startup(&[]).picks(&stored));
 
-  // And rewrapped by a rotation: megabytes of sealed texts in a
+  // And rewrapped after a change of the key: megabytes of sealed texts in a
   // statement of a few hundred bytes.
   let rotated = self::keys(3, &[2]);
   let write =
-    document_write(&stored, under(&[kid(2)]), &rotated).unwrap();
+    document_write(&stored, startup(&[kid(2)]), &rotated).unwrap();
   let statement = statement(&write);
   assert!(size(&statement.filter) + size(&statement.set) < 300);
-  let report = rewrap_updates(&fake, &rotated, &[kid(2)], 4, |_| {})
+  let report = seal_updates(&fake, &rotated, &[kid(2)], 4, |_| {})
     .await
     .unwrap();
   assert_eq!(report.rewrapped, BTreeMap::from([(kid(2), 1)]));
@@ -875,23 +855,17 @@ fn a_write_tells_how_much_text_it_works_on() {
   let plain = plain_update(ObjectId::new());
   let texts =
     PLAIN_TEXTS.iter().map(|text| text.len()).sum::<usize>();
-  assert_eq!(write_work(&plain, startup(&[])), Some(texts));
-  // A rotation's pass takes nothing from the places.
-  assert_eq!(write_work(&plain, under(&[kid(1)])), Some(0));
+  assert_eq!(write_work(&plain), Some(texts));
   let sealed = sealed_update(&plain, &a);
   let data = sealed_data(&sealed).len();
-  assert_eq!(write_work(&sealed, under(&[kid(1)])), Some(data));
-  assert_eq!(write_work(&sealed, startup(&[kid(1)])), Some(data));
+  assert_eq!(write_work(&sealed), Some(data));
   let mut pushed = sealed.clone();
   push_shutdown_log(&mut pushed);
-  assert_eq!(write_work(&pushed, startup(&[])), None);
-  assert_eq!(write_work(&pushed, under(&[kid(1)])), Some(data));
+  assert_eq!(write_work(&pushed), None);
   // Megabytes of output of before 2.4: the blocking pool.
   let mut large = plain_update(ObjectId::new());
   set_at(&mut large, "logs.0.stdout", output(2 * MIB));
-  assert!(
-    write_work(&large, startup(&[])).unwrap() > INLINE_TEXT_BYTES
-  );
+  assert!(write_work(&large).unwrap() > INLINE_TEXT_BYTES);
 }
 
 /// The pass seals and opens large texts on the blocking pool, so the
@@ -991,11 +965,11 @@ fn key_layers_differ_per_write() {
   assert_ne!(sealed_key(&first), sealed_key(&second));
   let to_b = written(
     &first,
-    &document_write(&first, under(&[kid(1)]), &b).unwrap(),
+    &document_write(&first, startup(&[kid(1)]), &b).unwrap(),
   );
   let back = written(
     &to_b,
-    &document_write(&to_b, under(&[kid(2)]), &a).unwrap(),
+    &document_write(&to_b, startup(&[kid(2)]), &a).unwrap(),
   );
   assert!(sealed_under_key(&back, kid(1)));
   assert_eq!(sealed_data(&back), sealed_data(&first));
@@ -1023,9 +997,8 @@ async fn a_statement_loses_to_a_concurrent_write() {
     raced: Mutex::new(Some((id, newer.clone()))),
     ..Fake::new(vec![doc])
   };
-  let report = rewrap_updates(&fake, &b, &[kid(1)], 2, |_| {})
-    .await
-    .unwrap();
+  let report =
+    seal_updates(&fake, &b, &[kid(1)], 2, |_| {}).await.unwrap();
   assert_eq!(report.documents, 1);
   assert_eq!(report.rewrapped, BTreeMap::new());
   assert_eq!(report.conflicts, 0);
@@ -1049,24 +1022,26 @@ async fn a_statement_loses_to_a_concurrent_write() {
   assert_eq!(fake.get(id).unwrap(), newer);
   assert_eq!(read(&newer, &b)[3], format!("{long}and more\n"));
 
-  // A pushed log to take in, while a rotation's pass rewrapped the
+  // A pushed log to take in, while another writer rewrapped the
   // sealed texts: the key layer read is gone, the retry seals the log
   // with the texts as they are now.
   let id = ObjectId::new();
   let mut doc = sealed_update(&plain_update(id), &a);
-  doc
-    .get_array_mut("logs")
-    .unwrap()
-    .push(Bson::Document(doc! {
-      "stage": "Komodo shutdown",
-      "command": "",
-      "stdout": "",
-      "stderr": "shutdown",
-    }));
-  let rewrapped = written(
+  let mut rewrapped = written(
     &doc,
-    &document_write(&doc, under(&[kid(1)]), &b).unwrap(),
+    &document_write(&doc, startup(&[kid(1)]), &b).unwrap(),
   );
+  for doc in [&mut doc, &mut rewrapped] {
+    doc
+      .get_array_mut("logs")
+      .unwrap()
+      .push(Bson::Document(doc! {
+        "stage": "Komodo shutdown",
+        "command": "",
+        "stdout": "",
+        "stderr": "shutdown",
+      }));
+  }
   assert_ne!(sealed_key(&rewrapped), sealed_key(&doc));
   let fake = Fake {
     raced: Mutex::new(Some((id, rewrapped))),
@@ -1134,14 +1109,13 @@ async fn a_refused_update_does_not_stop_the_pass() {
     refuse: Some(ids[2]),
     ..Fake::new(docs.clone())
   };
-  let report =
-    rewrap_updates(&fake, &b, &b.previous_ids(), 2, |_| {})
-      .await
-      .unwrap();
+  let report = seal_updates(&fake, &b, &b.previous_ids(), 2, |_| {})
+    .await
+    .unwrap();
   assert_eq!(report.refused, 1);
   assert_eq!(report.refused_holding_previous, 1);
   assert!(report.refused_updates[0].holds_previous);
-  assert!(under(&[kid(1)]).picks(&fake.get(ids[2]).unwrap()));
+  assert!(startup(&[kid(1)]).picks(&fake.get(ids[2]).unwrap()));
 }
 
 /// The database's answers about the document written are refusals
@@ -1222,7 +1196,7 @@ async fn the_pass_resumes_after_an_interruption() {
     ..Fake::new(docs)
   };
   let mut batches = 0;
-  let err = rewrap_updates(&fake, &b, &[kid(1)], 2, |_| batches += 1)
+  let err = seal_updates(&fake, &b, &[kid(1)], 2, |_| batches += 1)
     .await
     .unwrap_err();
   assert!(err.to_string().contains("went away"), "{err:#}");
@@ -1233,7 +1207,7 @@ async fn the_pass_resumes_after_an_interruption() {
       .lock()
       .unwrap()
       .iter()
-      .filter(|doc| under(&[kid(1)]).picks(doc))
+      .filter(|doc| startup(&[kid(1)]).picks(doc))
       .count()
   };
   assert_eq!(picked(&fake), 4);
@@ -1245,7 +1219,7 @@ async fn the_pass_resumes_after_an_interruption() {
     ..fake
   };
   let mut seen = Vec::new();
-  let report = rewrap_updates(&fake, &b, &[kid(1)], 2, |report| {
+  let report = seal_updates(&fake, &b, &[kid(1)], 2, |report| {
     seen.push(report.documents)
   })
   .await
@@ -1262,7 +1236,7 @@ async fn the_pass_resumes_after_an_interruption() {
   for doc in fake.docs.lock().unwrap().iter() {
     let id = doc.get_object_id("_id").unwrap();
     if id == ids[3] {
-      assert!(under(&[kid(1)]).picks(doc));
+      assert!(startup(&[kid(1)]).picks(doc));
       continue;
     }
     assert!(sealed_under_key(doc, kid(2)));
@@ -1270,9 +1244,8 @@ async fn the_pass_resumes_after_an_interruption() {
   }
 
   // Nothing to do: the current key, or no previous keys.
-  let report = rewrap_updates(&fake, &b, &[kid(2)], 2, |_| {})
-    .await
-    .unwrap();
+  let report =
+    seal_updates(&fake, &b, &[kid(2)], 2, |_| {}).await.unwrap();
   assert_eq!(report, UpdatesRewrap::default());
 }
 
@@ -1309,7 +1282,7 @@ async fn the_startup_pass_seals_the_history() {
   let old = (0..5).map(|_| ObjectId::new()).collect::<Vec<_>>();
   let mut docs =
     old.iter().map(|id| plain_update(*id)).collect::<Vec<_>>();
-  // Written by 2.4 before a rotation.
+  // Written by 2.4 before its key was changed.
   let rotated = ObjectId::new();
   docs.push(sealed_update(&plain_update(rotated), &a));
   // The same, in progress when Core stopped: closed by the startup
@@ -1370,11 +1343,6 @@ async fn the_startup_pass_seals_the_history() {
   let report =
     seal_updates(&fresh, &only_b, &[], 2, |_| {}).await.unwrap();
   assert_eq!(report.sealed, 4);
-  // A rotation's pass without previous keys reads nothing.
-  let report = rewrap_updates(&fresh, &only_b, &[], 2, |_| {})
-    .await
-    .unwrap();
-  assert_eq!(report, UpdatesRewrap::default());
 }
 
 /// A report names only the first Updates the database refused.
@@ -1463,14 +1431,14 @@ fn picked_ids(all: &[Document], picked: Picked<'_>) -> Vec<ObjectId> {
 }
 
 /// On a real MongoDB (a throwaway one at `KOMODO_TEST_MONGO_URI`):
-/// Updates sealed under key A, a rotation to B brings them under B
-/// (the filters pick what [Picked::picks] picks), a second rotation to
+/// Updates sealed under key A, a change to B brings them under B
+/// (the filters pick what [Picked::picks] picks), a second change to
 /// C (with only B kept as the previous key, A discarded) leaves every
 /// text readable. Also one with megabytes of output, whose rewrap
 /// writes a few hundred bytes.
 #[tokio::test]
 #[ignore = "needs a throwaway MongoDB at KOMODO_TEST_MONGO_URI"]
-async fn rotations_keep_updates_readable_on_mongodb() {
+async fn changed_keys_keep_updates_readable_on_mongodb() {
   let (db, updates) = live_updates("komodo_test_update_rewrap").await;
   let a = keys(1, &[]);
   let ids = (0..5).map(|_| ObjectId::new()).collect::<Vec<_>>();
@@ -1478,13 +1446,6 @@ async fn rotations_keep_updates_readable_on_mongodb() {
     .iter()
     .map(|id| sealed_update(&plain_update(*id), &a))
     .collect::<Vec<_>>();
-  // Written before 2.4: plaintext, which a rotation's pass leaves.
-  let plain = doc! {
-    "_id": ObjectId::new(),
-    "prev_toml": "environment = \"\"",
-    "logs": [{ "stage": "Deploy", "command": "docker run", "stdout": "ok", "stderr": "" }],
-  };
-  docs.push(plain.clone());
   let large = ObjectId::new();
   let big = output(7 * MIB + MIB / 2);
   let mut large_doc = plain_update(large);
@@ -1495,32 +1456,34 @@ async fn rotations_keep_updates_readable_on_mongodb() {
   // The filters pick what the pure picker picks.
   let stored = all(&updates).await;
   for kids in [vec![kid(1)], vec![kid(2)], vec![kid(1), kid(2)]] {
-    let picked = under(&kids);
+    let picked = startup(&kids);
     assert_eq!(
       matched(&updates, picked.filter()).await,
       picked_ids(&stored, picked),
       "{kids:?}"
     );
   }
-  assert_eq!(picked_ids(&stored, under(&[kid(1)])).len(), 6);
-  assert!(matched(&updates, under(&[]).filter()).await.is_empty());
+  assert_eq!(picked_ids(&stored, startup(&[kid(1)])).len(), 6);
+  // No text is in its own place, so without previous keys there is
+  // nothing to do.
+  assert!(matched(&updates, startup(&[]).filter()).await.is_empty());
   assert!(updates_sealed_outside(&updates, &[]).await.unwrap());
   assert!(
     !updates_sealed_outside(&updates, &[kid(1)]).await.unwrap()
   );
   assert!(updates_sealed_outside(&updates, &[kid(2)]).await.unwrap());
 
-  // Rotation A -> B.
+  // A -> B.
   let b = keys(2, &[1]);
   let report =
-    rewrap_updates(&updates, &b, &b.previous_ids(), 2, |_| {})
+    seal_updates(&updates, &b, &b.previous_ids(), 2, |_| {})
       .await
       .unwrap();
   assert_eq!(report.documents, 6);
   assert_eq!(report.rewrapped, BTreeMap::from([(kid(1), 6)]));
   assert_eq!(report.refused, 0);
   assert!(
-    matched(&updates, under(&[kid(1)]).filter())
+    matched(&updates, startup(&[kid(1)]).filter())
       .await
       .is_empty()
   );
@@ -1541,10 +1504,10 @@ async fn rotations_keep_updates_readable_on_mongodb() {
     sealed_data(&find(&stored, large))
   );
 
-  // Rotation B -> C, A gone.
+  // B -> C, A gone.
   let c = keys(3, &[2]);
   let report =
-    rewrap_updates(&updates, &c, &c.previous_ids(), 2, |_| {})
+    seal_updates(&updates, &c, &c.previous_ids(), 2, |_| {})
       .await
       .unwrap();
   assert_eq!(report.rewrapped, BTreeMap::from([(kid(2), 6)]));
@@ -1555,13 +1518,9 @@ async fn rotations_keep_updates_readable_on_mongodb() {
     assert_eq!(read(&find(&after, *id), &only_c), PLAIN_TEXTS);
   }
   assert_eq!(read(&find(&after, large), &only_c)[3], big);
-  assert_eq!(
-    find(&after, plain.get_object_id("_id").unwrap()),
-    plain
-  );
   // Nothing left to do.
   let report =
-    rewrap_updates(&updates, &c, &c.previous_ids(), 2, |_| {})
+    seal_updates(&updates, &c, &c.previous_ids(), 2, |_| {})
       .await
       .unwrap();
   assert_eq!(report, UpdatesRewrap::default());
@@ -1852,8 +1811,9 @@ async fn sealed_pins_match_on_mongodb() {
     WriteOutcome::Lost
   );
 
-  // A rotation's statement: the key layer read matches once.
-  let write = document_write(&stored, under(&[kid(1)]), &b).unwrap();
+  // The statement of a rewrap: the key layer read matches once.
+  let write =
+    document_write(&stored, startup(&[kid(1)]), &b).unwrap();
   let TextsWrite { filter, set, .. } = statement(&write).clone();
   let mut pinned = filter.clone();
   pinned.insert("_id", id);

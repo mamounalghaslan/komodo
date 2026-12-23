@@ -281,3 +281,59 @@ impl Resolve<crate::api::Args> for PruneVolumes {
     )
   }
 }
+
+// ===========
+// BUILD CACHE
+// ===========
+
+impl Resolve<crate::api::Args> for PruneBuilders {
+  #[instrument(
+    "PruneBuilders",
+    skip_all,
+    fields(
+      id = args.id.to_string(),
+      core = args.core,
+    )
+  )]
+  async fn resolve(
+    self,
+    args: &crate::api::Args,
+  ) -> anyhow::Result<Log> {
+    let command = String::from("docker builder prune -a -f");
+    Ok(
+      run_komodo_standard_command(
+        "Prune Builders",
+        command,
+        CommandOptions::default(),
+      )
+      .await,
+    )
+  }
+}
+
+//
+
+impl Resolve<crate::api::Args> for PruneBuildx {
+  #[instrument(
+    "PruneBuildx",
+    skip_all,
+    fields(
+      id = args.id.to_string(),
+      core = args.core,
+    )
+  )]
+  async fn resolve(
+    self,
+    args: &crate::api::Args,
+  ) -> anyhow::Result<Log> {
+    let command = String::from("docker buildx prune -a -f");
+    Ok(
+      run_komodo_standard_command(
+        "Prune Buildx",
+        command,
+        CommandOptions::default(),
+      )
+      .await,
+    )
+  }
+}

@@ -787,7 +787,7 @@ impl Resolve<ExecuteArgs> for PruneDockerBuilders {
       ServerFlag::Exclusive(|state| &mut state.pruning_builders),
       "Prune Builders",
       String::from("Failed to prune docker builders"),
-      api::build::PruneBuilders {},
+      api::docker::PruneBuilders {},
       None,
     )
     .await
@@ -820,7 +820,7 @@ impl Resolve<ExecuteArgs> for PruneBuildx {
       ServerFlag::Exclusive(|state| &mut state.pruning_buildx),
       "Prune Buildx",
       String::from("Failed to prune buildx cache"),
-      api::build::PruneBuildx {},
+      api::docker::PruneBuildx {},
       None,
     )
     .await

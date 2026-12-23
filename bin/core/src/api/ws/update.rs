@@ -231,12 +231,12 @@ mod tests {
   fn visible_targets_are_kept_until_the_user_is_checked_again() {
     let mut visible = VisibleTargets::default();
     let server = ResourceTarget::Server(String::from("a1"));
-    let build = ResourceTarget::Build(String::from("b2"));
+    let alerter = ResourceTarget::Alerter(String::from("b2"));
     assert_eq!(visible.get(&server), None);
     visible.insert(server.clone(), true);
-    visible.insert(build.clone(), false);
+    visible.insert(alerter.clone(), false);
     assert_eq!(visible.get(&server), Some(true));
-    assert_eq!(visible.get(&build), Some(false));
+    assert_eq!(visible.get(&alerter), Some(false));
     visible.clear();
     assert_eq!(visible.get(&server), None);
   }

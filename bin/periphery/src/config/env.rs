@@ -16,9 +16,8 @@ use zeroize::Zeroizing;
 /// The config fields with a variable: `PERIPHERY_` and the path,
 /// uppercased (`logging.level` is `PERIPHERY_LOGGING_LEVEL`). Listed
 /// rather than derived from the config type, which doesn't
-/// serialize. `secrets`, `git_providers` and `image_registries` are
-/// only read from config files.
-const FIELDS: [&str; 36] = [
+/// serialize.
+const FIELDS: [&str; 34] = [
   "private_key",
   "onboarding_key",
   "core_public_keys",
@@ -29,8 +28,6 @@ const FIELDS: [&str; 36] = [
   "port",
   "bind_ip",
   "root_directory",
-  "repo_dir",
-  "build_dir",
   "default_terminal_command",
   "disable_terminals",
   "disable_container_terminals",
@@ -282,8 +279,6 @@ mod tests {
     "PERIPHERY_PORT" = "8121" => |c| c.port == 8121;
     "PERIPHERY_BIND_IP" = "127.0.0.2" => |c| c.bind_ip == "127.0.0.2";
     "PERIPHERY_ROOT_DIRECTORY" = "/env/komodo" => |c| c.root_directory == Path::new("/env/komodo");
-    "PERIPHERY_REPO_DIR" = "/env/repos" => |c| c.repo_dir.as_deref() == Some(Path::new("/env/repos"));
-    "PERIPHERY_BUILD_DIR" = "/env/builds" => |c| c.build_dir.as_deref() == Some(Path::new("/env/builds"));
     "PERIPHERY_DEFAULT_TERMINAL_COMMAND" = "sh" => |c| c.default_terminal_command == "sh";
     "PERIPHERY_DISABLE_TERMINALS" = "true" => |c| c.disable_terminals;
     "PERIPHERY_DISABLE_CONTAINER_TERMINALS" = "true" => |c| c.disable_container_terminals;

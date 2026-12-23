@@ -20,13 +20,9 @@ use crate::{
 
 mod alert;
 mod alerter;
-mod build;
-mod builder;
 mod credential;
 mod onboarding;
 mod permissions;
-mod provider;
-mod repo;
 mod resource;
 mod server;
 mod service_user;
@@ -84,30 +80,6 @@ pub enum WriteRequest {
   DeleteTerminal(DeleteTerminal),
   DeleteAllTerminals(DeleteAllTerminals),
   BatchDeleteAllTerminals(BatchDeleteAllTerminals),
-
-  // ==== BUILD ====
-  CreateBuild(CreateBuild),
-  CopyBuild(CopyBuild),
-  DeleteBuild(DeleteBuild),
-  UpdateBuild(UpdateBuild),
-  RenameBuild(RenameBuild),
-  WriteBuildFileContents(WriteBuildFileContents),
-  RefreshBuildCache(RefreshBuildCache),
-
-  // ==== REPO ====
-  CreateRepo(CreateRepo),
-  CopyRepo(CopyRepo),
-  DeleteRepo(DeleteRepo),
-  UpdateRepo(UpdateRepo),
-  RenameRepo(RenameRepo),
-  RefreshRepoCache(RefreshRepoCache),
-
-  // ==== BUILDER ====
-  CreateBuilder(CreateBuilder),
-  CopyBuilder(CopyBuilder),
-  DeleteBuilder(DeleteBuilder),
-  UpdateBuilder(UpdateBuilder),
-  RenameBuilder(RenameBuilder),
 
   // ==== ALERTER ====
   CreateAlerter(CreateAlerter),
@@ -167,26 +139,6 @@ pub enum WriteRequest {
   UpdateVariableDescription(UpdateVariableDescription),
   UpdateVariableIsSecret(UpdateVariableIsSecret),
   DeleteVariable(DeleteVariable),
-
-  // ==== PROVIDER ====
-  CreateGitProviderAccount(CreateGitProviderAccount),
-  UpdateGitProviderAccount(UpdateGitProviderAccount),
-  DeleteGitProviderAccount(DeleteGitProviderAccount),
-  #[serde(alias = "CreateDockerRegistryAccount")]
-  #[strum_discriminants(serde(
-    alias = "CreateDockerRegistryAccount"
-  ))]
-  CreateImageRegistryAccount(CreateImageRegistryAccount),
-  #[serde(alias = "UpdateDockerRegistryAccount")]
-  #[strum_discriminants(serde(
-    alias = "UpdateDockerRegistryAccount"
-  ))]
-  UpdateImageRegistryAccount(UpdateImageRegistryAccount),
-  #[serde(alias = "DeleteDockerRegistryAccount")]
-  #[strum_discriminants(serde(
-    alias = "DeleteDockerRegistryAccount"
-  ))]
-  DeleteImageRegistryAccount(DeleteImageRegistryAccount),
 
   // ==== ALERT ====
   CloseAlert(CloseAlert),

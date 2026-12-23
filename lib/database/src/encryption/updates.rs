@@ -1,21 +1,19 @@
 //! The texts of the Updates
 //! ([UPDATE_SEALED](super::fields::UPDATE_SEALED)): how they are
 //! stored (the `texts` module: sealed together at `sealed` of the
-//! Update's document), and the passes which bring the stored Updates
+//! Update's document), and the pass which brings the stored Updates
 //! into that form under the current key. Core seals the texts where
 //! it writes an Update ([seal_texts]), and no sweep reads them (the
-//! collection grows without bound). The passes here go over the
-//! stored ones in batches:
+//! collection grows without bound). The pass ([seal_updates]) goes
+//! over the stored ones in batches; Core runs it in the background on
+//! every start:
 //!
-//! - [rewrap_updates]: a key rotation must not leave an Update
-//!   unreadable, so the sealed texts of every Update which are under
-//!   one of the given previous keys are rewrapped (their key layer:
-//!   the data is kept as it is).
-//! - [seal_updates]: that, and every text stored in its own place is
-//!   sealed with the others of its Update: the Updates written before
-//!   2.4 (also the ones a restored backup brings back), and a log
-//!   pushed without sealing. Core runs it in the background on every
-//!   start.
+//! - A changed key must not leave an Update unreadable, so the sealed
+//!   texts of every Update which are under one of the previous keys
+//!   are rewrapped (their key layer: the data is kept as it is).
+//! - Every text stored in its own place is sealed with the others of
+//!   its Update: the Updates written before 2.4 (also the ones a
+//!   restored backup brings back), and a log pushed without sealing.
 //!
 //! The Updates are found by what they hold: the key id of their
 //! sealed texts (`sealed.kid`), and a text in its own place (one
@@ -83,53 +81,34 @@ fn in_place_conditions() -> Vec<Document> {
     .collect()
 }
 
-/// Matches an Update which meets one of `conditions`; none when
-/// there are none.
-fn any_of(conditions: Vec<Document>) -> Document {
-  if conditions.is_empty() {
-    return doc! { "_id": { "$in": [] } };
-  }
-  doc! { "$or": conditions }
-}
-
 fn kid_strings(kids: &[KeyId]) -> Vec<String> {
   kids.iter().map(KeyId::to_string).collect()
 }
 
-/// What a pass picks.
+/// What the pass picks: every text in its own place, and the sealed
+/// texts under one of these (previous) keys.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Picked<'a> {
-  /// The sealed texts under one of these keys (the previous ones).
   pub kids: &'a [KeyId],
-  /// Every text in its own place.
-  pub in_place: bool,
 }
 
 impl Picked<'_> {
-  /// Whether the pass picks nothing at all.
-  fn is_nothing(&self) -> bool {
-    self.kids.is_empty() && !self.in_place
-  }
-
   /// Matches an Update the pass picks (see [Picked::picks]).
   pub fn filter(&self) -> Document {
-    let mut conditions = Vec::new();
+    let mut conditions = in_place_conditions();
     if !self.kids.is_empty() {
       conditions
         .push(doc! { SEALED_KID: { "$in": kid_strings(self.kids) } });
     }
-    if self.in_place {
-      conditions.extend(in_place_conditions());
-    }
-    any_of(conditions)
+    doc! { "$or": conditions }
   }
 
   /// Whether the pass picks the (raw) Update: its sealed texts are
-  /// under a picked key, or it holds a text in its own place and the
-  /// pass picks those. The same as [Picked::filter].
+  /// under a picked key, or it holds a text in its own place. The
+  /// same as [Picked::filter].
   pub fn picks(&self, doc: &Document) -> bool {
     sealed_kid(doc).is_some_and(|kid| self.kids.contains(&kid))
-      || (self.in_place && !in_place(doc).is_empty())
+      || !in_place(doc).is_empty()
   }
 }
 
@@ -408,8 +387,7 @@ impl DocumentWrite {
 
 /// What a pass does to one (raw) Update, in one statement:
 ///
-/// - When the pass picks the texts in their own places, each one the
-///   Update holds there is taken from its place and sealed with the
+/// - Each text the Update holds in its own place is taken from its place and sealed with the
 ///   texts the Update holds sealed already, all together under the
 ///   current key: the place is left empty.
 /// - With no such text, sealed texts under a picked key are rewrapped:
@@ -430,11 +408,7 @@ pub fn document_write(
   };
   let hex = id.to_hex();
   let current = keys.current_id();
-  let taken = if picked.in_place {
-    in_place(doc)
-  } else {
-    Vec::new()
-  };
+  let taken = in_place(doc);
 
   let sealed = stored_sealed(doc.get(SEALED));
   let mut statement = TextsWrite::default();
@@ -692,60 +666,26 @@ fn previous(keys: &EncryptionKeys, kids: &[KeyId]) -> Vec<KeyId> {
     .collect()
 }
 
-/// Brings the sealed texts of every Update which are under one of
-/// `kids` (the ones `keys` holds, but the current) under the current
-/// key, `batch` Updates at a time ([document_write]): their key layer
-/// is rewrapped. Calls `progress` with the counts so far after each
-/// batch. An Update the database refuses to write is counted
-/// ([UpdatesRewrap::refused]) and left. Stops at the first other
-/// error of the store: run again, it goes on where it stopped (what
-/// it wrote is no longer picked).
-pub async fn rewrap_updates<S: UpdateStore>(
-  store: &S,
-  keys: &EncryptionKeys,
-  kids: &[KeyId],
-  batch: usize,
-  progress: impl FnMut(&UpdatesRewrap),
-) -> anyhow::Result<UpdatesRewrap> {
-  let kids = previous(keys, kids);
-  let picked = Picked {
-    kids: &kids,
-    in_place: false,
-  };
-  pass(store, keys, picked, batch, progress).await
-}
-
-/// [rewrap_updates], and in the same pass every text an Update holds
-/// in its own place is sealed with the others of its Update: the
-/// texts of Updates written before 2.4, and a log pushed without
-/// sealing. Updates written meanwhile are sealed by their writers, so
-/// the pass ends.
+/// Brings the texts of every Update into their sealed form under the
+/// current key, `batch` Updates at a time ([document_write]): sealed
+/// texts under one of `kids` (the ones `keys` holds, but the current)
+/// have their key layer rewrapped, and a text in its own place is
+/// sealed with the others of its Update. Calls `progress` with the
+/// counts so far after each batch. An Update the database refuses to
+/// write is counted ([UpdatesRewrap::refused]) and left. Stops at the
+/// first other error of the store: run again, it goes on where it
+/// stopped (what it wrote is no longer picked). Updates written
+/// meanwhile are sealed by their writers, so the pass ends.
 pub async fn seal_updates<S: UpdateStore>(
   store: &S,
   keys: &EncryptionKeys,
   kids: &[KeyId],
   batch: usize,
-  progress: impl FnMut(&UpdatesRewrap),
-) -> anyhow::Result<UpdatesRewrap> {
-  let kids = previous(keys, kids);
-  let picked = Picked {
-    kids: &kids,
-    in_place: true,
-  };
-  pass(store, keys, picked, batch, progress).await
-}
-
-async fn pass<S: UpdateStore>(
-  store: &S,
-  keys: &EncryptionKeys,
-  picked: Picked<'_>,
-  batch: usize,
   mut progress: impl FnMut(&UpdatesRewrap),
 ) -> anyhow::Result<UpdatesRewrap> {
+  let kids = previous(keys, kids);
+  let picked = Picked { kids: &kids };
   let mut report = UpdatesRewrap::default();
-  if picked.is_nothing() {
-    return Ok(report);
-  }
   let batch = batch.max(1);
   let mut after = None;
   loop {
@@ -775,12 +715,9 @@ async fn pass<S: UpdateStore>(
 /// decrypted, to authenticate it). `None` when it also opens sealed
 /// texts to seal them again with taken ones: how long those are
 /// unpacked only shows once they are decrypted.
-fn write_work(doc: &Document, picked: Picked<'_>) -> Option<usize> {
-  let taken = if picked.in_place {
-    in_place(doc).iter().map(|taken| taken.text.len()).sum()
-  } else {
-    0
-  };
+fn write_work(doc: &Document) -> Option<usize> {
+  let taken: usize =
+    in_place(doc).iter().map(|taken| taken.text.len()).sum();
   match stored_sealed(doc.get(SEALED)) {
     Stored::Sealed(_) if taken > 0 => None,
     Stored::Sealed(sealed) => Some(sealed.data.len()),
@@ -797,16 +734,11 @@ async fn planned_write(
   picked: Picked<'_>,
   keys: &EncryptionKeys,
 ) -> anyhow::Result<DocumentWrite> {
-  let bytes = write_work(&doc, picked);
+  let bytes = write_work(&doc);
   let keys = keys.clone();
   let kids = picked.kids.to_vec();
-  let in_place = picked.in_place;
   work_on_texts(bytes, move || {
-    let picked = Picked {
-      kids: &kids,
-      in_place,
-    };
-    document_write(&doc, picked, &keys)
+    document_write(&doc, Picked { kids: &kids }, &keys)
   })
   .await?
 }

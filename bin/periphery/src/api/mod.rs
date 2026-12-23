@@ -1,27 +1,21 @@
 use command::{CommandOptions, run_komodo_standard_command};
 use encoding::{EncodedJsonMessage, EncodedResponse};
-use komodo_client::entities::{
-  config::{GitProvider, ImageRegistry},
-  stats::SystemProcess,
-  update::Log,
-};
+use komodo_client::entities::{stats::SystemProcess, update::Log};
 use mogh_resolver::Resolve;
 use periphery_client::api::{
-  build::*, container::*, disk::*, docker::*, git::*, keys::*,
-  poll::*, stats::*, terminal::*, *,
+  container::*, disk::*, docker::*, keys::*, poll::*, stats::*,
+  terminal::*, *,
 };
 use serde::{Deserialize, Serialize};
 use strum::EnumDiscriminants;
 use uuid::Uuid;
 
-use crate::{config::periphery_config, state::stats_client};
+use crate::state::stats_client;
 
 pub mod terminal;
 
-mod build;
 mod container;
 mod docker;
-mod git;
 mod keys;
 mod poll;
 
@@ -48,25 +42,8 @@ pub enum PeripheryRequest {
   GetHealth(GetHealth),
   GetVersion(GetVersion),
   GetSystemProcesses(GetSystemProcesses),
-  GetLatestCommit(GetLatestCommit),
 
-  // Config (Read)
-  ListGitProviders(ListGitProviders),
-  ListImageRegistries(ListImageRegistries),
-  ListSecrets(ListSecrets),
-
-  // Repo (Write)
-  CloneRepo(CloneRepo),
-  PullRepo(PullRepo),
-  PullOrCloneRepo(PullOrCloneRepo),
-  RenameRepo(RenameRepo),
-  DeleteRepo(DeleteRepo),
-
-  // Build
-  GetDockerfileContentsOnHost(GetDockerfileContentsOnHost),
-  WriteDockerfileContentsToHost(WriteDockerfileContentsToHost),
-  Build(Build),
-  CancelBuild(CancelBuild),
+  // Build cache (Write)
   PruneBuilders(PruneBuilders),
   PruneBuildx(PruneBuildx),
 
@@ -211,40 +188,6 @@ impl Resolve<Args> for CleanDisk {
     args: &Args,
   ) -> anyhow::Result<CleanDiskResponse> {
     crate::disk::clean::clean(self.items).await
-  }
-}
-
-//
-
-impl Resolve<Args> for ListGitProviders {
-  async fn resolve(
-    self,
-    _: &Args,
-  ) -> anyhow::Result<Vec<GitProvider>> {
-    Ok(periphery_config().git_providers.clone())
-  }
-}
-
-impl Resolve<Args> for ListImageRegistries {
-  async fn resolve(
-    self,
-    _: &Args,
-  ) -> anyhow::Result<Vec<ImageRegistry>> {
-    Ok(periphery_config().image_registries.clone())
-  }
-}
-
-//
-
-impl Resolve<Args> for ListSecrets {
-  async fn resolve(self, _: &Args) -> anyhow::Result<Vec<String>> {
-    Ok(
-      periphery_config()
-        .secrets
-        .keys()
-        .cloned()
-        .collect::<Vec<_>>(),
-    )
   }
 }
 

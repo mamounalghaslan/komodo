@@ -18,7 +18,6 @@ use encoding::{
   EncodedResponse, WithChannel,
 };
 use komodo_client::entities::{
-  builder::{AwsBuilderConfig, UrlBuilderConfig},
   optional_str,
   server::{Server, ServerInfo, ServerListItem},
   user::User,
@@ -394,12 +393,9 @@ impl PeripheryConnections {
 /// The configurable args of a connection
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct PeripheryConnectionArgs<'a> {
-  /// Usually the server id
+  /// The Server id. Its Periphery is its identity: the key of its
+  /// first login is pinned on it.
   pub id: &'a str,
-  /// Whether these are the args of a Server (`id`), whose Periphery
-  /// is its identity: the key of its first login is pinned on it.
-  /// A Builder's connection pins nothing.
-  of_server: bool,
   pub address: Option<&'a str>,
   /// Skip the TLS certificate check of an outbound (`wss`) connection.
   /// Compared like the address: a change replaces the connection loop,
@@ -408,16 +404,14 @@ pub struct PeripheryConnectionArgs<'a> {
   insecure_tls: bool,
   /// The X25519 public key Periphery is expected to have.
   ///
-  /// For a Server these four are the keys stored on it when the args
+  /// These four are the keys stored on the Server when the args
   /// were made: they tell whether a connection is still the Server's
   /// ([PeripheryConnection::logged_in_key_still_accepted]). A login
   /// is checked against the keys stored at that moment
   /// ([ServerKeys]).
   periphery_public_key: Option<&'a str>,
   /// The fingerprint of the post-quantum key pinned with
-  /// `periphery_public_key`, which Periphery has to prove too: the
-  /// one stored on the Server, or given with the key in a Builder's
-  /// config (`<public key>.<fingerprint>`).
+  /// `periphery_public_key`, which Periphery has to prove too.
   periphery_post_quantum: Option<&'a str>,
   /// The next key of a Server key rotation in progress, accepted
   /// too (see [crate::resource::rotate_server_keys]).
@@ -658,44 +652,35 @@ impl<'b> PeripheryConnectionArgs<'b> {
   /// These args with the keys the Server accepts as stored now
   /// (`stored`), in place of the ones it had when the connection was
   /// made: a key pinned, set by hand or rotated since counts at once.
-  /// A Builder's args (nothing stored) are checked as they are.
   fn with_stored_keys(
     self,
-    stored: Option<&'b ServerInfo>,
+    stored: &'b ServerInfo,
   ) -> PeripheryConnectionArgs<'b> {
-    match stored {
-      Some(info) => PeripheryConnectionArgs {
-        periphery_public_key: optional_str(&info.public_key),
-        periphery_post_quantum: optional_str(
-          &info.public_key_post_quantum,
-        ),
-        pending_public_key: optional_str(&info.pending_public_key),
-        pending_post_quantum: optional_str(
-          &info.pending_public_key_post_quantum,
-        ),
-        ..self
-      },
-      None => self,
+    PeripheryConnectionArgs {
+      periphery_public_key: optional_str(&stored.public_key),
+      periphery_post_quantum: optional_str(
+        &stored.public_key_post_quantum,
+      ),
+      pending_public_key: optional_str(&stored.pending_public_key),
+      pending_post_quantum: optional_str(
+        &stored.pending_public_key_post_quantum,
+      ),
+      ..self
     }
   }
 }
 
 impl PeripheryConnectionArgs<'_> {
-  /// The keys of the Server these args are of, as stored now. None
-  /// for a Builder's. A Server which is gone is an error: nothing
-  /// logs in as it.
+  /// The keys of the Server these args are of, as stored now. A
+  /// Server which is gone is an error: nothing logs in as it.
   async fn stored_keys(
     &self,
     store: &impl LoginKeyStore,
-  ) -> anyhow::Result<Option<ServerInfo>> {
-    if !self.of_server {
-      return Ok(None);
-    }
+  ) -> anyhow::Result<ServerInfo> {
     store
       .stored(self.id)
       .await
       .context("Core failed to validate Periphery public key")?
-      .map(Some)
       .ok_or_else(|| {
         anyhow!("Server {} doesn't exist anymore", self.id)
           .context("Core failed to validate Periphery public key")
@@ -757,7 +742,7 @@ impl PeripheryConnectionArgs<'_> {
     listed_keys: Option<&[HybridPublicKey]>,
   ) -> anyhow::Result<KeyDecision> {
     let stored = self.stored_keys(store).await?;
-    let args = self.with_stored_keys(stored.as_ref());
+    let args = self.with_stored_keys(&stored);
     let public_key = proved.public_key.as_str();
     // The X25519 keys of 'periphery_public_keys', for [key_verdict].
     let listed = listed_keys.map(|keys| {
@@ -827,8 +812,7 @@ impl PeripheryConnectionArgs<'_> {
     // key, as the key itself was at its first login. Its logins have
     // to prove both from then on. A key pinned right below takes it
     // along.
-    if self.of_server
-      && verdict == KeyVerdict::Accept
+    if verdict == KeyVerdict::Accept
       && unpinned
       && proved.is_post_quantum()
       && !store
@@ -860,9 +844,8 @@ impl PeripheryConnectionArgs<'_> {
 }
 
 /// The fingerprint of the post-quantum key which `args` pin with the
-/// Periphery `public_key` a login was accepted with, if they do: on
-/// the Server, with its key or with the next key of its rotation; in
-/// a Builder's config, given with its `periphery_public_key`. The
+/// Periphery `public_key` a login was accepted with, if they do:
+/// with the Server's key or with the next key of its rotation. The
 /// Periphery has to prove it too.
 fn own_post_quantum_pin(
   args: PeripheryConnectionArgs<'_>,
@@ -905,21 +888,16 @@ fn listed_post_quantum_pins(
 ///
 /// The ones given with the key in the Core config's
 /// `periphery_public_keys` are the operator's word: where there are
-/// any, the Periphery has to prove one of them, and for a Server
-/// they go before the one Core saved on it (which is kept as it is).
-/// A Builder's own one is given too, in its config: it holds beside
-/// them.
+/// any, the Periphery has to prove one of them, and they go before
+/// the one Core saved on the Server (which is kept as it is).
 #[derive(Debug, Clone, PartialEq)]
 struct PostQuantumPins {
-  /// Pinned with the key on the Server (or with the next key of its
-  /// rotation), or given with it in a Builder's config
-  /// ([own_post_quantum_pin]).
+  /// Pinned with the key on the Server, or with the next key of its
+  /// rotation ([own_post_quantum_pin]).
   own: Option<PqFingerprint>,
   /// Given with the key in `periphery_public_keys`
   /// ([listed_post_quantum_pins]).
   listed: Vec<PqFingerprint>,
-  /// A Server's, rather than a Builder's.
-  of_server: bool,
   /// The key is the next key of the Server's key rotation, stored
   /// without a post-quantum key, while the Server's key has one
   /// pinned. A login with it would take the post-quantum key off
@@ -936,8 +914,6 @@ enum RequiredPostQuantum {
   /// Saved on the Server, with its key or the next key of its
   /// rotation.
   Server(PqFingerprint),
-  /// Given with the key in the Builder's config.
-  Builder(PqFingerprint),
   /// Given with the key in the Core config's
   /// `periphery_public_keys`: one of these.
   Listed(Vec<PqFingerprint>),
@@ -965,7 +941,6 @@ impl PostQuantumPins {
         && args.periphery_post_quantum.is_some(),
       own,
       listed: listed_post_quantum_pins(listed, public_key),
-      of_server: args.of_server,
     }
   }
 
@@ -977,24 +952,18 @@ impl PostQuantumPins {
     proved: Option<&PqFingerprint>,
   ) -> Option<RequiredPostQuantum> {
     if !self.listed.is_empty() {
-      if !proved.is_some_and(|proved| self.listed.contains(proved)) {
-        return Some(RequiredPostQuantum::Listed(
-          self.listed.clone(),
-        ));
-      }
-      if self.of_server {
-        return None;
-      }
+      let proves_one =
+        proved.is_some_and(|proved| self.listed.contains(proved));
+      return (!proves_one)
+        .then(|| RequiredPostQuantum::Listed(self.listed.clone()));
     }
     if self.next_key_without {
       return Some(RequiredPostQuantum::WithNextKey);
     }
     match &self.own {
-      Some(own) if proved != Some(own) => Some(if self.of_server {
-        RequiredPostQuantum::Server(own.clone())
-      } else {
-        RequiredPostQuantum::Builder(own.clone())
-      }),
+      Some(own) if proved != Some(own) => {
+        Some(RequiredPostQuantum::Server(own.clone()))
+      }
       _ => None,
     }
   }
@@ -1104,10 +1073,6 @@ fn post_quantum_key_not_proved(
       format!("({pinned})"),
       "If this is the Server's Periphery, accept the key it logged in with on the Server's page in Komodo, after comparing it with the key the Periphery logs at startup (`Public Key: ...`). With the API: UpdateServerPublicKey, with 'remove_post_quantum' if it proved none",
     ),
-    RequiredPostQuantum::Builder(pinned) => (
-      format!("({pinned})"),
-      "If this is the Builder's Periphery, fix the fingerprint given with the key in the Builder's config",
-    ),
     RequiredPostQuantum::Listed(listed) => (
       format!(
         "in the Core config's 'periphery_public_keys' ({})",
@@ -1187,7 +1152,7 @@ pub fn key_verdict(
 /// of the Core config's `periphery_public_keys` let it in. From then
 /// on the Server accepts only that key.
 fn pins_logged_in_key(args: PeripheryConnectionArgs<'_>) -> bool {
-  args.of_server && args.periphery_public_key.is_none()
+  args.periphery_public_key.is_none()
 }
 
 /// The part of the error of a login refused as another Server has
@@ -1263,7 +1228,6 @@ impl<'a> PeripheryConnectionArgs<'a> {
     let address = optional_str(&server.config.address);
     Self {
       id: &server.id,
-      of_server: true,
       address,
       insecure_tls: address.is_some() && server.config.insecure_tls,
       periphery_public_key: optional_str(&server.info.public_key),
@@ -1279,42 +1243,6 @@ impl<'a> PeripheryConnectionArgs<'a> {
     }
   }
 
-  pub fn from_url_builder(
-    id: &'a str,
-    config: &'a UrlBuilderConfig,
-  ) -> Self {
-    let address = optional_str(&config.address);
-    let key = PeripheryKey::split(&config.periphery_public_key);
-    Self {
-      id,
-      of_server: false,
-      address,
-      insecure_tls: address.is_some() && config.insecure_tls,
-      periphery_public_key: optional_str(key.public_key),
-      periphery_post_quantum: optional_str(key.post_quantum),
-      pending_public_key: None,
-      pending_post_quantum: None,
-    }
-  }
-
-  pub fn from_aws_builder(
-    id: &'a str,
-    address: &'a str,
-    config: &'a AwsBuilderConfig,
-  ) -> Self {
-    let key = PeripheryKey::split(&config.periphery_public_key);
-    Self {
-      id,
-      of_server: false,
-      address: Some(address),
-      insecure_tls: config.insecure_tls,
-      periphery_public_key: optional_str(key.public_key),
-      periphery_post_quantum: optional_str(key.post_quantum),
-      pending_public_key: None,
-      pending_post_quantum: None,
-    }
-  }
-
   pub fn insecure_tls(&self) -> bool {
     self.insecure_tls
   }
@@ -1322,7 +1250,6 @@ impl<'a> PeripheryConnectionArgs<'a> {
   pub fn to_owned(self) -> OwnedPeripheryConnectionArgs {
     OwnedPeripheryConnectionArgs {
       id: self.id.to_string(),
-      of_server: self.of_server,
       address: self.address.map(str::to_string),
       insecure_tls: self.insecure_tls,
       periphery_public_key: self
@@ -1348,11 +1275,8 @@ impl<'a> PeripheryConnectionArgs<'a> {
 
 #[derive(Debug, Clone)]
 pub struct OwnedPeripheryConnectionArgs {
-  /// Usually the Server id.
+  /// The Server id.
   pub id: String,
-  /// Whether these are a Server's args, see
-  /// [PeripheryConnectionArgs].
-  of_server: bool,
   /// Specify outbound connection address.
   /// Inbound connections have this as None
   pub address: Option<String>,
@@ -1376,7 +1300,6 @@ impl OwnedPeripheryConnectionArgs {
   pub fn borrow(&self) -> PeripheryConnectionArgs<'_> {
     PeripheryConnectionArgs {
       id: &self.id,
-      of_server: self.of_server,
       address: self.address.as_deref(),
       insecure_tls: self.insecure_tls,
       periphery_public_key: self.periphery_public_key.as_deref(),
@@ -2148,7 +2071,6 @@ mod tests {
   ) -> PeripheryConnectionArgs<'a> {
     PeripheryConnectionArgs {
       id: "server-id",
-      of_server: true,
       address,
       insecure_tls: false,
       periphery_public_key: key,
@@ -2311,7 +2233,6 @@ mod tests {
   ) {
     PeripheryConnection::new(OwnedPeripheryConnectionArgs {
       id: String::from("server-id"),
-      of_server: true,
       address: None,
       insecure_tls: false,
       periphery_public_key: None,
@@ -2643,7 +2564,6 @@ mod tests {
       Some(proved("logged-in-key"));
     let args = |key| PeripheryConnectionArgs {
       id: "server-id",
-      of_server: true,
       address: None,
       insecure_tls: false,
       periphery_public_key: key,
@@ -2731,7 +2651,6 @@ mod tests {
   fn a_key_rotation_keeps_the_connections_it_still_accepts() {
     let args = |key, pending| PeripheryConnectionArgs {
       id: "server-id",
-      of_server: true,
       address: Some("wss://periphery:8120"),
       insecure_tls: false,
       periphery_public_key: key,
@@ -2771,7 +2690,6 @@ mod tests {
     use KeyVerdict::*;
     let args = |address, key, pending| PeripheryConnectionArgs {
       id: "server-id",
-      of_server: true,
       address,
       insecure_tls: false,
       periphery_public_key: key,
@@ -2863,17 +2781,6 @@ mod tests {
       key_verdict(inbound, "listed-2", Some(listed), true),
       RefuseTaken
     );
-    // A Builder's connection pins nothing (its id is no Server's).
-    let builder = PeripheryConnectionArgs {
-      of_server: false,
-      ..outbound
-    };
-    for taken in [false, true] {
-      assert_eq!(
-        key_verdict(builder, "anything", None, taken),
-        Accept
-      );
-    }
   }
 
   /// D-K7: a Server pointed at the address of a Periphery another
@@ -3354,9 +3261,8 @@ mod tests {
   }
 
   /// Where the post-quantum key of a Periphery is pinned: on its
-  /// Server (or in its Builder's config), and with the key in
-  /// 'periphery_public_keys', by every entry of the key which has a
-  /// fingerprint.
+  /// Server, and with the key in 'periphery_public_keys', by every
+  /// entry of the key which has a fingerprint.
   #[test]
   fn the_post_quantum_pin_of_a_key() {
     let (fp, listed_fp) = (fingerprint(1), fingerprint(2));
@@ -3497,9 +3403,7 @@ mod tests {
   /// A fingerprint given with a key in 'periphery_public_keys' goes
   /// before the one saved on a Server with that key, in both
   /// connection directions: the listed pair is accepted, the saved
-  /// one alone is refused, and what is saved stays as it is. A
-  /// Builder's own fingerprint is given too, and holds beside the
-  /// listed ones.
+  /// one alone is refused, and what is saved stays as it is.
   #[tokio::test]
   async fn a_listed_fingerprint_goes_before_the_saved_one() {
     let (fp1, fp2, fp3) =
@@ -3599,46 +3503,6 @@ mod tests {
       .await
       .unwrap_err();
     refused_by_the_core_config(e);
-
-    // A Builder whose config gives the key with a fingerprint: that
-    // one, and one of the listed ones.
-    let keys = FakeKeys::default();
-    let builder = |post_quantum| PeripheryConnectionArgs {
-      id: "builder-id",
-      of_server: false,
-      periphery_post_quantum: post_quantum,
-      ..server_args(Some("wss://periphery:8120"), Some("key"), None)
-    };
-    builder(Some(&fp1))
-      .check_listed(&keys, proved(&key(&fp1)), Some(&listed))
-      .await
-      .unwrap();
-    builder(None)
-      .check_listed(&keys, proved(&key(&fp1)), Some(&listed))
-      .await
-      .unwrap();
-    let e = builder(None)
-      .check_listed(&keys, proved(&key(&fp3)), Some(&listed))
-      .await
-      .unwrap_err();
-    refused_by_the_core_config(e);
-    // Its own one and the listed one differ: nothing proves both.
-    let e = builder(Some(&fp3))
-      .check_listed(&keys, proved(&key(&fp3)), Some(&listed))
-      .await
-      .unwrap_err();
-    refused_by_the_core_config(e);
-    let e = builder(Some(&fp3))
-      .check_listed(&keys, proved(&key(&fp1)), Some(&listed))
-      .await
-      .unwrap_err();
-    let e = format!("{e:#}");
-    assert!(
-      e.contains("fix the fingerprint given with the key in the Builder's config"),
-      "{e}"
-    );
-    assert!(keys.writes().is_empty());
-    assert!(keys.attempted().len() == 3, "{:?}", keys.attempted());
   }
 
   /// A key saved on a Server by hand agrees with the Core config: a
@@ -3680,59 +3544,6 @@ mod tests {
         "The Core config's 'periphery_public_keys' gives the public key key with another post-quantum key ({fp1} or {fp2}) than {fp3}, and a login with this key has to prove the one given there. If this is the right one, change the fingerprint in 'periphery_public_keys' (KOMODO_PERIPHERY_PUBLIC_KEYS) and restart Core"
       )
     );
-  }
-
-  /// A Builder's Periphery is held to the fingerprint given with the
-  /// key in its config, and nothing is pinned for it: without one,
-  /// the X25519 key alone decides.
-  #[tokio::test]
-  async fn a_builder_pins_only_the_post_quantum_key_it_is_given() {
-    let (fp, other) = (fingerprint(1), fingerprint(2));
-    let keys = FakeKeys::default();
-    let builder = PeripheryConnectionArgs {
-      id: "builder-id",
-      of_server: false,
-      ..server_args(Some("wss://periphery:8120"), Some("key"), None)
-    };
-    for key in [
-      String::from("key"),
-      format!("key.{fp}"),
-      format!("key.{other}"),
-    ] {
-      assert!(
-        builder.check(&keys, proved(&key)).await.is_ok(),
-        "{key}"
-      );
-    }
-    assert!(builder.check(&keys, proved("other")).await.is_err());
-    let pinned = PeripheryConnectionArgs {
-      periphery_post_quantum: Some(&fp),
-      ..builder
-    };
-    assert!(
-      pinned
-        .check(&keys, proved(&format!("key.{fp}")))
-        .await
-        .is_ok()
-    );
-    for key in [String::from("key"), format!("key.{other}")] {
-      assert!(
-        pinned.check(&keys, proved(&key)).await.is_err(),
-        "{key}"
-      );
-    }
-    // Without a key: the Periphery at its address, as before.
-    let unpinned = PeripheryConnectionArgs {
-      periphery_public_key: None,
-      ..builder
-    };
-    assert!(
-      unpinned
-        .check(&keys, proved(&format!("any.{fp}")))
-        .await
-        .is_ok()
-    );
-    assert!(keys.writes().is_empty());
   }
 
   /// A connection whose Periphery logged in with a key the Server

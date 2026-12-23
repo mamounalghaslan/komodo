@@ -20,7 +20,7 @@
 use clap::Parser;
 use mogh_request_ip::cidr::{CidrSet, parse_cidr};
 use serde::Deserialize;
-use std::{collections::HashMap, path::PathBuf, sync::OnceLock};
+use std::{path::PathBuf, sync::OnceLock};
 
 use crate::{
   deserializers::{
@@ -32,9 +32,7 @@ use crate::{
   },
 };
 
-use super::{
-  GitProvider, ImageRegistry, ProviderAccount, empty_or_redacted,
-};
+use super::empty_or_redacted;
 
 /// # Periphery Command Line Arguments.
 ///
@@ -73,7 +71,7 @@ pub struct CliArgs {
   #[arg(long, short = 'm')]
   pub config_keyword: Option<Vec<String>>,
 
-  /// Merges nested configs, eg. secrets, providers.
+  /// Merges nested configs, eg. logging.
   /// Will override the equivalent env configuration.
   /// Default: true
   #[arg(long)]
@@ -251,29 +249,13 @@ pub struct PeripheryConfig {
   // ==================
   // = OTHER SETTINGS =
   // ==================
-  /// The directory Komodo will use as the default root for the specific (repo, build) directories.
-  ///
-  /// repo: ${root_directory}/repos
-  /// build: ${root_directory}/builds
-  ///
-  /// Note. These can each be overridden with a specific directory
-  /// by specifying `repo_dir` or `build_dir` explicitly
+  /// The directory Periphery keeps its files in: its keys
+  /// (`${root_directory}/keys`) and the ssl certificate
+  /// (`${root_directory}/ssl`), unless their own settings say otherwise.
   ///
   /// Default: `/etc/komodo`
   #[serde(default = "default_root_directory")]
   pub root_directory: PathBuf,
-
-  /// The system directory where Komodo managed repos will be cloned.
-  /// If not provided, will default to `${root_directory}/repos`.
-  /// Default: empty
-  #[serde(skip_serializing_if = "Option::is_none")]
-  pub repo_dir: Option<PathBuf>,
-
-  /// The system directory where builds will managed.
-  /// If not provided, will default to `${root_directory}/builds`.
-  /// Default: empty
-  #[serde(skip_serializing_if = "Option::is_none")]
-  pub build_dir: Option<PathBuf>,
 
   /// Configure the default terminal command
   /// when one isn't provided.
@@ -342,30 +324,6 @@ pub struct PeripheryConfig {
   /// Exclude specific mount paths in the disk report.
   #[serde(default)]
   pub exclude_disk_mounts: Vec<PathBuf>,
-
-  /// Mapping on local periphery secrets. These can be interpolated into eg. the build args of a Build.
-  /// Default: none
-  #[serde(default)]
-  pub secrets: HashMap<String, String>,
-
-  /// Configure git credentials used to clone private repos.
-  /// Supports any git provider. An entry which doesn't parse stops
-  /// Periphery, with the error naming it (never its values).
-  #[serde(default, alias = "git_provider")]
-  pub git_providers: Vec<GitProvider>,
-
-  /// Configure image registry credentials used to push / pull images.
-  /// An entry which doesn't parse stops Periphery, with the error
-  /// naming it (never its values).
-  ///
-  /// Pre v2.3.0, called `docker_registries`
-  #[serde(
-    default,
-    alias = "image_registry",
-    alias = "docker_registry",
-    alias = "docker_registries"
-  )]
-  pub image_registries: Vec<ImageRegistry>,
 }
 
 fn default_periphery_port() -> u16 {
@@ -445,8 +403,6 @@ impl Default for PeripheryConfig {
       port: default_periphery_port(),
       bind_ip: default_periphery_bind_ip(),
       root_directory: default_root_directory(),
-      repo_dir: None,
-      build_dir: None,
       default_terminal_command: default_default_terminal_command(),
       disable_terminals: Default::default(),
       disable_container_terminals: Default::default(),
@@ -460,9 +416,6 @@ impl Default for PeripheryConfig {
       allowed_ips: Default::default(),
       include_disk_mounts: Default::default(),
       exclude_disk_mounts: Default::default(),
-      secrets: Default::default(),
-      git_providers: Default::default(),
-      image_registries: Default::default(),
       ssl_enabled: default_ssl_enabled(),
       ssl_key_file: None,
       ssl_cert_file: None,
@@ -502,8 +455,6 @@ impl PeripheryConfig {
       port: self.port,
       bind_ip: self.bind_ip.clone(),
       root_directory: self.root_directory.clone(),
-      repo_dir: self.repo_dir.clone(),
-      build_dir: self.build_dir.clone(),
       default_terminal_command: self.default_terminal_command.clone(),
       disable_terminals: self.disable_terminals,
       disable_container_terminals: self.disable_container_terminals,
@@ -516,45 +467,6 @@ impl PeripheryConfig {
       allowed_ips: self.allowed_ips.clone(),
       include_disk_mounts: self.include_disk_mounts.clone(),
       exclude_disk_mounts: self.exclude_disk_mounts.clone(),
-      secrets: self
-        .secrets
-        .iter()
-        .map(|(var, secret)| {
-          (var.to_string(), empty_or_redacted(secret))
-        })
-        .collect(),
-      git_providers: self
-        .git_providers
-        .iter()
-        .map(|provider| GitProvider {
-          domain: provider.domain.clone(),
-          https: provider.https,
-          accounts: provider
-            .accounts
-            .iter()
-            .map(|account| ProviderAccount {
-              username: account.username.clone(),
-              token: empty_or_redacted(&account.token),
-            })
-            .collect(),
-        })
-        .collect(),
-      image_registries: self
-        .image_registries
-        .iter()
-        .map(|provider| ImageRegistry {
-          domain: provider.domain.clone(),
-          organizations: provider.organizations.clone(),
-          accounts: provider
-            .accounts
-            .iter()
-            .map(|account| ProviderAccount {
-              username: account.username.clone(),
-              token: empty_or_redacted(&account.token),
-            })
-            .collect(),
-        })
-        .collect(),
       ssl_enabled: self.ssl_enabled,
       ssl_key_file: self.ssl_key_file.clone(),
       ssl_cert_file: self.ssl_cert_file.clone(),
@@ -586,22 +498,6 @@ impl PeripheryConfig {
       self.root_directory.join("keys/core.pub").display()
     );
     Some(vec![path])
-  }
-
-  pub fn repo_dir(&self) -> PathBuf {
-    if let Some(dir) = &self.repo_dir {
-      dir.to_owned()
-    } else {
-      self.root_directory.join("repos")
-    }
-  }
-
-  pub fn build_dir(&self) -> PathBuf {
-    if let Some(dir) = &self.build_dir {
-      dir.to_owned()
-    } else {
-      self.root_directory.join("builds")
-    }
   }
 
   pub fn ssl_key_file(&self) -> PathBuf {
@@ -664,40 +560,6 @@ mod tests {
   use mogh_server::ServerConfig as _;
 
   use super::*;
-
-  /// A provider entry which doesn't parse fails the config (which
-  /// mogh_config reports by path, without values): it was printed
-  /// whole, tokens included, and skipped.
-  #[test]
-  fn broken_provider_entries_fail_the_config() {
-    let config = serde_json::json!({
-      // `[[git_provider]]` + `[git_provider.account]` in toml: a table
-      // where a list of accounts is expected.
-      "git_provider": [{
-        "domain": "git.example.com",
-        "account": { "username": "ci", "token": "glpat-hunter2" },
-      }],
-    });
-    let e = serde_json::from_value::<PeripheryConfig>(config)
-      .unwrap_err()
-      .to_string();
-    assert!(e.contains("expected a sequence"), "{e}");
-    let ok = serde_json::from_value::<PeripheryConfig>(
-      serde_json::json!({
-        "git_provider": [{
-          "domain": "git.example.com",
-          "accounts": [{ "username": "ci", "token": "glpat-hunter2" }],
-        }],
-        "include_disk_mounts": ["/etc/hostname"],
-      }),
-    )
-    .unwrap();
-    assert_eq!(ok.git_providers[0].accounts[0].username, "ci");
-    assert_eq!(
-      ok.include_disk_mounts,
-      [PathBuf::from("/etc/hostname")]
-    );
-  }
 
   /// The startup log never shows the OTLP collector credentials.
   #[test]

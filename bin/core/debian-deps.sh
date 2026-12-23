@@ -7,7 +7,7 @@
 set -euo pipefail
 
 apt-get update
-apt-get install -y git curl ca-certificates iproute2
+apt-get install -y curl ca-certificates iproute2
 
 rm -rf /var/lib/apt/lists/*
 
@@ -37,7 +37,6 @@ echo 'export STARSHIP_CONFIG=/starship.toml' >> /root/.bashrc
 echo 'eval "$(starship init bash)"' >> /root/.bashrc
 
 # Fail the build if a dependency is missing.
-git --version
 curl --version
 ip -V
 starship --version

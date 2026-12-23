@@ -402,9 +402,9 @@ mod tests {
     );
     // A known request whose params changed type: never quoted.
     let e = error(
-      r#"{"type":"CloneRepo","params":{"args":"hunter2-token","git_token":5}}"#,
+      r#"{"type":"InspectImage","params":{"image":"hunter2-token","name":5}}"#,
     );
-    assert!(e.contains("can't read the CloneRepo request"), "{e}");
+    assert!(e.contains("can't read the InspectImage request"), "{e}");
     assert!(!e.contains("hunter2"), "{e}");
     assert!(error("[1, 2]").contains("isn't a Periphery request"));
   }

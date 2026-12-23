@@ -7,7 +7,7 @@
 set -euo pipefail
 
 apt-get update
-apt-get install -y git curl wget ca-certificates
+apt-get install -y curl wget ca-certificates
 
 install -m 0755 -d /etc/apt/keyrings
 curl -fsSL https://download.docker.com/linux/debian/gpg -o /etc/apt/keyrings/docker.asc
@@ -51,7 +51,6 @@ echo 'export STARSHIP_CONFIG=/starship.toml' >> /root/.bashrc
 echo 'eval "$(starship init bash)"' >> /root/.bashrc
 
 # Fail the build if a dependency is missing.
-git --version
 curl --version
 docker --version
 docker compose version

@@ -42,9 +42,8 @@ impl CommandOutput {
     }
   }
 
-  /// A command killed by its timeout or cancel token: what it
-  /// printed until then, with the reason it was killed appended to
-  /// stderr.
+  /// A command killed by its timeout: what it printed until then, with
+  /// the reason it was killed appended to stderr.
   pub(crate) fn killed(
     stdout: Capture,
     stderr: Capture,
@@ -70,14 +69,6 @@ impl CommandOutput {
     }
   }
 
-  pub fn from_err_message(e: String) -> Self {
-    Self {
-      status: ExitStatus::from_raw(1),
-      stdout: "".to_string(),
-      stderr: e,
-    }
-  }
-
   pub fn success(&self) -> bool {
     self.status.success()
   }
@@ -86,8 +77,7 @@ impl CommandOutput {
 /// The first [CAPTURE_HEAD_BYTES] and the last [CAPTURE_TAIL_BYTES]
 /// of an output stream, and how much was left out between them.
 ///
-/// Uncapped, one verbose command (a build printing 20 MiB with
-/// `--progress=plain`, a large `docker logs --tail`) made the response
+/// Uncapped, one verbose command (a large `docker logs --tail`) made the response
 /// carrying its log larger than the 16 MiB transport message cap (and
 /// the Mongo document Core stores the Update in): the finished run
 /// came back as "message too large", its success and logs lost. The

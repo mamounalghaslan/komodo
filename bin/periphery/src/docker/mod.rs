@@ -1,8 +1,6 @@
 use anyhow::{Context, anyhow};
 use bollard::Docker;
-use command::{CommandOptions, run_standard_command};
 use komodo_client::entities::{TerminationSignal, docker::*};
-use shell_escape::unix::escape;
 
 pub mod compose;
 pub mod image;
@@ -53,55 +51,6 @@ fn url_path_name<'a>(
     ));
   }
   Ok(name)
-}
-
-/// Returns whether login was actually performed.
-#[instrument("DockerLogin", skip(registry_token))]
-pub async fn docker_login(
-  domain: &str,
-  account: &str,
-  // For local token override from core.
-  registry_token: Option<&str>,
-) -> anyhow::Result<bool> {
-  if domain.is_empty() || account.is_empty() {
-    return Ok(false);
-  }
-
-  let registry_token = match registry_token {
-    Some(token) => token,
-    None => crate::helpers::registry_token(domain, account)?,
-  };
-
-  // The token is written to the child's stdin rather than interpolated into
-  // the command, so it never reaches the process arguments, where any user
-  // on the host could read it out of `ps`. This runs without a shell, and
-  // `--` keeps a domain beginning with `-` from being parsed as a flag.
-  let log = run_standard_command(
-    &format!(
-      "docker login --username {} --password-stdin -- {}",
-      escape(account.into()),
-      escape(domain.into()),
-    ),
-    CommandOptions::default().stdin(registry_token),
-  )
-  .await;
-
-  if log.success() {
-    return Ok(true);
-  }
-
-  let mut e = anyhow!("End of trace");
-  for line in
-    log.stderr.split('\n').filter(|line| !line.is_empty()).rev()
-  {
-    e = e.context(line.to_string());
-  }
-  for line in
-    log.stdout.split('\n').filter(|line| !line.is_empty()).rev()
-  {
-    e = e.context(line.to_string());
-  }
-  Err(e.context(format!("Registry {domain} login error")))
 }
 
 pub fn stop_container_command(

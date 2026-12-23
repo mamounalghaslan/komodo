@@ -13,11 +13,8 @@ use komodo_client::{
   entities::{
     ResourceTarget, ResourceTargetVariant,
     alerter::Alerter,
-    build::Build,
-    builder::Builder,
     komodo_timestamp,
     permission::{UserTarget, UserTargetVariant},
-    repo::Repo,
     server::Server,
     user::User,
   },
@@ -192,7 +189,6 @@ impl Resolve<WriteArgs> for UpdateUserBasePermissions {
       target_user = self.user_id,
       enabled = self.enabled,
       create_servers = self.create_servers,
-      create_builds = self.create_builds,
     )
   )]
   async fn resolve(
@@ -213,7 +209,6 @@ impl Resolve<WriteArgs> for UpdateUserBasePermissions {
       user_id,
       enabled,
       create_servers,
-      create_builds,
     } = self;
 
     // Serializes with UpdateUserAdmin and the login syncs (see
@@ -245,9 +240,7 @@ impl Resolve<WriteArgs> for UpdateUserBasePermissions {
     // Syncing the rule sets `enabled` again (whenever its issuer is
     // saved, and on startup), so a switch here wouldn't last.
     if user.is_workload()
-      && (enabled.is_some()
-        || create_servers.is_some()
-        || create_builds.is_some())
+      && (enabled.is_some() || create_servers.is_some())
     {
       return Err(
         anyhow!(
@@ -264,9 +257,6 @@ impl Resolve<WriteArgs> for UpdateUserBasePermissions {
     }
     if let Some(create_servers) = create_servers {
       update_doc.insert("create_server_permissions", create_servers);
-    }
-    if let Some(create_builds) = create_builds {
-      update_doc.insert("create_build_permissions", create_builds);
     }
 
     update_one_by_id(
@@ -514,15 +504,6 @@ async fn extract_resource_target_with_validation(
     ResourceTargetVariant::System => ident.clone(),
     ResourceTargetVariant::Server => {
       resolve_resource_id::<Server>(ident).await?
-    }
-    ResourceTargetVariant::Build => {
-      resolve_resource_id::<Build>(ident).await?
-    }
-    ResourceTargetVariant::Repo => {
-      resolve_resource_id::<Repo>(ident).await?
-    }
-    ResourceTargetVariant::Builder => {
-      resolve_resource_id::<Builder>(ident).await?
     }
     ResourceTargetVariant::Alerter => {
       resolve_resource_id::<Alerter>(ident).await?

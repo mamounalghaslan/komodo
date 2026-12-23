@@ -9,11 +9,10 @@ use database::mungos::{
 };
 use futures_util::future::join_all;
 use komodo_client::{
-  api::write::{CreateBuilder, CreateServer},
+  api::write::CreateServer,
   entities::{
     ResourceTarget,
     alert::{Alert, AlertDataVariant},
-    builder::{PartialBuilderConfig, PartialServerBuilderConfig},
     config::core::CoreConfig,
     komodo_timestamp,
     server::{PartialServerConfig, Server, ServerInfo},
@@ -39,18 +38,9 @@ mod upgrade;
 pub use external_logins::migrate_v2_user_logins;
 pub use upgrade::upgrade_to_v3;
 
-/// The longest one of Core's git commands which reach the remote
-/// (clone, fetch, pull, push) may take.
-const CORE_GIT_NETWORK_TIMEOUT: std::time::Duration =
-  std::time::Duration::from_secs(5 * 60);
-
 /// This function should be run on startup,
 /// after the db client has been initialized
 pub async fn on_startup() {
-  // Before anything clones or pulls a repo: one stuck git remote
-  // must not hold up the refreshes of every other resource.
-  git::set_network_timeout(CORE_GIT_NETWORK_TIMEOUT);
-
   // Configure manual network interface if specified
   network::configure_internet_gateway().await;
 
@@ -64,7 +54,7 @@ pub async fn on_startup() {
   tokio::join!(
     in_progress_update_cleanup(),
     open_alert_cleanup(),
-    ensure_first_server_and_builder(),
+    ensure_first_server(),
     async {
       ensure_init_admin(core_config()).await;
       warn_example_init_admin_password().await;
@@ -123,7 +113,7 @@ async fn in_progress_update_cleanup() {
   let log = Log::error(
     "Komodo shutdown",
     String::from(
-      "Komodo shutdown during execution. If this is a build, the builder may not have been terminated. If this is a disk cleanup, items may have been deleted: a new scan shows what is left.",
+      "Komodo shutdown during execution. If this is a disk cleanup, items may have been deleted: a new scan shows what is left.",
     ),
   );
   let log = match to_document(&log)
@@ -211,9 +201,8 @@ async fn open_alert_cleanup() {
 /// The Server of an open alert of a kind the monitoring derives again
 /// (its disks) or used to (its other states): the startup cleanup
 /// resolves it when that Server is gone, as nothing would resolve it
-/// then. None for every other open alert, which is left open: eg. a
-/// failed AWS builder termination, kept open until an admin closes
-/// it, as the instance may still run (and be billed).
+/// then. None for every other open alert, which is left open until an
+/// admin closes it: eg. one a feature removed since opened.
 fn monitored_server(alert: &Alert) -> Option<&str> {
   use AlertDataVariant::*;
   match AlertDataVariant::from(&alert.data) {
@@ -223,13 +212,7 @@ fn monitored_server(alert: &Alert) -> Option<&str> {
     | ServerMem
     | ServerDisk
     | ServerVersionMismatch => {}
-    None
-    | Test
-    | AwsBuilderTerminationFailed
-    | BuildFailed
-    | RepoBuildFailed
-    | Custom
-    | Removed => return Option::None,
+    None | Test | Custom | Removed => return Option::None,
   };
   match &alert.target {
     ResourceTarget::Server(id) => Some(id),
@@ -246,8 +229,8 @@ async fn server_gone(id: &str) -> bool {
   }
 }
 
-/// Ensures a default server / builder exists with the defined address
-async fn ensure_first_server_and_builder() {
+/// Ensures a first Server exists with the defined address.
+async fn ensure_first_server() {
   let config = core_config();
   if config.first_server_name.is_none()
     && config.first_server_address.is_none()
@@ -255,11 +238,12 @@ async fn ensure_first_server_and_builder() {
     // If neither defined, early return
     return;
   }
-  // Maybe create first Server / Builder
-  let db = db_client();
   // If any Server exists, exit early.
-  let Ok(None) =
-    db.servers.find_one(Document::new()).await.inspect_err(|e| {
+  let Ok(None) = db_client()
+    .servers
+    .find_one(Document::new())
+    .await
+    .inspect_err(|e| {
       error!(
         "Failed to initialize first Server. Failed to query db. {e:?}"
       )
@@ -267,9 +251,8 @@ async fn ensure_first_server_and_builder() {
   else {
     return;
   };
-  // Use the same name for Server and Builder
   let name = config.first_server_name.as_deref().unwrap_or("Local");
-  let server = match (CreateServer {
+  if let Err(e) = (CreateServer {
     name: name.to_string(),
     config: PartialServerConfig {
       address: config.first_server_address.clone(),
@@ -284,38 +267,8 @@ async fn ensure_first_server_and_builder() {
   })
   .await
   {
-    Ok(server) => server,
-    Err(e) => {
-      error!(
-        "Failed to initialize first Server. Failed to CreateServer. {:#}",
-        e.error
-      );
-      return;
-    }
-  };
-  // If any builder exists, exit early.
-  let Ok(None) = db.builders
-    .find_one(Document::new()).await
-    .inspect_err(|e| error!("Failed to initialize 'first_builder' | Failed to query db | {e:?}")) else {
-      return;
-    };
-  if let Err(e) = (CreateBuilder {
-    // Same name as Server
-    name: name.to_string(),
-    config: PartialBuilderConfig::Server(
-      PartialServerBuilderConfig {
-        server_ids: Some(vec![server.id]),
-      },
-    ),
-  })
-  .resolve(&WriteArgs {
-    user: system_user().to_owned(),
-    authenticated_at: None,
-  })
-  .await
-  {
     error!(
-      "Failed to initialize 'first_builder' | Failed to CreateBuilder | {:#}",
+      "Failed to initialize first Server. Failed to CreateServer. {:#}",
       e.error
     );
   }
@@ -419,56 +372,35 @@ async fn is_example_init_admin_password(
 }
 
 /// v2.4 removes the legacy passkey login to Periphery, and with it
-/// the `passkey` of Servers and Url Builders. Removes the ones still
-/// stored (in plaintext when written before v2.4), so the unused
-/// credentials don't stay on the database.
+/// the `passkey` of Servers. Removes the ones still stored (in
+/// plaintext when written before v2.4), so the unused credentials
+/// don't stay on the database.
 async fn remove_legacy_passkeys() {
-  let db = db_client();
-  // Every Server / Url Builder stored the field, mostly empty:
-  // only the ones which held a passkey are worth a log line.
-  let holds_passkey = doc! { "$exists": true, "$nin": ["", null] };
-  let (servers, builders) = tokio::join!(
-    async {
-      let held = db
-        .servers
-        .count_documents(
-          doc! { "config.passkey": holds_passkey.clone() },
-        )
-        .await?;
-      db.servers
-        .update_many(
-          doc! { "config.passkey": { "$exists": true } },
-          doc! { "$unset": { "config.passkey": "" } },
-        )
-        .await?;
-      anyhow::Ok(held)
-    },
-    async {
-      let held = db
-        .builders
-        .count_documents(
-          doc! { "config.params.passkey": holds_passkey.clone() },
-        )
-        .await?;
-      db.builders
-        .update_many(
-          doc! { "config.params.passkey": { "$exists": true } },
-          doc! { "$unset": { "config.params.passkey": "" } },
-        )
-        .await?;
-      anyhow::Ok(held)
-    },
-  );
-  for (kind, held) in [("Server", servers), ("Builder", builders)] {
-    match held {
-      Ok(0) => {}
-      Ok(held) => info!(
-        "Removed the passkey of {held} {kind}(s) from the database: the passkey login to Periphery was removed in v2.4"
-      ),
-      Err(e) => error!(
-        "Failed to remove the legacy {kind} passkeys from the database | {e:#}"
-      ),
-    }
+  let servers = &db_client().servers;
+  let remove = async {
+    // Every Server stored the field, mostly empty: only the ones
+    // which held a passkey are worth a log line.
+    let held = servers
+      .count_documents(doc! {
+        "config.passkey": { "$exists": true, "$nin": ["", null] },
+      })
+      .await?;
+    servers
+      .update_many(
+        doc! { "config.passkey": { "$exists": true } },
+        doc! { "$unset": { "config.passkey": "" } },
+      )
+      .await?;
+    anyhow::Ok(held)
+  };
+  match remove.await {
+    Ok(0) => {}
+    Ok(held) => info!(
+      "Removed the passkey of {held} Server(s) from the database: the passkey login to Periphery was removed in v2.4"
+    ),
+    Err(e) => error!(
+      "Failed to remove the legacy Server passkeys from the database | {e:#}"
+    ),
   }
 }
 
@@ -501,8 +433,9 @@ mod tests {
   use super::*;
 
   /// K4-1: the startup cleanup resolves only the open alerts the
-  /// monitoring derives again, once their resource is gone; a failed
-  /// AWS builder termination (on the System target) stays open.
+  /// monitoring derives again, once their resource is gone; one of a
+  /// removed kind (a failed AWS builder termination, on the System
+  /// target) stays open.
   #[test]
   fn only_monitored_alerts_are_cleaned_up_on_startup() {
     let alert = |target: ResourceTarget, data: AlertData| Alert {
@@ -535,9 +468,12 @@ mod tests {
       Some("server-1")
     );
     // Kept open whatever the target: never re-derived.
-    let termination = || AlertData::AwsBuilderTerminationFailed {
-      instance_id: String::from("i-0123"),
-      message: String::from("UnauthorizedOperation"),
+    let termination = || AlertData::Removed {
+      r#type: String::from("AwsBuilderTerminationFailed"),
+      data: serde_json::json!({
+        "instance_id": "i-0123",
+        "message": "UnauthorizedOperation",
+      }),
     };
     assert_eq!(
       monitored_server(&alert(
@@ -552,7 +488,10 @@ mod tests {
     );
     assert_eq!(
       monitored_server(&alert(
-        ResourceTarget::Build(String::from("build-1")),
+        ResourceTarget::Removed {
+          r#type: String::from("Build"),
+          id: String::from("build-1"),
+        },
         AlertData::Custom {
           message: String::from("custom"),
           details: String::new(),

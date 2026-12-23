@@ -899,7 +899,7 @@ mod tests {
     let one_by_one = [&texts.prev_toml, &texts.current_toml]
       .into_iter()
       .chain(texts.logs.iter().flatten())
-      .map(|text| keys.seal_any(text, "aad").unwrap().len())
+      .map(|text| keys.seal(text, "aad").unwrap().len())
       .sum::<usize>();
     let sealed = seal_texts(&keys, &texts, &id).unwrap();
     let together =

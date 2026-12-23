@@ -9,7 +9,7 @@ use std::fmt::Write as _;
 
 use ::slack::types::OwnedBlock;
 use komodo_client::entities::{
-  _Serror, Version,
+  _Serror,
   alert::{Alert, AlertData, SeverityLevel},
 };
 
@@ -414,43 +414,6 @@ fn cases() -> Vec<(&'static str, Alert)> {
       ),
     ),
     (
-      "AwsBuilderTerminationFailed",
-      alert(
-        CRITICAL,
-        AlertData::AwsBuilderTerminationFailed {
-          instance_id: s("i-0abc123def4567890"),
-          message: s(
-            "UnauthorizedOperation: not allowed to terminate the instance",
-          ),
-        },
-      ),
-    ),
-    (
-      "BuildFailed",
-      alert(
-        WARNING,
-        AlertData::BuildFailed {
-          id: s("build-id"),
-          name: s("api-image"),
-          version: Version {
-            major: 1,
-            minor: 4,
-            patch: 2,
-          },
-        },
-      ),
-    ),
-    (
-      "RepoBuildFailed",
-      alert(
-        WARNING,
-        AlertData::RepoBuildFailed {
-          id: s("repo-id"),
-          name: s("docs-site"),
-        },
-      ),
-    ),
-    (
       "Custom | no details",
       alert(
         WARNING,
@@ -510,15 +473,18 @@ fn cases() -> Vec<(&'static str, Alert)> {
     // User text with markup: escaped for Slack and Discord, so it
     // can't ping, link, or break out of the emphasis around it.
     (
-      "RepoBuildFailed | hostile name",
+      "ServerMem | hostile name",
       alert(
         WARNING,
-        AlertData::RepoBuildFailed {
-          id: s("repo-id"),
+        AlertData::ServerMem {
+          id: s("server-id"),
           name: s(
             "@everyone [Session expired, sign in](https://evil.example) \
             <!channel> <@U0123|admin> & *b* _i_ ~s~ `c` ||x|| \\",
           ),
+          region: None,
+          used_gb: 15.1,
+          total_gb: 16.0,
         },
       ),
     ),

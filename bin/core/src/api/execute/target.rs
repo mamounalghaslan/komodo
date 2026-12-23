@@ -3,9 +3,9 @@
 //! it, and the in progress Update made for it.
 
 use komodo_client::entities::{
-  Operation, ResourceTarget, alerter::Alerter, build::Build,
-  permission::PermissionLevel, repo::Repo, server::Server,
-  update::Update, user::User,
+  Operation, ResourceTarget, alerter::Alerter,
+  permission::PermissionLevel, server::Server, update::Update,
+  user::User,
 };
 
 use crate::{
@@ -27,23 +27,20 @@ pub async fn init_execution_update(
   create_execution_update(target, user).await
 }
 
-/// The [Operation] and [ResourceTarget] of an execution, `None` for
-/// the batch executions (they have no Update of their own).
+/// The [Operation] and [ResourceTarget] of an execution.
 ///
 /// Checks the user may run it: `Execute` on the target resource, or
-/// admin for the
-/// maintenance executions. The execution checks this itself too,
+/// admin for the maintenance executions. The execution checks this itself too,
 /// but only after its Update is created, and the caller of
 /// `/execute` only ever sees that Update. Checking first answers
 /// the caller with `403` and leaves no failed Update behind.
 pub async fn check_execution_target(
   request: &ExecuteRequest,
   user: &User,
-) -> anyhow::Result<Option<(Operation, ResourceTarget)>> {
+) -> anyhow::Result<(Operation, ResourceTarget)> {
   macro_rules! init_execution_match {
     (
       resource: [$(($Variant:ident, $ResType:ident, $field:ident)),* $(,)?],
-      batch: [$($BatchVariant:ident),* $(,)?],
       system: [$($SysVariant:ident),* $(,)?],
       admin: [$($AdminVariant:ident),* $(,)?],
     ) => {
@@ -63,11 +60,6 @@ pub async fn check_execution_target(
           ),
         )*
         $(
-          ExecuteRequest::$BatchVariant(_data) => {
-            return Ok(None);
-          }
-        )*
-        $(
           ExecuteRequest::$SysVariant(_data) => {
             (Operation::$SysVariant, ResourceTarget::system())
           }
@@ -84,7 +76,7 @@ pub async fn check_execution_target(
     };
   }
 
-  let (operation, target) = init_execution_match!(
+  let target = init_execution_match!(
     resource: [
       // Server
       (StartContainer, Server, server),
@@ -110,49 +102,28 @@ pub async fn check_execution_target(
       (PruneSystem, Server, server),
       (ScanDisk, Server, server),
       (CleanDisk, Server, server),
-      // Build
-      (RunBuild, Build, build),
-      (CancelBuild, Build, build),
-      // Repo
-      (CloneRepo, Repo, repo),
-      (PullRepo, Repo, repo),
-      (BuildRepo, Repo, repo),
-      (CancelRepoBuild, Repo, repo),
       // Alerter
       (TestAlerter, Alerter, alerter),
-    ],
-    batch: [
-      BatchRunBuild,
-      BatchCloneRepo,
-      BatchPullRepo,
-      BatchBuildRepo,
     ],
     // Needs no permission on a resource: validate_request checks
     // it has Alerters to send to, which the user may Execute.
     system: [SendAlert],
     admin: [
-      ClearRepoCache,
       BackupCoreDatabase,
       RotateAllServerKeys,
       RotateCoreKeys,
-      RotateEncryptionKey,
     ],
   );
 
-  Ok(Some((operation, target)))
+  Ok(target)
 }
 
 /// Creates the in progress Update of an execution checked with
-/// [check_execution_target]. A default (empty) Update for the batch
-/// executions.
+/// [check_execution_target].
 pub async fn create_execution_update(
-  target: Option<(Operation, ResourceTarget)>,
+  (operation, target): (Operation, ResourceTarget),
   user: &User,
 ) -> anyhow::Result<Update> {
-  let Some((operation, target)) = target else {
-    return Ok(Default::default());
-  };
-
   let mut update = make_update(target, operation, user);
   update.in_progress();
 

@@ -1,9 +1,6 @@
-use std::{
-  path::{Path, PathBuf},
-  str::FromStr,
-};
+use std::str::FromStr;
 
-use anyhow::{Context, anyhow};
+use anyhow::Context;
 use async_timing_util::unix_timestamp_ms;
 use indexmap::IndexMap;
 use mogh_error::Serror;
@@ -15,21 +12,12 @@ use serde::{
 use strum::{AsRefStr, Display, EnumDiscriminants, EnumString};
 use typeshare::typeshare;
 
-use crate::{
-  deserializers::file_contents_deserializer, entities::update::Log,
-  parsers::parse_key_value_list,
-};
-
 /// Subtypes of [Alert][alert::Alert].
 pub mod alert;
 /// Subtypes of [Alerter][alerter::Alerter].
 pub mod alerter;
 /// Subtypes of [ApiKey][api_key::ApiKey].
 pub mod api_key;
-/// Subtypes of [Build][build::Build].
-pub mod build;
-/// Subtypes of [Builder][builder::Builder].
-pub mod builder;
 /// [core config][config::core] and [periphery config][config::periphery]
 pub mod config;
 /// What Docker keeps on a server's disk without using it.
@@ -49,10 +37,6 @@ pub mod monitor_settings;
 pub mod onboarding_key;
 /// Subtypes of [Permission][permission::Permission].
 pub mod permission;
-/// Subtypes of [GitProviderAccount][provider::GitProviderAccount] and [DockerRegistryAccount][provider::DockerRegistryAccount]
-pub mod provider;
-/// Subtypes of [Repo][repo::Repo].
-pub mod repo;
 /// Subtypes of [Resource][resource::Resource].
 pub mod resource;
 /// Subtypes of [Server][server::Server].
@@ -121,34 +105,6 @@ pub fn all_logs_success(logs: &[update::Log]) -> bool {
   true
 }
 
-/// The default git provider of the Build and Repo
-/// configs (and the Core / Periphery git providers), one
-/// place for all of them, with [default_git_https], [default_branch]
-/// and [default_webhook_enabled], so they can't drift apart.
-pub(crate) fn default_git_provider() -> String {
-  String::from("github.com")
-}
-
-/// The git provider a source configured with `provider` is cloned
-/// from ([RepoExecutionArgs::new]): [default_git_provider] for an
-/// empty one. The token of the source's git account is looked up by
-/// it, so the clone gets the token of the provider it goes to.
-pub fn git_clone_provider(provider: &str) -> String {
-  optional_string(provider).unwrap_or_else(default_git_provider)
-}
-
-pub(crate) fn default_git_https() -> bool {
-  true
-}
-
-pub(crate) fn default_branch() -> String {
-  String::from("main")
-}
-
-pub(crate) fn default_webhook_enabled() -> bool {
-  true
-}
-
 /// The default of a flag a record from before the field existed is
 /// read with (eg. an api key's `enabled`).
 pub(crate) fn default_true() -> bool {
@@ -172,64 +128,12 @@ pub fn to_general_name(name: &str) -> String {
   name.trim().replace('\n', "_").to_string()
 }
 
-/// Produces a safe relative path from a resource name,
-/// for joining onto a Komodo managed directory.
-///
-/// Spaces, newlines and backslashes are replaced with `_`.
-/// Forward slashes are kept, so a name like `team/project`
-/// is cloned into a nested folder. Any empty, `.` or `..`
-/// components are dropped, so the result is always relative
-/// and can never escape the managed directory.
-/// A name which would resolve to nothing becomes `_`.
-pub fn to_path_compatible_name(name: &str) -> String {
-  let name = name
-    .trim()
-    .replace([' ', '\n', '\\'], "_")
-    .split('/')
-    .filter(|component| !matches!(*component, "" | "." | ".."))
-    .collect::<Vec<_>>()
-    .join("/");
-  if name.is_empty() {
-    String::from("_")
-  } else {
-    name
-  }
-}
-
-/// Validate a user provided path is safe to join onto a Komodo
-/// managed directory: it must not contain `..` components, and
-/// unless `allow_absolute`, must be relative.
-pub fn validate_safe_path(
-  path: &str,
-  allow_absolute: bool,
-) -> anyhow::Result<()> {
-  use std::path::Component;
-  for component in Path::new(path).components() {
-    match component {
-      Component::ParentDir => {
-        return Err(anyhow!("Path {path:?} cannot contain '..'"));
-      }
-      Component::RootDir | Component::Prefix(_)
-        if !allow_absolute =>
-      {
-        return Err(anyhow!("Path {path:?} must be relative"));
-      }
-      _ => {}
-    }
-  }
-  Ok(())
-}
-
 /// Enforce common docker naming rules, such as only lowercase, and no '.':
 /// [a-z0-9][a-z0-9_-]*
 /// Any other characters are replaced with '_',
 /// and leading non-alphanumeric characters are stripped.
-/// This also guards against shell injection through the name,
-/// as it is passed to shell commands like 'docker build -t {name}'.
-/// These apply to:
-///   - Builds (docker image name)
-///   - Networks
-///   - Volumes
+/// This also guards against shell injection through the name of a
+/// network, as it is passed to shell commands.
 pub fn to_docker_compatible_name(name: &str) -> String {
   name
     .trim()
@@ -286,26 +190,6 @@ pub struct MongoIdObj {
 pub struct __Serror {
   pub error: String,
   pub trace: Vec<String>,
-}
-
-#[typeshare]
-#[derive(
-  Serialize, Deserialize, Debug, Clone, Default, PartialEq, Eq,
-)]
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
-pub struct SystemCommand {
-  #[serde(default)]
-  pub path: String,
-  #[serde(default, deserialize_with = "file_contents_deserializer")]
-  pub command: String,
-  #[serde(default)]
-  pub shell_mode: bool,
-}
-
-impl SystemCommand {
-  pub fn is_none(&self) -> bool {
-    self.command.is_empty()
-  }
 }
 
 #[typeshare]
@@ -422,52 +306,9 @@ impl TryFrom<&str> for Version {
 }
 
 impl Version {
-  pub fn increment(&mut self) {
-    self.patch += 1;
-  }
-
   pub fn is_none(&self) -> bool {
     self.major == 0 && self.minor == 0 && self.patch == 0
   }
-}
-
-#[typeshare]
-#[derive(
-  Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize,
-)]
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
-pub struct EnvironmentVar {
-  pub variable: String,
-  pub value: String,
-}
-
-pub fn environment_vars_from_str(
-  input: &str,
-) -> anyhow::Result<Vec<EnvironmentVar>> {
-  parse_key_value_list(input).map(|list| {
-    list
-      .into_iter()
-      .map(|(variable, value)| EnvironmentVar { variable, value })
-      .collect()
-  })
-}
-
-#[typeshare]
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
-pub struct LatestCommit {
-  pub hash: String,
-  pub message: String,
-}
-
-#[typeshare]
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
-pub struct FileContents {
-  /// The path to the file
-  pub path: String,
-  /// The contents of the file
-  pub contents: String,
 }
 
 /// Represents a scheduled maintenance window
@@ -511,218 +352,6 @@ pub struct MaintenanceWindow {
 
 fn default_enabled() -> bool {
   true
-}
-
-#[typeshare]
-#[derive(
-  Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize,
-)]
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
-pub enum DefaultRepoFolder {
-  /// /${root_directory}/builds
-  Builds,
-  /// /${root_directory}/repos
-  Repos,
-  /// If the repo is only cloned in the core repo cache,
-  /// this isn't relevant.
-  NotApplicable,
-}
-
-#[typeshare]
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
-pub struct RepoExecutionArgs {
-  /// Resource name (eg Build name, Repo name)
-  pub name: String,
-  /// Git provider domain. Default: `github.com`
-  pub provider: String,
-  /// Use https (vs http).
-  pub https: bool,
-  /// Configure the account used to access repo (if private)
-  pub account: Option<String>,
-  /// Full repo identifier. {namespace}/{repo_name}
-  /// Its optional to force checking and produce error if not defined.
-  pub repo: Option<String>,
-  /// Git Branch. Default: `main`
-  pub branch: String,
-  /// Specific commit hash. Optional
-  pub commit: Option<String>,
-  /// The clone destination path
-  pub destination: Option<String>,
-  /// The default folder to use.
-  /// Depends on the resource type.
-  pub default_folder: DefaultRepoFolder,
-}
-
-/// The url-encoded `user:secret` userinfo which [RepoExecutionArgs::remote_url]
-/// embeds in the remote url for the given access token
-/// (without the trailing `@`). Also used to sanitize the token
-/// from command logs, where it appears in this encoded form.
-pub fn encode_git_userinfo(access_token: &str) -> String {
-  match access_token.split_once(':') {
-    Some((username, token)) => format!(
-      "{}:{}",
-      urlencoding::encode(username.trim()),
-      urlencoding::encode(token.trim())
-    ),
-    None => {
-      format!("token:{}", urlencoding::encode(access_token.trim()))
-    }
-  }
-}
-
-impl RepoExecutionArgs {
-  pub fn path(&self, root_repo_dir: &Path) -> PathBuf {
-    match &self.destination {
-      Some(destination) => root_repo_dir
-        .join(to_path_compatible_name(&self.name))
-        .join(destination),
-      None => root_repo_dir.join(to_path_compatible_name(&self.name)),
-    }
-    .components()
-    .collect()
-  }
-
-  pub fn remote_url(
-    &self,
-    access_token: Option<&str>,
-  ) -> anyhow::Result<String> {
-    let access_token_at = match access_token {
-      Some(token) => format!("{}@", encode_git_userinfo(token)),
-      None => String::new(),
-    };
-    let protocol = if self.https { "https" } else { "http" };
-    let repo = self
-      .repo
-      .as_ref()
-      .context("resource has no repo attached")?;
-    Ok(format!(
-      "{protocol}://{access_token_at}{}/{repo}",
-      self.provider
-    ))
-  }
-
-  pub fn unique_path(
-    &self,
-    repo_dir: &Path,
-  ) -> anyhow::Result<PathBuf> {
-    let repo = self
-      .repo
-      .as_ref()
-      .context("resource has no repo attached")?;
-    // These are user controlled and joined onto the Core repo cache,
-    // none of them may escape it (eg. `commit = "../../etc"`).
-    let provider = self.provider.replace('/', "-");
-    let repo = repo.replace('/', "-");
-    let branch = self.branch.replace('/', "-");
-    let commit = self.commit.as_deref().unwrap_or("latest");
-    for (field, value) in [
-      ("provider", provider.as_str()),
-      ("repo", repo.as_str()),
-      ("branch", branch.as_str()),
-      ("commit", commit),
-    ] {
-      validate_safe_path(value, false)
-        .with_context(|| format!("Invalid {field}"))?;
-    }
-    let res = repo_dir
-      .join(provider)
-      .join(repo)
-      .join(branch)
-      .join(commit)
-      .components()
-      .collect();
-    Ok(res)
-  }
-}
-
-/// The git source fields of a resource config (Build / Repo),
-/// as configured.
-pub struct GitSource<'a> {
-  pub provider: &'a str,
-  pub https: bool,
-  pub account: &'a str,
-  pub repo: &'a str,
-  pub branch: &'a str,
-  pub commit: &'a str,
-}
-
-impl RepoExecutionArgs {
-  /// The args to clone / pull a resource's repo: the fields of `git`
-  /// left empty are unset, or their defaults (provider `github.com`,
-  /// branch `main`). `destination` empty: the default folder.
-  pub fn new(
-    name: &str,
-    git: GitSource<'_>,
-    destination: &str,
-    default_folder: DefaultRepoFolder,
-  ) -> RepoExecutionArgs {
-    RepoExecutionArgs {
-      name: name.to_string(),
-      provider: git_clone_provider(git.provider),
-      https: git.https,
-      account: optional_string(git.account),
-      repo: optional_string(git.repo),
-      branch: optional_string(git.branch)
-        .unwrap_or_else(default_branch),
-      commit: optional_string(git.commit),
-      destination: optional_string(destination),
-      default_folder,
-    }
-  }
-}
-
-impl From<&self::build::Build> for RepoExecutionArgs {
-  fn from(build: &self::build::Build) -> RepoExecutionArgs {
-    let config = &build.config;
-    RepoExecutionArgs::new(
-      &build.name,
-      GitSource {
-        provider: &config.git_provider,
-        https: config.git_https,
-        account: &config.git_account,
-        repo: &config.repo,
-        branch: &config.branch,
-        commit: &config.commit,
-      },
-      "",
-      DefaultRepoFolder::Builds,
-    )
-  }
-}
-
-impl From<&self::repo::Repo> for RepoExecutionArgs {
-  fn from(repo: &self::repo::Repo) -> RepoExecutionArgs {
-    let config = &repo.config;
-    RepoExecutionArgs::new(
-      &repo.name,
-      GitSource {
-        provider: &config.git_provider,
-        https: config.git_https,
-        account: &config.git_account,
-        repo: &config.repo,
-        branch: &config.branch,
-        commit: &config.commit,
-      },
-      &config.path,
-      DefaultRepoFolder::Repos,
-    )
-  }
-}
-
-#[typeshare]
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
-pub struct RepoExecutionResponse {
-  /// Response logs
-  pub logs: Vec<Log>,
-  /// Absolute path to the repo root on the host.
-  #[cfg_attr(feature = "utoipa", schema(value_type = String))]
-  pub path: PathBuf,
-  /// Latest short commit hash, if it could be retrieved
-  pub commit_hash: Option<String>,
-  /// Latest commit message, if it could be retrieved
-  pub commit_message: Option<String>,
 }
 
 #[typeshare]
@@ -1235,31 +864,6 @@ pub enum Operation {
   ScanDisk,
   CleanDisk,
 
-  // Build
-  CreateBuild,
-  UpdateBuild,
-  RenameBuild,
-  DeleteBuild,
-  RunBuild,
-  CancelBuild,
-  WriteDockerfile,
-
-  // Repo
-  CreateRepo,
-  UpdateRepo,
-  RenameRepo,
-  DeleteRepo,
-  CloneRepo,
-  PullRepo,
-  BuildRepo,
-  CancelRepoBuild,
-
-  // Builder
-  CreateBuilder,
-  UpdateBuilder,
-  RenameBuilder,
-  DeleteBuilder,
-
   // Alerter
   CreateAlerter,
   UpdateAlerter,
@@ -1269,11 +873,9 @@ pub enum Operation {
   SendAlert,
 
   // Maintenance
-  ClearRepoCache,
   BackupCoreDatabase,
   RotateAllServerKeys,
   RotateCoreKeys,
-  RotateEncryptionKey,
   /// The disk limits or a daily job changed.
   UpdateMonitorSettings,
   /// Core upgraded the database of an older version.
@@ -1286,16 +888,6 @@ pub enum Operation {
   /// its value to every user from then on).
   UpdateVariableIsSecret,
   DeleteVariable,
-
-  // Git Provider
-  CreateGitProviderAccount,
-  UpdateGitProviderAccount,
-  DeleteGitProviderAccount,
-
-  // Docker Registry
-  CreateDockerRegistryAccount,
-  UpdateDockerRegistryAccount,
-  DeleteDockerRegistryAccount,
 
   // Login Provider
   CreateLoginProvider,
@@ -1411,9 +1003,6 @@ pub enum TerminationSignal {
 pub enum ResourceTarget {
   System(String),
   Server(String),
-  Build(String),
-  Repo(String),
-  Builder(String),
   Alerter(String),
   // A target of a type this version doesn't have, kept as it was
   // recorded. Must stay the last variant. (Not a doc comment: the
@@ -1443,9 +1032,6 @@ impl ResourceTarget {
     match self {
       ResourceTarget::System(id) => id.is_empty(),
       ResourceTarget::Server(id) => id.is_empty(),
-      ResourceTarget::Build(id) => id.is_empty(),
-      ResourceTarget::Repo(id) => id.is_empty(),
-      ResourceTarget::Builder(id) => id.is_empty(),
       ResourceTarget::Alerter(id) => id.is_empty(),
       ResourceTarget::Removed { id, .. } => id.is_empty(),
     }
@@ -1470,9 +1056,6 @@ impl ResourceTarget {
     let id = match self {
       ResourceTarget::System(id) => id,
       ResourceTarget::Server(id) => id,
-      ResourceTarget::Build(id) => id,
-      ResourceTarget::Builder(id) => id,
-      ResourceTarget::Repo(id) => id,
       ResourceTarget::Alerter(id) => id,
       ResourceTarget::Removed { id, .. } => id,
     };
@@ -1483,24 +1066,6 @@ impl ResourceTarget {
 impl From<&server::Server> for ResourceTarget {
   fn from(server: &server::Server) -> Self {
     Self::Server(server.id.clone())
-  }
-}
-
-impl From<&build::Build> for ResourceTarget {
-  fn from(build: &build::Build) -> Self {
-    Self::Build(build.id.clone())
-  }
-}
-
-impl From<&repo::Repo> for ResourceTarget {
-  fn from(repo: &repo::Repo) -> Self {
-    Self::Repo(repo.id.clone())
-  }
-}
-
-impl From<&builder::Builder> for ResourceTarget {
-  fn from(builder: &builder::Builder) -> Self {
-    Self::Builder(builder.id.clone())
   }
 }
 
@@ -1537,9 +1102,6 @@ impl ResourceTargetVariant {
     match self {
       ResourceTargetVariant::System => "system",
       ResourceTargetVariant::Server => "server",
-      ResourceTargetVariant::Build => "build",
-      ResourceTargetVariant::Repo => "repo",
-      ResourceTargetVariant::Builder => "builder",
       ResourceTargetVariant::Alerter => "alerter",
       ResourceTargetVariant::Removed => "removed",
     }
@@ -1574,11 +1136,6 @@ pub fn resource_link(
     ResourceTargetVariant::Server => {
       format!("/servers/{id}")
     }
-    ResourceTargetVariant::Build => format!("/builds/{id}"),
-    ResourceTargetVariant::Repo => format!("/repos/{id}"),
-    ResourceTargetVariant::Builder => {
-      format!("/builders/{id}")
-    }
     ResourceTargetVariant::Alerter => {
       format!("/alerters/{id}")
     }
@@ -1590,69 +1147,7 @@ pub fn resource_link(
 
 #[cfg(test)]
 mod tests {
-  use super::{DayOfWeek, to_path_compatible_name};
-  use std::path::Path;
-
-  /// The resources with a repo fill the clone args alike,
-  /// empty fields left unset or at their default.
-  #[test]
-  fn repo_execution_args_fill_the_defaults() {
-    use super::*;
-    let mut repo = repo::Repo {
-      name: String::from("app"),
-      ..Default::default()
-    };
-    repo.config.repo = String::from("team/app");
-    repo.config.git_provider = String::new();
-    repo.config.branch = String::new();
-    repo.config.path = String::from("/srv/app");
-    let args = RepoExecutionArgs::from(&repo);
-    assert_eq!(args.name, "app");
-    assert_eq!(args.provider, "github.com");
-    assert_eq!(args.branch, "main");
-    assert_eq!(args.repo.as_deref(), Some("team/app"));
-    assert_eq!(args.account, None);
-    assert_eq!(args.commit, None);
-    assert_eq!(args.destination.as_deref(), Some("/srv/app"));
-    assert!(matches!(args.default_folder, DefaultRepoFolder::Repos));
-    let mut build = build::Build::default();
-    build.config.git_provider = String::from("git.example.com");
-    build.config.branch = String::from("dev");
-    let args = RepoExecutionArgs::from(&build);
-    assert_eq!(args.provider, "git.example.com");
-    assert_eq!(args.branch, "dev");
-    assert_eq!(args.destination, None);
-    // The config defaults are the ones the args fall back to.
-    let repo = repo::RepoConfig::default();
-    assert_eq!(repo.git_provider, default_git_provider());
-    assert_eq!(repo.branch, default_branch());
-  }
-
-  /// The provider a git token is looked up by is the one the clone
-  /// goes to: an empty one is github.com, in both.
-  #[test]
-  fn git_tokens_go_by_the_clone_provider() {
-    use super::*;
-    assert_eq!(git_clone_provider(""), "github.com");
-    assert_eq!(
-      git_clone_provider("git.example.com"),
-      "git.example.com"
-    );
-    for provider in ["", "git.example.com"] {
-      let mut build = build::Build::default();
-      build.config.git_provider = provider.to_string();
-      assert_eq!(
-        RepoExecutionArgs::from(&build).provider,
-        git_clone_provider(provider)
-      );
-      let mut repo = repo::Repo::default();
-      repo.config.git_provider = provider.to_string();
-      assert_eq!(
-        RepoExecutionArgs::from(&repo).provider,
-        git_clone_provider(provider)
-      );
-    }
-  }
+  use super::DayOfWeek;
 
   /// Every target has a link, System included (it panicked).
   #[test]
@@ -1849,53 +1344,6 @@ mod tests {
         day,
         "{input}"
       );
-    }
-  }
-
-  #[test]
-  fn path_compatible_name_replaces_unsafe_whitespace() {
-    assert_eq!(to_path_compatible_name("  my repo  "), "my_repo");
-    assert_eq!(to_path_compatible_name("multi\nline"), "multi_line");
-    assert_eq!(to_path_compatible_name("back\\slash"), "back_slash");
-  }
-
-  #[test]
-  fn path_compatible_name_keeps_nested_names() {
-    assert_eq!(
-      to_path_compatible_name("team/project"),
-      "team/project"
-    );
-    assert_eq!(to_path_compatible_name("a/b/c"), "a/b/c");
-  }
-
-  #[test]
-  fn path_compatible_name_normalizes_separators() {
-    assert_eq!(to_path_compatible_name("a//b/./c/"), "a/b/c");
-    assert_eq!(to_path_compatible_name("/leading"), "leading");
-    assert_eq!(to_path_compatible_name("trailing/"), "trailing");
-  }
-
-  #[test]
-  fn path_compatible_name_cannot_escape_root() {
-    assert_eq!(to_path_compatible_name("../../etc"), "etc");
-    assert_eq!(to_path_compatible_name("foo/../bar"), "foo/bar");
-    assert_eq!(to_path_compatible_name("/etc/passwd"), "etc/passwd");
-    for name in ["", "   ", ".", "..", "/", "//", "./.."] {
-      assert_eq!(to_path_compatible_name(name), "_", "{name:?}");
-    }
-    let root = Path::new("/repos");
-    for name in [
-      "..",
-      "../x",
-      "/",
-      "/etc",
-      "a/../../b",
-      "a/./../..",
-      "\\..\\x",
-    ] {
-      let path = root.join(to_path_compatible_name(name));
-      assert!(path.starts_with(root), "{name:?} -> {path:?}");
-      assert_ne!(path, root, "{name:?} resolved to the root itself");
     }
   }
 }

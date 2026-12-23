@@ -23,21 +23,16 @@ use database::{
 use formatting::format_serror;
 use futures_util::{TryStreamExt, future::join_all};
 use indexmap::IndexSet;
-use komodo_client::{
-  entities::{
-    Operation, ResourceTarget, ResourceTargetVariant,
-    komodo_timestamp,
-    permission::{
-      PermissionLevel, PermissionLevelAndSpecifics,
-      SpecificPermission,
-    },
-    resource::{AddFilters, Resource, ResourceQuery},
-    tag::Tag,
-    to_general_name,
-    update::Update,
-    user::User,
+use komodo_client::entities::{
+  Operation, ResourceTarget, ResourceTargetVariant, komodo_timestamp,
+  permission::{
+    PermissionLevel, PermissionLevelAndSpecifics, SpecificPermission,
   },
-  parsers::parse_string_list,
+  resource::{AddFilters, Resource, ResourceQuery},
+  tag::Tag,
+  to_general_name,
+  update::Update,
+  user::User,
 };
 use mogh_error::AddStatusCodeError;
 use partial_derive2::{Diff, MaybeNone, PartialDiff};
@@ -47,12 +42,12 @@ use serde::{Serialize, de::DeserializeOwned};
 use self::config_toml::config_toml;
 use crate::{
   helpers::{
+    all_resources::refresh_all_resources_cache,
     create_permission, flatten_document,
-    matcher::Matcher,
-    query::{StateRuns, create_tag, get_tag, id_or_name_filter},
+    query::{create_tag, get_tag, id_or_name_filter},
     status::{
       NotFound, NotFoundContext as _, bad_request, conflict,
-      conflict_on_duplicate, unmark_not_found,
+      conflict_on_duplicate,
     },
     update::{add_update, make_update},
   },
@@ -60,29 +55,12 @@ use crate::{
   state::db_client,
 };
 
-pub mod contents;
 pub mod secrets;
 
 mod alerter;
-mod build;
-mod builder;
 mod config_toml;
-mod git_source;
-mod refresh;
-mod repo;
 mod server;
 
-pub use build::{
-  get_build_state, set_build_state, spawn_build_state_refresh_loop,
-};
-pub use refresh::{
-  refresh_all_resources_cache, refresh_build_cache,
-  refresh_repo_cache, spawn_all_resources_cache_refresh_loop,
-  spawn_resource_refresh_loop, with_on_host_periphery,
-};
-pub use repo::{
-  get_repo_state, set_repo_state, spawn_repo_state_refresh_loop,
-};
 pub use server::{
   PeripheryKey, ServerKeyRotation, check_key_free, key_pin_lock,
   key_taken, lock_key_rotation, may_name_server,
@@ -90,16 +68,6 @@ pub use server::{
   promote_pending_public_key, rotate_server_keys, server_with_key,
   update_server_key, update_server_public_key,
 };
-
-/// Every resource's [StateRuns]: the Updates which the resource states
-/// are read from. Update pruning keeps these
-/// ([crate::helpers::prune]).
-pub const STATE_RUNS: [&StateRuns; 4] = [
-  &build::BUILD_RUNS,
-  &build::BUILD_CANCELS,
-  &repo::REPO_RUNS,
-  &repo::REPO_CANCELS,
-];
 
 /// Implement on each Komodo resource for common methods
 /// A resource of type `T`, as the database and the caches hold it.
@@ -151,11 +119,6 @@ pub trait KomodoResource {
     all: &crate::helpers::all_resources::AllResourcesById,
   ) -> &HashMap<String, Resource<Self::Config, Self::Info>>;
 
-  /// May only test the config contents ([contents]) for emptiness,
-  /// which a sealed value shares with its plaintext:
-  /// [list_items_for_user] hands them over as stored, sealed, rather
-  /// than decrypting every listed resource's environments and files
-  /// for list items which never show them.
   async fn to_list_item(
     resource: Resource<Self::Config, Self::Info>,
   ) -> Self::ListItem;
@@ -170,9 +133,7 @@ pub trait KomodoResource {
     Self::busy(id).await
   }
 
-  /// Some resource types have restrictions on the allowed formatting for names.
-  /// Builds require names to be "docker compatible", which means all
-  /// lowercase, and no spaces or dots.
+  /// The name as it is stored.
   fn validated_name(name: &str) -> String {
     to_general_name(name)
   }
@@ -195,34 +156,6 @@ pub trait KomodoResource {
   /// The secrets present (`Some`) in a partial config,
   /// as [KomodoResource::config_secrets].
   fn partial_config_secrets(
-    _config: &mut Self::PartialConfig,
-  ) -> Vec<(FieldId, &mut String)> {
-    Vec::new()
-  }
-
-  /// The file contents cached on the info which are stored
-  /// encrypted, each with its encrypted field (for the associated
-  /// data). See [contents].
-  fn info_contents(
-    _info: &mut Self::Info,
-  ) -> Vec<(FieldId, &mut String)> {
-    Vec::new()
-  }
-
-  /// The environments, secret args and file contents written in
-  /// the UI on the config, which are stored encrypted, each with
-  /// its encrypted field (for the associated data). Unlike the
-  /// [KomodoResource::config_secrets], they are opened on every
-  /// read, see [contents].
-  fn config_contents(
-    _config: &mut Self::Config,
-  ) -> Vec<(FieldId, &mut String)> {
-    Vec::new()
-  }
-
-  /// The config contents present (`Some`) in a partial config,
-  /// as [KomodoResource::config_contents].
-  fn partial_config_contents(
     _config: &mut Self::PartialConfig,
   ) -> Vec<(FieldId, &mut String)> {
     Vec::new()
@@ -274,7 +207,7 @@ pub trait KomodoResource {
     user: &User,
   ) -> anyhow::Result<()>;
 
-  /// Should be overridden for enum configs, eg Alerter, Builder, ...
+  /// Should be overridden for enum configs, eg Alerter.
   fn update_document(
     _original: Resource<Self::Config, Self::Info>,
     config: Self::PartialConfig,
@@ -324,15 +257,13 @@ pub trait KomodoResource {
 
 /// The resource the request names by its id or name: `404` when
 /// there is none, `400` for an empty name / id (which names nothing).
-/// Its config contents are opened ([contents::open_config]), as in
-/// every resource the functions here hand out.
 pub async fn get<T: KomodoResource>(
   id_or_name: &str,
 ) -> anyhow::Result<Resource<T::Config, T::Info>> {
   if id_or_name.is_empty() {
     return Err(bad_request(empty_name_or_id::<T>()));
   }
-  let mut resource = T::coll()
+  T::coll()
     .find_one(id_or_name_filter(id_or_name))
     .await
     .context("Failed to query db for resource")?
@@ -341,21 +272,7 @@ pub async fn get<T: KomodoResource>(
         "Did not find any {} matching {id_or_name}",
         T::resource_type()
       )
-    })?;
-  contents::open_config::<T>(&resource.id, &mut resource.config);
-  Ok(resource)
-}
-
-/// [get] for an id stored on another resource, eg. a Build's
-/// `linked_repo`, rather than one the request names: a missing one
-/// is no `404` ([unmark_not_found]), an empty one no `400`.
-pub async fn get_stored<T: KomodoResource>(
-  id: &str,
-) -> anyhow::Result<Resource<T::Config, T::Info>> {
-  if id.is_empty() {
-    return Err(anyhow!(empty_name_or_id::<T>()));
-  }
-  get::<T>(id).await.map_err(unmark_not_found)
+    })
 }
 
 fn empty_name_or_id<T: KomodoResource>() -> String {
@@ -376,14 +293,11 @@ pub async fn list_all_resources<T: KomodoResource>(
     .sort(doc! { "name": 1 })
     .limit(limit)
     .skip(skip);
-  let mut resources =
-    find_collect(T::coll(), filters, options.build())
-      .await
-      .with_context(|| {
-        format!("Failed to pull {}s from mongo", T::resource_type())
-      })?;
-  contents::open_config_list::<T>(&mut resources);
-  Ok(resources)
+  find_collect(T::coll(), filters, options.build())
+    .await
+    .with_context(|| {
+      format!("Failed to pull {}s from mongo", T::resource_type())
+    })
 }
 
 pub struct ListItemsQueryOptions<T: KomodoResource> {
@@ -459,8 +373,6 @@ pub async fn list_items_for_user<T: KomodoResource>(
       if !permits.permitted::<T>(&resource) {
         continue;
       }
-      // The config contents stay sealed, see
-      // [KomodoResource::to_list_item].
       let item = T::to_list_item(resource).await;
       if !filter(&item) {
         continue;
@@ -485,8 +397,6 @@ pub async fn list_items_for_user<T: KomodoResource>(
       if !permits.permitted::<T>(&resource) {
         continue;
       }
-      // The config contents stay sealed, see
-      // [KomodoResource::to_list_item].
       let item = T::to_list_item(resource).await;
       if !filter(&item) {
         continue;
@@ -514,7 +424,7 @@ pub enum ListItemSort<I> {
   DbField(&'static str),
   /// Compare list items in memory, required for fields computed
   /// from the in memory caches (eg. state), or which diverge
-  /// from the db field (eg. linked repo sources).
+  /// from the db field.
   /// Collects all matching items before applying pagination.
   InMemory(InMemoryListItemSortFn<I>),
 }
@@ -553,49 +463,6 @@ pub async fn list_for_user_using_document<T: KomodoResource>(
   .into_iter()
   .map(|resource| T::to_list_item(resource));
   Ok(join_all(list).await)
-}
-
-/// Lists full resource matching wildcard syntax,
-/// or regex if wrapped with "\\"
-///
-/// ## Example
-/// ```
-/// let items = list_full_for_user_using_match_string::<Build>("foo-*", Default::default(), user, all_tags).await?;
-/// let items = list_full_for_user_using_match_string::<Build>("\\^foo-.*$\\", Default::default(), user, all_tags).await?;
-/// ```
-pub async fn list_full_for_user_using_pattern<T: KomodoResource>(
-  pattern: &str,
-  query: ResourceQuery<T::QuerySpecifics>,
-  limit: impl Into<Option<i64>>,
-  skip: impl Into<Option<u64>>,
-  user: &User,
-  permission: PermissionLevelAndSpecifics,
-  all_tags: &[Tag],
-) -> anyhow::Result<Vec<Resource<T::Config, T::Info>>> {
-  let resources = list_full_for_user::<T>(
-    query, limit, skip, user, permission, all_tags,
-  )
-  .await?;
-
-  let patterns = parse_string_list(pattern);
-  let mut names = HashSet::<String>::new();
-
-  for pattern in &patterns {
-    let matcher = Matcher::new(pattern)?;
-    names.extend(
-      resources
-        .iter()
-        .filter(|resource| matcher.is_match(&resource.name))
-        .map(|resource| resource.name.clone()),
-    );
-  }
-
-  Ok(
-    resources
-      .into_iter()
-      .filter(|resource| names.contains(resource.name.as_str()))
-      .collect(),
-  )
 }
 
 /// Same as [list_full_for_user], but applies an additional in-memory
@@ -684,29 +551,9 @@ pub async fn list_all_resources_skipping_invalid<
 >(
   filter: impl Into<Option<Document>>,
 ) -> anyhow::Result<Vec<Resource<T::Config, T::Info>>> {
-  let mut resources =
-    find_skipping_invalid::<T, _>(filter, None).await?;
-  contents::open_config_list::<T>(&mut resources);
-  Ok(resources)
-}
-
-/// [list_all_resources_skipping_invalid], each resource read as `D`
-/// with the `projection`: the fields `D` reads (eg. what the status
-/// refresh needs of a Repo). Reads the documents as stored: a projection must leave out the encrypted
-/// config contents ([contents]), which aren't opened here.
-pub async fn find_skipping_invalid<
-  T: KomodoResource,
-  D: DeserializeOwned,
->(
-  filter: impl Into<Option<Document>>,
-  projection: impl Into<Option<Document>>,
-) -> anyhow::Result<Vec<D>> {
   let mut cursor = T::coll()
     .clone_with_type::<RawDocumentBuf>()
     .find(filter.into().unwrap_or_default())
-    .with_options(
-      FindOptions::builder().projection(projection.into()).build(),
-    )
     .await
     .with_context(|| {
       format!("Failed to query {}s on db", T::resource_type())
@@ -822,7 +669,6 @@ pub async fn create<T: KomodoResource>(
   };
 
   secrets::seal_config::<T>(&resource.id, &mut resource.config)?;
-  contents::seal_config::<T>(&resource.id, &mut resource.config)?;
 
   let insert_lock = T::pre_insert(&resource.info, user).await?;
 
@@ -912,9 +758,8 @@ pub async fn update<T: KomodoResource>(
     return Err(busy::<T>());
   }
 
-  // The current config with its secrets decrypted (the config
-  // contents already are), for the diff and to restore redacted
-  // secrets from.
+  // The current config with its secrets decrypted, for the diff and
+  // to restore redacted secrets from.
   let mut current = resource.config.clone();
   secrets::open_config::<T>(&resource.id, &mut current);
   secrets::restore_redacted_partial::<T>(&mut config, &current);
@@ -944,7 +789,6 @@ pub async fn update<T: KomodoResource>(
   let id = resource.id.clone();
 
   secrets::seal_partial_config::<T>(&id, &mut config)?;
-  contents::seal_partial_config::<T>(&id, &mut config)?;
 
   let config_doc = T::update_document(resource, config)
     .context("failed to serialize config to bson document")?;
@@ -996,7 +840,7 @@ pub async fn update<T: KomodoResource>(
 
 /// The resource an update answers with, whether it changed anything
 /// or not: as Get<Resource> returns it to a user with Write (the
-/// updater), its config secrets and its cached info contents opened.
+/// updater), its config secrets opened.
 /// The UI writes the response straight into its Get<Resource> cache.
 fn update_response<T: KomodoResource>(
   mut resource: Resource<T::Config, T::Info>,
@@ -1006,7 +850,6 @@ fn update_response<T: KomodoResource>(
     &mut resource.config,
     true,
   );
-  contents::open_info::<T>(&resource.id, &mut resource.info);
   resource
 }
 
@@ -1111,92 +954,6 @@ async fn resolve_tag_ids(
   .collect()
 }
 
-/// Writes only the given `fields` of `info`, as `info.<field>` paths.
-///
-/// The cache refreshers read the resource, do seconds of network I/O,
-/// and then write back what they computed. Writing the whole `info`
-/// document there would overwrite the fields an execution finished
-/// in the meantime (`built_*`, `last_*`) with the
-/// snapshot read before the I/O started.
-pub async fn update_info_fields<T: KomodoResource>(
-  id_or_name: &str,
-  info: &T::Info,
-  fields: &[&str],
-) -> anyhow::Result<()> {
-  let update = partial_info_update(info, fields)?;
-  T::coll()
-    .update_one(id_or_name_filter(id_or_name), update)
-    .await
-    .context("Failed to update resource info on database")?;
-  Ok(())
-}
-
-/// [update_info_fields] for the cache refreshers, which recompute
-/// the same info every poll: writes only the `fields` whose value
-/// differs from `previous` (the info read before computing `info`),
-/// and nothing when none do. Rewriting unchanged fields (eg. whole
-/// dockerfiles) every poll is a constant write load on Postgres
-/// based databases (FerretDB, DocumentDB).
-pub async fn update_changed_info_fields<T: KomodoResource>(
-  id_or_name: &str,
-  previous: &T::Info,
-  info: &T::Info,
-  fields: &[&str],
-) -> anyhow::Result<()> {
-  let changed = changed_info_fields(previous, info, fields)?;
-  if changed.is_empty() {
-    return Ok(());
-  }
-  update_info_fields::<T>(id_or_name, info, &changed).await
-}
-
-/// The `fields` whose serialized value differs
-/// between `previous` and `info`.
-pub fn changed_info_fields<'a, I: Serialize>(
-  previous: &I,
-  info: &I,
-  fields: &[&'a str],
-) -> anyhow::Result<Vec<&'a str>> {
-  let previous = to_document(previous)
-    .context("Failed to serialize resource info to BSON")?;
-  let info = to_document(info)
-    .context("Failed to serialize resource info to BSON")?;
-  Ok(
-    fields
-      .iter()
-      .copied()
-      .filter(|field| previous.get(field) != info.get(field))
-      .collect(),
-  )
-}
-
-/// Builds the update document for [update_info_fields]:
-/// `$set` for every requested field present in the serialized `info`,
-/// `$unset` for requested fields the serializer omitted.
-pub fn partial_info_update<I: Serialize>(
-  info: &I,
-  fields: &[&str],
-) -> anyhow::Result<Document> {
-  let mut info = to_document(info)
-    .context("Failed to serialize resource info to BSON")?;
-  let mut set = Document::new();
-  let mut unset = Document::new();
-  for field in fields {
-    match info.remove(field) {
-      Some(value) => set.insert(format!("info.{field}"), value),
-      None => unset.insert(format!("info.{field}"), ""),
-    };
-  }
-  let mut update = Document::new();
-  if !set.is_empty() {
-    update.insert("$set", set);
-  }
-  if !unset.is_empty() {
-    update.insert("$unset", unset);
-  }
-  Ok(update)
-}
-
 pub async fn remove_tag_from_all<T: KomodoResource>(
   tag_id: &str,
 ) -> anyhow::Result<()> {
@@ -1263,9 +1020,7 @@ pub fn validated_new_name<T: KomodoResource>(
   Ok(name)
 }
 
-/// The write of a rename, shared by [rename] and the renames which
-/// also act on the host (RenameRepo on a Server):
-/// sets `name` ([validated_new_name]) on the resource `id`, with
+/// The write of a rename: sets `name` ([validated_new_name]) on the resource `id`, with
 /// `updated_at`. A name another resource of the type has is
 /// refused with `409`, also one taken meanwhile: the unique index
 /// refuses it too, with an error quoting the index, which is no
@@ -1327,7 +1082,7 @@ async fn write_name_in(
 }
 
 /// The error of a write refused as the resource is busy: an action
-/// Komodo runs on it is in progress (eg. a build). `409`, a retry
+/// Komodo runs on it is in progress (eg. a disk cleanup). `409`, a retry
 /// once it finishes goes through.
 fn busy<T: KomodoResource>() -> anyhow::Error {
   conflict(format!(
@@ -1425,7 +1180,6 @@ pub async fn delete<T: KomodoResource>(
     &mut resource.config,
     true,
   );
-  contents::open_info::<T>(&resource.id, &mut resource.info);
 
   Ok(resource)
 }
@@ -1630,9 +1384,6 @@ where
   let resource: ResourceTarget = resource.into();
   let (recent_field, id) = match resource {
     ResourceTarget::Server(id) => ("recents.Server", id),
-    ResourceTarget::Build(id) => ("recents.Build", id),
-    ResourceTarget::Repo(id) => ("recents.Repo", id),
-    ResourceTarget::Builder(id) => ("recents.Builder", id),
     ResourceTarget::Alerter(id) => ("recents.Alerter", id),
     ResourceTarget::System(_) | ResourceTarget::Removed { .. } => {
       return;
@@ -1664,10 +1415,11 @@ mod tests {
   /// or else with the Alerter disabled in the same write.
   #[test]
   fn deleted_resources_never_widen_an_alerter() {
-    let sweep = AlerterSweep::new(ResourceTargetVariant::Build, "b1");
-    let target = doc! { "type": "Build", "id": "b1" };
+    let sweep =
+      AlerterSweep::new(ResourceTargetVariant::Server, "b1");
+    let target = doc! { "type": "Server", "id": "b1" };
     let other = doc! { "$or": [
-      { "type": { "$ne": "Build" } },
+      { "type": { "$ne": "Server" } },
       { "id": { "$ne": "b1" } },
     ] };
     assert_eq!(
@@ -1710,7 +1462,7 @@ mod tests {
     });
     assert_eq!(
       line,
-      "Alerter 'team-a-discord' disabled: this Build was the only resource its whitelist alerts about, and an empty whitelist alerts about every resource. Add the resources it should alert about, then enable it again."
+      "Alerter 'team-a-discord' disabled: this Server was the only resource its whitelist alerts about, and an empty whitelist alerts about every resource. Add the resources it should alert about, then enable it again."
     );
     let line = sweep.disabled_line(&doc! {
       "name": "off",
@@ -1719,7 +1471,7 @@ mod tests {
     assert!(line.starts_with("Alerter 'off' kept disabled: "));
   }
 
-  /// K4-4 on a real MongoDB: deleting Build `b1` disables the
+  /// K4-4 on a real MongoDB: deleting Server `b1` disables the
   /// Alerters whitelisting only it (named in the result), narrows the
   /// other whitelists and the blacklists, and leaves the rest alone.
   #[tokio::test]
@@ -1730,10 +1482,10 @@ mod tests {
       crate::helpers::index_use::live_database("alerter_sweep").await;
     let client =
       database::Client::from_database(db.clone()).await.unwrap();
-    let build = |id: &str| ResourceTarget::Build(id.to_string());
-    let deleted = build("b1");
+    let server = |id: &str| ResourceTarget::Server(id.to_string());
+    let deleted = server("b1");
     // Another type with the same id is another resource.
-    let server = ResourceTarget::Server(String::from("b1"));
+    let alerter = ResourceTarget::Alerter(String::from("b1"));
     let insert =
       async |name: &str,
              enabled: bool,
@@ -1766,7 +1518,7 @@ mod tests {
     insert(
       "among",
       true,
-      vec![deleted.clone(), server.clone()],
+      vec![deleted.clone(), alerter.clone()],
       vec![],
     )
     .await;
@@ -1774,15 +1526,15 @@ mod tests {
       "except",
       true,
       vec![],
-      vec![deleted.clone(), build("b2")],
+      vec![deleted.clone(), server("b2")],
     )
     .await;
-    insert("other", true, vec![build("b2")], vec![server.clone()])
+    insert("other", true, vec![server("b2")], vec![alerter.clone()])
       .await;
 
     let mut disabled = delete_from_alerters_in(
       &client.alerters,
-      ResourceTargetVariant::Build,
+      ResourceTargetVariant::Server,
       "b1",
     )
     .await
@@ -1809,20 +1561,20 @@ mod tests {
     }
     let among = stored("among").await;
     assert!(among.enabled);
-    assert_eq!(among.resources, vec![server.clone()]);
+    assert_eq!(among.resources, vec![alerter.clone()]);
     let except = stored("except").await;
     assert!(except.enabled);
     assert!(except.resources.is_empty());
-    assert_eq!(except.except_resources, vec![build("b2")]);
+    assert_eq!(except.except_resources, vec![server("b2")]);
     let other = stored("other").await;
     assert!(other.enabled);
-    assert_eq!(other.resources, vec![build("b2")]);
-    assert_eq!(other.except_resources, vec![server]);
+    assert_eq!(other.resources, vec![server("b2")]);
+    assert_eq!(other.except_resources, vec![alerter]);
 
     // Nothing left to do on a second run.
     let again = delete_from_alerters_in(
       &client.alerters,
-      ResourceTargetVariant::Build,
+      ResourceTargetVariant::Server,
       "b1",
     )
     .await
@@ -1855,9 +1607,8 @@ mod tests {
     );
   }
 
-  /// An empty name / id the request gives names nothing: `400`. One
-  /// stored on another resource is Core's data: `500`. Neither is
-  /// queried.
+  /// An empty name / id the request gives names nothing: `400`,
+  /// without a query.
   #[tokio::test]
   async fn empty_names_are_bad_requests() {
     use komodo_client::entities::server::Server;
@@ -1870,22 +1621,16 @@ mod tests {
       "Cannot find Server with empty name / id"
     );
     assert_eq!(status(e), StatusCode::BAD_REQUEST);
-    let e = get_stored::<Server>("").await.unwrap_err();
-    assert_eq!(
-      e.to_string(),
-      "Cannot find Server with empty name / id"
-    );
-    assert_eq!(status(e), StatusCode::INTERNAL_SERVER_ERROR);
   }
 
   #[test]
   fn a_busy_resource_is_a_conflict() {
-    use komodo_client::entities::build::Build;
+    use komodo_client::entities::server::Server;
     let e = crate::helpers::status::marked_status(
-      busy::<Build>().context("Failed to update Build").into(),
+      busy::<Server>().context("Failed to update Server").into(),
     );
     assert_eq!(e.status, StatusCode::CONFLICT);
-    assert!(format!("{:#}", e.error).contains("Build busy"));
+    assert!(format!("{:#}", e.error).contains("Server busy"));
   }
 
   #[test]
@@ -1906,105 +1651,49 @@ mod tests {
     );
   }
 
-  #[test]
-  fn only_changed_info_fields_are_written() {
-    use komodo_client::entities::repo::RepoInfo;
-    let previous = RepoInfo {
-      latest_hash: Some(String::from("a")),
-      latest_message: Some(String::from("first")),
-      ..Default::default()
-    };
-    let fields = ["latest_hash", "latest_message", "built_hash"];
-    // A poll which found nothing new writes nothing.
-    assert!(
-      changed_info_fields(&previous, &previous.clone(), &fields)
-        .unwrap()
-        .is_empty()
-    );
-    let info = RepoInfo {
-      latest_hash: Some(String::from("b")),
-      ..previous.clone()
-    };
-    assert_eq!(
-      changed_info_fields(&previous, &info, &fields).unwrap(),
-      ["latest_hash"]
-    );
-    // A field going away (eg. hash back to None) is a change too.
-    let info = RepoInfo {
-      latest_message: None,
-      ..previous.clone()
-    };
-    assert_eq!(
-      changed_info_fields(&previous, &info, &fields).unwrap(),
-      ["latest_message"]
-    );
-  }
-
   /// An update answers like Get<Resource> does its Write user, also
-  /// when it changes nothing (that return used to leave the info
-  /// contents sealed): the resource as `get` reads it, its config
-  /// secrets and cached info contents opened.
+  /// when it changes nothing: the resource as `get` reads it, its
+  /// config secrets opened.
   #[test]
-  fn update_responses_open_the_secrets_and_info_contents() {
-    use komodo_client::entities::build::{
-      Build, BuildConfig, BuildInfo,
+  fn update_responses_open_the_secrets() {
+    use komodo_client::entities::alerter::{
+      Alerter, AlerterConfig, AlerterEndpoint, SlackAlerterEndpoint,
     };
     crate::encryption::init_test_keys();
     let id = ObjectId::new().to_hex();
-    let config = BuildConfig {
-      webhook_secret: String::from("hook"),
-      secret_args: String::from("DB_PASSWORD=hunter2\n"),
+    let config = AlerterConfig {
+      endpoint: AlerterEndpoint::Slack(SlackAlerterEndpoint {
+        url: String::from("https://hooks.example.com/hunter2"),
+      }),
       ..Default::default()
     };
-    let info = BuildInfo {
-      built_contents: Some(String::from("FROM a")),
-      remote_contents: Some(String::from("FROM b")),
-      ..Default::default()
-    };
-    let mut stored = Build {
+    let mut stored = Alerter {
       id: id.clone(),
       config: config.clone(),
-      info: info.clone(),
       ..Default::default()
     };
-    secrets::seal_config::<Build>(&id, &mut stored.config).unwrap();
-    contents::seal_config::<Build>(&id, &mut stored.config).unwrap();
-    contents::seal_info::<Build>(&id, &mut stored.info).unwrap();
-    // What `get` hands out: the config contents opened, the rest
-    // as stored.
-    contents::open_config::<Build>(&id, &mut stored.config);
-    assert!(database::encryption::is_sealed(
-      &stored.config.webhook_secret
-    ));
-    assert!(database::encryption::is_sealed(
-      stored.info.built_contents.as_ref().unwrap()
-    ));
+    secrets::seal_config::<Alerter>(&id, &mut stored.config).unwrap();
+    let as_stored = serde_json::to_string(&stored.config).unwrap();
+    assert!(!as_stored.contains("hunter2"), "{as_stored}");
 
-    let response = update_response::<Build>(stored);
-    assert_eq!(response.config.webhook_secret, "hook");
-    assert_eq!(response.config.secret_args, config.secret_args);
+    let response = update_response::<Alerter>(stored);
     assert_eq!(
-      serde_json::to_value(&response.info).unwrap(),
-      serde_json::to_value(&info).unwrap()
+      serde_json::to_value(&response.config).unwrap(),
+      serde_json::to_value(&config).unwrap()
     );
   }
 
   /// A new name is the type's validated name, and can't be empty or
-  /// an ObjectId (`400`), for every rename (the generic one,
-  /// RenameRepo on a Server).
+  /// an ObjectId (`400`).
   #[test]
   fn new_names_are_validated_by_type() {
-    use komodo_client::entities::{build::Build, repo::Repo};
+    use komodo_client::entities::server::Server;
     assert_eq!(
-      validated_new_name::<Build>(" web app ").unwrap(),
-      "web_app"
-    );
-    assert_eq!(
-      validated_new_name::<Repo>("My Repo").unwrap(),
-      "My_Repo"
+      validated_new_name::<Server>(" web app ").unwrap(),
+      "web app"
     );
     for name in [" ", "6750a1b2c3d4e5f6a7b8c9d0"] {
-      let e = validated_new_name::<Build>(name).unwrap_err();
+      let e = validated_new_name::<Server>(name).unwrap_err();
       assert_eq!(
         crate::helpers::status::marked_status(e.into()).status,
         StatusCode::BAD_REQUEST
@@ -2012,22 +1701,22 @@ mod tests {
     }
   }
 
-  /// K2-2: the write every rename shares, on a real MongoDB: a name
+  /// K2-2: the write of a rename, on a real MongoDB: a name
   /// another resource has is a `409` naming it (never the index
   /// error), the resource keeps its name; a free name is written
   /// with `updated_at`.
   #[tokio::test]
   #[ignore = "needs a throwaway MongoDB at KOMODO_TEST_MONGO_URI"]
   async fn renames_refuse_taken_names_on_mongodb() {
-    use komodo_client::entities::build::Build;
+    use komodo_client::entities::server::Server;
     let db =
       crate::helpers::index_use::live_database("rename_write").await;
     let client =
       database::Client::from_database(db.clone()).await.unwrap();
     let insert = async |name: &str| {
       client
-        .builds
-        .insert_one(Build {
+        .servers
+        .insert_one(Server {
           name: name.to_string(),
           ..Default::default()
         })
@@ -2040,10 +1729,10 @@ mod tests {
     };
     let web = insert("web").await;
     insert("api").await;
-    let collection = client.builds.clone_with_type::<Document>();
+    let collection = client.servers.clone_with_type::<Document>();
     let stored = async |id: &str| {
       client
-        .builds
+        .servers
         .find_one(doc! { "_id": ObjectId::from_str(id).unwrap() })
         .await
         .unwrap()
@@ -2052,13 +1741,16 @@ mod tests {
 
     let e = write_name_in(
       &collection,
-      ResourceTargetVariant::Build,
+      ResourceTargetVariant::Server,
       &web,
       "api",
     )
     .await
     .unwrap_err();
-    assert_eq!(e.to_string(), "Build with name 'api' already exists");
+    assert_eq!(
+      e.to_string(),
+      "Server with name 'api' already exists"
+    );
     let e = crate::helpers::status::marked_status(e.into());
     assert_eq!(e.status, StatusCode::CONFLICT);
     assert_eq!(stored(&web).await.name, "web");
@@ -2066,7 +1758,7 @@ mod tests {
     // Its own name is no conflict.
     write_name_in(
       &collection,
-      ResourceTargetVariant::Build,
+      ResourceTargetVariant::Server,
       &web,
       "web",
     )
@@ -2074,7 +1766,7 @@ mod tests {
     .unwrap();
     write_name_in(
       &collection,
-      ResourceTargetVariant::Build,
+      ResourceTargetVariant::Server,
       &web,
       "frontend",
     )

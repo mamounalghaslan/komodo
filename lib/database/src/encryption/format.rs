@@ -125,10 +125,9 @@ impl NamedKey {
 }
 
 /// The configured keys: `current` seals, `current` and every key
-/// in `previous` open. The previous keys are the keys being
-/// rotated away from (`last_encryption_key`, and the key a runtime
-/// rotation kept at `<key file>.old`): values under them are
-/// rewrapped under `current`, and they are kept until none remain.
+/// in `previous` open. The previous keys are the ones used before
+/// (`last_encryption_key`, and the keys a rotation of 2.4 left beside
+/// the key file): values under them are rewrapped under `current`.
 /// Cloning shares the keys ([NamedKey]), eg. for work handed to
 /// another thread.
 #[derive(Debug, Clone)]
@@ -154,19 +153,6 @@ impl EncryptionKeys {
       current,
       previous: kept,
     }
-  }
-
-  /// The key set after a rotation to `new`: `new` seals, and the
-  /// current key becomes the first previous key, so every value
-  /// which opened before still opens.
-  pub fn rotated_to(&self, new: Key) -> EncryptionKeys {
-    let current = NamedKey::new(new);
-    let previous = std::iter::once(&self.current)
-      .chain(&self.previous)
-      .filter(|key| key.id != current.id)
-      .cloned()
-      .collect();
-    EncryptionKeys { current, previous }
   }
 
   pub fn current_id(&self) -> KeyId {
@@ -218,24 +204,6 @@ impl EncryptionKeys {
         "value looks like an already encrypted value"
       ));
     }
-    self.seal_any(plaintext, aad)
-  }
-
-  /// [seal] without the refusal: a plaintext which carries
-  /// [SEALED_PREFIX] is sealed like any other, and opens back to
-  /// that text. For values Core takes as they are from elsewhere,
-  /// eg. a file read from a repo or a host, which can hold anything:
-  /// such a value which merely looks sealed must not be stored as
-  /// it is, where it would read as sealed (under a key id it
-  /// names). Unlike [seal], nothing stops a value Core sealed itself
-  /// from being sealed again: check it first ([verify]).
-  ///
-  /// [verify]: EncryptionKeys::verify
-  pub fn seal_any(
-    &self,
-    plaintext: &str,
-    aad: &str,
-  ) -> anyhow::Result<String> {
     if plaintext.is_empty() {
       return Ok(String::new());
     }
@@ -325,11 +293,11 @@ impl EncryptionKeys {
       .with_context(|| auth_failed(kid))
   }
 
-  /// [seal_any] for bytes, into the binary form ([SealedBytes]):
+  /// [seal] for bytes, into the binary form ([SealedBytes]):
   /// `data` envelope encrypted under the current key, bound to `aad`.
   /// Also empty data (it is the caller's to leave it out).
   ///
-  /// [seal_any]: EncryptionKeys::seal_any
+  /// [seal]: EncryptionKeys::seal
   pub fn seal_bytes(
     &self,
     data: &[u8],
@@ -699,35 +667,6 @@ mod tests {
     let err = keys.seal(&sealed, "aad").unwrap_err().to_string();
     assert!(err.contains("already encrypted"), "{err}");
     assert!(keys.seal("enc:v1:whatever", "aad").is_err());
-  }
-
-  /// A plaintext which only looks sealed (a well formed envelope
-  /// under an unknown key id, or under the current id but not made
-  /// by it) is sealed under the current key by [seal_any], and opens
-  /// back to exactly that text.
-  #[test]
-  fn seal_any_seals_values_which_look_sealed() {
-    let keys = keys(1, &[]);
-    assert_eq!(keys.seal_any("", "aad").unwrap(), "");
-    let looks_sealed = [
-      String::from("enc:v1:0123456789abcdef:AA:AA:AA:AA"),
-      format!("{SEALED_PREFIX}{}:AA:AA:AA:AA", keys.current_id()),
-      String::from("enc:v1:garbage"),
-      String::from("plain"),
-    ];
-    for plaintext in looks_sealed {
-      assert!(keys.verify(&plaintext, "aad").is_err());
-      let sealed = keys.seal_any(&plaintext, "aad").unwrap();
-      assert_eq!(
-        classify(&sealed),
-        Classified::Sealed(keys.current_id())
-      );
-      assert_eq!(
-        keys.open(&sealed, "aad").unwrap().as_str(),
-        plaintext
-      );
-      keys.verify(&sealed, "aad").unwrap();
-    }
   }
 
   #[test]
