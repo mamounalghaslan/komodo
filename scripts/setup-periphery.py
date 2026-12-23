@@ -210,6 +210,21 @@ def systemctl(args, *command):
 	user = ["--user"] if args.user else []
 	subprocess.run(["systemctl", *user, *command], check=True)
 
+def check_systemctl(args):
+	"""Stops (RuntimeError) before anything is installed when systemctl can't
+	reach systemd, as with '--user' in a shell without a login session."""
+	command = ["systemctl", *(["--user"] if args.user else [])]
+	show = subprocess.run(
+		[*command, "show", "--property=Version"],
+		stdout=subprocess.DEVNULL,
+		stderr=subprocess.PIPE,
+		universal_newlines=True,
+	)
+	if show.returncode == 0:
+		return
+	hint = "\nLog in as this user itself, eg. with ssh: 'su' and 'sudo' don't start its systemd." if args.user else ""
+	raise RuntimeError(f"'{' '.join(command)}' doesn't work, nothing was installed: {show.stderr.strip()}{hint}")
+
 def new_file_owner(args):
 	"""
 	The (uid, gid, mode) of the files this installer creates for Periphery:
@@ -235,7 +250,7 @@ def service_state(args):
 	"""What systemd says of the periphery service, as a dict."""
 	user = ["--user"] if args.user else []
 	show = subprocess.run(
-		["systemctl", *user, "show", "--property=ActiveState,SubState,NRestarts", "periphery"],
+		["systemctl", *user, "show", "--property=ActiveState,SubState,NRestarts,ActiveEnterTimestampMonotonic,ActiveExitTimestampMonotonic", "periphery"],
 		stdout=subprocess.PIPE,
 		universal_newlines=True,
 	)
@@ -293,17 +308,41 @@ def previous_binary(bin_dir):
 	"""Where the program an update replaced is kept."""
 	return f"{bin_dir}/periphery.previous"
 
+# How long the last run of the installed program has to be for one which works:
+# one can also fail a while after each start.
+WORKS_SECONDS = 5 * 60
+
+def installed_works(state):
+	"""Whether the installed program is one to go back to, by how long systemd
+	says it ran last (service_state). Unknown, as after a reboot, is a no."""
+	# In microseconds, on the clock of time.monotonic().
+	started, ended = (
+		int(state.get(f"Active{change}TimestampMonotonic") or 0) / 1_000_000
+		for change in ("Enter", "Exit")
+	)
+	if is_running(state):
+		ended = time.monotonic()
+	return started > 0 and ended - started >= WORKS_SECONDS
+
 def keep_previous_binary(args, bin_dir, new_path):
 	"""Keeps the installed program before `new_path` replaces it, to go back
-	to. Not when it is the same one (a re-run), nor when it isn't running
-	while an earlier one is kept: that one is the last which did."""
+	to. Not when it is the same one (a re-run), nor when it isn't known to
+	work (installed_works) while an earlier one is kept."""
 	bin_path = f"{bin_dir}/periphery"
 	previous = previous_binary(bin_dir)
 	if not os.path.isfile(bin_path) or filecmp.cmp(bin_path, new_path, shallow=False):
 		return
-	if os.path.isfile(previous) and not is_running(service_state(args)):
+	if os.path.isfile(previous) and not installed_works(service_state(args)):
+		print(f"keeping {previous} as it is, the program installed now isn't known to work")
 		return
-	shutil.copy2(bin_path, previous)
+	# Renamed once it is complete: the earlier one is there until then.
+	copy = f"{previous}.new"
+	try:
+		shutil.copy2(bin_path, copy)
+		os.replace(copy, previous)
+	finally:
+		if os.path.exists(copy):
+			os.remove(copy)
 	print(f"kept the program installed before as {previous}")
 
 def install_binary(args, bin_dir):
@@ -986,6 +1025,7 @@ def main():
 	print(f'service file dir: {service_dir}')
 
 	try:
+		check_systemctl(args)
 		install_binary(args, bin_dir)
 	except RuntimeError as e:
 		print(f"ERROR: {e}")
@@ -1008,7 +1048,12 @@ def main():
 		except ValueError as e:
 			print(f"ERROR: {e}")
 			sys.exit(1)
-	write_service_file(args, home_dir, bin_dir, config_dir, service_dir)
+	try:
+		write_service_file(args, home_dir, bin_dir, config_dir, service_dir)
+	except subprocess.CalledProcessError as e:
+		# systemctl itself says why, above this.
+		print(f"ERROR: '{' '.join(e.cmd)}' failed. Periphery is installed, but not started: run this installer again once it works.")
+		sys.exit(1)
 
 	user = ""
 	if args.user:

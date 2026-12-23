@@ -166,7 +166,7 @@ impl DockerClient {
         &mut searched.notes,
       )
       .and_then(|search| {
-        search.run(waiting, deadline.into_std(), &mut searched.found)
+        search.run(waiting, deadline.into_std(), &mut searched)
       });
       (searched, result)
     });
@@ -331,7 +331,7 @@ impl LogSearch {
       }
       .map_err(|e| match e {
         regex::Error::CompiledTooBig(_) => anyhow!(
-          "The search term '{term}' is too complex. Use a simpler one, eg. with fewer or smaller repetitions"
+          "The search term '{term}' is too complex. Use a simpler one, eg. with fewer or smaller repetitions, or [a-z0-9_] instead of \\w"
         ),
         e => anyhow!(e).context(format!("Can't search for '{term}'")),
       }))
@@ -344,13 +344,15 @@ impl LogSearch {
   }
 
   /// Puts the matching lines of the `parts` into `found`, until there
-  /// are no more parts or the time is up.
+  /// are no more parts or the time is up. The `notes` say when a line
+  /// could have matched in the part which isn't searched.
   fn run(
     &self,
     mut parts: mpsc::Receiver<LogOutput>,
     deadline: std::time::Instant,
-    found: &mut Capture,
+    Searched { found, notes }: &mut Searched,
   ) -> anyhow::Result<()> {
+    let mut missed = 0;
     let mut keep = |line: &Line| {
       if self.matches(&line.bytes, deadline)? {
         found.push(&line.bytes);
@@ -358,6 +360,8 @@ impl LogSearch {
           found.push(CUT_LINE);
         }
         found.push(b"\n");
+      } else if line.cut && !self.invert {
+        missed += 1;
       }
       anyhow::Ok(())
     };
@@ -381,7 +385,14 @@ impl LogSearch {
     lines
       .iter()
       .filter(|line| !line.bytes.is_empty())
-      .try_for_each(keep)
+      .try_for_each(keep)?;
+    if missed > 0 {
+      notes.push_str(&format!(
+        "Only the first {} KiB of a line are searched. Lines which are longer, and don't match up to there: {missed}\n",
+        MAX_LINE_BYTES / 1024,
+      ));
+    }
+    Ok(())
   }
 
   fn matches(
@@ -780,11 +791,12 @@ mod tests {
     let (docker, _requests) =
       docker_with_log_then(false, log, 4096, Then::End).await;
     let limit = Duration::from_secs(5);
-    let found = async |term| {
+    let search_for = async |term| {
       let log = search_within(&docker, search(&[term]), limit).await;
       assert!(log.success, "{}", log.stderr);
-      log.stdout
+      (log.stdout, log.stderr)
     };
+    let found = async |term| search_for(term).await.0;
     let cut = String::from_utf8_lossy(CUT_LINE);
     let start = format!("start {}", part.repeat(10));
     let start = &start[..MAX_LINE_BYTES];
@@ -792,7 +804,17 @@ mod tests {
       found("start").await,
       format!("between start\n{start}{cut}\nnext start\n")
     );
-    assert_eq!(found("late").await, "");
+    let (stdout, stderr) = search_for("late").await;
+    assert_eq!(stdout, "");
+    // The one it is in, and the one of only x.
+    assert!(stderr.ends_with("up to there: 2\n"), "{stderr}");
+    assert_eq!(search_for("10|xx").await.1, "");
+    // What the start of a line has isn't changed by its rest.
+    let mut without = search(&["10|xx"]);
+    without.invert = true;
+    let log = search_within(&docker, without, limit).await;
+    assert_eq!(log.stdout, "between start\nnext start\n");
+    assert_eq!(log.stderr, "");
     assert_eq!(found("^x+$").await, format!("{long}\n{long}{cut}\n"));
 
     let mut line = Line::default();
@@ -835,6 +857,7 @@ mod tests {
       let (success, stdout, stderr) = found(search(&[term])).await;
       assert!(!success && stdout.is_empty(), "{stdout}");
       assert!(stderr.contains("is too complex"), "{stderr}");
+      assert!(stderr.contains(r"instead of \w"), "{stderr}");
     }
 
     // Core changes a leading dash for an older agent. This one has

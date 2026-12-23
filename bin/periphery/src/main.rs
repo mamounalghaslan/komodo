@@ -1,7 +1,9 @@
+use anyhow::anyhow;
 use futures_util::{StreamExt, stream::FuturesUnordered};
 use komodo_client::entities::{
   config::periphery::Command, logger::LOG_APP,
 };
+use tokio::task::JoinHandle;
 use tracing::Instrument;
 
 use crate::{
@@ -31,7 +33,7 @@ async fn app() -> anyhow::Result<()> {
 
   let startup_span = info_span!("PeripheryStartup");
 
-  let mut handles = async {
+  let handles = async {
     info!("Komodo Periphery version: v{}", env!("CARGO_PKG_VERSION"));
 
     if config.pretty_startup_config {
@@ -101,7 +103,15 @@ async fn app() -> anyhow::Result<()> {
     handles
   }.instrument(startup_span).await;
 
-  // Watch the threads
+  Err(connections_ended(handles).await)
+}
+
+/// Waits until no connection to a Core, nor the server for them, is
+/// left. That is always an error: no Core reaches this Periphery
+/// anymore, and systemd only starts it again after an error.
+async fn connections_ended(
+  mut handles: FuturesUnordered<JoinHandle<anyhow::Result<()>>>,
+) -> anyhow::Error {
   while let Some(res) = handles.next().await {
     match res {
       Ok(Err(e)) => {
@@ -113,8 +123,9 @@ async fn app() -> anyhow::Result<()> {
       Ok(Ok(())) => {}
     }
   }
-
-  Ok(())
+  anyhow!(
+    "Periphery neither connects to a Core nor listens for one, see the errors above"
+  )
 }
 
 fn main() -> anyhow::Result<()> {
@@ -161,5 +172,24 @@ async fn flush_traces() {
     Ok(Ok(())) => {}
     Ok(Err(e)) => warn!("Failed to flush traces | {e:#}"),
     Err(e) => warn!("Failed to flush traces | {e:?}"),
+  }
+}
+
+#[cfg(test)]
+mod tests {
+  use super::*;
+
+  /// One which only listens, on a port which is taken.
+  #[tokio::test]
+  async fn a_server_which_cannot_listen_is_an_error() {
+    let taken = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let address = taken.local_addr().unwrap();
+    let handles =
+      FuturesUnordered::from_iter([tokio::spawn(async move {
+        tokio::net::TcpListener::bind(address).await?;
+        anyhow::Ok(())
+      })]);
+    let e = connections_ended(handles).await;
+    assert!(e.to_string().contains("nor listens"), "{e}");
   }
 }
