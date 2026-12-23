@@ -221,6 +221,30 @@ pub struct DiskScan {
   pub notes: Vec<String>,
 }
 
+/// How the disk scans of a server stand, without the items they found.
+#[typeshare]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
+pub struct DiskScanSummary {
+  pub server_id: String,
+  /// What can be freed now: [DiskTotals::bytes] of the latest good
+  /// scan, without what was deleted since. None when there is none.
+  #[serde(default)]
+  pub bytes: Option<I64>,
+  /// The latest scan, if that failed.
+  #[serde(default)]
+  pub failed: Option<FailedDiskScan>,
+}
+
+#[typeshare]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
+pub struct FailedDiskScan {
+  /// Unix timestamp in milliseconds.
+  pub started_at: I64,
+  pub error: String,
+}
+
 /// What one scan of the past found, for the chart of them.
 #[typeshare]
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

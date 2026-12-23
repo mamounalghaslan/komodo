@@ -43,6 +43,8 @@ export interface DiskCleanupProps {
   onStarted?: () => void;
   /** Shown above the list. */
   note?: ReactNode;
+  /** The title while the plan is empty. */
+  emptyTitle?: string;
 }
 
 /**
@@ -54,6 +56,7 @@ export default function DiskCleanup({
   close,
   onStarted,
   note,
+  emptyTitle,
 }: DiskCleanupProps) {
   const { mutateAsync } = useExecute("CleanDisk", { inlineError: true });
   // By server id. Undefined until it is confirmed.
@@ -84,6 +87,7 @@ export default function DiskCleanup({
       plan={plan}
       close={close}
       note={note}
+      emptyTitle={emptyTitle}
       confirm={() => {
         setOutcomes({});
         plan.forEach(clean);
@@ -107,6 +111,7 @@ function Confirm({
   plan,
   close,
   note,
+  emptyTitle = "Nothing to delete",
   confirm,
 }: Omit<DiskCleanupProps, "onStarted"> & { confirm: () => void }) {
   const [text, setText] = useState("");
@@ -127,7 +132,7 @@ function Confirm({
       size="lg"
       title={
         <Text fz="h3">
-          {items.length ? `Delete ${fmtBytes(sum(items))}?` : "Nothing to delete"}
+          {items.length ? `Delete ${fmtBytes(sum(items))}?` : emptyTitle}
         </Text>
       }
     >

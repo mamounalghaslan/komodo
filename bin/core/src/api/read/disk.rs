@@ -2,9 +2,12 @@ use anyhow::Context;
 use komodo_client::{
   api::read::{
     ListDiskScanHistory, ListDiskScanHistoryResponse,
+    ListDiskScanSummaries, ListDiskScanSummariesResponse,
     ListLatestDiskScans, ListLatestDiskScansResponse,
   },
-  entities::{permission::PermissionLevel, server::Server},
+  entities::{
+    permission::PermissionLevel, server::Server, user::User,
+  },
 };
 use mogh_resolver::Resolve;
 
@@ -16,27 +19,38 @@ use crate::{
 
 use super::ReadArgs;
 
+/// The id and name of each server the user can read.
+async fn readable_servers(
+  user: &User,
+) -> anyhow::Result<impl Iterator<Item = (String, String)>> {
+  let servers = resource::list_full_for_user::<Server>(
+    Default::default(),
+    None,
+    None,
+    user,
+    PermissionLevel::Read.into(),
+    &[],
+  )
+  .await
+  .context("Failed to query the servers")?;
+  Ok(servers.into_iter().map(|server| (server.id, server.name)))
+}
+
 impl Resolve<ReadArgs> for ListLatestDiskScans {
   async fn resolve(
     self,
     ReadArgs { user }: &ReadArgs,
   ) -> mogh_error::Result<ListLatestDiskScansResponse> {
-    let servers = resource::list_full_for_user::<Server>(
-      Default::default(),
-      None,
-      None,
-      user,
-      PermissionLevel::Read.into(),
-      &[],
-    )
-    .await
-    .context("Failed to query the servers")?;
-    Ok(
-      store::list_latest(
-        servers.into_iter().map(|server| (server.id, server.name)),
-      )
-      .await?,
-    )
+    Ok(store::list_latest(readable_servers(user).await?).await?)
+  }
+}
+
+impl Resolve<ReadArgs> for ListDiskScanSummaries {
+  async fn resolve(
+    self,
+    ReadArgs { user }: &ReadArgs,
+  ) -> mogh_error::Result<ListDiskScanSummariesResponse> {
+    Ok(store::list_summaries(readable_servers(user).await?).await?)
   }
 }
 

@@ -35,7 +35,7 @@ export default function StatsServerTable({
   onServerSort?: (sort: { sort_by?: string; sort_desc?: boolean }) => void;
   disableSorting?: boolean;
 } & BoxProps) {
-  const scans = useRead("ListLatestDiskScans", {}).data;
+  const scans = useRead("ListDiskScanSummaries", {}).data;
   // The GPU column only when a listed Server has one.
   const gpuColumn: ColumnDef<
     DataTableFeatures,
@@ -190,19 +190,21 @@ function CleanupCell({
   server,
 }: {
   /** Undefined while they load. */
-  scans: Types.DiskScan[] | undefined;
+  scans: Types.DiskScanSummary[] | undefined;
   server: Types.ServerListItem;
 }) {
   if (!scans) return null;
-  const scan = scans.find((scan) => scan.server_id === server.id);
+  // Null without a good scan.
+  const bytes =
+    scans.find((scan) => scan.server_id === server.id)?.bytes ?? undefined;
   return (
     <Text
-      c={scan ? undefined : "dimmed"}
+      c={bytes === undefined ? "dimmed" : undefined}
       className="hover-underline"
       style={{ textWrap: "nowrap" }}
       renderRoot={(props) => <Link to={cleanupLink(server.name)} {...props} />}
     >
-      {scan ? fmtBytes(scan.totals?.bytes ?? 0) : "Not scanned"}
+      {bytes === undefined ? "Not scanned" : fmtBytes(bytes)}
     </Text>
   );
 }

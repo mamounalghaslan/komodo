@@ -7,7 +7,7 @@ import { Link, useLocation } from "react-router-dom";
 
 const Sidebar = ({ close }: { close: () => void }) => {
   const location = useLocation().pathname;
-  const scans = useRead("ListLatestDiskScans", {}).data;
+  const scans = useRead("ListDiskScanSummaries", {}).data;
   // A string is a divider, with it as the label.
   const links: (
     | string
@@ -23,11 +23,9 @@ const Sidebar = ({ close }: { close: () => void }) => {
       <ICONS.Prune size="1rem" />,
       "/cleanup",
       // What can be freed on all servers.
-      !!scans?.length && (
+      scans?.some(({ bytes }) => typeof bytes === "number") && (
         <Text size="xs" c="dimmed">
-          {fmtBytes(
-            scans.reduce((sum, scan) => sum + (scan.totals?.bytes ?? 0), 0),
-          )}
+          {fmtBytes(scans.reduce((sum, { bytes }) => sum + (bytes ?? 0), 0))}
         </Text>
       ),
     ],

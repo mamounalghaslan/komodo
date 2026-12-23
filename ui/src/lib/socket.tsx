@@ -348,7 +348,11 @@ function onUpdate(
     switch (update.operation) {
       case Types.Operation.ScanDisk:
       case Types.Operation.CleanDisk:
-        invalidate(["ListLatestDiskScans"], ["ListDiskScanHistory"]);
+        invalidate(
+          ["ListLatestDiskScans"],
+          ["ListDiskScanSummaries"],
+          ["ListDiskScanHistory"],
+        );
         break;
       case Types.Operation.UpdateMonitorSettings:
         invalidate(["GetMonitorSettings"], ["ListJobs"]);

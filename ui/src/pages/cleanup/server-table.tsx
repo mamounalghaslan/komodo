@@ -1,10 +1,9 @@
-import { useUpdateDetails } from "@/components/updates/details";
-import { diskUse, errorText, failedScans, fmtBytes } from "@/lib/disk";
+import { diskUse, fmtBytes } from "@/lib/disk";
 import { useDiskScan } from "@/lib/disk-scan";
 import { readQueryOptions, useIsAuthenticated, useRead } from "@/lib/hooks";
 import { useServerThresholds } from "@/resources/server/hooks";
 import { ServerNameCell } from "@/resources/server/table/stats";
-import { Anchor, Button, Group, Loader, Table, Text } from "@mantine/core";
+import { Button, Group, Loader, Table, Text } from "@mantine/core";
 import { useQueries } from "@tanstack/react-query";
 import { Types } from "komodo_client";
 import { fmtDateWithMinutes, hexColorByIntention } from "mogh_ui";
@@ -17,11 +16,14 @@ export interface CleanupServer {
   /** Its last good scan. */
   scan?: Types.DiskScan;
   busy?: "Scanning" | "Cleaning up";
-  /** The Update of its last scan, if that failed. */
-  failed?: string;
+  /** Its last scan, if that failed. */
+  failed?: Types.FailedDiskScan;
 }
 
-/** All servers, those with the most to free first. */
+/**
+ * All servers, those with the most to free first. Undefined while they
+ * load.
+ */
 export function useCleanupServers(): CleanupServer[] | undefined {
   const authenticated = useIsAuthenticated();
   const servers = useRead(
@@ -30,10 +32,8 @@ export function useCleanupServers(): CleanupServer[] | undefined {
     { refetchInterval: 15_000 },
   ).data;
   const scans = useRead("ListLatestDiskScans", {}).data;
-  // A failed scan is only told by its Update.
-  const updates = useRead("ListUpdates", {
-    query: { operation: Types.Operation.ScanDisk },
-  }).data?.updates;
+  // These also have the scans which failed.
+  const summaries = useRead("ListDiskScanSummaries", {}).data;
   // What runs on a server, whoever started it. Each Update of a server
   // reads it again.
   const states = useQueries({
@@ -43,8 +43,7 @@ export function useCleanupServers(): CleanupServer[] | undefined {
       }),
     ),
   });
-  if (!servers || !scans) return undefined;
-  const failed = failedScans(updates ?? []);
+  if (!servers || !scans || !summaries) return undefined;
   return servers
     .map((server, i) => ({
       server,
@@ -55,7 +54,9 @@ export function useCleanupServers(): CleanupServer[] | undefined {
         : states[i]?.data?.cleaning_disk
           ? ("Cleaning up" as const)
           : undefined,
-      failed: failed[server.id],
+      failed:
+        summaries.find(({ server_id }) => server_id === server.id)?.failed ??
+        undefined,
     }))
     .sort((a, b) => freeable(b) - freeable(a));
 }
@@ -74,7 +75,8 @@ export default function ServerTable({
   scan,
   diskScan,
 }: {
-  servers: CleanupServer[];
+  /** Undefined while they load. */
+  servers: CleanupServer[] | undefined;
   /** The name of the chosen server. */
   chosen: string | undefined;
   choose: (server: string | undefined) => void;
@@ -83,7 +85,7 @@ export default function ServerTable({
 }) {
   const points = useRead("ListDiskScanHistory", {}).data ?? [];
   const sum = (value: (totals: Types.DiskTotals) => number) =>
-    servers.reduce(
+    (servers ?? []).reduce(
       (sum, { scan }) => sum + (scan?.totals ? value(scan.totals) : 0),
       0,
     );
@@ -108,7 +110,14 @@ export default function ServerTable({
           </Table.Tr>
         </Table.Thead>
         <Table.Tbody>
-          {servers.map((row) => (
+          {!servers && (
+            <Table.Tr>
+              <Table.Td colSpan={7}>
+                <Loader size="sm" />
+              </Table.Td>
+            </Table.Tr>
+          )}
+          {servers?.map((row) => (
             <ServerRow
               key={row.server.id}
               row={row}
@@ -126,19 +135,23 @@ export default function ServerTable({
             />
           ))}
         </Table.Tbody>
-        <Table.Tfoot>
-          <Table.Tr>
-            <Table.Th>Total</Table.Th>
-            <Table.Th>{sum((totals) => totals.containers.count)}</Table.Th>
-            <Table.Th>{fmtBytes(sum((totals) => totals.images.bytes))}</Table.Th>
-            <Table.Th>
-              {fmtBytes(sum((totals) => totals.volumes.bytes))}
-            </Table.Th>
-            <Table.Th>{fmtBytes(sum(cache))}</Table.Th>
-            <Table.Th>{fmtBytes(sum((totals) => totals.bytes))}</Table.Th>
-            <Table.Th />
-          </Table.Tr>
-        </Table.Tfoot>
+        {servers && (
+          <Table.Tfoot>
+            <Table.Tr>
+              <Table.Th>Total</Table.Th>
+              <Table.Th>{sum((totals) => totals.containers.count)}</Table.Th>
+              <Table.Th>
+                {fmtBytes(sum((totals) => totals.images.bytes))}
+              </Table.Th>
+              <Table.Th>
+                {fmtBytes(sum((totals) => totals.volumes.bytes))}
+              </Table.Th>
+              <Table.Th>{fmtBytes(sum(cache))}</Table.Th>
+              <Table.Th>{fmtBytes(sum((totals) => totals.bytes))}</Table.Th>
+              <Table.Th />
+            </Table.Tr>
+          </Table.Tfoot>
+        )}
       </Table>
     </Table.ScrollContainer>
   );
@@ -163,7 +176,7 @@ function ServerRow({
   const totals = lastScan?.totals;
   const notes: ReactNode[] = [
     ...(failed && !busy
-      ? [<ScanError update={failed} since={lastScan?.started_at} />]
+      ? [<ScanError failed={failed} since={lastScan?.started_at} />]
       : []),
     // What the agent left out: without it "nothing found" misleads.
     ...(lastScan?.notes ?? []),
@@ -270,44 +283,24 @@ function Dimmed({ zero, children }: { zero: boolean; children: ReactNode }) {
 
 /** Why the last scan of a server failed. */
 function ScanError({
-  update: id,
+  failed: { started_at, error },
   since,
 }: {
-  update: string;
+  failed: Types.FailedDiskScan;
   /** When the scan the numbers are from was made, if there is one. */
   since: number | undefined;
 }) {
-  const { open } = useUpdateDetails();
-  const update = useRead("GetUpdate", { id }).data;
-  if (!update) return null;
-  const errors = update.logs
-    .filter((log) => !log.success)
-    .map((log) => errorText(log.stderr));
   return (
     <>
       <Text span inherit c="red" role="alert">
-        Scan failed {fmtDateWithMinutes(new Date(update.start_ts))}:{" "}
-        {errors.join(". ")}
+        Scan failed {fmtDateWithMinutes(new Date(started_at))}: {error}
       </Text>
       {!!since && (
         <Text span inherit c="dimmed">
           {" "}
           The numbers are from {fmtDateWithMinutes(new Date(since))}.
         </Text>
-      )}{" "}
-      <Anchor
-        component="button"
-        type="button"
-        inherit
-        c="inherit"
-        td="underline"
-        onClick={(e) => {
-          e.stopPropagation();
-          open(id);
-        }}
-      >
-        Show the log
-      </Anchor>
+      )}
     </>
   );
 }

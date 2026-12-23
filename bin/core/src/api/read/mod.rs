@@ -151,6 +151,7 @@ enum ReadRequest {
 
   // ==== DISK ====
   ListLatestDiskScans(ListLatestDiskScans),
+  ListDiskScanSummaries(ListDiskScanSummaries),
   ListDiskScanHistory(ListDiskScanHistory),
 
   // ==== SETTINGS ====

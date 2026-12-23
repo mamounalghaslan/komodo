@@ -1,7 +1,7 @@
 import DiskCleanup from "@/components/disk-cleanup";
-import { planContainers } from "@/lib/disk";
+import { missingNote, planContainers, ScanResult } from "@/lib/disk";
 import { useDiskScan } from "@/lib/disk-scan";
-import { useRead } from "@/lib/hooks";
+import { requestErrorMessage, useRead } from "@/lib/hooks";
 import { ICONS } from "@/lib/icons";
 import { Button, Stack, Text } from "@mantine/core";
 import { useState } from "react";
@@ -27,35 +27,57 @@ export default function DeleteStopped({
 }) {
   const { data: scans, refetch } = useRead("ListLatestDiskScans", {});
   const servers = useRead("ListServers", { limit: 0 }).data;
-  const { scan } = useDiskScan();
+  const { scan } = useDiskScan({ inlineError: true });
   // As it was at the click: the table goes on changing below.
   const [open, setOpen] = useState<{
     containers: StoppedContainer[];
     scanning: boolean;
     /** Counts the scans, for a new dialog with what the last found. */
-    scanned: number;
+    scans: number;
+    /** How the last scan of each server scanned here ended, by id. */
+    results: Record<string, ScanResult>;
     plan: ReturnType<typeof planContainers<StoppedContainer>>;
   }>();
 
   const missing = open?.plan.missing ?? [];
-  const missingServers = [...new Set(missing.map((c) => c.server_id))];
-  const names = missingServers.map(
-    (id) => servers?.find((server) => server.id === id)?.name ?? id,
-  );
+  // Why, for each server they are on.
+  const notes = [...new Set(missing.map((c) => c.server_id))].map((id) => {
+    const name = servers?.find((server) => server.id === id)?.name ?? id;
+    const containers = missing.filter((c) => c.server_id === id);
+    return {
+      id,
+      name,
+      ...missingNote(
+        name,
+        containers.map(({ name }) => name),
+        open?.results[id],
+      ),
+    };
+  });
+  const toScan = notes.filter(({ canScan }) => canScan);
 
   const rescan = async () => {
+    const containers = open?.containers;
     setOpen((open) => open && { ...open, scanning: true });
-    await scan(missingServers);
-    const { data = [] } = await refetch();
-    // Unless it was closed meanwhile.
-    setOpen(
-      (open) =>
-        open && {
-          ...open,
-          scanning: false,
-          scanned: open.scanned + 1,
-          plan: planContainers(open.containers, data),
-        },
+    const results = await scan(toScan.map(({ id }) => id));
+    const { data = [], error } = await refetch();
+    // Without what they found, the scans tell nothing.
+    if (error) {
+      for (const id in results) {
+        results[id] = { error: requestErrorMessage(error) };
+      }
+    }
+    // Unless it was closed meanwhile, and maybe opened for others.
+    setOpen((open) =>
+      open?.containers === containers
+        ? open && {
+            ...open,
+            scanning: false,
+            scans: open.scans + 1,
+            results: { ...open.results, ...results },
+            plan: planContainers(open.containers, data),
+          }
+        : open,
     );
   };
 
@@ -68,9 +90,11 @@ export default function DeleteStopped({
         disabled={!selected.length || !scans}
         onClick={() =>
           setOpen({
-            containers: selected,
+            // A copy, which tells this dialog from the next.
+            containers: [...selected],
             scanning: false,
-            scanned: 0,
+            scans: 0,
+            results: {},
             plan: planContainers(selected, scans ?? []),
           })
         }
@@ -79,27 +103,42 @@ export default function DeleteStopped({
       </Button>
       {open && (
         <DiskCleanup
-          key={open.scanned}
+          key={open.scans}
           plan={open.scanning ? [] : open.plan.plan}
           close={() => setOpen(undefined)}
           onStarted={onStarted}
+          emptyTitle={
+            open.scanning
+              ? "Scanning"
+              : toScan.length
+                ? "Scan first"
+                : undefined
+          }
           note={
-            missing.length > 0 && (
+            notes.length > 0 && (
               <Stack gap="xs" align="start">
-                <Text>
-                  {open.scanned
-                    ? "The scan didn't find these, so they can't be deleted: "
-                    : `Not in the last scan of ${names.join(", ")}, so they can't be deleted yet: `}
-                  {missing.map(({ name }) => name).join(", ")}
-                </Text>
-                {!open.scanned && (
+                {notes.map(({ id, text, error }) => (
+                  <div key={id}>
+                    <Text style={{ overflowWrap: "anywhere" }}>{text}</Text>
+                    {error && !open.scanning && (
+                      <Text
+                        c="red"
+                        role="alert"
+                        style={{ overflowWrap: "anywhere" }}
+                      >
+                        {error}
+                      </Text>
+                    )}
+                  </div>
+                ))}
+                {toScan.length > 0 && (
                   <Button
                     size="xs"
                     leftSection={<ICONS.Refresh size="1rem" />}
                     loading={open.scanning}
                     onClick={rescan}
                   >
-                    Scan {names.join(", ")}
+                    Scan {toScan.map(({ name }) => name).join(", ")}
                   </Button>
                 )}
               </Stack>

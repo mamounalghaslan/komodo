@@ -2445,6 +2445,26 @@ export interface DiskScanPoint {
 
 export type ListDiskScanHistoryResponse = DiskScanPoint[];
 
+export interface FailedDiskScan {
+	/** Unix timestamp in milliseconds. */
+	started_at: I64;
+	error: string;
+}
+
+/** How the disk scans of a server stand, without the items they found. */
+export interface DiskScanSummary {
+	server_id: string;
+	/**
+	 * What can be freed now: [DiskTotals::bytes] of the latest good
+	 * scan, without what was deleted since. None when there is none.
+	 */
+	bytes?: I64;
+	/** The latest scan, if that failed. */
+	failed?: FailedDiskScan;
+}
+
+export type ListDiskScanSummariesResponse = DiskScanSummary[];
+
 export type ListFullAlertersResponse = Alerter[];
 
 export type ListFullServersResponse = Server[];
@@ -4530,6 +4550,17 @@ export interface ListDiskScanHistory {
 	server?: string;
 }
 
+/**
+ * List what can be freed on each server, and why its latest disk scan
+ * failed, if it did. A server never scanned is left out.
+ * Response: [ListDiskScanSummariesResponse].
+ * 
+ * Without the items, which can be megabytes: [ListLatestDiskScans]
+ * has them.
+ */
+export interface ListDiskScanSummaries {
+}
+
 /** List full alerters matching optional query. Response: [ListFullAlertersResponse]. */
 export interface ListFullAlerters {
 	/** Structured query to filter alerters. */
@@ -5996,6 +6027,7 @@ export type ReadRequest =
 	| { type: "ListAlerts", params: ListAlerts }
 	| { type: "GetAlert", params: GetAlert }
 	| { type: "ListLatestDiskScans", params: ListLatestDiskScans }
+	| { type: "ListDiskScanSummaries", params: ListDiskScanSummaries }
 	| { type: "ListDiskScanHistory", params: ListDiskScanHistory }
 	| { type: "GetMonitorSettings", params: GetMonitorSettings }
 	| { type: "ListJobs", params: ListJobs }

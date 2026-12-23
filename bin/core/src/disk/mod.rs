@@ -331,6 +331,10 @@ pub async fn clean(
 
 /// What happened to each selected item, and the places of those which
 /// are gone.
+///
+/// The UI reads the result from these lines: `cleanupResult` in
+/// `ui/src/lib/disk.ts` has to be changed with them, and with
+/// [result_text]. A test here and one there pin the same lines.
 fn cleanup_log(
   scan: &DiskScan,
   selected: &[usize],
@@ -389,6 +393,7 @@ fn cleanup_log(
   (log, gone)
 }
 
+/// Read by the UI, see [cleanup_log].
 fn result_text(result: &CleanResult) -> String {
   let text = match &result.outcome {
     CleanOutcome::Deleted => String::from("deleted"),

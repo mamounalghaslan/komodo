@@ -6,10 +6,13 @@ import { CleanupServer } from "./server-table";
 
 /** Scans the `servers`: all, or the chosen one. */
 export default function ScanControl({
-  servers,
+  servers = [],
+  loading,
   diskScan: { scan, isScanning, progress },
 }: {
-  servers: CleanupServer[];
+  servers: CleanupServer[] | undefined;
+  /** What the servers are isn't known yet. */
+  loading: boolean;
   diskScan: ReturnType<typeof useDiskScan>;
 }) {
   const running = servers.filter(
@@ -27,7 +30,9 @@ export default function ScanControl({
           {!count
             ? last
               ? `Last scan ${fmtDateWithMinutes(new Date(last))}`
-              : "Not scanned"
+              : loading
+                ? "Loading"
+                : "Not scanned"
             : progress
               ? `Scanning, ${progress.done} of ${progress.total} server${progress.total === 1 ? "" : "s"} done`
               : // Started elsewhere, or before the page was loaded.

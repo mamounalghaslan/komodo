@@ -63,7 +63,8 @@ export default function Cleanup() {
       description="What Docker keeps on each server that nothing is using."
       oppositeTitle={
         <ScanControl
-          servers={name ? (chosen ? [chosen] : []) : (servers ?? [])}
+          servers={name ? chosen && [chosen] : servers}
+          loading={!servers}
           diskScan={diskScan}
         />
       }
@@ -71,14 +72,15 @@ export default function Cleanup() {
     >
       <Stack gap="xl">
         <ServerTable
-          servers={servers ?? []}
+          servers={servers}
           chosen={name}
           choose={setServer}
           scan={scan}
           diskScan={diskScan}
         />
         <Found
-          scans={scans}
+          // The server is known by its name only when all are loaded.
+          scans={servers && scans}
           server={name}
           serverId={chosen?.server.id}
           clearServer={() => setServer(undefined)}

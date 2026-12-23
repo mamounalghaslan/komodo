@@ -38,6 +38,8 @@ interface Row {
   bytes?: number;
   /** When the size was measured, if that wasn't now. */
   measured_at?: number;
+  /** The size comes from a scan, and the server has none. */
+  not_scanned?: boolean;
   used_by: string[];
   last_used_at?: number;
 }
@@ -228,15 +230,16 @@ function useRows(
 
   return useMemo(() => {
     const listed = kind === "Image" ? images : volumes;
-    if (!listed) return undefined;
+    if (!listed || !scans) return undefined;
     // What the last scans found unused.
     const found = new Map(
-      (scans ?? []).flatMap(({ server_id, started_at, items = [] }) =>
+      scans.flatMap(({ server_id, started_at, items = [] }) =>
         items
           .filter((item) => SCANNED_KINDS[kind].includes(item.kind))
           .map((item) => [`${server_id} ${item.id}`, { ...item, started_at }]),
       ),
     );
+    const scannedServers = new Set(scans.map(({ server_id }) => server_id));
     return listed.map((item): Row => {
       const { server_id, server_name, name, used_by } = item;
       const id = "id" in item ? item.id : name;
@@ -268,13 +271,16 @@ function useRows(
         to: volumeLink(server_id, name),
         bytes: measured?.bytes,
         measured_at: measured?.started_at,
+        not_scanned: !scannedServers.has(server_id),
       };
     });
   }, [kind, images, volumes, scans, projects]);
 }
 
-function SizeCell({ row: { bytes, measured_at } }: { row: Row }) {
-  if (bytes === undefined) return <Text c="dimmed">Unknown</Text>;
+function SizeCell({ row: { bytes, measured_at, not_scanned } }: { row: Row }) {
+  if (bytes === undefined) {
+    return <Text c="dimmed">{not_scanned ? "Not scanned" : "Unknown"}</Text>;
+  }
   return (
     <Group gap="xs" wrap="nowrap">
       <Text>{fmtBytes(bytes)}</Text>

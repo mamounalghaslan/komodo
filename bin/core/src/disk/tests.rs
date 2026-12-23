@@ -17,6 +17,7 @@ use komodo_client::{
   api::{execute, read, write},
   entities::{
     Operation,
+    disk_scan::DiskScanSummary,
     server::{
       PartialServerConfig, Server, ServerActionState, ServerConfig,
       ServerState,
@@ -283,6 +284,13 @@ async fn history(
   .unwrap_or_else(|e| panic!("{:#}", e.error))
 }
 
+async fn summaries() -> Vec<DiskScanSummary> {
+  read::ListDiskScanSummaries {}
+    .resolve(&ReadArgs { user: admin() })
+    .await
+    .unwrap_or_else(|e| panic!("{:#}", e.error))
+}
+
 async fn stored_scans() -> u64 {
   db_client()
     .disk_scans
@@ -349,6 +357,81 @@ async fn a_failed_scan_keeps_the_last_good_one() {
   assert!(!update.success);
   assert_eq!(stored_scans().await, 3);
   assert_eq!(latest().await.len(), 1);
+}
+
+#[tokio::test]
+#[ignore = "needs a throwaway MongoDB at KOMODO_TEST_MONGO_URI"]
+async fn the_summary_has_the_total_and_the_last_failure() {
+  let (server, agent, scan) = scanned_server("disk_summary").await;
+  // Never scanned: left out.
+  self::server("web-2").await;
+  let good = |bytes| DiskScanSummary {
+    server_id: server.id.clone(),
+    bytes: Some(bytes),
+    failed: None,
+  };
+  assert_eq!(summaries().await, [good(FOUND_BYTES)]);
+
+  // Without what a cleanup deleted, like the scan itself.
+  agent.will(Answer::Ok(json!({
+    "results": [
+      { "kind": "Volume", "id": "data", "outcome": "Deleted" },
+    ],
+  })));
+  let request = clean_request(
+    &server,
+    &scan.id,
+    &[(DiskItemKind::Volume, "data")],
+  );
+  assert!(run(request).await.unwrap().success);
+  let left = FOUND_BYTES - 2_500_000_000;
+  assert_eq!(latest().await[0].totals.bytes, left);
+  assert_eq!(summaries().await, [good(left)]);
+
+  // A failure keeps the total of the good one.
+  agent.will(Answer::Err("Docker isn't running"));
+  assert!(!run(scan_request(&server)).await.unwrap().success);
+  let [summary] = summaries().await.try_into().unwrap();
+  assert_eq!(summary.bytes, Some(left));
+  let failed = summary.failed.unwrap();
+  assert_eq!(failed.error, "Docker isn't running");
+  assert!(failed.started_at > scan.started_at);
+
+  // And is forgotten after the next good one.
+  agent.will(Answer::Ok(found()));
+  assert!(run(scan_request(&server)).await.unwrap().success);
+  assert_eq!(summaries().await, [good(FOUND_BYTES)]);
+}
+
+#[tokio::test]
+#[ignore = "needs a throwaway MongoDB at KOMODO_TEST_MONGO_URI"]
+async fn a_server_whose_only_scan_failed_has_a_summary() {
+  init("disk_summary_failed").await;
+  let server = server("web-1").await;
+  let agent = Agent::connect(&server).await;
+  agent.will(Answer::Err("Docker isn't running"));
+  assert!(!run(scan_request(&server)).await.unwrap().success);
+  assert_eq!(latest().await, []);
+  let [summary] = summaries().await.try_into().unwrap();
+  assert_eq!(summary.bytes, None);
+  assert_eq!(summary.failed.unwrap().error, "Docker isn't running");
+}
+
+/// Only of servers the user can read, like the scans.
+#[tokio::test]
+#[ignore = "needs a throwaway MongoDB at KOMODO_TEST_MONGO_URI"]
+async fn a_user_without_permissions_gets_no_summary() {
+  let _server = scanned_server("disk_summary_permission").await;
+  let user = User {
+    id: ObjectId::new().to_hex(),
+    enabled: true,
+    ..Default::default()
+  };
+  let found = read::ListDiskScanSummaries {}
+    .resolve(&ReadArgs { user })
+    .await
+    .unwrap_or_else(|e| panic!("{:#}", e.error));
+  assert_eq!(found, []);
 }
 
 #[tokio::test]
@@ -1045,6 +1128,63 @@ async fn a_scan_document_without_new_fields_loads() {
   assert_eq!(scan.disk, None);
   assert_eq!(scan.notes, Vec::<String>::new());
   assert_eq!(history(None).await[0].bytes, 0);
+}
+
+/// The UI reads the result from these lines: the test "the result of a
+/// cleanup tells about all but the deleted" in
+/// `ui/src/lib/disk.test.mjs` has the same ones.
+#[test]
+fn the_log_has_the_lines_the_ui_reads() {
+  use DiskItemKind::*;
+  let item = |kind, id: &str, bytes, tags: &[&str]| DiskItem {
+    bytes,
+    tags: tags.iter().map(ToString::to_string).collect(),
+    ..serde_json::from_value(
+      json!({ "kind": kind, "id": id, "name": id }),
+    )
+    .unwrap()
+  };
+  let scan = DiskScan {
+    items: vec![
+      item(Container, "a", 0, &[]),
+      item(Image, "b", 1_200_000_000, &["b:1", "b:2"]),
+      item(Volume, "c", 8_400_000, &[]),
+      item(Volume, "d", 8_400_000, &[]),
+      item(Volume, "e", 8_400_000, &[]),
+    ],
+    ..Default::default()
+  };
+  let res = serde_json::from_value(json!({
+    "results": [
+      { "kind": "Container", "id": "a", "outcome": "Deleted" },
+      {
+        "kind": "Image", "id": "b",
+        "outcome": { "InUse": { "by": "x" } },
+      },
+      { "kind": "Volume", "id": "c", "outcome": "AlreadyGone" },
+      {
+        "kind": "Volume", "id": "d",
+        "outcome": { "Failed": { "error": "Docker said (409): deleted" } },
+      },
+    ],
+    "free_before": 500_100_000_000i64,
+    "free_after": 501_200_000_000i64,
+  }))
+  .unwrap();
+  let (log, gone) = cleanup_log(&scan, &[0, 1, 2, 3, 4], &res);
+  assert_eq!(gone, [0, 2]);
+  assert_eq!(
+    log.stdout.lines().collect::<Vec<_>>(),
+    [
+      "Container a (0 B): deleted",
+      "Image b:1, b:2 (1.2 GB): kept, the container x uses it",
+      "Volume c (8.4 MB): was already gone",
+      "Volume d (8.4 MB): failed, Docker said (409): deleted",
+      "Volume e (8.4 MB): unknown, the agent didn't report it. It may be deleted",
+      "Free space before: 500.1 GB, after: 501.2 GB",
+    ]
+  );
+  assert_eq!(log.stderr, "Not deleted, or not known to be: 3 of 5");
 }
 
 #[test]

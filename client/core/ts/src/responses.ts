@@ -78,6 +78,7 @@ export type ReadResponses = {
 
   // ==== DISK ====
   ListLatestDiskScans: Types.ListLatestDiskScansResponse;
+  ListDiskScanSummaries: Types.ListDiskScanSummariesResponse;
   ListDiskScanHistory: Types.ListDiskScanHistoryResponse;
 
   // ==== SETTINGS ====

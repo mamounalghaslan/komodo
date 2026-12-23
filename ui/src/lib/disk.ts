@@ -347,24 +347,61 @@ export function diskUse(
   };
 }
 
+/** Why the scan of this finished Update failed, undefined if it didn't. */
+export function scanError({
+  success,
+  logs,
+}: Pick<Types.Update, "success" | "logs">): string | undefined {
+  if (success) return undefined;
+  const errors = logs
+    .filter((log) => !log.success)
+    .map((log) => errorText(log.stderr));
+  return errors.join(". ") || "The scan failed.";
+}
+
+/** How a scan of a server ended. */
+export interface ScanResult {
+  /** Why it failed, or was refused. */
+  error?: string;
+}
+
+/** What to tell about containers which can't be deleted. */
+export interface MissingNote {
+  text: string;
+  error?: string;
+  /** Whether a scan may help. */
+  canScan: boolean;
+}
+
 /**
- * The servers whose last finished scan failed, with its Update.
- * `updates` are those of disk scans, newest first.
+ * Why these `containers` of a server aren't in its last scan, the only
+ * thing one can delete from. `result` is that of a scan made for them:
+ * only a good one tells that they can't be deleted.
  */
-export function failedScans(
-  updates: Types.UpdateListItem[],
-): Record<string, string> {
-  const last = new Map<string, Types.UpdateListItem>();
-  for (const update of updates) {
-    const status: `${Types.UpdateStatus}` = update.status;
-    if (status !== "Complete" || last.has(update.target.id)) continue;
-    last.set(update.target.id, update);
+export function missingNote(
+  server: string,
+  containers: string[],
+  result: ScanResult | undefined,
+): MissingNote {
+  const names = containers.join(", ");
+  if (!result) {
+    return {
+      text: `Not in the last scan of ${server}, so they can't be deleted yet: ${names}`,
+      canScan: true,
+    };
   }
-  return Object.fromEntries(
-    [...last].flatMap(([server, { id, success }]) =>
-      success ? [] : [[server, id]],
-    ),
-  );
+  const { error } = result;
+  if (error !== undefined) {
+    return {
+      text: `${server} couldn't be scanned, so these can't be deleted yet: ${names}`,
+      error,
+      canScan: true,
+    };
+  }
+  return {
+    text: `The scan of ${server} didn't find these, so they can't be deleted: ${names}`,
+    canScan: false,
+  };
 }
 
 /** What a cleanup did, from the log of its Update. */
@@ -380,8 +417,8 @@ export interface CleanupResult {
 }
 
 /**
- * Core writes one line per item, `Volume data (1.2 GB): deleted`, and
- * the free space last. Any line which isn't known is kept as it is:
+ * Core (`cleanup_log` in `bin/core/src/disk/mod.rs`) writes one line
+ * per item, `Volume data (1.2 GB): deleted`, and the free space last. Any line which isn't known is kept as it is:
  * nothing may look deleted which isn't.
  */
 export function cleanupResult({

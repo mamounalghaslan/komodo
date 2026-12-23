@@ -7,18 +7,19 @@ import {
   cleanupResult,
   diskUse,
   errorText,
-  failedScans,
   fmtBytes,
   fmtDaysAgo,
   groupItems,
   imageText,
   isOutdated,
   isStopped,
+  missingNote,
   needsTyping,
   newRunId,
   planCleanup,
   planContainers,
   runs,
+  scanError,
   selectedRows,
   withBlockers,
 } from "./disk.ts";
@@ -346,6 +347,8 @@ const cleanUpdate = (stdout, more) => ({
   logs: [{ stage: "Clean Disk", stdout, stderr: "", ...more }],
 });
 
+// The lines are those of Core: its test `the_log_has_the_lines_the_ui_reads`
+// has the same ones.
 test("the result of a cleanup tells about all but the deleted", () => {
   const result = cleanupResult(
     cleanUpdate(
@@ -401,26 +404,46 @@ test("an error is shown as one line of plain text", () => {
   assert.equal(errorText("Plain."), "Plain.");
 });
 
-test("a server's last scan counts, failed or not", () => {
-  const update = (id, server, success, status = "Complete") => ({
-    id,
-    operation: "ScanDisk",
-    target: { type: "Server", id: server },
+test("a scan's Update tells why it failed", () => {
+  const log = (stderr, success) => ({
+    stage: "Scan Disk",
+    stdout: "",
+    stderr,
     success,
-    status,
   });
-  // Newest first, as Core lists them.
-  assert.deepEqual(
-    failedScans([
-      // Still runs.
-      update("5", "a", true, "InProgress"),
-      update("4", "a", false),
-      update("3", "b", true),
-      update("2", "b", false),
-      update("1", "a", true),
-    ]),
-    { a: "4" },
+  assert.equal(
+    scanError({ success: true, logs: [log("", true)] }),
+    undefined,
   );
+  assert.equal(
+    scanError({
+      success: false,
+      logs: [log("a warning", true), log("ERROR: No route.\n\nTRACE:\n\t1: x", false), log("Not stored", false)],
+    }),
+    "No route.: x. Not stored",
+  );
+  // Never without a reason.
+  assert.equal(scanError({ success: false, logs: [] }), "The scan failed.");
+});
+
+test("containers a scan didn't find are told apart from a scan which failed", () => {
+  const names = ["db", "web"];
+  // Not scanned since the dialog opened.
+  assert.deepEqual(missingNote("gpu-1", names, undefined), {
+    text: "Not in the last scan of gpu-1, so they can't be deleted yet: db, web",
+    canScan: true,
+  });
+  assert.deepEqual(missingNote("gpu-1", names, {}), {
+    text: "The scan of gpu-1 didn't find these, so they can't be deleted: db, web",
+    canScan: false,
+  });
+  // Refused or failed: nothing is known about them, and it can be tried again.
+  const error = "Update this server's agent to scan its disk.";
+  assert.deepEqual(missingNote("gpu-1", names, { error }), {
+    text: "gpu-1 couldn't be scanned, so these can't be deleted yet: db, web",
+    error,
+    canScan: true,
+  });
 });
 
 test("how full Docker's disk is counts what was deleted since", () => {

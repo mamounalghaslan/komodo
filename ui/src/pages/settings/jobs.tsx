@@ -156,10 +156,8 @@ function JobTime({ job, name }: { job: Types.JobListItem; name: string }) {
   const canManage = useCanManage();
   const [draft, setDraft] = useState<string>();
   const [error, setError] = useState<string>();
-  const { mutate, isPending } = useWrite("UpdateJob", {
+  const { mutateAsync, isPending } = useWrite("UpdateJob", {
     inlineError: true,
-    onSuccess: () => setDraft(undefined),
-    onError: (e) => setError(requestErrorMessage(e)),
   });
 
   if (draft === undefined) {
@@ -183,14 +181,27 @@ function JobTime({ job, name }: { job: Types.JobListItem; name: string }) {
     setDraft(undefined);
     setError(undefined);
   };
+  const save = async () => {
+    setError(undefined);
+    try {
+      await mutateAsync({
+        job: job.job,
+        enabled: job.enabled,
+        time: draft.trim(),
+      });
+      // Only now: until then the list has the old time.
+      setDraft(undefined);
+    } catch (e) {
+      setError(requestErrorMessage(e));
+    }
+  };
   return (
     <Stack
       gap="xs"
       component="form"
       onSubmit={(e) => {
         e.preventDefault();
-        setError(undefined);
-        mutate({ job: job.job, enabled: job.enabled, time: draft.trim() });
+        save();
       }}
     >
       <Group gap="xs" wrap="nowrap">

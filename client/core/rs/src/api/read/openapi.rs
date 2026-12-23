@@ -60,6 +60,7 @@ use crate::api::read;
     read::get_alert,
     // disk
     read::list_latest_disk_scans,
+    read::list_disk_scan_summaries,
     read::list_disk_scan_history,
     // settings
     read::get_monitor_settings,

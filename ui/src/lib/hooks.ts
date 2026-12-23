@@ -468,8 +468,9 @@ function resyncAfterWrite(
   variables: unknown,
 ): Promise<unknown> | undefined {
   // Both answer with the settings as they are now. The jobs show the
-  // time and whether they are on as well, and are waited for: the form
-  // closes once the write resolves.
+  // time and whether they are on as well, and are waited for: a form
+  // which closes after awaiting the write (`onSuccess` runs before)
+  // doesn't show the old ones again.
   if (type === "UpdateDiskLimits" || type === "UpdateJob") {
     qc.setQueryData(["GetMonitorSettings", {}], data);
     return qc.invalidateQueries({ queryKey: ["ListJobs"] });

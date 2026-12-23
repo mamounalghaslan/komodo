@@ -15,7 +15,10 @@ use database::mungos::{
 };
 use futures_util::future::try_join_all;
 use komodo_client::entities::{
-  disk_scan::{DiskItemKind, DiskScan, DiskScanPoint, DiskTotals},
+  disk_scan::{
+    DiskItemKind, DiskScan, DiskScanPoint, DiskScanSummary,
+    DiskTotals, FailedDiskScan,
+  },
   komodo_timestamp,
 };
 use serde::Deserialize;
@@ -76,6 +79,51 @@ pub async fn list_latest(
     }))
     .await?;
   Ok(scans.into_iter().flatten().collect())
+}
+
+/// The summaries of the `servers` (id and name) which were scanned.
+pub async fn list_summaries(
+  servers: impl IntoIterator<Item = (String, String)>,
+) -> anyhow::Result<Vec<DiskScanSummary>> {
+  let summaries =
+    try_join_all(servers.into_iter().map(|(id, name)| async move {
+      // Summed from the items like for the page which lists them:
+      // both show the same number.
+      let good = latest_good(&id).await?;
+      let failed = latest_failure(&id).await?;
+      anyhow::Ok((good.is_some() || failed.is_some()).then(|| {
+        DiskScanSummary {
+          server_id: id,
+          bytes: good.map(|scan| current(scan, name).totals.bytes),
+          failed,
+        }
+      }))
+    }))
+    .await?;
+  Ok(summaries.into_iter().flatten().collect())
+}
+
+/// The latest scan of the server, if that is one which failed. The
+/// index of the scans has all of it.
+async fn latest_failure(
+  server_id: &str,
+) -> anyhow::Result<Option<FailedDiskScan>> {
+  #[derive(Deserialize)]
+  struct Found {
+    started_at: i64,
+    error: Option<String>,
+  }
+  let latest = db_client()
+    .disk_scans
+    .clone_with_type::<Found>()
+    .find_one(doc! { "server_id": server_id })
+    .sort(doc! { "started_at": -1 })
+    .projection(doc! { "_id": 0, "started_at": 1, "error": 1 })
+    .await
+    .context("Failed to query the latest scan")?;
+  Ok(latest.and_then(|Found { started_at, error }| {
+    error.map(|error| FailedDiskScan { started_at, error })
+  }))
 }
 
 /// The scan without what was deleted since, under the server's name
