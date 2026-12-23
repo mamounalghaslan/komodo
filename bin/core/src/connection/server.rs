@@ -822,9 +822,8 @@ impl PublicKeyValidator for OnboardingKeyValidator {
 /// Whether the Periphery which proved to hold `proved` may onboard
 /// with `onboarding_key` (the one with that public key) at `now`:
 /// the key wasn't used, is less than a day old, the Server doesn't
-/// exist yet,
-/// and the Periphery proved the post-quantum key the onboarding key
-/// was created with, if any.
+/// exist yet, and the Periphery proved the post-quantum key the
+/// onboarding key was created with, if any.
 ///
 /// That one is known from the start (it comes with the private key
 /// the admin copies to the Periphery), so there is nothing to pin at

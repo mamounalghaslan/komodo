@@ -63,11 +63,6 @@ pub type _Serror = Serror;
 )]
 pub struct NoData {}
 
-pub trait MergePartial: Sized {
-  type Partial;
-  fn merge_partial(self, partial: Self::Partial) -> Self;
-}
-
 pub fn all_logs_success(logs: &[update::Log]) -> bool {
   for log in logs {
     if !log.success {
@@ -932,18 +927,10 @@ impl ResourceTargetVariant {
   }
 }
 
-/// Marks a value Core stores encrypted on the database (secrets,
-/// and the environments and file contents of resource configs).
-/// Core decrypts them before they reach the api, so a value with
-/// this prefix is only seen as stored. The deserializers which
-/// normalize a field (eg. add the last line break) leave such a
-/// value as it is, since it is opened after reading.
+/// Marks a value Core stores encrypted on the database. Core decrypts
+/// them before they reach the api, so a value with this prefix is
+/// only seen as stored.
 pub const ENCRYPTED_VALUE_PREFIX: &str = "enc:v1:";
-
-/// Whether the value carries [ENCRYPTED_VALUE_PREFIX].
-pub fn is_encrypted_value(value: &str) -> bool {
-  value.starts_with(ENCRYPTED_VALUE_PREFIX)
-}
 
 /// The UI link to a resource on `host`.
 pub fn resource_link(

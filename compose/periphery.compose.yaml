@@ -34,7 +34,7 @@ services:
       - /proc:/proc
       ## Specify the Periphery agent root directory.
       ## Must be the same inside and outside the container,
-      ## or docker will get confused. See https://github.com/moghtech/komodo/discussions/180.
+      ## or docker will get confused.
       ## Default: /etc/komodo. Set PERIPHERY_ROOT_DIRECTORY in periphery.env,
       ## which is passed with --env-file as well so it is interpolated here.
       - ${PERIPHERY_ROOT_DIRECTORY:-/etc/komodo}:${PERIPHERY_ROOT_DIRECTORY:-/etc/komodo}

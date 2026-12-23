@@ -56,9 +56,7 @@ pub struct DeleteServer {
 ///
 /// Note. This method updates only the fields which are set in the [_PartialServerConfig],
 /// effectively merging diffs into the final document.
-/// This is helpful when multiple users are using
-/// the same resources concurrently by ensuring no unintentional
-/// field changes occur from out of date local state.
+/// Fields changed elsewhere meanwhile (another tab) are kept.
 #[typeshare]
 #[derive(Serialize, Deserialize, Debug, Clone, Resolve)]
 #[empty_traits(KomodoWriteRequest)]
@@ -91,8 +89,8 @@ pub struct RenameServer {
 
 /// Updates the Server with an explicit Public Key. A key another
 /// Server has already (as its key, or the next key of its rotation)
-/// is refused (`409`): a Periphery is the identity of one Server. The
-/// other Server is named only to a user who can read it.
+/// is refused (`409`), naming the other Server: a Periphery is the
+/// identity of one Server.
 ///
 /// A key given with a fingerprint (`<public key>.<fingerprint>`)
 /// pins that post-quantum key with it, in place of the one pinned

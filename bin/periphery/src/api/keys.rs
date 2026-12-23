@@ -241,7 +241,7 @@ fn not_rotatable_key_file(path: &Path) -> Option<String> {
 }
 
 /// Where Docker puts the secrets of a container: Docker Compose (the
-/// default `target` of a secret) and Swarm services.
+/// default `target` of a secret).
 const DOCKER_SECRETS: &str = "/run/secrets";
 
 /// Why the key file at `path` (resolved) isn't rotated when it is

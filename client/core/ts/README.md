@@ -1,10 +1,7 @@
-# Komodo
+# komodo_client
 
-_A system to build and deploy software across many servers_. [https://komo.do](https://komo.do)
-
-```sh
-npm install komodo_client
-```
+The client the UI calls Komodo Core with. It isn't published: the UI takes it from this folder.
+Its types (`src/types.ts`) are generated from the Rust ones by `node client/core/ts/generate_types.mjs`.
 
 ```ts
 import { KomodoClient, Types } from "komodo_client";

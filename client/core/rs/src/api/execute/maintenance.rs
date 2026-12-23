@@ -15,7 +15,7 @@ use super::KomodoExecuteRequest;
 /// timestamped database dumps, which can be restored with
 /// `core restore` on the Core server.
 ///
-/// https://komo.do/docs/setup/backup
+/// See `docsite/docs/backup-and-restore.md`.
 #[typeshare]
 #[derive(
   Debug, Clone, PartialEq, Serialize, Deserialize, Resolve,

@@ -4,7 +4,7 @@
 //! any fields given in the file with ones provided on the environment: `KOMODO_` and the
 //! field's path in uppercase (`KOMODO_DATABASE_ADDRESS` for `database.address`), each also
 //! as `<NAME>_FILE` holding the value in a file. The
-//! [example file](https://github.com/moghtech/komodo/blob/main/config/core.config.toml)
+//! example file (`config/core.config.toml`)
 //! names the variable of each field. A blank variable counts as unset.
 //!
 //! The recommended method for running Komodo Core is via the docker image. This image has a default
@@ -37,12 +37,12 @@ use super::empty_or_redacted;
 /// and then applying any config field overrides specified in the environment.
 ///
 /// *Note.* The Komodo Core docker image includes the default core configuration found at
-/// [https://github.com/moghtech/komodo/blob/main/config/core.config.toml](https://github.com/moghtech/komodo/blob/main/config/core.config.toml).
+/// `config/core.config.toml`.
 /// To configure the core api, you can either mount your own custom configuration file to
 /// `/config/config.toml` inside the container,
 /// or simply override whichever fields you need using the environment.
 ///
-/// Refer to the [example file](https://github.com/moghtech/komodo/blob/main/config/core.config.toml) for a full example.
+/// Refer to the example file (`config/core.config.toml`) for a full example.
 ///
 /// ⚠️ `Serialize` is for Core's environment table alone, derived
 /// from `CoreConfig::default()` (mogh_config's `fields_of`). Never

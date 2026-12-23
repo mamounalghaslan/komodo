@@ -2,7 +2,7 @@
 # 🦎 KOMODO PERIPHERY CONFIG 🦎 #
 ################################
 
-## This is the offical "Default" config file for Komodo Periphery.
+## This is the official "Default" config file for Komodo Periphery.
 ## It serves as documentation for the meaning of the fields.
 ## It is located at `config/periphery.config.toml` in the repo.
 
@@ -36,9 +36,8 @@
 ## whose whole name matches one of the config keywords (default: `*config.*`), in name order,
 ## later ones overriding earlier ones. A config file which can't be read,
 ## or doesn't parse, stops Periphery from starting.
-## A path can also be a `cicada://` source, to load the file from Cicada:
-## https://docs.mogh.tech/cicada/docs/intro#loading-komodo-configuration-from-cicada
-## Docs: https://komo.do/docs/setup/connect-servers#passing-config-files
+## A path can also be a `cicada://` source, to load the file from Cicada.
+## Docs: docsite/docs/configuration.md
 
 ## You can also use JSON or YAML if preferred. You can convert here:
 ##   - YAML: https://it-tools.tech/toml-to-yaml
@@ -62,13 +61,13 @@ root_directory = "/etc/komodo"
 ## numbers are the Periphery container's own traffic.
 ## To effectively disable polling, set this to something like 1-hr.
 ## Env: PERIPHERY_STATS_POLLING_RATE
-## Options: https://docs.rs/komodo_client/latest/komodo_client/entities/enum.Timelength.html
+## Options: 1, 2, 3, 5, 10, 15 or 30-sec; 1, 2, 3, 5, 10, 15 or 30-min; 1, 2, 3, 6, 8 or 12-hr; 1, 2, 3 or 30-day; 1 or 2-wk
 ## Default: 5-sec
 stats_polling_rate = "5-sec"
 
-## How often Periphery polls the host for container stats,
+## How often Periphery polls the host for container stats.
 ## Env: PERIPHERY_CONTAINER_STATS_POLLING_RATE
-## Options: https://docs.rs/komodo_client/latest/komodo_client/entities/enum.Timelength.html
+## Options: 1, 2, 3, 5, 10, 15 or 30-sec; 1, 2, 3, 5, 10, 15 or 30-min; 1, 2, 3, 6, 8 or 12-hr; 1, 2, 3 or 30-day; 1 or 2-wk
 ## Default: 30-sec
 container_stats_polling_rate = "30-sec"
 
@@ -114,7 +113,7 @@ exclude_disk_mounts = []
 ## holding a shorter raw value (before v2.4 it was trimmed and zero padded) stops
 ## Periphery. An inline key is never rotated.
 ## At startup, Periphery adds a post-quantum key to a key file which has none (the public key stays).
-## Docs: https://komo.do/docs/setup/connect-servers#post-quantum-authentication
+## Docs: docsite/docs/connect-servers.md#when-the-agent-refuses-core
 ## Env: PERIPHERY_PRIVATE_KEY or PERIPHERY_PRIVATE_KEY_FILE
 ## Default: "file:${root_directory}/keys/periphery.key"
 ## The Periphery image sets PERIPHERY_PRIVATE_KEY="file:/config/keys/periphery.key" (matching
@@ -141,7 +140,7 @@ exclude_disk_mounts = []
 ## here can't be rotated (the rotation is aborted): use a `file:` pin for it, or disable this
 ## Server in Komodo for the rotation, then add Core's new key here and enable it again.
 ## A key followed by `.<fingerprint>` (as Core shows it from v2.4) also requires Core's post-quantum key.
-## Docs: https://komo.do/docs/setup/connect-servers#post-quantum-authentication
+## Docs: docsite/docs/connect-servers.md#when-the-agent-refuses-core
 # core_public_keys = "MCowBQYDK2VuAyEATZgrjGHeF0KJUe0+n77+qAWOg3YzEzXOmQWaRgO3OGQ=, file:/path/to/key2.pub"
 
 #################
@@ -152,7 +151,7 @@ exclude_disk_mounts = []
 ## If provided, Periphery will operate in outbound mode.
 ## Env: PERIPHERY_CORE_ADDRESS (or PERIPHERY_CORE_ADDRESSES)
 ## Default: None
-# core_address = "demo.komo.do"
+# core_address = "komodo.example.com"
 
 ## Connect to Core over `wss://` without verifying its TLS certificate,
 ## eg. a self signed one. Core is still checked against `core_public_keys`.

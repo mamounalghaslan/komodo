@@ -36,7 +36,7 @@
 //!
 //! ## Modules
 //!
-//! - [auth]: Requests relating to logging in / obtaining authentication tokens.
+//! - `auth` (of `mogh_auth_client`): Logging in, and how the admin logs in.
 //! - [read]: Read only requests which retrieve data from Komodo.
 //! - [execute]: Run actions on Komodo resources, eg [execute::ScanDisk].
 //! - [mod@write]: Requests which alter data, like create / update / delete resources.

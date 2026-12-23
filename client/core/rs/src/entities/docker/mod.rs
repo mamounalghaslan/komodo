@@ -13,7 +13,6 @@ use super::{I64, U64};
 pub mod container;
 pub mod image;
 pub mod network;
-pub mod stats;
 pub mod volume;
 
 /// Standard docker lists available from a Server.

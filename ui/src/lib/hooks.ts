@@ -716,14 +716,13 @@ function batchedListItemFetch(
 ): Promise<Types.ResourceListItem<unknown>[]> {
   // `query.names` takes ids and names alike: a resource matches when
   // its id or its name is listed.
-  const bucket = type;
-  let batch = listItemBatches.get(bucket);
+  let batch = listItemBatches.get(type);
   if (!batch) {
     const names = new Set<string>();
     const promise = new Promise<Types.ResourceListItem<unknown>[]>(
       (resolve, reject) => {
         setTimeout(() => {
-          listItemBatches.delete(bucket);
+          listItemBatches.delete(type);
           sendWithToken((client) =>
             client.read(`List${type}s`, {
               query: { names: [...names] },
@@ -742,7 +741,7 @@ function batchedListItemFetch(
       return map;
     });
     batch = { names, promise };
-    listItemBatches.set(bucket, batch);
+    listItemBatches.set(type, batch);
   }
   batch.names.add(name);
   return batch.promise.then((map) => {

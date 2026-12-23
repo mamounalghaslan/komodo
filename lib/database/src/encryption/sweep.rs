@@ -406,9 +406,8 @@ impl SweepReport {
 /// `keys` (see [plan_value]). Each changed document is
 /// written with a compare-and-swap on the values read (pinned small,
 /// see `SealedField::cas_filter`), so a concurrent write wins and is
-/// counted as a conflict. Values
-/// which fail to open, or are malformed, are reported and left
-/// as they are.
+/// counted as a conflict. Values which fail to open, or are
+/// malformed, are reported and left as they are.
 ///
 /// Errors on a value sealed under a key which is not configured:
 /// check [census] against the keys first.

@@ -33,7 +33,7 @@ export function useTabsView<V extends string>(
 }
 
 /**
- * The tabs of an entity page (a container, a swarm task, a Stack, ...):
+ * The tabs of an entity page (eg. a container):
  * the view's section with the selector as its title. The one skeleton
  * of the pages' tab containers.
  */

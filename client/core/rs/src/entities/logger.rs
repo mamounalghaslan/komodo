@@ -28,8 +28,6 @@ pub const LOG_APP: LogApp<'static> = LogApp {
     "database",
     // The Core - Periphery connection's login failures.
     "transport",
-    // The client's retried polls of an execution.
-    "komodo_client",
     // The application loader the binaries embed (mogh_config's
     // `cicada` feature): its refreshes, refusals and the reason of an
     // exit on change, and its device's link, key rotation and
@@ -76,7 +74,6 @@ mod tests {
       "periphery",
       "database",
       "transport",
-      "komodo_client",
       "cicada_loader",
       "cicada_client",
       "mogh_pki",

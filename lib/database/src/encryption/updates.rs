@@ -522,9 +522,8 @@ pub trait UpdateStore: Sync {
 
   /// Sets `set` on the Update if it meets `filter` (what the
   /// statement pins, see [TextsWrite]). An error is one which isn't
-  /// about this
-  /// document (the connection, the server's state): it ends the
-  /// pass.
+  /// about this document (the connection, the server's state): it
+  /// ends the pass.
   fn write(
     &self,
     id: ObjectId,

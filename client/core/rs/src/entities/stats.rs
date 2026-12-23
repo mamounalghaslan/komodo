@@ -84,9 +84,6 @@ pub struct SystemStatsRecord {
   /// Total network egress in bytes
   #[serde(default)]
   pub network_egress_bytes: f64,
-  // /// Network usage by interface name (ingress, egress in bytes)
-  // #[serde(default)]
-  // pub network_usage_interface: Vec<SingleNetworkInterfaceUsage>, // interface -> (ingress, egress)
   /// GPU usage percentage, averaged over the GPUs. 0 without a GPU.
   #[serde(default)]
   pub gpu_perc: f32,
@@ -145,9 +142,6 @@ pub struct SystemStats {
   /// Network egress usage in MB
   #[serde(default)]
   pub network_egress_bytes: f64,
-  // /// Network usage by interface name (ingress, egress in bytes)
-  // #[serde(default)]
-  // pub network_usage_interface: Vec<SingleNetworkInterfaceUsage>, // interface -> (ingress, egress)
   /// Breakdown of individual GPUs, ie their usage, memory,
   /// temperature and power draw. Empty without a (supported) GPU.
   /// Currently NVIDIA only.
@@ -263,18 +257,6 @@ pub struct SingleDiskUsage {
   pub used_gb: f64,
   /// Total size of the disk in GB
   pub total_gb: f64,
-}
-
-/// Info for network interface usage.
-#[typeshare]
-#[derive(Serialize, Deserialize, Debug, Clone)]
-pub struct SingleNetworkInterfaceUsage {
-  /// The network interface name
-  pub name: String,
-  /// The ingress in bytes
-  pub ingress_bytes: f64,
-  /// The egress in bytes
-  pub egress_bytes: f64,
 }
 
 pub fn sum_disk_usage(disks: &[SingleDiskUsage]) -> TotalDiskUsage {

@@ -109,13 +109,9 @@ export interface AlerterConfig {
 	/**
 	 * Only send alerts on specific resources.
 	 * If empty, will send alerts for all resources.
-	 * Listing a resource needs Read on it.
 	 */
 	resources?: ResourceTarget[];
-	/**
-	 * DON'T send alerts on these resources.
-	 * Listing a resource needs Read on it.
-	 */
+	/** DON'T send alerts on these resources. */
 	except_resources?: ResourceTarget[];
 	/** Scheduled maintenance windows during which alerts will be suppressed. */
 	maintenance_windows?: MaintenanceWindow[];
@@ -2323,7 +2319,7 @@ export type _PartialServerConfig = Partial<ServerConfig>;
  * timestamped database dumps, which can be restored with
  * `core restore` on the Core server.
  * 
- * https://komo.do/docs/setup/backup
+ * See `docsite/docs/backup-and-restore.md`.
  */
 export interface BackupCoreDatabase {
 }
@@ -2357,214 +2353,6 @@ export interface CleanDisk {
 export interface CloseAlert {
 	/** The id of the Alert to close. */
 	id: string;
-}
-
-/** Blkio stats entry.  This type is Linux-specific and omitted for Windows containers. */
-export interface ContainerBlkioStatEntry {
-	major?: U64;
-	minor?: U64;
-	op?: string;
-	value?: U64;
-}
-
-/**
- * BlkioStats stores all IO service stats for data read and write.
- * This type is Linux-specific and holds many fields that are specific to cgroups v1.
- * On a cgroup v2 host, all fields other than `io_service_bytes_recursive` are omitted or `null`.
- * This type is only populated on Linux and omitted for Windows containers.
- */
-export interface ContainerBlkioStats {
-	io_service_bytes_recursive?: ContainerBlkioStatEntry[];
-	/**
-	 * This field is only available when using Linux containers with cgroups v1.
-	 * It is omitted or `null` when using cgroups v2.
-	 */
-	io_serviced_recursive?: ContainerBlkioStatEntry[];
-	/**
-	 * This field is only available when using Linux containers with cgroups v1.
-	 * It is omitted or `null` when using cgroups v2.
-	 */
-	io_queue_recursive?: ContainerBlkioStatEntry[];
-	/**
-	 * This field is only available when using Linux containers with cgroups v1.
-	 * It is omitted or `null` when using cgroups v2.
-	 */
-	io_service_time_recursive?: ContainerBlkioStatEntry[];
-	/**
-	 * This field is only available when using Linux containers with cgroups v1.
-	 * It is omitted or `null` when using cgroups v2.
-	 */
-	io_wait_time_recursive?: ContainerBlkioStatEntry[];
-	/**
-	 * This field is only available when using Linux containers with cgroups v1.
-	 * It is omitted or `null` when using cgroups v2.
-	 */
-	io_merged_recursive?: ContainerBlkioStatEntry[];
-	/**
-	 * This field is only available when using Linux containers with cgroups v1.
-	 * It is omitted or `null` when using cgroups v2.
-	 */
-	io_time_recursive?: ContainerBlkioStatEntry[];
-	/**
-	 * This field is only available when using Linux containers with cgroups v1.
-	 * It is omitted or `null` when using cgroups v2.
-	 */
-	sectors_recursive?: ContainerBlkioStatEntry[];
-}
-
-/** All CPU stats aggregated since container inception. */
-export interface ContainerCpuUsage {
-	/** Total CPU time consumed in nanoseconds (Linux) or 100's of nanoseconds (Windows). */
-	total_usage?: U64;
-	/**
-	 * Total CPU time (in nanoseconds) consumed per core (Linux).
-	 * This field is Linux-specific when using cgroups v1.
-	 * It is omitted when using cgroups v2 and Windows containers.
-	 */
-	percpu_usage?: U64[];
-	/**
-	 * Time (in nanoseconds) spent by tasks of the cgroup in kernel mode (Linux),
-	 * or time spent (in 100's of nanoseconds) by all container processes in kernel mode (Windows).
-	 * Not populated for Windows containers using Hyper-V isolation.
-	 */
-	usage_in_kernelmode?: U64;
-	/**
-	 * Time (in nanoseconds) spent by tasks of the cgroup in user mode (Linux),
-	 * or time spent (in 100's of nanoseconds) by all container processes in kernel mode (Windows).
-	 * Not populated for Windows containers using Hyper-V isolation.
-	 */
-	usage_in_usermode?: U64;
-}
-
-/**
- * CPU throttling stats of the container.
- * This type is Linux-specific and omitted for Windows containers.
- */
-export interface ContainerThrottlingData {
-	/** Number of periods with throttling active. */
-	periods?: U64;
-	/** Number of periods when the container hit its throttling limit. */
-	throttled_periods?: U64;
-	/** Aggregated time (in nanoseconds) the container was throttled for. */
-	throttled_time?: U64;
-}
-
-/** CPU related info of the container */
-export interface ContainerCpuStats {
-	/** All CPU stats aggregated since container inception. */
-	cpu_usage?: ContainerCpuUsage;
-	/**
-	 * System Usage.
-	 * This field is Linux-specific and omitted for Windows containers.
-	 */
-	system_cpu_usage?: U64;
-	/**
-	 * Number of online CPUs.
-	 * This field is Linux-specific and omitted for Windows containers.
-	 */
-	online_cpus?: number;
-	/**
-	 * CPU throttling stats of the container.
-	 * This type is Linux-specific and omitted for Windows containers.
-	 */
-	throttling_data?: ContainerThrottlingData;
-}
-
-/**
- * Aggregates all memory stats since container inception on Linux.
- * Windows returns stats for commit and private working set only.
- */
-export interface ContainerMemoryStats {
-	/**
-	 * Current `res_counter` usage for memory.
-	 * This field is Linux-specific and omitted for Windows containers.
-	 */
-	usage?: U64;
-	/**
-	 * Maximum usage ever recorded.
-	 * This field is Linux-specific and only supported on cgroups v1.
-	 * It is omitted when using cgroups v2 and for Windows containers.
-	 */
-	max_usage?: U64;
-	/**
-	 * All the stats exported via memory.stat. when using cgroups v2.
-	 * This field is Linux-specific and omitted for Windows containers.
-	 */
-	stats?: Record<string, U64>;
-	/** Number of times memory usage hits limits.  This field is Linux-specific and only supported on cgroups v1. It is omitted when using cgroups v2 and for Windows containers. */
-	failcnt?: U64;
-	/** This field is Linux-specific and omitted for Windows containers. */
-	limit?: U64;
-	/**
-	 * Committed bytes.
-	 * This field is Windows-specific and omitted for Linux containers.
-	 */
-	commitbytes?: U64;
-	/**
-	 * Peak committed bytes.
-	 * This field is Windows-specific and omitted for Linux containers.
-	 */
-	commitpeakbytes?: U64;
-	/**
-	 * Private working set.
-	 * This field is Windows-specific and omitted for Linux containers.
-	 */
-	privateworkingset?: U64;
-}
-
-/** Aggregates the network stats of one container */
-export interface ContainerNetworkStats {
-	/** Bytes received. Windows and Linux. */
-	rx_bytes?: U64;
-	/** Packets received. Windows and Linux. */
-	rx_packets?: U64;
-	/**
-	 * Received errors. Not used on Windows.
-	 * This field is Linux-specific and always zero for Windows containers.
-	 */
-	rx_errors?: U64;
-	/** Incoming packets dropped. Windows and Linux. */
-	rx_dropped?: U64;
-	/** Bytes sent. Windows and Linux. */
-	tx_bytes?: U64;
-	/** Packets sent. Windows and Linux. */
-	tx_packets?: U64;
-	/**
-	 * Sent errors. Not used on Windows.
-	 * This field is Linux-specific and always zero for Windows containers.
-	 */
-	tx_errors?: U64;
-	/** Outgoing packets dropped. Windows and Linux. */
-	tx_dropped?: U64;
-	/**
-	 * Endpoint ID. Not used on Linux.
-	 * This field is Windows-specific and omitted for Linux containers.
-	 */
-	endpoint_id?: string;
-	/**
-	 * Instance ID. Not used on Linux.
-	 * This field is Windows-specific and omitted for Linux containers.
-	 */
-	instance_id?: string;
-}
-
-/** PidsStats contains Linux-specific stats of a container's process-IDs (PIDs).  This type is Linux-specific and omitted for Windows containers. */
-export interface ContainerPidsStats {
-	/** Current is the number of PIDs in the cgroup. */
-	current?: U64;
-	/** Limit is the hard limit on the number of pids in the cgroup. A \"Limit\" of 0 means that there is no limit. */
-	limit?: U64;
-}
-
-/**
- * StorageStats is the disk I/O stats for read/write on Windows.
- * This type is Windows-specific and omitted for Linux containers.
- */
-export interface ContainerStorageStats {
-	read_count_normalized?: U64;
-	read_size_bytes?: U64;
-	write_count_normalized?: U64;
-	write_size_bytes?: U64;
 }
 
 /** Create an alerter. Response: [Alerter]. */
@@ -2710,50 +2498,6 @@ export interface DockerLists {
  * Response: [NoData].
  */
 export interface EndUserSessions {
-}
-
-/** Statistics sample for a container. */
-export interface FullContainerStats {
-	/** Name of the container */
-	name: string;
-	/** ID of the container */
-	id?: string;
-	/**
-	 * Date and time at which this sample was collected.
-	 * The value is formatted as [RFC 3339](https://www.ietf.org/rfc/rfc3339.txt) with nano-seconds.
-	 */
-	read?: string;
-	/**
-	 * Date and time at which this first sample was collected.
-	 * This field is not propagated if the \"one-shot\" option is set.
-	 * If the \"one-shot\" option is set, this field may be omitted, empty,
-	 * or set to a default date (`0001-01-01T00:00:00Z`).
-	 * The value is formatted as [RFC 3339](https://www.ietf.org/rfc/rfc3339.txt) with nano-seconds.
-	 */
-	preread?: string;
-	/**
-	 * PidsStats contains Linux-specific stats of a container's process-IDs (PIDs).
-	 * This type is Linux-specific and omitted for Windows containers.
-	 */
-	pids_stats?: ContainerPidsStats;
-	/**
-	 * BlkioStats stores all IO service stats for data read and write.
-	 * This type is Linux-specific and holds many fields that are specific to cgroups v1.
-	 * On a cgroup v2 host, all fields other than `io_service_bytes_recursive` are omitted or `null`.
-	 * This type is only populated on Linux and omitted for Windows containers.
-	 */
-	blkio_stats?: ContainerBlkioStats;
-	/**
-	 * The number of processors on the system.
-	 * This field is Windows-specific and always zero for Linux containers.
-	 */
-	num_procs?: number;
-	storage_stats?: ContainerStorageStats;
-	cpu_stats?: ContainerCpuStats;
-	precpu_stats?: ContainerCpuStats;
-	memory_stats?: ContainerMemoryStats;
-	/** Network statistics for the container per interface.  This field is omitted if the container has no networking enabled. */
-	networks?: Record<string, ContainerNetworkStats>;
 }
 
 /** Get an alert: Response: [Alert]. */
@@ -3525,7 +3269,7 @@ export interface ListServers {
  * List the processes running on the target server.
  * Response: [ListSystemProcessesResponse].
  * 
- * Note. This does not hit the server directly. The procedures come from an
+ * Note. This does not hit the server directly. The processes come from an
  * in memory cache on the core, which hits the server periodically
  * to keep it up to date.
  */
@@ -3542,9 +3286,10 @@ export interface ListUpdates {
 	/**
 	 * An optional mongo query to filter the updates.
 	 * The texts of an update (its tomls, and each log's command and
-	 * output) are stored encrypted, so no query matches on them: filter on eg. `operation`, `target`, `status`,
-	 * `logs.stage` or `logs.success`, then read the texts of the
-	 * updates found with [GetUpdate].
+	 * output) are stored encrypted, so no query matches on them: filter
+	 * on eg. `operation`, `target`, `status`, `logs.stage` or
+	 * `logs.success`, then read the texts of the updates found with
+	 * [GetUpdate].
 	 */
 	query?: MongoDocument;
 	/**
@@ -3620,11 +3365,6 @@ export interface ListUpdatesResponse {
 export interface ListVolumes {
 	/** Id or name */
 	server: string;
-}
-
-export interface NameAndId {
-	name: string;
-	id: string;
 }
 
 /** Configuration for a Ntfy alerter. */
@@ -3774,16 +3514,6 @@ export interface SearchContainerLog {
 export interface SetLastSeenUpdate {
 }
 
-/** Info for network interface usage. */
-export interface SingleNetworkInterfaceUsage {
-	/** The network interface name */
-	name: string;
-	/** The ingress in bytes */
-	ingress_bytes: number;
-	/** The egress in bytes */
-	egress_bytes: number;
-}
-
 /** Configuration for a Slack alerter. */
 export interface SlackAlerterEndpoint {
 	/** The Slack app webhook url */
@@ -3820,9 +3550,8 @@ export interface TotalGpuUsage {
  * Update the alerter at the given id, and return the updated alerter. Response: [Alerter].
  * 
  * Note. This method updates only the fields which are set in the [PartialAlerterConfig][crate::entities::alerter::PartialAlerterConfig],
- * effectively merging diffs into the final document. This is helpful when multiple users are using
- * the same resources concurrently by ensuring no unintentional
- * field changes occur from out of date local state.
+ * effectively merging diffs into the final document. Fields changed elsewhere meanwhile
+ * (another tab) are kept.
  */
 export interface UpdateAlerter {
 	/** The id of the alerter to update. */
@@ -3881,9 +3610,7 @@ export interface UpdateResourceMeta {
  * 
  * Note. This method updates only the fields which are set in the [_PartialServerConfig],
  * effectively merging diffs into the final document.
- * This is helpful when multiple users are using
- * the same resources concurrently by ensuring no unintentional
- * field changes occur from out of date local state.
+ * Fields changed elsewhere meanwhile (another tab) are kept.
  */
 export interface UpdateServer {
 	/** The id or name of the server to update. */
@@ -3895,8 +3622,8 @@ export interface UpdateServer {
 /**
  * Updates the Server with an explicit Public Key. A key another
  * Server has already (as its key, or the next key of its rotation)
- * is refused (`409`): a Periphery is the identity of one Server. The
- * other Server is named only to a user who can read it.
+ * is refused (`409`), naming the other Server: a Periphery is the
+ * identity of one Server.
  * 
  * A key given with a fingerprint (`<public key>.<fingerprint>`)
  * pins that post-quantum key with it, in place of the one pinned

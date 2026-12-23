@@ -13,7 +13,7 @@
             "options": {
                 "cwd": "${workspaceFolder}",
                 "env": {
-                    "KOMODO_CONFIG_PATH": "test.core.config.toml"
+                    "KOMODO_CONFIG_PATH": ".dev/core.config.toml"
                 }
             },
             "problemMatcher": [
@@ -30,10 +30,7 @@
                 "--release"
             ],
             "options": {
-                "cwd": "${workspaceFolder}",
-                "env": {
-                    "KOMODO_CONFIG_PATH": "test.core.config.toml"
-                }
+                "cwd": "${workspaceFolder}"
             },
             "problemMatcher": [
                 "$rustc"
@@ -46,13 +43,13 @@
                 "run",
                 "-p",
                 "komodo_periphery",
-                "--release"
+                "--release",
+                "--",
+                "-c",
+                ".dev/periphery.config.toml"
             ],
             "options": {
-                "cwd": "${workspaceFolder}",
-                "env": {
-                    "KOMODO_CONFIG_PATH": "test.periphery.config.toml"
-                }
+                "cwd": "${workspaceFolder}"
             },
             "problemMatcher": [
                 "$rustc"
@@ -68,10 +65,7 @@
                 "--release"
             ],
             "options": {
-                "cwd": "${workspaceFolder}",
-                "env": {
-                    "KOMODO_CONFIG_PATH": "test.periphery.config.toml"
-                }
+                "cwd": "${workspaceFolder}"
             },
             "problemMatcher": [
                 "$rustc"
@@ -150,7 +144,8 @@
         {
             "label": "Init",
             "dependsOn": [
-                "Build Backend",
+                "Build Core",
+                "Build Periphery",
                 "Init UI"
             ],
             "dependsOrder": "sequence",

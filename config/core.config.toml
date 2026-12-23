@@ -2,7 +2,7 @@
 # 🦎 KOMODO CORE CONFIG 🦎 #
 ###########################
 
-## This is the offical "Default" config file for Komodo Core.
+## This is the official "Default" config file for Komodo Core.
 ## It serves as documentation for the meaning of the fields.
 ## It is located at `config/core.config.toml` in the repo.
 
@@ -39,9 +39,8 @@
 ## one of KOMODO_CONFIG_KEYWORDS (default: `*config.*`), in name order,
 ## later ones overriding earlier ones. A config file which can't be read,
 ## or doesn't parse, stops Core from starting.
-## A path can also be a `cicada://` source, to load the file from Cicada:
-## https://docs.mogh.tech/cicada/docs/intro#loading-komodo-configuration-from-cicada
-## Docs: https://komo.do/docs/setup/advanced#config-files
+## A path can also be a `cicada://` source, to load the file from Cicada.
+## Docs: docsite/docs/configuration.md
 
 ## Can also use JSON or YAML if preferred. You can convert here:
 ##   - YAML: https://it-tools.tech/toml-to-yaml
@@ -107,7 +106,7 @@ trusted_proxies = []
 ## exactly 32 raw bytes (one trailing line break allowed). A KOMODO_PRIVATE_KEY_FILE
 ## holding a shorter raw value (before v2.4 it was trimmed and zero padded) stops Core.
 ## At startup, Core adds a post-quantum key to a key file which has none (the public key stays).
-## Docs: https://komo.do/docs/setup/connect-servers#post-quantum-authentication
+## Docs: docsite/docs/connect-servers.md
 ## Env: KOMODO_PRIVATE_KEY or KOMODO_PRIVATE_KEY_FILE
 ## Default: file:/config/keys/core.key
 private_key = "file:/config/keys/core.key"
@@ -124,7 +123,7 @@ private_key = "file:/config/keys/core.key"
 ##
 ## WARNING. The encrypted values can't be recovered without this key.
 ## Back it up separately from the database backups.
-## Docs: https://komo.do/docs/configuration/encryption
+## Docs: docsite/docs/backup-and-restore.md#change-the-encryption-key
 ##
 ## Env: KOMODO_ENCRYPTION_KEY or KOMODO_ENCRYPTION_KEY_FILE
 ## Default: file:/config/keys/encryption.key
@@ -152,7 +151,7 @@ encryption_key = "file:/config/keys/encryption.key"
 ## Note: If used, the public key can still be overridden on individual Servers
 ##
 ## A key followed by `.<fingerprint>` (as Periphery logs it from v2.4) also requires its post-quantum key.
-## Docs: https://komo.do/docs/setup/connect-servers#post-quantum-authentication
+## Docs: docsite/docs/connect-servers.md
 ## Env: KOMODO_PERIPHERY_PUBLIC_KEYS (comma separated; the older KOMODO_PERIPHERY_PUBLIC_KEY works too)
 ## Default: None
 # periphery_public_keys = ["file:/config/keys/periphery.pub"]
@@ -207,8 +206,8 @@ ui_index_force_no_cache = false
 ## Optional, no default.
 internet_interface = ""
 
-## The time zone (TZ identifier) of the daily jobs, and of schedules and
-## maintenance windows which don't set their own, eg. "America/New_York".
+## The time zone (TZ identifier) of the daily jobs, and of maintenance
+## windows which don't set their own, eg. "America/New_York".
 ## https://en.wikipedia.org/wiki/List_of_tz_database_time_zones
 ## Env: KOMODO_TIMEZONE, else TZ. Either one overrides this field
 ## (the bundled core.env sets TZ).
@@ -277,7 +276,7 @@ jwt_secret = ""
 ## Specify how long a login lasts.
 ## All jwts are invalidated on application restart unless `jwt_secret` is set.
 ## Env: KOMODO_JWT_TTL
-## Options: https://docs.rs/komodo_client/latest/komodo_client/entities/enum.Timelength.html
+## Options: 1, 2, 3, 5, 10, 15 or 30-sec; 1, 2, 3, 5, 10, 15 or 30-min; 1, 2, 3, 6, 8 or 12-hr; 1, 2, 3 or 30-day; 1 or 2-wk
 ## Default: 1-day.
 jwt_ttl = "1-day"
 
@@ -413,7 +412,7 @@ content_security_policy = ""
 ## Controls the rate at which servers are polled for health, system stats, and container status.
 ## This affects network usage, and the size of the stats stored in mongo.
 ## Env: KOMODO_MONITORING_INTERVAL
-## Options: https://docs.rs/komodo_client/latest/komodo_client/entities/enum.Timelength.html
+## Options: 1, 2, 3, 5, 10, 15 or 30-sec; 1, 2, 3, 5, 10, 15 or 30-min; 1, 2, 3, 6, 8 or 12-hr; 1, 2, 3 or 30-day; 1 or 2-wk
 ## Default: 15-sec
 monitoring_interval = "15-sec"
 
@@ -559,7 +558,7 @@ unsafe_unsanitized_startup_config = false
 ###########
 
 ## The number of days to keep historical system stats around, or 0 to disable pruning. 
-## Stats older that are than this number of days are deleted on a daily cycle.
+## Stats older than this number of days are deleted on a daily cycle.
 ## Env: KOMODO_KEEP_STATS_FOR_DAYS
 ## Default: 14
 keep_stats_for_days = 14

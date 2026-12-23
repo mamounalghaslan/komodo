@@ -205,7 +205,7 @@ pub enum CoreKeyRotation<'a> {
 }
 
 /// Where Docker puts the secrets of a container: Docker Compose (the
-/// default `target` of a secret) and Swarm services.
+/// default `target` of a secret).
 const DOCKER_SECRETS: &str = "/run/secrets";
 
 /// Whether the key file at `path`, resolved, is under

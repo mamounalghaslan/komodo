@@ -38,9 +38,10 @@ pub type GetUpdateResponse = Update;
 pub struct ListUpdates {
   /// An optional mongo query to filter the updates.
   /// The texts of an update (its tomls, and each log's command and
-  /// output) are stored encrypted, so no query matches on them: filter on eg. `operation`, `target`, `status`,
-  /// `logs.stage` or `logs.success`, then read the texts of the
-  /// updates found with [GetUpdate].
+  /// output) are stored encrypted, so no query matches on them: filter
+  /// on eg. `operation`, `target`, `status`, `logs.stage` or
+  /// `logs.success`, then read the texts of the updates found with
+  /// [GetUpdate].
   pub query: Option<MongoDocument>,
   /// Page of updates. Default is 0, which is the most recent data.
   /// Use with the `next_page` field of the response.

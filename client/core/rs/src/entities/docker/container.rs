@@ -91,15 +91,6 @@ impl ContainerListItem {
   }
 }
 
-#[typeshare]
-#[derive(
-  Debug, Clone, Default, PartialEq, Serialize, Deserialize,
-)]
-pub struct NameAndId {
-  pub name: String,
-  pub id: String,
-}
-
 /// An open port on a container
 #[typeshare]
 #[derive(

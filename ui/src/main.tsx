@@ -23,7 +23,7 @@ import "mogh_ui/index.scss";
 clearLocalDrafts({ unscopedOnly: true });
 
 // Tab views are remembered per page kind now: drop the per entity keys
-// earlier versions left (one per container, swarm task, Stack, ...).
+// earlier versions left (one for each container ever opened).
 try {
   clearStaleViewKeys(localStorage);
 } catch {

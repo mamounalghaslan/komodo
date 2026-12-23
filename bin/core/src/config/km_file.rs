@@ -150,9 +150,9 @@ fn core_set(
 }
 
 /// The files, and the folders holding `komodo.cli.*` files, where `km`
-/// looked: the folders of Core's
-/// config, then its own (KOMODO_CLI_CONFIG_PATHS, else `/config` as
-/// Core's image set it, and its defaults), later ones overriding.
+/// looked: the folders of Core's config, then its own
+/// (KOMODO_CLI_CONFIG_PATHS, else `/config` as Core's image set it,
+/// and its defaults), later ones overriding.
 fn km_files(
   core_paths: &[&Path],
   var: &impl Fn(&str) -> Option<String>,

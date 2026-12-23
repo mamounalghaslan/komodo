@@ -53,9 +53,8 @@ use super::{
 /// largest, the proof of an ML-DSA-65 key in the handshake, about
 /// 5.2 KiB, and a login error a few KiB at most), and most come from
 /// a side which didn't log in yet: a larger one is neither opened
-/// nor read. The
-/// websocket has received it by then, up to the limit of the
-/// connection ([crate::MAX_FRAME_SIZE]).
+/// nor read. The websocket has received it by then, up to the limit
+/// of the connection ([crate::MAX_FRAME_SIZE]).
 pub const MAX_LOGIN_MESSAGE_SIZE: usize = 64 * 1024;
 
 /// How long sending one of these messages may take, or closing the

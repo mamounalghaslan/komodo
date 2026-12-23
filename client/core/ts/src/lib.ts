@@ -484,8 +484,6 @@ export function KomodoClient(url: string, options: InitOptions) {
      *   password: "test-pass"
      * });
      * ```
-     *
-     * https://docs.rs/mogh_auth_client/latest/mogh_auth_client/api/index.html
      */
     auth,
     /**
@@ -494,8 +492,6 @@ export function KomodoClient(url: string, options: InitOptions) {
      * ```
      * const user = await komodo.getUser();
      * ```
-     *
-     * https://docs.rs/komodo_client/latest/komodo_client/entities/user/struct.User.html
      */
     getUser,
     /**
@@ -506,8 +502,6 @@ export function KomodoClient(url: string, options: InitOptions) {
      *   server: "my-server"
      * });
      * ```
-     *
-     * https://docs.rs/komodo_client/latest/komodo_client/api/read/index.html
      */
     read,
     /**
@@ -521,8 +515,6 @@ export function KomodoClient(url: string, options: InitOptions) {
      *   }
      * });
      * ```
-     *
-     * https://docs.rs/komodo_client/latest/komodo_client/api/write/index.html
      */
     write,
     /**
@@ -536,8 +528,6 @@ export function KomodoClient(url: string, options: InitOptions) {
      *
      * NOTE. These calls return immediately when the update is created, NOT when the execution task finishes.
      * To have the call only return when the task finishes, use [execute_and_poll].
-     *
-     * https://docs.rs/komodo_client/latest/komodo_client/api/execute/index.html
      */
     execute,
     /**
@@ -551,13 +541,10 @@ export function KomodoClient(url: string, options: InitOptions) {
      *
      * Polls like [poll_update_until_complete], which takes the same `options`.
      * Rejects when the Update can't be followed (Core answered without its id).
-     *
-     * https://docs.rs/komodo_client/latest/komodo_client/api/execute/index.html
      */
     execute_and_poll,
     /**
      * Poll an Update (returned by the `execute` calls) until the `status` is `Complete`.
-     * https://docs.rs/komodo_client/latest/komodo_client/entities/update/struct.Update.html#structfield.status.
      *
      * Polls failing for a while (Core restarting, a proxy's `502`, a `429`) are retried with
      * backoff, for up to 5 minutes in a row. Other failures reject at once. Gives up after

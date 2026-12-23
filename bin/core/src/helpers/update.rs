@@ -216,11 +216,8 @@ fn texts(update: &Update) -> impl Iterator<Item = &String> {
 const UNREADABLE_TEXTS: &str = "The texts of this Update can't be decrypted: they are encrypted with a key which is not configured, or were changed on the database.";
 
 /// An Update as read from the database, the texts sealed together not
-/// opened yet ([SealedUpdate::open]). What tells who may read it (its
-/// target) is stored in plaintext, so a read for a user (GetUpdate)
-/// checks that first: opening the texts is the
-/// work of decrypting and inflating up to 15 MiB, which a user without
-/// access to the target must not get done.
+/// opened yet ([SealedUpdate::open]). Opening them is the work of
+/// decrypting and inflating up to 15 MiB.
 pub struct SealedUpdate {
   /// Its texts are the ones stored in their own places only.
   update: Update,

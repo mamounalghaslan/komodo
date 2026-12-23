@@ -74,8 +74,7 @@ export function setSelectedStateHandler(
  */
 export function resourceTypeCrumb(type: UsableResource): Crumb {
   if (type === "Server") return { label: "Dashboard", to: "/" };
-  const name = type;
-  return { label: `${name}s`, to: `/${usableResourcePath(type)}` };
+  return { label: `${type}s`, to: `/${usableResourcePath(type)}` };
 }
 
 // Kept in lib/drafts.ts (no `@/` imports), where the node tests reach

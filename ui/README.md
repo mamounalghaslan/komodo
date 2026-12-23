@@ -17,9 +17,9 @@ cd ../../../ui && npm install
 
 You can make a new file `.env.development` (gitignored) which holds:
 ```sh
-VITE_KOMODO_HOST=https://demo.komo.do
+VITE_KOMODO_HOST=http://localhost:9120
 ```
-You can point it to any Komodo host you like, including the demo.
+You can point it to any Komodo host you like.
 Only the dev server (`npm run dev`) reads it: a build (`npm run build`)
 always talks to the Core serving it.
 

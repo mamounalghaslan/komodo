@@ -208,7 +208,7 @@ pub type GetSystemStatsResponse = SystemStats;
 /// List the processes running on the target server.
 /// Response: [ListSystemProcessesResponse].
 ///
-/// Note. This does not hit the server directly. The procedures come from an
+/// Note. This does not hit the server directly. The processes come from an
 /// in memory cache on the core, which hits the server periodically
 /// to keep it up to date.
 #[typeshare]

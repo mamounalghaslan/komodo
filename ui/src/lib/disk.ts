@@ -418,8 +418,9 @@ export interface CleanupResult {
 
 /**
  * Core (`cleanup_log` in `bin/core/src/disk/mod.rs`) writes one line
- * per item, `Volume data (1.2 GB): deleted`, and the free space last. Any line which isn't known is kept as it is:
- * nothing may look deleted which isn't.
+ * per item, `Volume data (1.2 GB): deleted`, and the free space last.
+ * Any line which isn't known is kept as it is: nothing may look
+ * deleted which isn't.
  */
 export function cleanupResult({
   logs,

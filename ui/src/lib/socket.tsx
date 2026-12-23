@@ -151,9 +151,10 @@ export const WebsocketProvider = ({ children }: { children: ReactNode }) => {
         on_update: on_update_fn,
         on_invalid_user: (msg) => {
           console.warn(count, "| Update websocket user invalid", msg);
-          // Requery the user so the UI can show the login page. Also for a login which failed otherwise (eg. `[500
-          // ...]`), which `GetUser` then retries: without restarting a
-          // retry in progress, which would lose its backoff.
+          // Requery the user so the UI can show the login page. Also for
+          // a login which failed otherwise (eg. `[500 ...]`), which
+          // `GetUser` then retries: without restarting a retry in
+          // progress, which would lose its backoff.
           userRecheck();
         },
         on_close: () => {

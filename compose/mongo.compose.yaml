@@ -55,7 +55,7 @@ services:
     volumes:
       ## Attach the Core / Periphery communication keys
       - keys:/config/keys
-      ## Store dated backups of the database - https://komo.do/docs/setup/backup
+      ## Store dated backups of the database, see docsite/docs/backup-and-restore.md
       - ${COMPOSE_KOMODO_BACKUPS_PATH}:/backups
       ## Optionally mount a custom core.config.toml
       # - /path/to/core.config.toml:/config/config.toml
@@ -84,7 +84,7 @@ services:
       - /proc:/proc
       ## Specify the Periphery agent root directory.
       ## Must be the same inside and outside the container,
-      ## or docker will get confused. See https://github.com/moghtech/komodo/discussions/180.
+      ## or docker will get confused.
       ## Default: /etc/komodo. Set PERIPHERY_ROOT_DIRECTORY in periphery.env,
       ## which is passed with --env-file as well so it is interpolated here.
       - ${PERIPHERY_ROOT_DIRECTORY:-/etc/komodo}:${PERIPHERY_ROOT_DIRECTORY:-/etc/komodo}

@@ -1456,8 +1456,9 @@ mod tests {
     );
   }
 
-  /// An update answers like Get<Resource> does, also when it changes nothing: the resource as `get` reads it, its
-  /// config secrets opened.
+  /// An update answers like Get<Resource> does, also when it changes
+  /// nothing: the resource as `get` reads it, its config secrets
+  /// opened.
   #[test]
   fn update_responses_open_the_secrets() {
     use komodo_client::entities::alerter::{

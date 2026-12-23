@@ -5,7 +5,7 @@
 //! 2. Environment Variables: `PERIPHERY_` and the field's path in
 //!    uppercase (`PERIPHERY_LOGGING_LEVEL` for `logging.level`), each
 //!    also as `<NAME>_FILE` holding the value in a file. The
-//!    [example file](https://github.com/moghtech/komodo/blob/main/config/periphery.config.toml)
+//!    example file (`config/periphery.config.toml`)
 //!    names the variable of each field. A blank variable counts as
 //!    unset.
 //! 3. Configuration File ([PeripheryConfig])
@@ -106,7 +106,7 @@ pub enum Command {
 
 /// # Periphery Configuration File
 ///
-/// Refer to the [example file](https://github.com/moghtech/komodo/blob/main/config/periphery.config.toml) for a full example.
+/// Refer to the example file (`config/periphery.config.toml`) for a full example.
 #[derive(Debug, Clone, Deserialize)]
 pub struct PeripheryConfig {
   /// The private key used with noise handshake.
@@ -258,13 +258,13 @@ pub struct PeripheryConfig {
   pub root_directory: PathBuf,
 
   /// The rate at which the system stats will be polled to update the cache.
-  /// Options: https://docs.rs/komodo_client/latest/komodo_client/entities/enum.Timelength.html
+  /// Options: see [Timelength].
   /// Default: `5-sec`
   #[serde(default = "default_stats_polling_rate")]
   pub stats_polling_rate: Timelength,
 
   /// The rate at which the container stats will be polled to update the cache.
-  /// Options: https://docs.rs/komodo_client/latest/komodo_client/entities/enum.Timelength.html
+  /// Options: see [Timelength].
   /// Default: `30-sec`
   #[serde(default = "default_container_stats_polling_rate")]
   pub container_stats_polling_rate: Timelength,
