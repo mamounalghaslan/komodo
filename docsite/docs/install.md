@@ -60,11 +60,14 @@ Edit `komodo/core.env` **before the first start**:
 |---|---|
 | `KOMODO_HOST` | the address you open in the browser, with `http://` or `https://`. With `https://` here and plain `http` in the browser, logging in with a second factor fails |
 | `KOMODO_DATABASE_USERNAME`, `KOMODO_DATABASE_PASSWORD` | your own. The database is created with them, and changing them here later doesn't change them there |
-| `KOMODO_INIT_ADMIN_USERNAME`, `KOMODO_INIT_ADMIN_PASSWORD` | your login |
+| `KOMODO_INIT_ADMIN_USERNAME`, `KOMODO_INIT_ADMIN_PASSWORD` | your login, instead of `admin` and `changeme`. The password needs at least 8 characters |
 | `KOMODO_JWT_SECRET` | the output of `openssl rand -hex 32`. Without it, everybody is logged out when Core restarts |
 | `TZ` | your time zone, for example `Europe/Berlin`. The daily jobs follow it |
 | `COMPOSE_KOMODO_BACKUPS_PATH` | the folder for the database backups, `/etc/komodo/backups` unless you change it |
 | `KOMODO_TRUSTED_PROXIES` | `none`, if there is no reverse proxy in front of Core |
+
+**Don't leave the username empty.** Core makes this account at its first start, and nobody else can sign up. Without a username, whoever opens the
+page first becomes the admin.
 
 `komodo/periphery.env` is for the agent on this same machine. It works as it is. To leave that agent out,
 remove the `periphery` service from `mongo.compose.yaml`.
@@ -82,6 +85,9 @@ the log says why:
 ```sh
 docker logs komodo-core-1
 ```
+
+If the log says `Nobody can log in`, Core couldn't make your account, for example because the password is too short. Correct it in `core.env`
+and run the `docker compose ... up -d` command again. Once the account exists, these two settings do nothing: change the password on the page.
 
 Next: [connect the other servers](connect-servers.md), and
 [keep a copy of the keys](backup-and-restore.md#keep-the-keys) somewhere else.

@@ -17,10 +17,12 @@ From a version before 2.4, upgrade to 2.4 first.
 - Terminals, and starting, stopping or restarting containers.
 - The daily image prune. Nothing is deleted without a click any more.
 - Alerts about anything but disks. That includes the alert for servers that can't be reached.
-- All accounts but the administrator's, and logging in through GitHub, Google or OIDC.
-- API keys, webhooks, variables, tags, and the `km` program.
+- All accounts but the administrator's.
+- Every login but the one with a password: GitHub, Google, OIDC, API keys and signing keys. The password login is always on, `local_auth` does nothing any more.
+- Webhooks, variables, tags, and the `km` program.
 
-If a script of yours calls the API or a webhook, or a schedule in Komodo does work you need, replace it first. Such calls get an error afterwards.
+**Scripts that use the API are refused** afterwards, as their API keys no longer work. Calls to a webhook get an error too. If you need such a script,
+or work that a schedule in Komodo does, replace it before you upgrade.
 
 ## What stays
 
@@ -35,7 +37,8 @@ The upgrade converts these:
 | The procedures "Rotate Server Keys" and "Backup Core Database" | the two [daily jobs](jobs-and-keys.md), at the same time, if they ran once a day |
 | Alert destinations only for kinds that are gone | kept, but switched off |
 | Open alerts that aren't about disks | closed |
-| Onboarding keys | switched off. Servers already connected don't need them |
+| Onboarding keys | switched off. Servers already connected don't need them, even if the old key is still in the agent's settings. For a new server, [make a new key](connect-servers.md#1-make-a-key) |
+| `[[NAME]]` in the address of an alert destination | the value of that variable or secret. See [`[secrets]`](#keep-secrets-for-the-first-start) |
 
 Nothing is deleted. The data of removed features stays in the database, unused.
 
@@ -45,11 +48,36 @@ Nothing is deleted. The data of removed features stays in the database, unused.
 - **Check the backup folder.** Core writes a backup before it changes anything, and stops if it can't. The bundled Compose file mounts
   `COMPOSE_KOMODO_BACKUPS_PATH` to `/backups`. With your own Compose file, make sure a folder that Core can write to is mounted there, or set
   `KOMODO_BACKUPS_FOLDER`. It needs room for a copy of the database.
-- **Know a password.** Only the super admin can log in afterwards, or, without one, the other administrators. If you logged in through GitHub, Google or OIDC,
-  you need a [new password](#nobody-can-log-in).
+- **Know a password.** Only the super admin can log in afterwards, or, without one, the other administrators, and only with a password. If you logged in through
+  GitHub, Google or OIDC, your account has none until you [set one](#set-a-password). You can do that before the upgrade or after it.
+- **Keep `[secrets]`** in Core's `config.toml`, if you have it, until 3.0.0 [has started once](#keep-secrets-for-the-first-start).
 - **Check `keep_updates_for_days`** (`KOMODO_KEEP_UPDATES_FOR_DAYS`), if you set it. Every entry in Updates older than that is now deleted.
   2.4 kept the latest one of each stack, build and so on. Unless you set it, everything is kept.
 - **Don't change the encryption key** at the same start as the upgrade. [Change it](backup-and-restore.md#change-the-encryption-key) afterwards.
+
+### Set a password
+
+In 2.4, on Core's machine, with your username instead of `admin`. It asks for the password twice, without showing it, and then waits for Enter:
+
+```sh
+docker exec -it komodo-core-1 km set user admin password
+```
+
+It logs you out everywhere. An account that used GitHub, Google or OIDC can be given one too, whatever the help text of `km` says.
+
+After the upgrade, the command is [another one](#nobody-can-log-in).
+
+### Keep `[secrets]` for the first start
+
+This is only for you if Core's `config.toml` has a section `[secrets]`. The address of an alert destination could refer to one of them, as `[[NAME]]`. The upgrade
+puts the real value into the address, once, and reads it from that section.
+
+The log of 3.0.0 calls `[secrets]` an unknown setting that is ignored. **Leave it there all the same** until the log says `Upgraded the database to 3.0`, also if
+the first start fails. Then you can delete it.
+
+Variables you made on the page need nothing. They are in the database, and the upgrade finds them there.
+
+If a name can't be found, the address stays as it was, and the upgrade's entry in **Updates** names the destination. Set its address again.
 
 ### Save these
 
@@ -157,7 +185,8 @@ python3 setup-periphery.py --binary periphery --user
 
 Log in as that user itself, for example with ssh: switching to the user with `su` or `sudo` isn't enough.
 
-Your settings, keys and service file stay.
+Your settings, keys and service file stay. That also means that an old service file doesn't get the new line `RestartSec=5`, see
+[The service file](connect-servers.md#the-service-file).
 
 **In a container**: copy `komodo-agent.tar` there, `docker load -i` it, change the image in the Compose file, and run your `docker compose ... up -d`:
 
@@ -169,8 +198,10 @@ Your settings, keys and service file stay.
 
 ## Clean up the settings
 
-Old settings files keep working. Settings of removed features, such as terminals, git accounts, builders or `[secrets]`, are ignored: Core and the agent log a warning for each one
-in a **file**. In an `.env` file they are ignored without a warning.
+Do this once the log has said `Upgraded the database to 3.0`, not before: the upgrade still reads [`[secrets]`](#keep-secrets-for-the-first-start).
+
+Old settings files keep working. Settings of removed features, such as terminals, git accounts, builders or `local_auth`, are ignored. At startup, Core and the agent log
+a warning for each one in a **file**, and one warning that names all of them in an `.env` file. You can delete what they name.
 
 If you have a `komodo.cli.toml`, Core still takes `backups_folder` and `max_backups` from it, when they aren't set anywhere else. The log says so.
 Move them into Core's settings, then delete that file.
@@ -180,18 +211,21 @@ Move them into Core's settings, then delete that file.
 `docker logs komodo-core-1` has the reason.
 
 **`Failed to upgrade the database`** comes with what went wrong. If the backup failed, nothing was changed: fix the folder and start Core again. If a later step failed,
-start it again too. Steps already done aren't repeated.
+start it again too. Steps already done aren't repeated. Don't delete settings the log calls ignored to solve this: they aren't the cause, and
+[`[secrets]`](#keep-secrets-for-the-first-start) is still needed.
 
 **`Another Core is upgrading this database`** appears when Core was killed during the upgrade. It takes over after 30 seconds by itself. The same can happen
 on a database restored from the backup below.
 
 ### Nobody can log in
 
-The log says so, with the command to set a password:
+The log says so, with the command to set a password. Put your username instead of `admin`. It asks for the password twice, without showing it:
 
 ```sh
 docker exec -it komodo-core-1 core set-password admin
 ```
+
+You need no restart after it.
 
 If the log says there is no enabled admin account, make one of the accounts the administrator in the database. It can't be a service user. Replace `admin`, and `komodo` if you
 set another database name:

@@ -22,7 +22,9 @@ A setting can be in a file or in an environment variable. The variable has the s
 - An empty variable counts as not set. A list is separated by commas.
 - To keep a secret out of the variables, put it in a file and add `_FILE` to the name: `KOMODO_JWT_SECRET_FILE=/run/secrets/jwt`.
 - A value that can't be read stops the program, and its log names the setting.
-- A name Core or the agent doesn't know in a **file** is logged as a warning. An unknown **variable** is ignored without a word, so check the spelling.
+- A name Core or the agent doesn't know in a **file** is logged as a warning, and otherwise ignored.
+- **Variables** of features removed since 2.4 are named in one warning at startup, without their values. A variable with a typing mistake is
+  ignored without a word, so check the spelling.
 
 ## Core
 

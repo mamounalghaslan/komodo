@@ -61,8 +61,8 @@ Periphery is restarted at the end, and watched for a few seconds. If it doesn't 
 taken), the installer prints the end of its log and exits with an error.
 
 *Note*. The program an update replaces is kept beside the new one, as `periphery.previous`. If there is one already, it is only
-replaced when the installed program is known to work: it is running, for five minutes or more, and systemd never had to start it
-again after a failure. To go back to it:
+replaced when the installed program has been running for five minutes or more, and systemd didn't have to start it again after a
+failure since it was last started by hand or at boot. Nothing else is checked. To go back to it:
 `mv /usr/local/bin/periphery.previous /usr/local/bin/periphery && systemctl restart periphery`
 (with `--user`: in `~/.local/bin`, and `systemctl --user`).
 
@@ -148,7 +148,10 @@ This means the user is free to customize it to fit their needs, such as changing
 The config and the Core public key files the installer creates then belong to that user.
 
 You can change this behavior by passing `--force-service-file`, which will restore the service file
-to the current default.
+to the current default. Your changes in it are lost.
+
+A service file made by an earlier version of the script has no `RestartSec=5`, and only gets it this way (or by hand, followed by
+`systemctl daemon-reload`). Without it, systemd gives up after a few quick failures, eg. while the port is taken.
 
 Example:
 

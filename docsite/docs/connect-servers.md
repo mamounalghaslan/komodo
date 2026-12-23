@@ -111,10 +111,13 @@ switching to the user with `su` or `sudo` isn't enough.
 python3 setup-periphery.py --binary periphery
 ```
 
-A program that can't run on this server isn't installed. The one it replaces is kept as `periphery.previous`. If there is one
-already, it is only replaced by a program that is running, for five minutes or more, and was never started again after a failure:
-a broken one never takes the place of one that worked. If the new program doesn't stay running, the script shows its log and the
-command to go back:
+A program that can't run on this server isn't installed. The one it replaces is kept as `periphery.previous`.
+
+If there is a `periphery.previous` already, the script first checks the program installed now. That one only takes its place if it has been
+running for five minutes or more, and systemd didn't have to start it again after a failure since it was last started by hand or at boot.
+The script checks nothing else: a program that runs but does something wrong is kept too.
+
+If the new program doesn't stay running, the script shows its log and the command to go back:
 
 ```sh
 mv /usr/local/bin/periphery.previous /usr/local/bin/periphery && systemctl restart periphery
@@ -122,7 +125,23 @@ mv /usr/local/bin/periphery.previous /usr/local/bin/periphery && systemctl resta
 
 With `--user`, the program is in `~/.local/bin`, and the command is `systemctl --user`.
 
-For a container, load the new image, change the version in the `image:` line, and run the same `docker compose ... up -d`.
+### The service file
+
+A service file made by an older version of the script has no `RestartSec=5`, and an update doesn't add it. Without that line, systemd gives up
+after a few quick failures, for example while the port is taken, and the agent stays off until you start it. To get it, run the script
+once with `--force-service-file`, and with `--user` too if it was installed that way:
+
+```sh
+python3 setup-periphery.py --binary periphery --force-service-file
+```
+
+This writes the whole service file anew. **Changes you made in it are lost**, such as `User=`. If you made any, add `RestartSec=5` below
+`Restart=on-failure` yourself instead, then run `systemctl daemon-reload`
+(`systemctl --user daemon-reload` with `--user`).
+
+### An agent in a container
+
+Load the new image, change the version in the `image:` line, and run the same `docker compose ... up -d`.
 
 ## Remove a server
 
@@ -153,7 +172,30 @@ docker restart periphery-periphery-1
 
 The agent beside Core is called `komodo-periphery-1` instead.
 
-It then accepts the next Core at the address it is set to.
+It then accepts the next Core at the address it is set to. If you gave it Core's key in `core_public_keys`, that setting still counts: change it too.
+
+With `--user`, the keys are in `~/komodo/keys`, and the command is `systemctl --user`, without root.
+
+## Post-quantum keys
+
+Core and every agent have a key each, to prove who they are. Beside it, each has a second one that a quantum computer couldn't forge either.
+You don't have to set anything up:
+
+- **They are made by themselves.** At startup, Core and the agent add the second key to their key file if it has none. The first key stays the same.
+- **They are required once seen.** Each side remembers the other's second key from the first login that proves it. After that, it accepts no login
+  without it.
+- **They are rotated together.** The [daily job](jobs-and-keys.md) and the **Rotate** buttons renew both. The one for a server is in its
+  **Config** tab, the one for Core in **Settings > Servers**.
+
+A key written into the settings itself, instead of `file:` and a path, isn't rotated and gets no second key. The same goes for a key file that can't be written.
+
+Core's key in **Settings > Servers** has two parts with a dot between them, `KEY.FINGERPRINT`. The part after the dot stands for the second key. Give an agent both
+parts, with `--core-public-keys=KEY.FINGERPRINT`, and it requires both from the first login on.
+
+After you put back an old key file, the other side may refuse the login, as it expects the newer keys:
+
+- Core shows the server as **Invalid Pubkey**, see [above](#when-core-refuses-the-key).
+- An agent [refuses Core](#when-the-agent-refuses-core). It keeps Core's first key in `core.pub`, and what it knows of the second one in `core.pq`.
 
 ## When the server can't reach Core
 

@@ -106,7 +106,7 @@ trusted_proxies = []
 ## exactly 32 raw bytes (one trailing line break allowed). A KOMODO_PRIVATE_KEY_FILE
 ## holding a shorter raw value (before v2.4 it was trimmed and zero padded) stops Core.
 ## At startup, Core adds a post-quantum key to a key file which has none (the public key stays).
-## Docs: docsite/docs/connect-servers.md
+## Docs: docsite/docs/connect-servers.md#post-quantum-keys
 ## Env: KOMODO_PRIVATE_KEY or KOMODO_PRIVATE_KEY_FILE
 ## Default: file:/config/keys/core.key
 private_key = "file:/config/keys/core.key"
@@ -151,7 +151,7 @@ encryption_key = "file:/config/keys/encryption.key"
 ## Note: If used, the public key can still be overridden on individual Servers
 ##
 ## A key followed by `.<fingerprint>` (as Periphery logs it from v2.4) also requires its post-quantum key.
-## Docs: docsite/docs/connect-servers.md
+## Docs: docsite/docs/connect-servers.md#post-quantum-keys
 ## Env: KOMODO_PERIPHERY_PUBLIC_KEYS (comma separated; the older KOMODO_PERIPHERY_PUBLIC_KEY works too)
 ## Default: None
 # periphery_public_keys = ["file:/config/keys/periphery.pub"]

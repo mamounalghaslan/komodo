@@ -113,7 +113,7 @@ exclude_disk_mounts = []
 ## holding a shorter raw value (before v2.4 it was trimmed and zero padded) stops
 ## Periphery. An inline key is never rotated.
 ## At startup, Periphery adds a post-quantum key to a key file which has none (the public key stays).
-## Docs: docsite/docs/connect-servers.md#when-the-agent-refuses-core
+## Docs: docsite/docs/connect-servers.md#post-quantum-keys
 ## Env: PERIPHERY_PRIVATE_KEY or PERIPHERY_PRIVATE_KEY_FILE
 ## Default: "file:${root_directory}/keys/periphery.key"
 ## The Periphery image sets PERIPHERY_PRIVATE_KEY="file:/config/keys/periphery.key" (matching

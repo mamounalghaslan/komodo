@@ -9,7 +9,7 @@ The first page shows all servers: totals at the top, one row per server, and cha
 
 | Column | What it shows |
 |---|---|
-| Name | red, with "Offline", when Core can't reach the server |
+| Name | red, with "Offline", when Core can't reach the server. Gray, with "Disabled", when **Monitored** is switched off in **Settings > Servers** |
 | CPU | use now. Yellow from 90%, red from 99% |
 | Memory | use now. Yellow from 75%, red from 95% |
 | Disk | every disk the agent reports, in the color of that server's [alert limits](alerts.md) |

@@ -12,7 +12,7 @@ description: Build, run and test the code.
 | `client/core/rs` | the types Core, the agent and the page share |
 | `client/core/ts` | the same types for the page, generated from the Rust ones |
 | `client/periphery` | what Core can ask the agent |
-| `lib` | shared libraries: database, transport between Core and agent, running commands |
+| `lib` | shared libraries: database, encoding of the messages, formatting of logs, transport between Core and agent |
 | `ui` | the page, with React and Mantine |
 | `docsite` | these pages |
 | `compose`, `config`, `scripts` | what gets installed |
