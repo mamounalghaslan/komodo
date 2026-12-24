@@ -661,15 +661,15 @@ mod tests {
       .await
   }
 
-  /// A term just small enough, for which a line of 28 KB takes a good
-  /// part of a second.
+  /// A term just small enough, and slow: many times slower still when
+  /// the tests are built without optimizing the regex crate, as in CI.
   const SLOW_TERM: &str = r"(?s-u)[a-z ].{0,1500}[\x80-\xff]";
 
-  /// The log for it: 100 such lines.
+  /// The log for it, which takes many seconds. Its lines are short, as
+  /// a search only ends between two of them.
   fn slow_log() -> Vec<u8> {
-    let line =
-      "a lot of words which match until the end ".repeat(700);
-    frame(1, &format!("{line}\n")).repeat(100)
+    let line = "a lot of words which match until the end ".repeat(40);
+    frame(1, &format!("{line}\n")).repeat(1750)
   }
 
   /// On a runtime with one thread, where matching would hold up all
