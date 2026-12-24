@@ -127,6 +127,7 @@ async fn in_progress_update_cleanup() {
         "$set": {
           "status": "Complete",
           "success": false,
+          "end_ts": komodo_timestamp(),
         },
         "$push": {
           "logs": log
@@ -371,9 +372,51 @@ async fn v2_init_missing_server_info() {
 
 #[cfg(test)]
 mod tests {
-  use komodo_client::entities::alert::AlertData;
+  use komodo_client::entities::{
+    alert::AlertData,
+    update::{Update, UpdateStatus},
+  };
+
+  use crate::state::init_test_db_client;
 
   use super::*;
+
+  /// Without an end, the UI shows an update as ongoing.
+  #[tokio::test]
+  #[ignore = "needs a throwaway MongoDB at KOMODO_TEST_MONGO_URI"]
+  async fn an_interrupted_update_failed_and_has_an_end() {
+    let db = init_test_db_client("startup_interrupted").await;
+    let update = |status, success, end_ts| Update {
+      id: ObjectId::new().to_hex(),
+      start_ts: 1000,
+      status,
+      success,
+      end_ts,
+      ..Default::default()
+    };
+    let interrupted = update(UpdateStatus::InProgress, false, None);
+    let done = update(UpdateStatus::Complete, true, Some(2000));
+    db.updates.insert_many([&interrupted, &done]).await.unwrap();
+
+    let started = komodo_timestamp();
+    in_progress_update_cleanup().await;
+    let stored = async |id: &str| {
+      db.updates
+        .find_one(doc! { "_id": ObjectId::from_str(id).unwrap() })
+        .await
+        .unwrap()
+        .unwrap()
+    };
+    let interrupted = stored(&interrupted.id).await;
+    assert_eq!(interrupted.status, UpdateStatus::Complete);
+    assert!(!interrupted.success);
+    assert_eq!(interrupted.logs.len(), 1);
+    let end_ts = interrupted.end_ts.expect("no end");
+    assert!((started..=komodo_timestamp()).contains(&end_ts));
+    let done = stored(&done.id).await;
+    assert!(done.success && done.logs.is_empty());
+    assert_eq!(done.end_ts, Some(2000));
+  }
 
   /// K4-1: the startup cleanup resolves only the open alerts the
   /// monitoring derives again, once their resource is gone; one of a
