@@ -164,6 +164,9 @@ struct Restored {
   by_hand: Vec<String>,
   /// [RestoredBackup::missing]
   missing: Vec<String>,
+  /// The servers couldn't be read, and none was restored: there was
+  /// no key to take over.
+  no_servers: bool,
 }
 
 impl Restored {
@@ -177,8 +180,13 @@ impl Restored {
     } else {
       ", but for the servers named above"
     };
+    let keys = if self.no_servers {
+      String::new()
+    } else {
+      format!(" The current server keys were taken over{but}.")
+    };
     Err(anyhow!(
-      "The restore finished with errors. The current server keys were taken over{but}. This is missing in the database:\n{}",
+      "The restore finished with errors.{keys} This is missing in the database:\n{}",
       self.missing.join("\n")
     ))
   }
@@ -228,7 +236,19 @@ async fn restore(
       }
       failed
     })?;
-  Ok(Restored { by_hand, missing })
+  let no_servers =
+    missing.iter().any(|line| line.starts_with("[Server]: "))
+      && db
+        .collection::<Document>("Server")
+        .find_one(Document::new())
+        .await
+        .context("Failed to query the restored servers")?
+        .is_none();
+  Ok(Restored {
+    by_hand,
+    missing,
+    no_servers,
+  })
 }
 
 /// How long a backup may take from its Update to its folder, which
@@ -239,7 +259,7 @@ const BACKUP_START_LIMIT: SignedDuration =
 /// A backup holds its own Update as it was at that moment: in
 /// progress. The next start of Core would close it as failed. That is
 /// right for any other Update in progress, and for the own one of a
-/// backup which isn't whole.
+/// backup which isn't whole or wasn't restored whole.
 async fn finish_restored_backup(
   db: &Database,
   backup: &RestoredBackup,
@@ -250,7 +270,7 @@ async fn finish_restored_backup(
   let Some(folder_date) = backup.folder.dated() else {
     return Ok(());
   };
-  if !backup.whole {
+  if !backup.whole || !backup.missing.is_empty() {
     return Ok(());
   }
   let updates = db.collection::<Document>("Update");
@@ -806,6 +826,11 @@ mod tests {
     std::fs::write(&skipped, "[Tag]: 1 document").unwrap();
     assert_eq!(restored(&folder).await, before);
     std::fs::remove_file(&skipped).unwrap();
+    // It finished, but a part of it is damaged now.
+    let damaged = folder.join("Tag.gz");
+    std::fs::write(&damaged, "damaged").unwrap();
+    assert_eq!(restored(&folder).await, before);
+    std::fs::remove_file(&damaged).unwrap();
     std::fs::remove_file(folder.join(utils::COMPLETE_MARKER))
       .unwrap();
     assert_eq!(restored(&folder).await, before);
@@ -978,6 +1003,25 @@ mod tests {
       "{e}"
     );
     assert_eq!(missing.lines().count(), 1, "{e}");
+
+    // Without the servers, no key was taken over.
+    std::fs::write(folder.path.join("Server.gz"), "damaged").unwrap();
+    target.drop().await.unwrap();
+    let e = restore(
+      &config(&source),
+      &dir.0,
+      target.name(),
+      None,
+      source.name(),
+      &TimeZone::UTC,
+    )
+    .await
+    .unwrap()
+    .check()
+    .unwrap_err()
+    .to_string();
+    assert!(!e.contains("taken over"), "{e}");
+    assert!(e.contains("\n[Server]: "), "{e}");
 
     source.drop().await.unwrap();
     target.drop().await.unwrap();

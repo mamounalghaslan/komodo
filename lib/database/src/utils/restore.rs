@@ -195,6 +195,9 @@ async fn restore_collection(
   let mut line_number = 0;
   let mut lines = Problems::default();
   let mut writes = Problems::default();
+  // A batch is one ordered command: after the first document which
+  // fails, none of the rest is written.
+  let mut in_failed_batches = 0;
   let mut stopped = None;
   loop {
     let line = match reader.try_next().await {
@@ -230,6 +233,7 @@ async fn restore_collection(
     {
       error!("[{collection}]: {e:#}");
       writes.add(format!("{e:#}"));
+      in_failed_batches += full.upserts.len();
     }
   }
   if !batch.upserts.is_empty()
@@ -237,6 +241,7 @@ async fn restore_collection(
   {
     error!("[{collection}]: {e:#}");
     writes.add(format!("{e:#}"));
+    in_failed_batches += batch.upserts.len();
   }
   if count > 0 && writes.count == 0 {
     info!("[{collection}]: Restored {count} items");
@@ -253,7 +258,7 @@ async fn restore_collection(
   }
   if writes.count > 0 {
     missing.push(format!(
-      "Documents which couldn't be written, the first error is: {}",
+      "Documents which couldn't be written, some or all of the {in_failed_batches} in the batches which failed. The first error is: {}",
       writes.first
     ));
   }
@@ -625,6 +630,47 @@ mod tests {
       assert_eq!(restored_ids, ids, "{name}");
       assert_eq!(restored.unwrap().missing, [missing]);
     }
+  }
+
+  /// A batch stops at the first document which can't be written.
+  #[tokio::test]
+  #[ignore = "needs a throwaway MongoDB at KOMODO_TEST_MONGO_URI"]
+  async fn the_documents_of_a_failed_batch_are_counted() {
+    let uri = std::env::var("KOMODO_TEST_MONGO_URI").expect(
+      "KOMODO_TEST_MONGO_URI: the throwaway MongoDB the ignored tests run against",
+    );
+    let client =
+      mungos::mongodb::Client::with_uri_str(&uri).await.unwrap();
+    let db = client.database("komodo_test_restore_batch");
+    db.drop().await.unwrap();
+    // An index, without documents, is still an empty database.
+    db.run_command(doc! {
+      "createIndexes": "Tag",
+      "indexes": [{ "key": { "name": 1 }, "name": "name", "unique": true }],
+    })
+    .await
+    .unwrap();
+    let dir = temp_dir("batch");
+    let folder = dir.join("2026-12-01_01-00-00");
+    std::fs::create_dir_all(&folder).unwrap();
+    let lines = [
+      br#"{ "_id": "a", "name": "x" }"#.as_slice(),
+      br#"{ "_id": "b", "name": "x" }"#,
+      br#"{ "_id": "c", "name": "y" }"#,
+    ]
+    .join(&b'\n');
+    write_gzip(&folder.join("Tag.gz"), &lines).await;
+
+    let restored = restore_into_empty(&db, &dir, Some(&folder)).await;
+    let _ = std::fs::remove_dir_all(&dir);
+    db.drop().await.unwrap();
+    let [missing] = restored.unwrap().missing.try_into().unwrap();
+    assert!(
+      missing.starts_with(
+        "[Tag]: Documents which couldn't be written, some or all of the 3 in the batches which failed. The first error is: "
+      ),
+      "{missing}"
+    );
   }
 
   async fn write_gzip(path: &Path, content: &[u8]) {
