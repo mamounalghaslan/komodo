@@ -17,9 +17,10 @@ use database::{
     Database,
     bson::{Bson, Document, doc, to_document},
   },
-  utils,
+  utils::{self, RestoredBackup},
 };
 use futures_util::TryStreamExt as _;
+use jiff::{SignedDuration, Timestamp, tz::TimeZone};
 use komodo_client::entities::{
   Operation,
   config::DatabaseConfig,
@@ -121,6 +122,7 @@ async fn execute(command: Command) -> anyhow::Result<()> {
         &into,
         folder.as_deref(),
         keys_from.as_deref().unwrap_or(&config.database.db_name),
+        &crate::backup::timezone(),
       )
       .await?;
       println!("Restored into the database '{into}'.");
@@ -155,7 +157,8 @@ async fn execute(command: Command) -> anyhow::Result<()> {
 
 /// Restores a backup of `backups_folder` into the empty database
 /// `into`, with the server keys of the database `keys_from`, which is
-/// only read. Gives the names of the restored servers whose key
+/// only read. The backup folders are named in `timezone`. Gives the
+/// names of the restored servers whose key
 /// wasn't found there, to be accepted by hand.
 async fn restore(
   database: &DatabaseConfig,
@@ -163,6 +166,7 @@ async fn restore(
   into: &str,
   folder: Option<&Path>,
   keys_from: &str,
+  timezone: &TimeZone,
 ) -> anyhow::Result<Vec<String>> {
   let named = |db_name: &str| DatabaseConfig {
     db_name: db_name.to_string(),
@@ -175,9 +179,11 @@ async fn restore(
     warn!("{warning}");
   }
   let db = database::init(&named(into)).await?;
-  utils::restore_into_empty(&db, backups_folder, folder).await?;
+  let backup =
+    utils::restore_into_empty(&db, backups_folder, folder).await?;
   // Everything is restored by now, only the page would be wrong.
-  if let Err(e) = finish_restored_backup(&db).await {
+  if let Err(e) = finish_restored_backup(&db, &backup, timezone).await
+  {
     warn!(
       "Failed to mark the restored backup as successful, Core will show it as failed | {e:#}"
     );
@@ -185,43 +191,76 @@ async fn restore(
   set_server_keys(&db, &keys).await
 }
 
+/// How long a backup may take from its Update to its folder, which
+/// is the next thing it makes.
+const BACKUP_START_LIMIT: SignedDuration =
+  SignedDuration::from_mins(1);
+
 /// A backup holds its own Update as it was at that moment: in
-/// progress. The next start of Core would close it as failed.
-async fn finish_restored_backup(db: &Database) -> anyhow::Result<()> {
+/// progress. The next start of Core would close it as failed. That is
+/// right for any other Update in progress, and for the own one of a
+/// backup which isn't whole.
+async fn finish_restored_backup(
+  db: &Database,
+  backup: &RestoredBackup,
+  timezone: &TimeZone,
+) -> anyhow::Result<()> {
+  // The one before an upgrade has another name, and no Update of its
+  // own. It may hold that of an earlier backup which was interrupted.
+  let Some(folder_date) = backup.folder.dated() else {
+    return Ok(());
+  };
+  if !backup.whole {
+    return Ok(());
+  }
   let updates = db.collection::<Document>("Update");
-  let running = doc! {
-    "operation": Operation::BackupCoreDatabase.as_ref(),
-    "status": UpdateStatus::InProgress.as_ref(),
+  let running: Vec<Document> = updates
+    .find(doc! {
+      "operation": Operation::BackupCoreDatabase.as_ref(),
+      "status": UpdateStatus::InProgress.as_ref(),
+    })
+    .projection(doc! { "start_ts": 1 })
+    .await?
+    .try_collect()
+    .await?;
+  let own = running
+    .iter()
+    .filter_map(|update| {
+      Some((update.get("_id")?, update.get_i64("start_ts").ok()?))
+    })
+    .filter(|(_, start_ts)| {
+      // The name of the folder has no fractions of a second.
+      Timestamp::from_second(start_ts.div_euclid(1000)).is_ok_and(
+        |started| {
+          let started = timezone.to_datetime(started);
+          let after = folder_date.duration_since(started);
+          (SignedDuration::ZERO..=BACKUP_START_LIMIT).contains(&after)
+        },
+      )
+    })
+    .max_by_key(|(_, start_ts)| *start_ts);
+  let Some((id, start_ts)) = own else {
+    return Ok(());
   };
   let log = to_document(&Log::simple(
     "Restore",
     String::from("This database was restored from this backup."),
   ))?;
-  let backups: Vec<Document> = updates
-    .find(running)
-    .projection(doc! { "start_ts": 1 })
-    .await?
-    .try_collect()
-    .await?;
-  for backup in backups {
-    let id = backup.get("_id").context("Update without an _id")?;
-    // The backup doesn't tell when it ended. Without an end, the UI
-    // shows it as ongoing.
-    let end_ts = backup.get("start_ts").cloned();
-    updates
-      .update_one(
-        doc! { "_id": id },
-        doc! {
-          "$set": {
-            "status": UpdateStatus::Complete.as_ref(),
-            "success": true,
-            "end_ts": end_ts,
-          },
-          "$push": { "logs": &log },
+  updates
+    .update_one(
+      doc! { "_id": id },
+      doc! {
+        "$set": {
+          "status": UpdateStatus::Complete.as_ref(),
+          "success": true,
+          // The backup doesn't tell when it ended. Without an end,
+          // the UI shows it as ongoing.
+          "end_ts": start_ts,
         },
-      )
-      .await?;
-  }
+        "$push": { "logs": log },
+      },
+    )
+    .await?;
   Ok(())
 }
 
@@ -495,8 +534,8 @@ fn restore_terminal() {
 
 #[cfg(test)]
 mod tests {
-  use jiff::{Timestamp, tz::TimeZone};
-  use komodo_client::entities::update::Update;
+  use database::mungos::mongodb::bson::from_document;
+  use komodo_client::entities::{komodo_timestamp, update::Update};
 
   use super::*;
   use crate::helpers::index_use::live_database;
@@ -589,6 +628,7 @@ mod tests {
       target.name(),
       None,
       source.name(),
+      &TimeZone::UTC,
     )
     .await
     .unwrap_err();
@@ -621,6 +661,7 @@ mod tests {
       target.name(),
       None,
       source.name(),
+      &TimeZone::UTC,
     )
     .await
     .unwrap();
@@ -639,69 +680,95 @@ mod tests {
   }
 
   /// The backup was running when it read its own Update. The next
-  /// start of Core would call it failed.
+  /// start of Core would call it failed. That is right for any other
+  /// which was interrupted, also for an earlier backup.
   #[tokio::test]
   #[ignore = "needs a throwaway MongoDB at KOMODO_TEST_MONGO_URI"]
-  async fn the_restored_backup_is_a_successful_one() {
+  async fn only_the_restored_backup_itself_was_successful() {
     let source = live_database("backup_source").await;
     let target = live_database("backup_target").await;
-    let running = |operation: Operation| Update {
+    let running = |operation: Operation, seconds_ago: i64| Update {
       operation,
-      start_ts: 1000,
+      start_ts: komodo_timestamp() - seconds_ago * 1000,
       logs: vec![Log::simple("Started", String::new())],
       status: UpdateStatus::InProgress,
       ..Default::default()
     };
-    let backup = running(Operation::BackupCoreDatabase);
-    let cleanup = running(Operation::CleanDisk);
-    let failed = Update {
-      status: UpdateStatus::Complete,
-      ..backup.clone()
-    };
-    for update in [&backup, &cleanup, &failed] {
+    let backup = Operation::BackupCoreDatabase;
+    let own = running(backup.clone(), 1);
+    for update in [
+      &running(backup.clone(), 24 * 60 * 60),
+      &running(backup.clone(), 10),
+      &running(backup.clone(), -60 * 60),
+      &running(Operation::CleanDisk, 1),
+      &own,
+    ] {
       insert(&source, "Update", to_document(update).unwrap()).await;
     }
     let dir = TestDir::new("backup");
     back_up(&source, &dir.0).await;
-    let before = contents(&source).await;
-
-    restore(
-      &config(&source),
-      &dir.0,
-      target.name(),
-      None,
-      source.name(),
-    )
-    .await
-    .unwrap();
-    let restored: Vec<Update> = target
-      .collection("Update")
-      .find(Document::new())
-      .sort(doc! { "_id": 1 })
-      .await
-      .unwrap()
-      .try_collect()
+    let updates = async |db: &Database| {
+      contents(db)
+        .await
+        .into_iter()
+        .find(|(name, _)| name == "Update")
+        .unwrap()
+        .1
+    };
+    let mut before = updates(&source).await;
+    let restored = async |folder: &Path| {
+      target.drop().await.unwrap();
+      restore(
+        &config(&source),
+        &dir.0,
+        target.name(),
+        Some(folder),
+        source.name(),
+        &TimeZone::UTC,
+      )
       .await
       .unwrap();
-    let [restored_backup, restored_cleanup, restored_failed] =
-      restored.try_into().unwrap();
-    assert!(restored_backup.success);
-    assert_eq!(restored_backup.status, UpdateStatus::Complete);
+      updates(&target).await
+    };
+    let folder =
+      utils::backup_folders(&dir.0).await.unwrap()[0].path.clone();
+
+    let mut after = restored(&folder).await;
+    let closed = after.pop().unwrap();
+    let still_running = before.pop().unwrap();
+    assert_eq!(after, before);
+    let closed: Update = from_document(closed).unwrap();
+    assert!(closed.success);
+    assert_eq!(closed.status, UpdateStatus::Complete);
     // Without one, the UI says "ongoing".
-    assert_eq!(restored_backup.end_ts, Some(1000));
-    let [first, note] = restored_backup.logs.try_into().unwrap();
+    assert_eq!(closed.end_ts, Some(own.start_ts));
+    let [first, note] = closed.logs.try_into().unwrap();
     assert_eq!(first.stage, "Started");
     assert!(note.success);
     assert_eq!(
       note.stdout,
       "This database was restored from this backup."
     );
-    // The start of Core closes these.
-    assert_eq!(restored_cleanup.status, UpdateStatus::InProgress);
-    assert_eq!(restored_cleanup.logs.len(), 1);
-    assert!(!restored_failed.success);
-    assert_eq!(restored_failed.logs.len(), 1);
-    assert_eq!(contents(&source).await, before);
+    before.push(still_running);
+
+    // The backup before an upgrade has no Update of its own.
+    let upgrade = dir.0.join("before-3.0.0");
+    std::fs::rename(&folder, &upgrade).unwrap();
+    assert_eq!(restored(&upgrade).await, before);
+    // Nor has one made at another time.
+    let another = dir.0.join("2026-01-01_01-00-00");
+    std::fs::rename(&upgrade, &another).unwrap();
+    assert_eq!(restored(&another).await, before);
+    std::fs::rename(&another, &folder).unwrap();
+
+    // It failed: documents are missing, or it never finished.
+    let skipped = folder.join(utils::SKIPPED_MARKER);
+    std::fs::write(&skipped, "[Tag]: 1 document").unwrap();
+    assert_eq!(restored(&folder).await, before);
+    std::fs::remove_file(&skipped).unwrap();
+    std::fs::remove_file(folder.join(utils::COMPLETE_MARKER))
+      .unwrap();
+    assert_eq!(restored(&folder).await, before);
 
     source.drop().await.unwrap();
     target.drop().await.unwrap();
@@ -774,6 +841,7 @@ mod tests {
       target.name(),
       None,
       source.name(),
+      &TimeZone::UTC,
     )
     .await
     .unwrap();
@@ -805,6 +873,7 @@ mod tests {
       lost.name(),
       None,
       missing.name(),
+      &TimeZone::UTC,
     )
     .await
     .unwrap();

@@ -63,6 +63,12 @@ impl BackupFolder {
     }
   }
 
+  /// The time in its name, in the time zone it was made in. None for
+  /// a folder with another name.
+  pub fn dated(&self) -> Option<jiff::civil::DateTime> {
+    folder_date(self.path.file_name()?.to_str()?)
+  }
+
   /// A backup made with the markers which didn't finish.
   pub fn failed(&self) -> bool {
     self.started && !self.complete
@@ -113,7 +119,11 @@ pub async fn backup_folders(
 }
 
 fn is_backup_folder_name(name: &str) -> bool {
-  jiff::civil::DateTime::strptime(BACKUP_FOLDER_FORMAT, name).is_ok()
+  folder_date(name).is_some()
+}
+
+fn folder_date(name: &str) -> Option<jiff::civil::DateTime> {
+  jiff::civil::DateTime::strptime(BACKUP_FOLDER_FORMAT, name).ok()
 }
 
 /// The name of the dated folder of a backup made `at`: its wall clock

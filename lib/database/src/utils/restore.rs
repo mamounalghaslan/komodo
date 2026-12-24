@@ -24,6 +24,13 @@ use super::{
   folders::{BackupFolder, backup_folders, read_skipped},
 };
 
+/// What a restore brought back.
+pub struct RestoredBackup {
+  pub folder: BackupFolder,
+  /// Whether it finished, and has everything the database had.
+  pub whole: bool,
+}
+
 /// Restores a backup into `db`, which has to be empty: a restore
 /// upserts by `_id`, so into a database with data it would leave the
 /// newer documents mixed in with the old ones. The backup is the one
@@ -33,7 +40,7 @@ pub async fn restore_into_empty(
   db: &Database,
   backups_folder: &Path,
   folder: Option<&Path>,
-) -> anyhow::Result<()> {
+) -> anyhow::Result<RestoredBackup> {
   refuse_non_empty(db).await?;
   let picked = pick_restore_folder(backups_folder, folder).await?;
   if !picked.complete {
@@ -44,7 +51,9 @@ pub async fn restore_into_empty(
     };
     warn!("{:?} {why}", picked.path);
   }
-  match read_skipped(&picked.path).await {
+  let skipped = read_skipped(&picked.path).await;
+  let whole = picked.complete && matches!(skipped, Ok(None));
+  match skipped {
     Ok(Some(skipped)) => warn!(
       "{:?} doesn't have everything the database had when it was made. What is missing isn't restored\n{skipped}",
       picked.path
@@ -52,7 +61,11 @@ pub async fn restore_into_empty(
     Ok(None) => {}
     Err(e) => warn!("{e:#}"),
   }
-  restore(db, backups_folder, &picked.path).await
+  restore(db, backups_folder, &picked.path).await?;
+  Ok(RestoredBackup {
+    folder: picked,
+    whole,
+  })
 }
 
 async fn refuse_non_empty(db: &Database) -> anyhow::Result<()> {
@@ -133,7 +146,7 @@ async fn restore(
             let res = async {
               let mut batch = Batch::default();
               let mut count = 0;
-              let mut without_id = 0;
+              let mut line_number = 0;
 
               let file = tokio::fs::File::open(&restore_file)
                 .await
@@ -148,21 +161,17 @@ async fn restore(
                 .await
                 .context("Failed to get next line")?
               {
+                line_number += 1;
                 if line.is_empty() {
                   continue;
                 }
-                let document = match serde_json::from_str::<Document>(&line)
-                  .context("Failed to deserialize line")
-                {
-                  Ok(doc) => doc,
-                  Err(e) => {
-                    warn!("{e:#}");
+                let upsert = match upsert_of_line(&line) {
+                  Ok(upsert) => upsert,
+                  Err(why) => {
+                    error!("[{collection}]: Line {line_number} of the backup isn't restored: {why}");
+                    has_error.store(true, atomic::Ordering::Relaxed);
                     continue;
                   }
-                };
-                let Some(upsert) = upsert_by_id(document) else {
-                  without_id += 1;
-                  continue;
                 };
                 count += 1;
                 if let Some(full) = batch.add(upsert, line.len())
@@ -174,9 +183,6 @@ async fn restore(
               }
               if !batch.upserts.is_empty() {
                 batch.write(&db, &collection).await?;
-              }
-              if without_id > 0 {
-                warn!("[{collection}]: Skipped {without_id} documents without an _id");
               }
               anyhow::Ok(count)
             }.await;
@@ -323,10 +329,25 @@ impl Batch {
   }
 }
 
+/// The upsert of a line of a backup, or why there is none: without
+/// the content, which can be a secret. The errors of serde quote it.
+fn upsert_of_line(line: &str) -> Result<BulkUpdate, String> {
+  let document =
+    serde_json::from_str::<Document>(line).map_err(|e| {
+      format!(
+        "it can't be read ({:?} error in column {})",
+        e.classify(),
+        e.column()
+      )
+    })?;
+  upsert_by_id(document)
+    .ok_or_else(|| String::from("its document has no _id"))
+}
+
 /// The upsert of a backed up / copied document by its `_id`, whatever
 /// its type: an ObjectId for most, a string for some (the organization
 /// branding is `_id: "branding"`), which were skipped before. None
-/// without an `_id`, the caller counts those.
+/// without an `_id`.
 pub(crate) fn upsert_by_id(document: Document) -> Option<BulkUpdate> {
   let id = document.get("_id")?.clone();
   Some(BulkUpdate {
@@ -431,6 +452,27 @@ mod tests {
     assert!(upsert_by_id(doc! { "name": "no id" }).is_none());
   }
 
+  #[test]
+  fn the_error_of_a_line_does_not_quote_it() {
+    for (line, says) in [
+      (
+        r#"{ "_id": "a", "password": "hunter2"#,
+        "Eof error in column",
+      ),
+      (r#"{ "_id": "a" "hunter2" }"#, "Syntax error in column"),
+      (r#""hunter2""#, "Data error in column"),
+      (
+        r#"{ "_id": { "$oid": "hunter2" } }"#,
+        "Data error in column",
+      ),
+      (r#"{ "password": "hunter2" }"#, "no _id"),
+    ] {
+      let why = upsert_of_line(line).err().expect(line);
+      assert!(why.contains(says), "{line}: {why}");
+      assert!(!why.contains("hunter2"), "{why}");
+    }
+  }
+
   /// The stats are full of them.
   #[test]
   fn decimals_come_back_as_they_were() {
@@ -480,15 +522,62 @@ mod tests {
     dir
   }
 
+  /// A line which can't be restored is missing in the database: the
+  /// restore says so in the end, and has all others.
+  #[tokio::test]
+  #[ignore = "needs a throwaway MongoDB at KOMODO_TEST_MONGO_URI"]
+  async fn a_line_which_is_not_restored_is_an_error() {
+    let uri = std::env::var("KOMODO_TEST_MONGO_URI").expect(
+      "KOMODO_TEST_MONGO_URI: the throwaway MongoDB the ignored tests run against",
+    );
+    let client =
+      mungos::mongodb::Client::with_uri_str(&uri).await.unwrap();
+    for (name, line) in [
+      ("cut", r#"{ "_id": "b", "name": "#),
+      ("no_id", r#"{ "name": "b" }"#),
+    ] {
+      let db =
+        client.database(&format!("komodo_test_restore_line_{name}"));
+      db.drop().await.unwrap();
+      let dir = temp_dir(name);
+      let folder = dir.join("2026-12-01_01-00-00");
+      std::fs::create_dir_all(&folder).unwrap();
+      let lines = format!(
+        "{{ \"_id\": \"a\" }}\n{line}\n{{ \"_id\": \"c\" }}\n"
+      );
+      write_gzip(&folder.join("Tag.gz"), lines.as_bytes()).await;
+
+      let restored =
+        restore_into_empty(&db, &dir, Some(&folder)).await;
+      let ids = db
+        .collection::<Document>("Tag")
+        .distinct("_id", doc! {})
+        .await
+        .unwrap();
+      let _ = std::fs::remove_dir_all(&dir);
+      db.drop().await.unwrap();
+      assert_eq!(ids, ["a", "c"].map(Bson::from), "{name}");
+      let e = restored.err().expect(name).to_string();
+      assert!(e.contains("with errors"), "{e}");
+    }
+  }
+
+  async fn write_gzip(path: &Path, content: &[u8]) {
+    use async_compression::tokio::write::GzipEncoder;
+    use tokio::io::AsyncWriteExt;
+
+    let mut encoder = GzipEncoder::new(Vec::new());
+    encoder.write_all(content).await.unwrap();
+    encoder.shutdown().await.unwrap();
+    std::fs::write(path, encoder.into_inner()).unwrap();
+  }
+
   /// A document can take nearly 16 MB, which is all that MongoDB 7
   /// takes in one write. MongoDB 9 takes 32 MB, so there this passes
   /// with larger batches too.
   #[tokio::test]
   #[ignore = "needs a throwaway MongoDB at KOMODO_TEST_MONGO_URI"]
   async fn a_large_document_after_small_ones_is_restored() {
-    use async_compression::tokio::write::GzipEncoder;
-    use tokio::io::AsyncWriteExt;
-
     let uri = std::env::var("KOMODO_TEST_MONGO_URI").expect(
       "KOMODO_TEST_MONGO_URI: the throwaway MongoDB the ignored tests run against",
     );
@@ -502,20 +591,15 @@ mod tests {
     let dir = temp_dir("large");
     let folder = dir.join("2026-12-01_01-00-00");
     std::fs::create_dir_all(&folder).unwrap();
-    let mut backup = GzipEncoder::new(Vec::new());
+    let mut backup = String::new();
     // Nearly 8 MB together, then a large one, and small ones again.
     let sizes = [vec![MB; 7], vec![15 * MB], vec![MB; 2]].concat();
     for (id, bytes) in sizes.iter().enumerate() {
       let document =
         serde_json::json!({ "_id": id, "text": "x".repeat(*bytes) });
-      backup
-        .write_all(format!("{document}\n").as_bytes())
-        .await
-        .unwrap();
+      backup.push_str(&format!("{document}\n"));
     }
-    backup.shutdown().await.unwrap();
-    std::fs::write(folder.join("Update.gz"), backup.into_inner())
-      .unwrap();
+    write_gzip(&folder.join("Update.gz"), backup.as_bytes()).await;
 
     let restored = restore_into_empty(&db, &dir, Some(&folder)).await;
     let mut ids = db

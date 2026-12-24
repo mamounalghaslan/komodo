@@ -23,19 +23,11 @@ const STAGE: &str = "Backup Core Database";
 /// the Log of the backup's Update.
 pub async fn run_nightly() -> Log {
   let config = core_config();
-  // The folders are named in the zone the schedules run in.
-  let timezone = match config.timezone.as_str() {
-    "" => TimeZone::system(),
-    name => named_timezone(name).unwrap_or_else(|e| {
-      warn!("Naming the backup in the system time zone | {e:#}");
-      TimeZone::system()
-    }),
-  };
   let mut log = backup_and_prune(
     &db_client().db,
     &config.backups_folder,
     config.max_backups,
-    &timezone,
+    &timezone(),
     Timestamp::now(),
   )
   .await;
@@ -46,6 +38,18 @@ pub async fn run_nightly() -> Log {
     log.stdout.push('\n');
   }
   log
+}
+
+/// The zone the backup folders are named in, the one the schedules
+/// run in.
+pub fn timezone() -> TimeZone {
+  match core_config().timezone.as_str() {
+    "" => TimeZone::system(),
+    name => named_timezone(name).unwrap_or_else(|e| {
+      warn!("Naming the backups in the system time zone | {e:#}");
+      TimeZone::system()
+    }),
+  }
 }
 
 /// [run_nightly] with everything it takes from Core given, the time

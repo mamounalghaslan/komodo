@@ -10,4 +10,4 @@ pub use folders::{
   SKIPPED_MARKER, STARTED_MARKER, backup_folder_name, backup_folders,
   prune_plan,
 };
-pub use restore::restore_into_empty;
+pub use restore::{RestoredBackup, restore_into_empty};
