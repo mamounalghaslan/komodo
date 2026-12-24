@@ -33,7 +33,7 @@ def parse_args():
 
 	p.add_argument(
 		"--root-directory", "-r",
-		help="Specify a specific Periphery root directory. (default: /etc/tegu, or ~/tegu with --user. Where only the folder of Komodo 2.4 exists, that one: /etc/komodo, or ~/komodo)"
+		help="Specify a specific Periphery root directory. (default: /etc/tegu, or ~/tegu with --user. Where only the folder of Komodo 2.4 exists, or only that one holds keys, that one: /etc/komodo, or ~/komodo)"
 	)
 
 	p.add_argument(
@@ -177,11 +177,27 @@ def make_directory(path, owner):
 
 CONFIG_FILE = "periphery.config.toml"
 
+def directory_exists(path):
+	"""Whether there is a directory at `path`. One which can't be looked at (no
+	permission, a link to a disk which isn't mounted) counts as there."""
+	try:
+		return stat.S_ISDIR(os.stat(path).st_mode)
+	except FileNotFoundError:
+		return os.path.islink(path)
+	except OSError:
+		return True
+
 def pick_directory(new, old):
-	"""`new`, unless only `old` exists: an agent installed by Komodo 2.4 keeps
-	its folder, with the keys in it. The agent picks its root directory by the
-	same rule when its config names none."""
-	return old if os.path.isdir(old) and not os.path.isdir(new) else new
+	"""`new`, unless only `old` exists, or both do and only `old` holds a 'keys'
+	directory: an agent installed by Komodo 2.4 keeps its folder, with the keys
+	in it. The agent picks its root directory by the same rule when its config
+	names none."""
+	if not directory_exists(old):
+		return new
+	if not directory_exists(new):
+		return old
+	only_old_has_keys = directory_exists(f"{old}/keys") and not directory_exists(f"{new}/keys")
+	return old if only_old_has_keys else new
 
 def config_directory(new, old):
 	"""Where the config file is, or goes: an existing one stays in use, as the

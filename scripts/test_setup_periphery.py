@@ -39,10 +39,30 @@ class Folders(unittest.TestCase):
 		self.make("komodo")
 		self.assertEqual(self.folders(), [".config/komodo", "komodo"])
 
-	def test_the_new_folders_count_when_both_exist(self):
+	def test_with_both_folders_the_one_with_the_keys_counts(self):
 		for name in [".config/komodo", ".config/tegu", "komodo", "tegu"]:
 			self.make(name)
 		self.assertEqual(self.folders(), [".config/tegu", "tegu"])
+		self.make("komodo/keys")
+		self.assertEqual(self.folders(), [".config/tegu", "komodo"])
+		self.make("tegu/keys")
+		self.assertEqual(self.folders(), [".config/tegu", "tegu"])
+		os.rmdir(f"{self.home}/komodo/keys")
+		self.assertEqual(self.folders(), [".config/tegu", "tegu"])
+
+	def test_a_folder_which_cannot_be_read_counts(self):
+		# A link to itself can't be followed, by root neither.
+		self.make("komodo/keys")
+		os.symlink(f"{self.home}/tegu", f"{self.home}/tegu")
+		self.assertEqual(self.folders()[1], "tegu")
+		os.remove(f"{self.home}/tegu")
+		self.make("tegu")
+		os.symlink(f"{self.home}/tegu/keys", f"{self.home}/tegu/keys")
+		self.assertEqual(self.folders()[1], "tegu")
+		os.remove(f"{self.home}/tegu/keys")
+		os.rmdir(f"{self.home}/komodo/keys")
+		os.symlink(f"{self.home}/komodo/keys", f"{self.home}/komodo/keys")
+		self.assertEqual(self.folders()[1], "komodo")
 
 	def test_an_existing_config_stays_in_use(self):
 		self.make(".config/komodo", config=True)

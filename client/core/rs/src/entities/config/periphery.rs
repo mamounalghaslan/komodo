@@ -256,8 +256,9 @@ pub struct PeripheryConfig {
   /// (`${root_directory}/keys`) and the ssl certificate
   /// (`${root_directory}/ssl`), unless their own settings say otherwise.
   ///
-  /// Default: `/etc/tegu`, or `/etc/komodo` where that folder exists
-  /// and `/etc/tegu` doesn't (an install which came from Komodo 2.4).
+  /// Default: `/etc/tegu`, or `/etc/komodo` (an install which came from
+  /// Komodo 2.4) where only that one exists, or only that one of the
+  /// two holds a `keys` folder.
   #[serde(default = "default_root_directory")]
   pub root_directory: PathBuf,
 
@@ -325,15 +326,17 @@ pub fn default_root_directory() -> PathBuf {
   pick_root(Path::new(ROOT_DIRECTORY), Path::new(OLD_ROOT_DIRECTORY))
 }
 
-/// `new`, unless only `old` exists: the folder of an agent which came
-/// from 2.4 and never named it, as it was the default. In another one
-/// it would make itself a new key, which Core doesn't know, and trust
-/// the first Core which connects.
+/// `new`, unless only `old` exists, or both do and only `old` holds
+/// a `keys` folder. `old` is the folder of an agent which came from 2.4
+/// and never named it, as it was the default. In another one it would
+/// make itself a new key, which Core doesn't know, and trust the first
+/// Core which connects. A new folder without keys is none it used: it
+/// may be there for something else, eg. the backups of Core.
 ///
-/// So a folder which can't be looked at (no permission, a link to a
-/// disk which isn't mounted) counts as existing: the agent then stops
-/// with an error about the keys in it, instead of starting without
-/// them.
+/// What can't be looked at (no permission, a link to a disk which isn't
+/// mounted) counts as existing, a folder as well as the keys in it: the
+/// agent then stops with an error about them, instead of starting with
+/// other keys.
 fn pick_root(new: &Path, old: &Path) -> PathBuf {
   let exists = |path: &Path| match path.metadata() {
     Ok(metadata) => metadata.is_dir(),
@@ -342,11 +345,10 @@ fn pick_root(new: &Path, old: &Path) -> PathBuf {
     }
     Err(_) => true,
   };
-  if !exists(new) && exists(old) {
-    old.to_path_buf()
-  } else {
-    new.to_path_buf()
-  }
+  let has_keys = |root: &Path| exists(&root.join("keys"));
+  let use_old = exists(old)
+    && (!exists(new) || (has_keys(old) && !has_keys(new)));
+  if use_old { old } else { new }.to_path_buf()
 }
 
 fn default_stats_polling_rate() -> Timelength {
@@ -697,6 +699,57 @@ mod tests {
     assert_eq!(pick_root(&new, &old), new, "both");
     std::fs::remove_dir(&old).unwrap();
     assert_eq!(pick_root(&new, &old), new, "new only");
+  }
+
+  /// With both folders there, the keys decide: somebody may have made
+  /// an empty new one, eg. for the backups of Core.
+  #[test]
+  fn the_root_directory_is_the_one_with_the_keys() {
+    let dir = TestDir::new("pick_root_keys");
+    for (in_new, in_old) in
+      [(false, false), (true, false), (false, true), (true, true)]
+    {
+      let case = dir.0.join(format!("{in_new}_{in_old}"));
+      let new = case.join("tegu");
+      let old = case.join("komodo");
+      for (root, keys) in [(&new, in_new), (&old, in_old)] {
+        std::fs::create_dir_all(root).unwrap();
+        if keys {
+          std::fs::create_dir(root.join("keys")).unwrap();
+        }
+      }
+      let expected = if in_old && !in_new { &old } else { &new };
+      assert_eq!(
+        pick_root(&new, &old),
+        *expected,
+        "keys in the new one: {in_new}, in the old one: {in_old}"
+      );
+    }
+  }
+
+  /// Keys which can't be looked at count as there too, in either
+  /// folder: the agent stops at them, instead of using other ones.
+  #[test]
+  fn keys_which_cannot_be_looked_at_count() {
+    let dir = TestDir::new("pick_root_unknown_keys");
+    let with_keys = dir.0.join("with_keys");
+    std::fs::create_dir_all(with_keys.join("keys")).unwrap();
+    let empty = dir.0.join("empty");
+    std::fs::create_dir(&empty).unwrap();
+    // A link to itself can't be followed, by root neither.
+    let unreadable = dir.0.join("unreadable");
+    std::os::unix::fs::symlink(&unreadable, &unreadable).unwrap();
+    let unreadable_keys = dir.0.join("unreadable_keys");
+    std::fs::create_dir(&unreadable_keys).unwrap();
+    let link = unreadable_keys.join("keys");
+    std::os::unix::fs::symlink(&link, &link).unwrap();
+    for unknown in [&unreadable, &unreadable_keys] {
+      // The new one can't be read, the keys are in the old one.
+      assert_eq!(pick_root(unknown, &with_keys), *unknown);
+      // The old one can't be read, the new one is empty.
+      assert_eq!(pick_root(&empty, unknown), *unknown);
+      assert_eq!(pick_root(&with_keys, unknown), with_keys);
+    }
   }
 
   /// A folder the agent can't look at counts as there. It then fails

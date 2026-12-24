@@ -78,18 +78,25 @@ pub fn log_removed_variables() {
 }
 
 /// Logs the folder the agent keeps its keys in, which depends on what
-/// exists when nothing sets it. With keys left in the folder of 2.4,
-/// says so too: an agent which moved on without them is one Core
-/// refuses.
+/// exists when nothing sets it. Says so when the other one of the two
+/// defaults is there as well: with keys in it, they may be the ones
+/// Core knows.
 pub fn log_root_directory() {
   let root = &periphery_config().root_directory;
   info!("Folder of the agent: {root:?}");
-  if root == Path::new(ROOT_DIRECTORY)
-    && Path::new(OLD_ROOT_DIRECTORY).join("keys").is_dir()
-  {
+  let other = if root == Path::new(ROOT_DIRECTORY) {
+    OLD_ROOT_DIRECTORY
+  } else if root == Path::new(OLD_ROOT_DIRECTORY) {
+    ROOT_DIRECTORY
+  } else {
+    return;
+  };
+  if Path::new(other).join("keys").is_dir() {
     info!(
-      "There are keys in {OLD_ROOT_DIRECTORY} too, from before the upgrade, which are not used. To use them, set 'root_directory' (PERIPHERY_ROOT_DIRECTORY) to {OLD_ROOT_DIRECTORY}"
+      "There are keys in {other} too, which are not used. To use them, set 'root_directory' (PERIPHERY_ROOT_DIRECTORY) to {other}"
     );
+  } else if Path::new(other).is_dir() {
+    info!("{other} exists too. It holds no keys and is not used");
   }
 }
 
