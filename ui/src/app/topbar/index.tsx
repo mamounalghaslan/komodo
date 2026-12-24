@@ -43,13 +43,20 @@ const Topbar = ({
         borderColor: theme.colors["accent-border"][1],
       })}
       bg="accent.1"
-      pl="1.3rem"
-      pr="2rem"
+      // The logo beside all the buttons fits a phone.
+      pl={{ base: "xs", sm: "1.3rem" }}
+      pr={{ base: 0, sm: "2rem" }}
       py="0rem"
     >
       {/** LEFT AREA */}
       <Group gap="xs" wrap="nowrap" miw={0} flex="1 1 0">
-        <Burger opened={opened} onClick={toggle} hiddenFrom="sm" size="sm" />
+        <Burger
+          opened={opened}
+          onClick={toggle}
+          hiddenFrom="sm"
+          size="sm"
+          aria-label={opened ? "Close the menu" : "Open the menu"}
+        />
 
         {/* Home. The logo alone on small screens. */}
         <Button
@@ -58,7 +65,7 @@ const Topbar = ({
           variant="subtle"
           c="inherit"
           size="lg"
-          px="xs"
+          px={{ base: 0, sm: "xs" }}
           aria-label="Home"
           leftSection={<img src="/mogh-512x512.png" width={32} alt="" />}
           styles={{ section: { marginRight: 0 } }}

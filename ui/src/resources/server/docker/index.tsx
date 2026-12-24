@@ -6,10 +6,7 @@ import { Types } from "komodo_client";
 import { useLocalStorage } from "@mantine/hooks";
 import { Section } from "mogh_ui";
 import { Center, Stack, Tabs, Text } from "@mantine/core";
-import {
-  MobileFriendlyTabsSelector,
-  TabNoContent,
-} from "mogh_ui";
+import { MobileFriendlyTabsSelector, TabNoContent } from "mogh_ui";
 import { serverStateIntention } from "@/lib/color";
 import ServerContainers from "./containers";
 import ServerNetworks from "./networks";
@@ -39,7 +36,7 @@ export default function ServerDockerResources({
     key: "server-info-view-v1",
     defaultValue: "Containers",
   });
-  
+
   const tabsNoContent = useMemo<TabNoContent[]>(
     () => [
       {
@@ -78,7 +75,6 @@ export default function ServerDockerResources({
       </Section>
     );
   }
-
 
   const Selector = (
     <MobileFriendlyTabsSelector

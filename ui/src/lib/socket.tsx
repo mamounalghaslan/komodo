@@ -19,7 +19,7 @@ import { ResourceComponents, UsableResource } from "@/resources";
 import { notifications } from "@mantine/notifications";
 import { Badge, Group, Text } from "@mantine/core";
 import ResourceName from "@/resources/name";
-import { fmtUpperCamelcase } from "mogh_ui";
+import { fmtOperation } from "@/lib/formatting";
 
 const wsAtom = atom<{
   ws: WebSocket | undefined;
@@ -303,7 +303,7 @@ function onUpdate(
       id,
       title: (
         <Group gap="sm">
-          <Text>{fmtUpperCamelcase(update.operation)}</Text>
+          <Text>{fmtOperation(update.operation)}</Text>
           <Badge color={color}>{state}</Badge>
         </Group>
       ),

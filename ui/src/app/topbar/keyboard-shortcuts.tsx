@@ -27,7 +27,7 @@ export default function KeyboardShortcuts() {
         size="lg"
       >
         <SimpleGrid cols={2} p="md" bg="accent.1">
-          <KeyboardShortcut label="Save" keys={["Meta", "Enter"]} />
+          <KeyboardShortcut label="Save" keys={["Ctrl / Cmd", "Enter"]} />
           <KeyboardShortcut label="Go to Dashboard" keys={["Shift", "H"]} />
           <KeyboardShortcut
             label="Search"
@@ -43,6 +43,7 @@ export default function KeyboardShortcuts() {
         c="inherit"
         visibleFrom="lg"
         onClick={open}
+        aria-label="Keyboard shortcuts"
       >
         <Keyboard size="1.3rem" />
       </ActionIcon>

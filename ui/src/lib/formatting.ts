@@ -19,6 +19,11 @@ export function fmtResourceType(type: string) {
   return type;
 }
 
+/** What an Update did. Core's name for an alert destination is Alerter. */
+export function fmtOperation(operation: string) {
+  return fmtUpperCamelcase(operation).replace("Alerter", "Alert Destination");
+}
+
 /** Also for the kinds of alert older versions had. */
 export function fmtAlertKind(kind: string) {
   return liveKindName(kind) ?? fmtUpperCamelcase(kind);

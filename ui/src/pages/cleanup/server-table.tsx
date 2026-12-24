@@ -7,7 +7,7 @@ import { Button, Group, Loader, Table, Text } from "@mantine/core";
 import { useQueries } from "@tanstack/react-query";
 import { Types } from "komodo_client";
 import { fmtDateWithMinutes, hexColorByIntention } from "mogh_ui";
-import { ReactNode } from "react";
+import { KeyboardEvent, ReactNode } from "react";
 
 /** A server, what its last scan found, and what runs on it now. */
 export interface CleanupServer {
@@ -211,6 +211,14 @@ function ServerRow({
     },
     bg: chosen ? "var(--mantine-color-accent-3)" : undefined,
     onClick: toggle,
+    // One stop for the keyboard: the row, not its notes.
+    ...(note === undefined && {
+      tabIndex: 0,
+      "aria-selected": chosen,
+      onKeyDown: (e: KeyboardEvent) => {
+        if (e.key === "Enter" && e.target === e.currentTarget) toggle();
+      },
+    }),
   });
   return (
     <>

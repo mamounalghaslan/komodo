@@ -49,7 +49,11 @@ export default function TopbarAlerts() {
       onClose={close}
     >
       <Menu.Target>
-        <ActionIcon size="xl" variant="subtle">
+        <ActionIcon
+          size="xl"
+          variant="subtle"
+          aria-label={`Open alerts: ${alerts.alerts.length}`}
+        >
           <Center pos="relative">
             <ICONS.Alert size="1.3rem" />
             <Box

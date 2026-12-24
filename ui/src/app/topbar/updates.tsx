@@ -41,7 +41,12 @@ export default function TopbarUpdates() {
       onClose={close}
     >
       <Menu.Target>
-        <ActionIcon size="xl" variant="subtle" c="inherit">
+        <ActionIcon
+          size="xl"
+          variant="subtle"
+          c="inherit"
+          aria-label={unseenUpdate ? "Updates, with new ones" : "Updates"}
+        >
           <Center pos="relative">
             <ICONS.Update size="1.3rem" />
             <Circle

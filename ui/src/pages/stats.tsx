@@ -29,12 +29,7 @@ import { useLocalStorage } from "@mantine/hooks";
 import { keepPreviousData, useQueries } from "@tanstack/react-query";
 import { Types } from "komodo_client";
 import { ChartLine } from "lucide-react";
-import {
-  InfoCard,
-  Page,
-  SearchInput,
-  Section,
-} from "mogh_ui";
+import { InfoCard, Page, SearchInput, Section } from "mogh_ui";
 import {
   dataRuns,
   fmtChartTime,
@@ -116,10 +111,10 @@ export default function Dashboard() {
   // Whatever the search: it tells whether there are any, and gives each
   // its colour in the charts.
   const all = useRead("ListServers", { limit: 0 }).data;
-  const allIds = useMemo(() => (all ?? servers).map(({ id }) => id), [
-    all,
-    servers,
-  ]);
+  const allIds = useMemo(
+    () => (all ?? servers).map(({ id }) => id),
+    [all, servers],
+  );
 
   const filteredServers = useMemo(
     () =>

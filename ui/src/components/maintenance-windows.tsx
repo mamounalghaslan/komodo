@@ -118,7 +118,9 @@ export default function ConfigMaintenanceWindows({
                     <Switch
                       aria-label={`Use ${row.original.name}`}
                       checked={row.original.enabled}
-                      onChange={(e) => toggleWindow(row.index, e.target.checked)}
+                      onChange={(e) =>
+                        toggleWindow(row.index, e.target.checked)
+                      }
                       disabled={disabled}
                     />
                   ),

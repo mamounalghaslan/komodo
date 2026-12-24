@@ -79,9 +79,10 @@ async fn backup_and_prune(
       let _ = writeln!(stdout, "Backed up to {folder:?}");
       for (collection, count) in backup.counts {
         if count > 0 {
+          let items = if count == 1 { "item" } else { "items" };
           let _ = writeln!(
             stdout,
-            "[{collection}]: Backed up {count} items"
+            "[{collection}]: Backed up {count} {items}"
           );
         }
       }
@@ -220,7 +221,7 @@ mod tests {
       assert!(log.success, "{}", log.stderr);
       assert_eq!(log.stage, "Backup Core Database");
       assert!(
-        log.stdout.contains("[Server]: Backed up 1 items"),
+        log.stdout.contains("[Server]: Backed up 1 item"),
         "{}",
         log.stdout
       );
@@ -265,7 +266,7 @@ mod tests {
       log.stderr
     );
     assert!(
-      log.stdout.contains("[Server]: Backed up 1 items"),
+      log.stdout.contains("[Server]: Backed up 1 item"),
       "{}",
       log.stdout
     );

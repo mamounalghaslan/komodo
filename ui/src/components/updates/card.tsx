@@ -6,17 +6,18 @@ import {
   Loader,
   Stack,
   Text,
+  UnstyledButton,
 } from "@mantine/core";
 import { Types } from "komodo_client";
 import { UpdateStatus } from "komodo_client/dist/types";
 import { Check, Minus, X } from "lucide-react";
-import { fmtVersion } from "@/lib/formatting";
+import { fmtOperation, fmtVersion } from "@/lib/formatting";
 import { versionIsNone } from "@/lib/utils";
 import { ICONS } from "@/lib/icons";
 import UserName from "@/components/user-name";
 import { useUpdateDetails } from "./details";
 import HistoryTarget from "@/components/history-target";
-import { fmtDate, fmtUpperCamelcase, hexColorByIntention } from "mogh_ui";
+import { fmtDate, hexColorByIntention } from "mogh_ui";
 
 export default function UpdateCard({
   update,
@@ -41,8 +42,11 @@ export default function UpdateCard({
     >
       <Group wrap="nowrap" gap="xs">
         <Icon update={update} />
-        {fmtUpperCamelcase(update.operation)}
-        {update.no_op && <Text c="dimmed">no-op</Text>}
+        {/* For the keyboard: its click is the card's. */}
+        <UnstyledButton fz="inherit">
+          {fmtOperation(update.operation)}
+        </UnstyledButton>
+        {update.no_op && <Text c="dimmed">no changes</Text>}
         {!versionIsNone(update.version) && (
           <Group c="dimmed" gap="xs">
             <ICONS.Version size="1rem" />

@@ -1,4 +1,4 @@
-import { fmtVersion } from "@/lib/formatting";
+import { fmtOperation, fmtVersion } from "@/lib/formatting";
 import { useRead } from "@/lib/hooks";
 import { versionIsNone } from "@/lib/utils";
 import UpdateLog from "@/components/update-log";
@@ -15,12 +15,7 @@ import ErrorBoundary from "@/components/error-boundary";
 import UserName from "@/components/user-name";
 import { ICONS } from "@/lib/icons";
 import { Clock, Link2, SquarePen } from "lucide-react";
-import {
-  CopyButton,
-  fmtDateWithMinutes,
-  fmtDuration,
-  fmtUpperCamelcase,
-} from "mogh_ui";
+import { CopyButton, fmtDateWithMinutes, fmtDuration } from "mogh_ui";
 import { Section } from "mogh_ui";
 import { PlainDiff } from "@/components/plain-text";
 import { LoadingScreen } from "mogh_ui";
@@ -119,16 +114,22 @@ export function UpdateDetailsContent({
       {/** HEADER */}
       <Group justify="space-between">
         <Text fz="h2">
-          {fmtUpperCamelcase(update.operation)}{" "}
+          {fmtOperation(update.operation)}{" "}
           {!versionIsNone(update.version) && fmtVersion(update.version)}
           {update.no_op && (
             <Text span c="dimmed" fz="h4">
               {" "}
-              no-op
+              no changes
             </Text>
           )}
         </Text>
-        <ActionIcon size="lg" variant="filled" color="red" onClick={close}>
+        <ActionIcon
+          size="lg"
+          variant="filled"
+          color="red"
+          onClick={close}
+          aria-label="Close"
+        >
           <ICONS.Clear size="1.3rem" />
         </ActionIcon>
       </Group>
@@ -211,7 +212,7 @@ export function UpdateDetailsContent({
           >
             {log.command && (
               <Stack className="bordered-light" bdrs="md" p="md">
-                <Text fw="bold">command</Text>
+                <Text fw="bold">Command</Text>
                 <Code
                   fz="sm"
                   mah={500}
@@ -225,13 +226,14 @@ export function UpdateDetailsContent({
             )}
             {log.stdout && (
               <Stack className="bordered-light" bdrs="md" p="md">
-                <Text fw="bold">stdout</Text>
+                <Text fw="bold">Output</Text>
                 <UpdateLog log={log.stdout} />
               </Stack>
             )}
             {log.stderr && (
               <Stack className="bordered-light" bdrs="md" p="md">
-                <Text fw="bold">stderr</Text>
+                {/* A command writes more than errors there. */}
+                <Text fw="bold">{log.command ? "stderr" : "Errors"}</Text>
                 <UpdateLog log={log.stderr} />
               </Stack>
             )}

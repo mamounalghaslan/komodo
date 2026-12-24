@@ -152,6 +152,7 @@ function LogSectionInner({ target, ...props }: LogSectionProps) {
                 onClick={clearSearch}
                 color="red"
                 disabled={!terms.length}
+                aria-label="Clear the search"
               >
                 <ICONS.Delete size="1rem" />
               </ActionIcon>
@@ -165,7 +166,12 @@ function LogSectionInner({ target, ...props }: LogSectionProps) {
             disabled={!canSwitch}
           />
 
-          <ActionIcon size="lg" onClick={() => refetch()} loading={loading}>
+          <ActionIcon
+            size="lg"
+            onClick={() => refetch()}
+            loading={loading}
+            aria-label="Refresh the log"
+          >
             <ICONS.Refresh size="1rem" />
           </ActionIcon>
 
