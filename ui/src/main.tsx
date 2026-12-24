@@ -4,7 +4,8 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { WebsocketProvider } from "@/lib/socket";
 import { Router } from "@/router";
 import { setAuthUrl, ThemeProvider } from "mogh_ui";
-import { Notifications } from "@mantine/notifications";
+import { Notifications, notifications } from "@mantine/notifications";
+import { withPlainErrors } from "@/lib/plain-errors";
 import { clearLocalDrafts } from "@/lib/utils";
 import { clearStaleViewKeys } from "@/lib/tabs";
 
@@ -35,6 +36,9 @@ export const KOMODO_BASE_URL =
 const client = new QueryClient({
   defaultOptions: { queries: { retry: false } },
 });
+
+// Also the ones mogh_ui shows, about the login and the account.
+Object.assign(notifications, { show: withPlainErrors(notifications.show) });
 
 setAuthUrl(KOMODO_BASE_URL + "/auth");
 

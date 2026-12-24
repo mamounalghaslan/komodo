@@ -1,3 +1,4 @@
+import EnrollTotp from "@/components/enroll-totp";
 import LoginRecordsTable from "@/components/login-records/table";
 import { useUser, useWrite } from "@/lib/hooks";
 import { ICONS } from "@/lib/icons";
@@ -16,7 +17,6 @@ import { Lock, LogOut, Save } from "lucide-react";
 import {
   ConfirmButton,
   EnrollPasskey,
-  EnrollTotp,
   Section,
   useLoginOptions,
   useManageAuth,
@@ -100,10 +100,13 @@ function Username({
 
 function Password({ set, refetch }: { set: boolean; refetch: () => void }) {
   const [password, setPassword] = useState("");
+  // Typed twice: a typing error would lock the only account out.
+  const [repeated, setRepeated] = useState("");
   const { mutate, isPending } = useManageAuth("UpdatePassword", {
     onSuccess: () => {
       notifications.show({ message: "Password updated.", color: "green" });
       setPassword("");
+      setRepeated("");
       refetch();
     },
   });
@@ -111,7 +114,7 @@ function Password({ set, refetch }: { set: boolean; refetch: () => void }) {
     <SavedField
       label="Password"
       onSave={() => mutate({ password })}
-      disabled={!password}
+      disabled={!password || repeated !== password}
       loading={isPending}
     >
       <PasswordInput
@@ -122,6 +125,20 @@ function Password({ set, refetch }: { set: boolean; refetch: () => void }) {
         autoComplete="new-password"
         w={250}
       />
+      {password && (
+        <PasswordInput
+          aria-label="Repeat the new password"
+          placeholder="Repeat the new password"
+          value={repeated}
+          onChange={(e) => setRepeated(e.target.value)}
+          error={
+            // Not while the start of it is being typed.
+            !password.startsWith(repeated) && "The passwords differ"
+          }
+          autoComplete="new-password"
+          w={250}
+        />
+      )}
     </SavedField>
   );
 }

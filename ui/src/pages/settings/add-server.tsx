@@ -18,7 +18,8 @@ import {
 } from "@mantine/core";
 import { useDisclosure } from "@mantine/hooks";
 import { CopyButton, HoldOpen, RevealOnce, useHoldOpen } from "mogh_ui";
-import { ReactNode, useState } from "react";
+import { MoghAuth } from "komodo_client";
+import { ReactNode, useEffect, useState } from "react";
 
 /** A file, setting or command within a sentence. */
 const Named = ({ children }: { children: string }) => (
@@ -100,6 +101,20 @@ const INSTALL_WAYS: Record<
 };
 
 /**
+ * What was typed, while the login is asked for again: creating a key
+ * needs a recent one, and the login page is another page load.
+ */
+const DRAFT_KEY = "add-server-draft";
+
+function savedDraft(): { name: string; address: string } | undefined {
+  try {
+    return JSON.parse(sessionStorage.getItem(DRAFT_KEY) ?? "") ?? undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
  * Makes the key a new server's agent logs in with the first time. The
  * server shows up once its agent has connected.
  */
@@ -110,15 +125,25 @@ export default function AddServer({
   taken: string[];
 }) {
   const canWrite = useCanWrite();
-  const [opened, { open, close: _close }] = useDisclosure();
-  const [name, setName] = useState("");
-  const [address, setAddress] = useState(location.origin);
+  const [draft] = useState(savedDraft);
+  const [opened, { open, close: _close }] = useDisclosure(!!draft);
+  const [name, setName] = useState(draft?.name ?? "");
+  const [address, setAddress] = useState(draft?.address ?? location.origin);
+  // Taken up once.
+  useEffect(() => sessionStorage.removeItem(DRAFT_KEY), []);
   const [key, setKey] = useState<string>();
   const [error, setError] = useState<string>();
   const { mutate, isPending } = useWrite("CreateOnboardingKey", {
     inlineError: true,
     onSuccess: ({ private_key }) => setKey(private_key),
-    onError: (e) => setError(requestErrorMessage(e)),
+    onError: (e) => {
+      if (MoghAuth.isReauthenticationRequired(e)) {
+        // On the way to the login page, and back here.
+        sessionStorage.setItem(DRAFT_KEY, JSON.stringify({ name, address }));
+      } else {
+        setError(requestErrorMessage(e));
+      }
+    },
   });
 
   const [way, setWay] = useState<InstallWay>("systemd");

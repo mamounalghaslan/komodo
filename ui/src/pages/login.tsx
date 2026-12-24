@@ -1,4 +1,5 @@
-import { LoginPage } from "mogh_ui";
+import { Alert, Center } from "@mantine/core";
+import { LoginPage, useLoginOptions } from "mogh_ui";
 import { useIsAuthenticated, useUserInvalidate } from "@/lib/hooks";
 
 export default function Login(props: {
@@ -7,16 +8,34 @@ export default function Login(props: {
 }) {
   const userInvalidate = useUserInvalidate();
   const alreadyLoggedIn = useIsAuthenticated();
+  // Core lets nobody but the first account sign up, the admin.
+  const firstStart = useLoginOptions().data?.registration_disabled === false;
   return (
-    <LoginPage
-      {...props}
-      alreadyLoggedIn={alreadyLoggedIn}
-      appName="KOMODO"
-      iconLink="/mogh-512x512.png"
-      iconLinkAlt="Komodo"
-      // Only shown without a way to log in, and the password is always one.
-      exampleConfigLink=""
-      onLogin={userInvalidate}
-    />
+    <>
+      {firstStart && (
+        <Center mt="xl">
+          <Alert
+            color="blue"
+            title="There is no account yet"
+            miw={{ base: "95vw", xs: "530px" }}
+            maw={{ base: "95vw", xs: "530px" }}
+          >
+            Choose a username and a password, and press Sign Up: this creates
+            the admin, the only account. The password needs at least 8
+            characters, unless the config sets another minimum.
+          </Alert>
+        </Center>
+      )}
+      <LoginPage
+        {...props}
+        alreadyLoggedIn={alreadyLoggedIn}
+        appName="KOMODO"
+        iconLink="/mogh-512x512.png"
+        iconLinkAlt="Komodo"
+        // Only shown without a way to log in, and the password is always one.
+        exampleConfigLink=""
+        onLogin={userInvalidate}
+      />
+    </>
   );
 }
