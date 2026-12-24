@@ -209,3 +209,23 @@ async fn flush_traces() {
     Err(e) => warn!("Failed to flush traces | {e:?}"),
   }
 }
+
+#[cfg(test)]
+mod tests {
+  use tegu_client::entities::config::core::CoreConfig;
+
+  use super::*;
+
+  /// Core warns about each address an install may have been given as
+  /// an example: the default of 'host' and the one in compose/core.env.
+  #[test]
+  fn example_hosts_holds_the_ones_we_ship() {
+    let in_core_env = include_str!("../../../compose/core.env")
+      .lines()
+      .find_map(|line| line.strip_prefix("TEGU_HOST="))
+      .expect("no TEGU_HOST in compose/core.env");
+    for host in [&CoreConfig::default().host, in_core_env] {
+      assert!(EXAMPLE_HOSTS.contains(&host), "{host}");
+    }
+  }
+}
