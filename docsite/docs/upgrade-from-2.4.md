@@ -239,7 +239,7 @@ docker compose -p komodo -f komodo/mongo.compose.yaml \
   --authenticationDatabase admin --eval "db.User.updateOne({username: \"admin\"}, {\$set: {enabled: true, super_admin: true}})"'
 ```
 
-If your Compose file has FerretDB, there is no service `mongo`. Run `mongosh` from MongoDB's image instead, while Core is running, as the login
+If your Compose file has FerretDB or DocumentDB, there is no service `mongo`. Run `mongosh` from MongoDB's image instead, while Core is running, as the login
 comes from its container. If Core's Compose project isn't called `komodo`, change the network's name:
 
 ```sh
@@ -278,6 +278,7 @@ What was recorded since the upgrade stays in the 3.0.0 database and doesn't come
    ```
 
    If it stops part way, or says that the database isn't empty, run it again with another name, and use that name in step 4.
+   If it says that the restore finished with errors, the database is usable apart from what it lists, and running it again gives the same result.
 
 3. Copy out the present keys. The 3.0.0 database needs them if you ever return to it:
 

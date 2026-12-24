@@ -68,6 +68,7 @@ these commands, `komodo_restored` is that name: choose any.
 
    For another one, add `--folder` and its name, such as `--folder 2026-12-20_01-00-00`. If documents are missing in the backup, the
    output warns of it and says from which collections. An older backup may still have them.
+   If the restore finishes with errors, the database is usable apart from what it lists, and running it again gives the same result.
 
 3. Put the new name into `komodo/core.env`:
 
