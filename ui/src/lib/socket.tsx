@@ -289,8 +289,9 @@ function onUpdate(
         ? (["Complete", "green"] as const)
         : (["Failed", "red"] as const);
 
-  function notify() {
+  function notify(id?: string) {
     notifications.show({
+      id,
       title: (
         <Group gap="sm">
           <Text>{fmtUpperCamelcase(update.operation)}</Text>
@@ -315,10 +316,12 @@ function onUpdate(
   } else if (state === "In Progress") {
     if (!IN_PROGRESS_UPDATES.has(update.id)) {
       IN_PROGRESS_UPDATES.add(update.id);
-      notify();
+      notify(update.id);
     }
   } else {
     IN_PROGRESS_UPDATES.delete(update.id);
+    // The one which says "In Progress".
+    notifications.hide(update.id);
     notify();
   }
 

@@ -148,16 +148,28 @@ export default function ServerTable({
           <Table.Tfoot>
             <Table.Tr>
               <Table.Th>Total</Table.Th>
-              <Table.Th>{sum((totals) => totals.containers.count)}</Table.Th>
-              <Table.Th>
-                {fmtBytes(sum((totals) => totals.images.bytes))}
-              </Table.Th>
-              <Table.Th>
-                {fmtBytes(sum((totals) => totals.volumes.bytes))}
-              </Table.Th>
-              <Table.Th>{fmtBytes(sum(cache))}</Table.Th>
-              <Table.Th>{fmtBytes(sum((totals) => totals.bytes))}</Table.Th>
-              <Table.Th />
+              {servers.some(({ scan }) => scan) ? (
+                <>
+                  <Table.Th>
+                    {sum((totals) => totals.containers.count)}
+                  </Table.Th>
+                  <Table.Th>
+                    {fmtBytes(sum((totals) => totals.images.bytes))}
+                  </Table.Th>
+                  <Table.Th>
+                    {fmtBytes(sum((totals) => totals.volumes.bytes))}
+                  </Table.Th>
+                  <Table.Th>{fmtBytes(sum(cache))}</Table.Th>
+                  <Table.Th>
+                    {fmtBytes(sum((totals) => totals.bytes))}
+                  </Table.Th>
+                  <Table.Th />
+                </>
+              ) : (
+                <Table.Th colSpan={6}>
+                  <Text c="dimmed">Not scanned</Text>
+                </Table.Th>
+              )}
             </Table.Tr>
           </Table.Tfoot>
         )}

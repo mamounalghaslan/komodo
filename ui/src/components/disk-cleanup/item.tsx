@@ -26,7 +26,15 @@ export function KindIcon({ kind }: { kind: Types.DiskItemKind }) {
 export function Risk({ item }: { item: Types.DiskItem }) {
   const [color, text] = risk(item);
   return (
-    <Badge color={color} variant="light" tt="none" fw={500} miw="max-content">
+    <Badge
+      color={color}
+      variant="light"
+      tt="none"
+      fw={500}
+      h="auto"
+      mih="var(--badge-height)"
+      styles={{ label: { whiteSpace: "normal", overflowWrap: "anywhere" } }}
+    >
       {text}
     </Badge>
   );

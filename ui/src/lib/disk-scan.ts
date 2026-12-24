@@ -1,7 +1,25 @@
 import { newRunId, scanError, ScanResult } from "@/lib/disk";
 import { requestErrorMessage, useExecute, waitForUpdate } from "@/lib/hooks";
+import { coalescedInvalidator } from "@/lib/socket-batching";
 import { notifications } from "@mantine/notifications";
-import { useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import { useMemo, useState } from "react";
+
+/**
+ * Loads again what the scans found, after a scan or a cleanup. The
+ * websocket's messages do that too, but it may be down.
+ */
+export function useRefreshScans() {
+  const qc = useQueryClient();
+  // Together for servers which are done at the same time.
+  const invalidate = useMemo(() => coalescedInvalidator(qc), [qc]);
+  return () =>
+    invalidate(
+      ["ListLatestDiskScans"],
+      ["ListDiskScanSummaries"],
+      ["ListDiskScanHistory"],
+    );
+}
 
 /**
  * Scans servers, each on its own: one which is slow or offline holds up
@@ -10,6 +28,7 @@ import { useState } from "react";
  */
 export function useDiskScan({ inlineError }: { inlineError?: boolean } = {}) {
   const { mutateAsync } = useExecute("ScanDisk", { inlineError });
+  const refresh = useRefreshScans();
   // The servers asked since the last time none was left, by id, and
   // whether they are done.
   const [asked, setAsked] = useState<Record<string, boolean>>({});
@@ -46,6 +65,7 @@ export function useDiskScan({ inlineError }: { inlineError?: boolean } = {}) {
     const results = await Promise.all(
       servers.map(async (server) => {
         const result = await scanOne(server, run_id);
+        refresh();
         setAsked((asked) => {
           const now = { ...asked, [server]: true };
           return Object.values(now).every((done) => done) ? {} : now;

@@ -137,7 +137,17 @@ where
     periphery_connections().connected(&server.id).await?;
     anyhow::Ok(agent)
   };
-  let agent = connect.await.map_err(NoAnswer::NotDone)?;
+  // Its page shows the technical error, and keeps it up to date.
+  let agent = connect.await.map_err(|_| {
+    NoAnswer::NotDone(if server.config.enabled {
+      anyhow!(
+        "{} is offline. Its page shows the reason.",
+        server.name
+      )
+    } else {
+      anyhow!("{} is disabled.", server.name)
+    })
+  })?;
   // Those don't answer a request they don't know. Later ones do.
   if periphery_before_v2_4(server).await.is_some() {
     return Err(NoAnswer::OldAgent);
@@ -407,14 +417,7 @@ fn cleanup_log(
       )
     ));
   }
-  let free = |bytes: Option<i64>| {
-    bytes.map_or_else(|| String::from("unknown"), format_bytes)
-  };
-  lines.push(format!(
-    "Free space before: {}, after: {}",
-    free(res.free_before),
-    free(res.free_after)
-  ));
+  lines.push(free_text(res.free_before, res.free_after));
   let mut log = Log::simple(CLEAN_STAGE, lines.join("\n"));
   let kept = selected.len() - gone.len();
   if kept > 0 {
@@ -425,6 +428,27 @@ fn cleanup_log(
     );
   }
   (log, gone)
+}
+
+/// With the difference, which whole GB don't show.
+fn free_text(before: Option<i64>, after: Option<i64>) -> String {
+  let free = |bytes: Option<i64>| {
+    bytes.map_or_else(|| String::from("unknown"), format_bytes)
+  };
+  let change = match before.zip(after) {
+    Some((before, after)) if after > before => {
+      format!(" ({} more)", format_bytes(after - before))
+    }
+    Some((before, after)) if after < before => {
+      format!(" ({} less)", format_bytes(before - after))
+    }
+    _ => String::new(),
+  };
+  format!(
+    "Free space before: {}, after: {}{change}",
+    free(before),
+    free(after)
+  )
 }
 
 /// Read by the UI, see [cleanup_log].
@@ -478,19 +502,26 @@ fn item_text(item: &DiskItem) -> String {
   format!("{kind} {name}")
 }
 
-/// In units of 1000, as Docker shows sizes.
+/// As the pages show it: `fmtBytes` in `ui/src/lib/disk.ts`. The tests
+/// of both have the same table.
 fn format_bytes(bytes: i64) -> String {
-  let mut size = bytes as f64;
-  for unit in ["B", "kB", "MB", "GB"] {
-    // What would be shown as 1000.0 is 1 of the next.
-    if size.abs() < 999.95 {
-      return if unit == "B" {
-        format!("{bytes} B")
-      } else {
-        format!("{size:.1} {unit}")
-      };
-    }
-    size /= 1000.0;
+  const KB: f64 = 1024.0;
+  const MB: f64 = 1024.0 * KB;
+  const GB: f64 = 1024.0 * MB;
+  const TB: f64 = 1024.0 * GB;
+  if bytes <= 0 {
+    return String::from("0");
   }
-  format!("{size:.1} TB")
+  let size = bytes as f64;
+  // The next unit from where rounding would show 1024 of this one.
+  if size >= TB - GB / 2.0 {
+    // Rounded first: formatting alone rounds 1.25 down.
+    format!("{:.1} TB", (size / TB * 10.0).round() / 10.0)
+  } else if size >= GB - MB / 2.0 {
+    format!("{} GB", (size / GB).round())
+  } else if size >= MB - KB / 2.0 {
+    format!("{} MB", (size / MB).round())
+  } else {
+    format!("{} KB", (size / KB).round().max(1.0))
+  }
 }

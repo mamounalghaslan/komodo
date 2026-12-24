@@ -1,13 +1,16 @@
 import {
   cleanupResult,
   CleanupResult,
+  cleanupTitle,
   DiskItemGroup,
   fmtBytes,
   groupItems,
   isOutdated,
   lostForGood,
+  mayFreeLess,
   ServerCleanup,
 } from "@/lib/disk";
+import { useRefreshScans } from "@/lib/disk-scan";
 import {
   requestErrorMessage,
   useExecute,
@@ -59,6 +62,7 @@ export default function DiskCleanup({
   emptyTitle,
 }: DiskCleanupProps) {
   const { mutateAsync } = useExecute("CleanDisk", { inlineError: true });
+  const refreshScans = useRefreshScans();
   // By server id. Undefined until it is confirmed.
   const [outcomes, setOutcomes] = useState<Record<string, Outcome>>();
 
@@ -76,6 +80,7 @@ export default function DiskCleanup({
     } catch (e) {
       outcome.error = requestErrorMessage(e);
     }
+    refreshScans();
     setOutcomes((outcomes) => ({ ...outcomes, [server_id]: outcome }));
   };
 
@@ -123,6 +128,7 @@ function Confirm({
   const added = rowsOf(plan, ({ added }) => added);
   const outdated = !!scans && isOutdated(plan, scans);
   const warnings = lostForGood(items);
+  const upTo = mayFreeLess(plan);
   const ready =
     items.length > 0 && !outdated && (!warnings.length || text === "delete");
   return (
@@ -132,7 +138,9 @@ function Confirm({
       size="lg"
       title={
         <Text fz="h3">
-          {items.length ? `Delete ${fmtBytes(sum(items))}?` : emptyTitle}
+          {items.length
+            ? `Delete ${upTo ? "up to " : ""}${fmtBytes(sum(items))}?`
+            : emptyTitle}
         </Text>
       }
     >
@@ -159,6 +167,12 @@ function Confirm({
               )}
             </Stack>
           </ScrollArea.Autosize>
+        )}
+        {upTo && (
+          <Text c="dimmed" size="sm">
+            It can be less for images: what the build cache also uses of them is
+            only freed when you delete the build cache too.
+          </Text>
         )}
         {items.some(({ kind }) => kind === Types.DiskItemKind.BuildCache) && (
           <Text c="dimmed" size="sm">
@@ -280,7 +294,15 @@ function Cleaning({
       opened
       onClose={close}
       size="lg"
-      title={<Text fz="h3">{running ? "Deleting" : "Cleanup done"}</Text>}
+      title={
+        <Text fz="h3">
+          {running
+            ? "Deleting"
+            : cleanupTitle(
+                plan.map(({ server_id }) => outcomes[server_id].result),
+              )}
+        </Text>
+      }
     >
       <Stack>
         <ScrollArea.Autosize mah="60vh">

@@ -15,14 +15,14 @@ Click **Scan now**. Nothing scans by itself. To scan one server only, click it i
 
 Docker has to measure every volume, which can take minutes on a large disk. A scan is given up after 30 minutes. Servers are scanned
 at the same time, so a slow one doesn't hold up the others. If a scan fails, the page keeps the numbers of the last good one and
-says so. **Previous scans** shows how the waste grew over time.
+says so. **Previous scans** shows how the waste grew over time. A server that a scan left out counts as it was before.
 
 ## What counts as waste
 
 | Kind | What it is |
 |---|---|
 | Stopped containers | exited, dead, or created more than an hour ago and never started |
-| Unused images | no running or paused container uses them |
+| Unused images | no running or paused container uses them. The Images page marks something else: images without any container, not even a stopped one |
 | Unattached volumes | no container refers to them, not even a stopped one |
 | Build and CI cache | Docker's build cache that isn't in use, and the cache volumes GitLab Runner makes |
 
@@ -34,6 +34,8 @@ Docker doesn't record when a volume was last used, so it says "Unknown". For an 
 ## Delete
 
 Select items and click **Delete selected**. You see what goes and how much space that frees before anything happens.
+For images it says "up to": layers that Docker's build cache also uses are only freed when you delete the build cache too.
+The items of an offline server can't be selected.
 
 The column **If deleted** says what you lose:
 

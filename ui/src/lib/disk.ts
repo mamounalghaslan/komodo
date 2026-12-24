@@ -11,7 +11,11 @@ const GB = MB * 1024;
 const TB = GB * 1024;
 const DAY = 86_400_000;
 
-/** Bytes, short enough for a table cell: "0", "200 MB", "55 GB". */
+/**
+ * Bytes, short enough for a table cell: "0", "200 MB", "55 GB". Core
+ * writes them the same way (`format_bytes` in `bin/core/src/disk/mod.rs`),
+ * and the tests of both have the same table.
+ */
 export function fmtBytes(bytes: number) {
   if (bytes <= 0) return "0";
   // The next unit from where rounding would show 1024 of this one.
@@ -19,6 +23,19 @@ export function fmtBytes(bytes: number) {
   if (bytes >= GB - MB / 2) return `${(bytes / GB).toFixed(0)} GB`;
   if (bytes >= MB - KB / 2) return `${(bytes / MB).toFixed(0)} MB`;
   return `${Math.max(1, Math.round(bytes / KB))} KB`;
+}
+
+/**
+ * The labels of a chart's axis up to `max` bytes: whole numbers of one
+ * unit, so [fmtBytes] shows no two of them the same.
+ */
+export function byteTicks(max: number) {
+  // The next unit from 1000 on: a step may be 500.
+  const unit = [TB, GB, MB].find((unit) => max >= unit * (1000 / 1024)) ?? KB;
+  const steps = [1, 2, 5, 10, 20, 50, 100, 200].map((n) => n * unit);
+  const step = steps.find((step) => step >= max / 4) ?? 500 * unit;
+  const count = Math.max(1, Math.ceil(max / step));
+  return Array.from({ length: count + 1 }, (_, i) => i * step);
 }
 
 /** How long ago a Unix timestamp (ms) was. Docker doesn't know every one. */
@@ -204,6 +221,18 @@ export function planCleanup(
   });
 }
 
+/**
+ * Whether the cleanup may free less than its items' sizes: the build
+ * cache can still have layers of an image, and a scan doesn't tell which.
+ * They go when it is deleted too.
+ */
+export function mayFreeLess(plan: ServerCleanup[]) {
+  return plan.some(({ items }) => {
+    const kinds = items.map(({ kind }): `${Types.DiskItemKind}` => kind);
+    return kinds.includes("Image") && !kinds.includes("BuildCache");
+  });
+}
+
 /** Whether a container in this state neither runs nor will by itself. */
 export function isStopped(state: `${Types.ContainerStateStatusEnum}`) {
   return ["exited", "dead", "created"].includes(state);
@@ -308,29 +337,79 @@ export function changeSelection(
   return result;
 }
 
-/** What one click on "Scan now" found. */
+/** What was known after one click on "Scan now". */
 export interface ScanRun {
   /** When its first server started, Unix timestamp in milliseconds. */
   started_at: number;
+  /**
+   * What could be freed on all servers. One it didn't scan counts as
+   * its scan before found it: less scanned isn't less to free.
+   */
   bytes: number;
+  /** How many servers it scanned. */
   servers: number;
 }
 
-/** The scans of the past by the click which started them, oldest first. */
-export function runs(points: Types.DiskScanPoint[]): ScanRun[] {
-  const found = new Map<string, ScanRun>();
+/**
+ * The scans of the past by the click which started them, oldest first.
+ * `servers` are the ids of those there are now: a deleted one only
+ * counts in the scans it was part of.
+ */
+export function runs(
+  points: Types.DiskScanPoint[],
+  servers: string[],
+): ScanRun[] {
+  const found = new Map<
+    string,
+    { started_at: number; scanned: Map<string, number> }
+  >();
   for (const { run_id, server_id, started_at, bytes } of points) {
     const id = run_id || `${server_id} ${started_at}`;
-    const run = found.get(id);
-    if (!run) {
-      found.set(id, { started_at, bytes, servers: 1 });
-      continue;
-    }
+    const run = found.get(id) ?? { started_at, scanned: new Map() };
     run.started_at = Math.min(run.started_at, started_at);
-    run.bytes += bytes;
-    run.servers += 1;
+    run.scanned.set(server_id, bytes);
+    found.set(id, run);
   }
-  return [...found.values()].sort((a, b) => a.started_at - b.started_at);
+  let known = new Map<string, number>();
+  return [...found.values()]
+    .sort((a, b) => a.started_at - b.started_at)
+    .map(({ started_at, scanned }) => {
+      const all = [...new Map([...known, ...scanned])];
+      known = new Map(all.filter(([id]) => servers.includes(id)));
+      return {
+        started_at,
+        bytes: all.reduce((sum, [, bytes]) => sum + bytes, 0),
+        servers: scanned.size,
+      };
+    });
+}
+
+/**
+ * The size of a volume and when it was measured, if the last scans did:
+ * they only measure those which no container has.
+ */
+export function measuredVolume(
+  scans: Types.DiskScan[],
+  server_id: string,
+  name: string,
+  created: string | undefined,
+): { bytes: number; measured_at: number } | undefined {
+  const scan = scans.find((scan) => scan.server_id === server_id);
+  const item = scan?.items?.find(({ kind, id }) => {
+    const itemKind: `${Types.DiskItemKind}` = kind;
+    return id === name && (itemKind === "Volume" || itemKind === "CiCache");
+  });
+  if (!scan || !item || !isSameVolume(item, created)) return undefined;
+  return { bytes: item.bytes ?? 0, measured_at: scan.started_at };
+}
+
+/** Whether it isn't another one, created again under the same name. */
+export function isSameVolume(
+  { created_at }: Pick<Types.DiskItem, "created_at">,
+  /** As Docker tells it, eg. "2026-12-23T08:00:00Z". */
+  created: string | undefined,
+) {
+  return !!created_at && !!created && Date.parse(created) === created_at;
 }
 
 /**
@@ -419,6 +498,8 @@ export function missingNote(
 
 /** What a cleanup did, from the log of its Update. */
 export interface CleanupResult {
+  /** Whether nothing of it is left. */
+  success: boolean;
   /** How many items it deleted. */
   deleted: number;
   /** What happened to each of the others, a sentence each. */
@@ -431,30 +512,43 @@ export interface CleanupResult {
 
 /**
  * Core (`cleanup_log` in `bin/core/src/disk/mod.rs`) writes one line
- * per item, `Volume data (1.2 GB): deleted`, and the free space last.
+ * per item, `Volume data (12 GB): deleted`, and the free space last.
  * Any line which isn't known is kept as it is: nothing may look
  * deleted which isn't.
  */
 export function cleanupResult({
+  success,
   logs,
-}: Pick<Types.Update, "logs">): CleanupResult {
-  const result: CleanupResult = { deleted: 0, others: [], errors: [] };
+}: Pick<Types.Update, "success" | "logs">): CleanupResult {
+  const result: CleanupResult = { success, deleted: 0, others: [], errors: [] };
   for (const { stdout, stderr } of logs) {
     if (!stdout) {
       if (stderr) result.errors.push(errorText(stderr));
       continue;
     }
     for (const line of stdout.split("\n")) {
-      if (/\(-?[\d.]+ \w?B\): deleted$/.test(line)) {
+      // The first brackets are the size: no name of an item has any.
+      if (/^[^(]*\((0|[\d.]+ [KMGT]B)\): deleted$/.test(line)) {
         result.deleted += 1;
       } else if (line.startsWith("Free space before: ")) {
         if (!line.includes("unknown")) result.free = line;
       } else if (line.trim()) {
-        result.others.push(line.replace(/ \(-?[\d.]+ \w?B\): /, ": "));
+        result.others.push(line.replace(/ \((0|[\d.]+ [KMGT]B)\): /, ": "));
       }
     }
   }
   return result;
+}
+
+/**
+ * How the cleanup of all its servers went, for a title. A server without
+ * a result refused it, or can't be followed.
+ */
+export function cleanupTitle(results: (CleanupResult | undefined)[]) {
+  if (results.every((result) => result?.success)) return "Cleanup done";
+  return results.some((result) => result?.success || result?.deleted)
+    ? "Cleanup partly done"
+    : "Cleanup failed";
 }
 
 /** An error in a log of Core as one line, without its markup. */

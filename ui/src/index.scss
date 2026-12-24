@@ -7,3 +7,8 @@ body[data-mantine-color-scheme="light"] {
 body[data-mantine-color-scheme="dark"] {
   background-color: #0f1115;
 }
+
+// The headers of a table with many columns: no wider than their text.
+.narrow-headers th .mantine-Group-root {
+  min-width: max-content !important;
+}

@@ -7,6 +7,7 @@ import {
   fmtBytes,
   fmtDaysAgo,
   groupItems,
+  mayFreeLess,
   planCleanup,
   RowSelection,
   selectedRows,
@@ -16,7 +17,14 @@ import { useDiskScan } from "@/lib/disk-scan";
 import { useRead, useSetTitle } from "@/lib/hooks";
 import { ICONS } from "@/lib/icons";
 import ResourceLink from "@/resources/link";
-import { Button, Group, SegmentedControl, Stack, Text } from "@mantine/core";
+import {
+  Box,
+  Button,
+  Group,
+  SegmentedControl,
+  Stack,
+  Text,
+} from "@mantine/core";
 import { Types } from "komodo_client";
 import { DataTable, Page, Section, SortableHeader } from "mogh_ui";
 import { SetStateAction, useCallback, useMemo, useState } from "react";
@@ -34,6 +42,9 @@ const KIND_FILTERS: { value: KindFilter; label: string }[] = [
   { value: "volume", label: "Unattached volumes" },
   { value: "cache", label: "Build and CI cache" },
 ];
+
+/** For long texts: the cells of a table don't wrap by themselves. */
+const WRAP = { textWrap: "wrap", overflowWrap: "break-word" } as const;
 
 const FILTER_OF_KIND = {
   [Types.DiskItemKind.Container]: "container",
@@ -82,6 +93,7 @@ export default function Cleanup() {
         />
         <Found
           scans={scans}
+          servers={servers}
           // The server is known by its name only when all are loaded.
           loading={!servers}
           server={name}
@@ -97,6 +109,7 @@ export default function Cleanup() {
 /** What the last scans found, to select from. */
 function Found({
   scans,
+  servers = [],
   loading,
   server,
   serverId,
@@ -104,6 +117,7 @@ function Found({
 }: {
   /** Undefined while they load, or if they can't be loaded. */
   scans: Types.DiskScan[] | undefined;
+  servers: CleanupServer[] | undefined;
   loading: boolean;
   /** The name of the chosen server. */
   server: string | undefined;
@@ -128,14 +142,35 @@ function Found({
         .sort((a, b) => b.bytes - a.bytes),
     [rows, server, serverId, kind],
   );
+  /** Why nothing can be deleted on a server, by its id. */
+  const unreachable = useMemo(
+    () =>
+      new Map(
+        servers.flatMap(({ server: { id, info } }) =>
+          info.state === Types.ServerState.Ok
+            ? []
+            : [
+                [
+                  id,
+                  info.state === Types.ServerState.Disabled
+                    ? "Disabled"
+                    : "Offline",
+                ] as const,
+              ],
+        ),
+      ),
+    [servers],
+  );
   // Only of rows in view: a filter must not leave hidden ones selected.
   const planOf = useCallback(
     (selected: RowSelection) =>
       planCleanup(
-        shown.filter(({ id }) => selected[id]),
+        shown.filter(
+          ({ id, server_id }) => selected[id] && !unreachable.has(server_id),
+        ),
         scans ?? [],
       ),
-    [shown, scans],
+    [shown, scans, unreachable],
   );
   const plan = useMemo(() => planOf(selected), [planOf, selected]);
   const shownSelected = useMemo(() => selectedRows(shown, plan), [shown, plan]);
@@ -177,8 +212,10 @@ function Found({
       icon={<ICONS.Search size="1.2rem" />}
     >
       <Group justify="space-between">
-        <Group>
+        <Group maw="100%">
           <SegmentedControl
+            maw="100%"
+            styles={{ root: { flexWrap: "wrap" } }}
             value={kind}
             onChange={(kind) => setKind(kind as KindFilter)}
             data={KIND_FILTERS}
@@ -201,12 +238,28 @@ function Found({
           onClick={() => setCleaning(plan)}
         >
           {items.length
-            ? `Delete ${items.length} selected, frees ${fmtBytes(bytes)}`
+            ? `Delete ${items.length} selected, frees ${mayFreeLess(plan) ? "up to " : ""}${fmtBytes(bytes)}`
             : "Delete selected"}
         </Button>
       </Group>
+      {["Offline", "Disabled"].map((reason) => {
+        const names = servers
+          .filter(
+            ({ server: { id, name } }) =>
+              unreachable.get(id) === reason && (!server || server === name),
+          )
+          .map(({ server }) => server.name);
+        return (
+          names.length > 0 && (
+            <Text key={reason} c="dimmed" size="sm">
+              {reason}, so nothing can be deleted there: {names.join(", ")}
+            </Text>
+          )
+        );
+      })}
       <DataTable
         tableKey="cleanup-items"
+        tableProps={{ className: "narrow-headers" }}
         mah="none"
         data={shown}
         loading={loading}
@@ -222,6 +275,7 @@ function Found({
         selectOptions={{
           selectKey: ({ id }) => id,
           state: [shownSelected, setShownSelected],
+          canSelectRow: ({ original }) => !unreachable.has(original.server_id),
         }}
         columns={[
           {
@@ -259,7 +313,9 @@ function Found({
             ),
             cell: ({ row }) =>
               row.original.project ? (
-                <Text>{row.original.project}</Text>
+                <Text maw={200} style={WRAP}>
+                  {row.original.project}
+                </Text>
               ) : (
                 <Text c="dimmed">None</Text>
               ),
@@ -284,7 +340,12 @@ function Found({
           },
           {
             header: "If deleted",
-            cell: ({ row }) => <Risk item={row.original.items[0]} />,
+            cell: ({ row }) => (
+              // Its text wraps, but not to a word a line.
+              <Box miw={190}>
+                <Risk item={row.original.items[0]} />
+              </Box>
+            ),
           },
         ]}
       />
@@ -330,9 +391,9 @@ function ItemCell({
   return (
     <Group gap="xs" wrap="nowrap">
       <KindIcon kind={row.kind} />
-      <Stack gap={0}>
+      <Stack gap={0} miw={200}>
         <Group gap="xs" wrap="nowrap">
-          <Text className="text-ellipsis" maw={420} title={row.name}>
+          <Text maw={420} style={WRAP}>
             {row.name}
           </Text>
           {row.count > 1 && (
@@ -345,6 +406,8 @@ function ItemCell({
           <Text
             c="dimmed"
             size="sm"
+            maw={420}
+            style={WRAP}
             title={[...containers, ...tags, ...users].join(", ")}
           >
             {more.join(". ")}

@@ -3,8 +3,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
+  byteTicks,
   changeSelection,
   cleanupResult,
+  cleanupTitle,
   diskUse,
   errorText,
   fmtBytes,
@@ -14,6 +16,8 @@ import {
   isOutdated,
   lostForGood,
   isStopped,
+  mayFreeLess,
+  measuredVolume,
   missingNote,
   newRunId,
   planCleanup,
@@ -46,17 +50,40 @@ const scan = (server, items) => ({
   notes: [],
 });
 
+// Core's test `sizes_read_as_on_the_pages` has the same table.
 test("bytes are shown in the unit which fits", () => {
   for (const [bytes, text] of [
+    [-1, "0"],
     [0, "0"],
     [1, "1 KB"],
-    [209715200, "200 MB"],
-    [59055800320, "55 GB"],
+    [1536, "2 KB"],
+    [209_715_200, "200 MB"],
     // Never "1024 MB".
-    [1024 ** 3 - 1, "1 GB"],
-    [1.5 * 1024 ** 4, "1.5 TB"],
+    [1_073_741_823, "1 GB"],
+    // 2.5 GB
+    [2_684_354_560, "3 GB"],
+    [59_055_800_320, "55 GB"],
+    // 1.25 TB
+    [1_374_389_534_720, "1.3 TB"],
+    [1_649_267_441_664, "1.5 TB"],
   ]) {
     assert.equal(fmtBytes(bytes), text);
+  }
+});
+
+test("no two labels of an axis are the same", () => {
+  const GB = 1024 ** 3;
+  assert.deepEqual(byteTicks(2.6 * GB).map(fmtBytes), [
+    "0",
+    "1 GB",
+    "2 GB",
+    "3 GB",
+  ]);
+  assert.deepEqual(byteTicks(0).map(fmtBytes), ["0", "1 KB"]);
+  for (let max = 1; max < 50 * 1024 * GB; max *= 1.07) {
+    const ticks = byteTicks(max);
+    assert.equal(new Set(ticks.map(fmtBytes)).size, ticks.length, `${max}`);
+    assert.ok(ticks.length <= 6 && ticks.at(-1) >= max, `${max}`);
   }
 });
 
@@ -234,15 +261,41 @@ test("the servers scanned by one click are one bar, oldest first", () => {
       // Without a run each is its own.
       point("", "a", 50, 7),
       point("", "b", 60, 8),
-    ]),
+    ], ["a", "b"]),
     [
       { started_at: 50, bytes: 7, servers: 1 },
-      { started_at: 60, bytes: 8, servers: 1 },
+      // A server which wasn't scanned counts as it was before.
+      { started_at: 60, bytes: 15, servers: 1 },
       { started_at: 100, bytes: 3, servers: 2 },
-      { started_at: 200, bytes: 5, servers: 1 },
+      { started_at: 200, bytes: 7, servers: 1 },
     ],
   );
-  assert.deepEqual(runs([]), []);
+  // But not one which is deleted.
+  assert.deepEqual(
+    runs([point("1", "a", 1, 5), point("1", "gone", 1, 9), point("2", "a", 2, 4)], ["a"]),
+    [
+      { started_at: 1, bytes: 14, servers: 2 },
+      { started_at: 2, bytes: 4, servers: 1 },
+    ],
+  );
+  assert.deepEqual(runs([], []), []);
+});
+
+test("a volume's size is that of the last scan, if it is the same volume", () => {
+  const created_at = Date.UTC(2026, 11, 23, 8);
+  const scans = [
+    { ...scan("a", [item("Volume", "data", { bytes: 5, created_at })]), started_at: 7 },
+    scan("b", []),
+  ];
+  const size = (server, created) =>
+    measuredVolume(scans, server, "data", created);
+  assert.deepEqual(size("id-a", "2026-12-23T08:00:00Z"), {
+    bytes: 5,
+    measured_at: 7,
+  });
+  assert.equal(size("id-a", "2026-12-24T08:00:00Z"), undefined);
+  assert.equal(size("id-a", undefined), undefined);
+  assert.equal(size("id-b", "2026-12-23T08:00:00Z"), undefined);
 });
 
 // The same Docker ids on two servers, as after cloning a machine.
@@ -281,6 +334,15 @@ test("a cleanup is one request per server, with that server's items", () => {
   assert.deepEqual(ids(both[0].items), ["web-1", "web-2", "img"]);
   assert.deepEqual(both[0].added, []);
   assert.deepEqual(planCleanup([], scans), []);
+});
+
+test("an image may free less while the build cache stays", () => {
+  const cleanup = (...kinds) => ({ items: kinds.map((kind) => item(kind, kind)) });
+  assert.equal(mayFreeLess([cleanup("Image", "Container")]), true);
+  assert.equal(mayFreeLess([cleanup("Image", "BuildCache")]), false);
+  assert.equal(mayFreeLess([cleanup("Volume")]), false);
+  // The cache of another server doesn't help.
+  assert.equal(mayFreeLess([cleanup("Image"), cleanup("BuildCache")]), true);
 });
 
 test("a cleanup is outdated once the server has another scan", () => {
@@ -363,18 +425,19 @@ test("the result of a cleanup tells about all but the deleted", () => {
   const result = cleanupResult(
     cleanUpdate(
       [
-        "Container a (0 B): deleted",
-        "Image b:1, b:2 (1.2 GB): kept, the container x uses it",
-        "Volume c (8.4 MB): was already gone",
-        "Volume d (8.4 MB): failed, Docker said (409): deleted",
-        "Volume e (8.4 MB): unknown, the agent didn't report it. It may be deleted",
-        "Build cache, also what was added since the scan (1.0 kB): deleted",
-        "Free space before: 500.1 GB, after: 501.2 GB",
+        "Container a (0): deleted",
+        "Image b:1, b:2 (1 GB): kept, the container x uses it",
+        "Volume c (8 MB): was already gone",
+        "Volume d (8 MB): failed, Docker said (409): deleted",
+        "Volume e (8 MB): unknown, the agent didn't report it. It may be deleted",
+        "Build cache, also what was added since the scan (1 KB): deleted",
+        "Free space before: 466 GB, after: 467 GB (1 GB more)",
       ].join("\n"),
       { stderr: "Not deleted, or not known to be: 3 of 6" },
     ),
   );
   assert.deepEqual(result, {
+    success: false,
     deleted: 2,
     others: [
       "Image b:1, b:2: kept, the container x uses it",
@@ -382,9 +445,29 @@ test("the result of a cleanup tells about all but the deleted", () => {
       "Volume d: failed, Docker said (409): deleted",
       "Volume e: unknown, the agent didn't report it. It may be deleted",
     ],
-    free: "Free space before: 500.1 GB, after: 501.2 GB",
+    free: "Free space before: 466 GB, after: 467 GB (1 GB more)",
     errors: [],
   });
+});
+
+test("what isn't deleted never reads as deleted", () => {
+  const { deleted, others } = cleanupResult(
+    cleanUpdate("Volume a (8 MB): failed, Docker said (0): deleted"),
+  );
+  assert.equal(deleted, 0);
+  assert.deepEqual(others, ["Volume a: failed, Docker said (0): deleted"]);
+});
+
+test("the title tells whether everything was deleted", () => {
+  const result = (success, deleted) => ({ success, deleted });
+  assert.equal(cleanupTitle([result(true, 2), result(true, 0)]), "Cleanup done");
+  assert.equal(cleanupTitle([result(false, 4)]), "Cleanup partly done");
+  assert.equal(
+    cleanupTitle([result(true, 1), undefined]),
+    "Cleanup partly done",
+  );
+  assert.equal(cleanupTitle([result(false, 0)]), "Cleanup failed");
+  assert.equal(cleanupTitle([undefined]), "Cleanup failed");
 });
 
 test("a cleanup which didn't start tells why", () => {

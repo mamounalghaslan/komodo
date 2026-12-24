@@ -511,9 +511,9 @@ async fn cleaned_items_leave_the_current_numbers_but_not_the_history()
   let log = text(&update);
   assert!(update.success, "{log}");
   assert_eq!(update.operation, Operation::CleanDisk);
-  assert!(log.contains("Container old-web (5 B): deleted"), "{log}");
+  assert!(log.contains("Container old-web (1 KB): deleted"), "{log}");
   assert!(
-    log.contains("Volume data (2.5 GB): was already gone"),
+    log.contains("Volume data (2 GB): was already gone"),
     "{log}"
   );
 
@@ -981,11 +981,11 @@ async fn a_skipped_item_fails_the_update() {
   assert_eq!(
     update.logs[0].stdout.lines().collect::<Vec<_>>(),
     [
-      "Container old-web (5 B): kept, it was started again",
-      "Image app:1, app:latest (3.0 MB): kept, the container new-web uses it. These tags of it were removed: app:1",
-      "Volume data (2.5 GB): deleted",
-      "Build cache (1.0 kB): unknown, the agent didn't report it. It may be deleted",
-      "Free space before: 1.0 GB, after: 3.5 GB",
+      "Container old-web (1 KB): kept, it was started again",
+      "Image app:1, app:latest (3 MB): kept, the container new-web uses it. These tags of it were removed: app:1",
+      "Volume data (2 GB): deleted",
+      "Build cache (1 KB): unknown, the agent didn't report it. It may be deleted",
+      "Free space before: 954 MB, after: 3 GB (2 GB more)",
     ]
   );
   assert_eq!(
@@ -1015,7 +1015,7 @@ async fn a_lost_connection_leaves_the_cleanup_unknown() {
     ),
     "{log}"
   );
-  assert!(log.contains("Image app:1, app:latest (3.0 MB): unknown"));
+  assert!(log.contains("Image app:1, app:latest (3 MB): unknown"));
   assert_eq!(latest().await, [scan]);
 
   // The agent is still gone: this time nothing was asked of it.
@@ -1024,6 +1024,9 @@ async fn a_lost_connection_leaves_the_cleanup_unknown() {
   let log = text(&update);
   assert!(!update.success);
   assert!(log.contains("Nothing was deleted"), "{log}");
+  let offline =
+    format!("{} is offline. Its page shows the reason.", server.name);
+  assert!(log.contains(&offline), "{log}");
   assert!(!log.contains("may have been"), "{log}");
   assert_eq!(agent.asked().len(), asked);
 }
@@ -1323,30 +1326,58 @@ fn the_log_has_the_lines_the_ui_reads() {
   assert_eq!(
     log.stdout.lines().collect::<Vec<_>>(),
     [
-      "Container a (0 B): deleted",
-      "Image b:1, b:2 (1.2 GB): kept, the container x uses it",
-      "Volume c (8.4 MB): was already gone",
-      "Volume d (8.4 MB): failed, Docker said (409): deleted",
-      "Volume e (8.4 MB): unknown, the agent didn't report it. It may be deleted",
-      "Build cache, also what was added since the scan (1.0 kB): deleted",
-      "Free space before: 500.1 GB, after: 501.2 GB",
+      "Container a (0): deleted",
+      "Image b:1, b:2 (1 GB): kept, the container x uses it",
+      "Volume c (8 MB): was already gone",
+      "Volume d (8 MB): failed, Docker said (409): deleted",
+      "Volume e (8 MB): unknown, the agent didn't report it. It may be deleted",
+      "Build cache, also what was added since the scan (1 KB): deleted",
+      "Free space before: 466 GB, after: 467 GB (1 GB more)",
     ]
   );
   assert_eq!(log.stderr, "Not deleted, or not known to be: 3 of 6");
 }
 
+/// The same table is in `ui/src/lib/disk.test.mjs`.
 #[test]
-fn sizes_are_readable() {
+fn sizes_read_as_on_the_pages() {
   for (bytes, text) in [
-    (0, "0 B"),
-    (999, "999 B"),
-    (1000, "1.0 kB"),
-    (999_960, "1.0 MB"),
-    (2_500_000_000, "2.5 GB"),
-    (3_200_000_000_000, "3.2 TB"),
+    (-1, "0"),
+    (0, "0"),
+    (1, "1 KB"),
+    (1536, "2 KB"),
+    (209_715_200, "200 MB"),
+    // Never "1024 MB".
+    (1_073_741_823, "1 GB"),
+    // 2.5 GB
+    (2_684_354_560, "3 GB"),
+    (59_055_800_320, "55 GB"),
+    // 1.25 TB
+    (1_374_389_534_720, "1.3 TB"),
+    (1_649_267_441_664, "1.5 TB"),
   ] {
-    assert_eq!(format_bytes(bytes), text);
+    assert_eq!(format_bytes(bytes), text, "{bytes}");
   }
+}
+
+#[test]
+fn the_free_space_tells_the_difference() {
+  let gb = 1024 * 1024 * 1024;
+  let text = |before, after| free_text(Some(before), Some(after));
+  assert_eq!(
+    text(655 * gb, 655 * gb + gb / 4),
+    "Free space before: 655 GB, after: 655 GB (256 MB more)"
+  );
+  // Others write there too.
+  assert_eq!(
+    text(2 * gb, gb),
+    "Free space before: 2 GB, after: 1 GB (1 GB less)"
+  );
+  assert_eq!(text(gb, gb), "Free space before: 1 GB, after: 1 GB");
+  assert_eq!(
+    free_text(None, Some(gb)),
+    "Free space before: unknown, after: 1 GB"
+  );
 }
 
 /// The scans of a server are found by the index, not by reading all.
