@@ -209,7 +209,7 @@ def check_directories(directories):
 	is a link which leads nowhere: the agent wouldn't start without its keys."""
 	for directory in directories:
 		if os.path.islink(directory) and not os.path.exists(directory):
-			raise ValueError(f"{directory} is a link which leads nowhere. Is its disk mounted? The agent's keys may be on it.")
+			raise ValueError(f"{directory} is a link which leads nowhere. Is its disk mounted? The agent's keys may be on it. Remove the link if it isn't used, or give another folder with --root-directory.")
 
 def config_directory(new, old, service_dir):
 	"""Where the config file is, or goes: an existing one stays in use, even if

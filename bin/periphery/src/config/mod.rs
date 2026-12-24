@@ -126,9 +126,9 @@ fn other_root_note(
 /// leads nowhere. Only its own key would stop it otherwise, which can be
 /// in another place: it would then trust the first Core which connects.
 pub fn check_root_directory(root: &Path) -> anyhow::Result<()> {
-  if root.is_symlink() && !root.exists() {
+  if root.is_symlink() && matches!(root.try_exists(), Ok(false)) {
     return Err(anyhow::anyhow!(
-      "The folder of the agent, {root:?}, is a link which leads nowhere. Is its disk mounted? The agent doesn't start without the keys in it"
+      "The folder of the agent, {root:?}, is a link which leads nowhere. Is its disk mounted? The agent doesn't start without the keys in it. If they are in another folder, set 'root_directory' (PERIPHERY_ROOT_DIRECTORY) to that one"
     ));
   }
   Ok(())
