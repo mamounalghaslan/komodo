@@ -1,0 +1,16 @@
+// mogh_ui's login form, below our logo.
+.box {
+  // It centers itself in most of the window's height, set on the element.
+  > * {
+    height: auto !important;
+  }
+
+  legend {
+    padding-top: 0.75rem;
+
+    // Its small icon: the logo shows once.
+    img {
+      display: none;
+    }
+  }
+}
