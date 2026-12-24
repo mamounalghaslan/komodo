@@ -15,13 +15,16 @@ use anyhow::{Context as _, anyhow};
 use database::{
   mungos::mongodb::{
     Database,
-    bson::{Bson, Document, doc},
+    bson::{Bson, Document, doc, to_document},
   },
   utils,
 };
 use futures_util::TryStreamExt as _;
 use komodo_client::entities::{
-  config::DatabaseConfig, logger::LOG_APP,
+  Operation,
+  config::DatabaseConfig,
+  logger::LOG_APP,
+  update::{Log, UpdateStatus},
 };
 use tokio::signal::unix::{SignalKind, signal};
 
@@ -173,7 +176,53 @@ async fn restore(
   }
   let db = database::init(&named(into)).await?;
   utils::restore_into_empty(&db, backups_folder, folder).await?;
+  // Everything is restored by now, only the page would be wrong.
+  if let Err(e) = finish_restored_backup(&db).await {
+    warn!(
+      "Failed to mark the restored backup as successful, Core will show it as failed | {e:#}"
+    );
+  }
   set_server_keys(&db, &keys).await
+}
+
+/// A backup holds its own Update as it was at that moment: in
+/// progress. The next start of Core would close it as failed.
+async fn finish_restored_backup(db: &Database) -> anyhow::Result<()> {
+  let updates = db.collection::<Document>("Update");
+  let running = doc! {
+    "operation": Operation::BackupCoreDatabase.as_ref(),
+    "status": UpdateStatus::InProgress.as_ref(),
+  };
+  let log = to_document(&Log::simple(
+    "Restore",
+    String::from("This database was restored from this backup."),
+  ))?;
+  let backups: Vec<Document> = updates
+    .find(running)
+    .projection(doc! { "start_ts": 1 })
+    .await?
+    .try_collect()
+    .await?;
+  for backup in backups {
+    let id = backup.get("_id").context("Update without an _id")?;
+    // The backup doesn't tell when it ended. Without an end, the UI
+    // shows it as ongoing.
+    let end_ts = backup.get("start_ts").cloned();
+    updates
+      .update_one(
+        doc! { "_id": id },
+        doc! {
+          "$set": {
+            "status": UpdateStatus::Complete.as_ref(),
+            "success": true,
+            "end_ts": end_ts,
+          },
+          "$push": { "logs": &log },
+        },
+      )
+      .await?;
+  }
+  Ok(())
 }
 
 /// The current server keys of `database`, and what to warn about
@@ -272,7 +321,9 @@ async fn set_server_keys(
         .is_ok(),
       None => false,
     };
-    if !set {
+    // Core doesn't show the templates of 2.4.
+    let template = server.get_bool("template").unwrap_or_default();
+    if !set && !template {
       by_hand.push(name.to_string());
     }
   }
@@ -445,6 +496,7 @@ fn restore_terminal() {
 #[cfg(test)]
 mod tests {
   use jiff::{Timestamp, tz::TimeZone};
+  use komodo_client::entities::update::Update;
 
   use super::*;
   use crate::helpers::index_use::live_database;
@@ -586,6 +638,75 @@ mod tests {
     target.drop().await.unwrap();
   }
 
+  /// The backup was running when it read its own Update. The next
+  /// start of Core would call it failed.
+  #[tokio::test]
+  #[ignore = "needs a throwaway MongoDB at KOMODO_TEST_MONGO_URI"]
+  async fn the_restored_backup_is_a_successful_one() {
+    let source = live_database("backup_source").await;
+    let target = live_database("backup_target").await;
+    let running = |operation: Operation| Update {
+      operation,
+      start_ts: 1000,
+      logs: vec![Log::simple("Started", String::new())],
+      status: UpdateStatus::InProgress,
+      ..Default::default()
+    };
+    let backup = running(Operation::BackupCoreDatabase);
+    let cleanup = running(Operation::CleanDisk);
+    let failed = Update {
+      status: UpdateStatus::Complete,
+      ..backup.clone()
+    };
+    for update in [&backup, &cleanup, &failed] {
+      insert(&source, "Update", to_document(update).unwrap()).await;
+    }
+    let dir = TestDir::new("backup");
+    back_up(&source, &dir.0).await;
+    let before = contents(&source).await;
+
+    restore(
+      &config(&source),
+      &dir.0,
+      target.name(),
+      None,
+      source.name(),
+    )
+    .await
+    .unwrap();
+    let restored: Vec<Update> = target
+      .collection("Update")
+      .find(Document::new())
+      .sort(doc! { "_id": 1 })
+      .await
+      .unwrap()
+      .try_collect()
+      .await
+      .unwrap();
+    let [restored_backup, restored_cleanup, restored_failed] =
+      restored.try_into().unwrap();
+    assert!(restored_backup.success);
+    assert_eq!(restored_backup.status, UpdateStatus::Complete);
+    // Without one, the UI says "ongoing".
+    assert_eq!(restored_backup.end_ts, Some(1000));
+    let [first, note] = restored_backup.logs.try_into().unwrap();
+    assert_eq!(first.stage, "Started");
+    assert!(note.success);
+    assert_eq!(
+      note.stdout,
+      "This database was restored from this backup."
+    );
+    // The start of Core closes these.
+    assert_eq!(restored_cleanup.status, UpdateStatus::InProgress);
+    assert_eq!(restored_cleanup.logs.len(), 1);
+    assert!(!restored_failed.success);
+    assert_eq!(restored_failed.logs.len(), 1);
+    assert_eq!(contents(&source).await, before);
+
+    source.drop().await.unwrap();
+    target.drop().await.unwrap();
+  }
+
   #[tokio::test]
   #[ignore = "needs a throwaway MongoDB at KOMODO_TEST_MONGO_URI"]
   async fn restore_takes_the_current_server_keys() {
@@ -609,6 +730,13 @@ mod tests {
       )
       .await;
     }
+    // Core shows no templates of 2.4, so nobody can accept their key.
+    insert(
+      &source,
+      "Server",
+      doc! { "name": "blueprint", "template": true, "info": {} },
+    )
+    .await;
     let dir = TestDir::new("keys");
     back_up(&source, &dir.0).await;
     let servers = source.collection::<Document>("Server");

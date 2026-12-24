@@ -431,6 +431,23 @@ mod tests {
     assert!(upsert_by_id(doc! { "name": "no id" }).is_none());
   }
 
+  /// The stats are full of them.
+  #[test]
+  fn decimals_come_back_as_they_were() {
+    let values = (1..2000).map(|n| 100.0 / f64::from(n)).chain([
+      2.1479110717773438,
+      1.0,
+      f64::MIN_POSITIVE,
+      f64::MAX,
+    ]);
+    for value in values {
+      let line = serde_json::to_string(&doc! { "value": value });
+      let restored: Document =
+        serde_json::from_str(&line.unwrap()).unwrap();
+      assert_eq!(restored, doc! { "value": value });
+    }
+  }
+
   /// The disk scans of a year can be gigabytes.
   #[test]
   fn a_batch_is_full_by_number_or_by_size() {
