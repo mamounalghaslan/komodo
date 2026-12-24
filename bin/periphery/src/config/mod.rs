@@ -97,8 +97,8 @@ pub fn log_root_directory() {
 }
 
 /// What to say about the one of the two `defaults` which `root` isn't.
-/// A warning when it holds the private key of an agent: it may be the
-/// one Core knows.
+/// A warning when it holds the private key of an agent, or may hold one
+/// as it can't be looked at: it may be the one Core knows.
 fn other_root_note(
   root: &Path,
   defaults: [&Path; 2],
@@ -112,13 +112,14 @@ fn other_root_note(
     .or_else(|| cannot_look_at(&other.join("keys")))
   {
     Some((
-      Level::INFO,
+      Level::WARN,
       format!(
         "There may be keys in {other:?} too, which are not used. The agent can't look at them | {e}"
       ),
     ))
   } else if other.join("keys").is_dir() {
-    let level = if other.join("keys/periphery.key").exists() {
+    let key = other.join("keys/periphery.key");
+    let level = if key.exists() || cannot_look_at(&key).is_some() {
       Level::WARN
     } else {
       Level::INFO
@@ -368,7 +369,8 @@ mod tests {
     check_root_directory(&new).unwrap();
 
     std::os::unix::fs::symlink(dir.join("disk"), &old).unwrap();
-    let (_, told) = note(&new).unwrap();
+    let (level, told) = note(&new).unwrap();
+    assert_eq!(level, Level::WARN);
     assert!(told.contains("komodo"), "{told}");
     assert!(told.contains("may be keys"), "{told}");
     let e = check_root_directory(&old).unwrap_err().to_string();
@@ -383,7 +385,12 @@ mod tests {
     assert!(told.contains("There are keys"), "{told}");
     // Only the keys of Core: no other agent's identity.
     assert_eq!(level, Level::INFO);
-    std::fs::write(old.join("keys/periphery.key"), "").unwrap();
+    let key = old.join("keys/periphery.key");
+    std::fs::write(&key, "").unwrap();
+    assert_eq!(note(&new).unwrap(), (Level::WARN, told.clone()));
+    // A link to itself can't be looked at, by root neither.
+    std::fs::remove_file(&key).unwrap();
+    std::os::unix::fs::symlink(&key, &key).unwrap();
     assert_eq!(note(&new).unwrap(), (Level::WARN, told));
     assert_eq!(note(&dir.join("another")), None);
   }

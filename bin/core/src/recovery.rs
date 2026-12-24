@@ -175,7 +175,7 @@ fn how_to_use(
     )
   } else {
     format!(
-      "To use it, set 'database.db_name' (TEGU_DATABASE_DB_NAME) to '{into}' and restart Core."
+      "To use it, set 'database.db_name' (TEGU_DATABASE_DB_NAME) to '{into}', delete a line KOMODO_DATABASE_DB_NAME if there is one, and restart Core."
     )
   };
   if before_v3 {
@@ -278,7 +278,17 @@ async fn restore(
         .await
         .context("Failed to query the restored servers")?
         .is_none();
-  let before_v3 = !startup::is_of_v3(&db).await?;
+  // The restore is done by now, only a sentence at its end would be
+  // missing.
+  let before_v3 = match startup::is_of_v3(&db).await {
+    Ok(is_of_v3) => !is_of_v3,
+    Err(e) => {
+      warn!(
+        "Failed to tell whether the restored database is from before 3.0 | {e:#}"
+      );
+      false
+    }
+  };
   Ok(Restored {
     by_hand,
     before_v3,
@@ -828,7 +838,12 @@ mod tests {
     let other = how_to_use("restored", "komodo", false);
     assert!(other.contains("TEGU_DATABASE_DB_NAME"), "{other}");
     assert!(other.contains("'restored'"), "{other}");
-    assert!(!other.contains("KOMODO_"), "{other}");
+    // Core refuses two different names.
+    assert!(
+      other.contains("delete a line KOMODO_DATABASE_DB_NAME"),
+      "{other}"
+    );
+    assert!(!other.contains("2.4"), "{other}");
 
     let same = how_to_use("komodo", "komodo", false);
     assert!(same.contains("only restart Core"), "{same}");
