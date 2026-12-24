@@ -132,6 +132,7 @@ pub fn warning(
       let upper = name.to_ascii_uppercase();
       // Written over by someone who renamed all of them.
       let upper = match upper.strip_prefix("TEGU_") {
+        // The prefixes, as in bin/core/src/config/env.rs.
         Some(rest) => format!("KOMODO_{rest}"),
         None => upper,
       };

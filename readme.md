@@ -55,3 +55,4 @@ The documentation is in [`docsite/docs`](docsite/docs). To read it as a site, ru
 Komodo was made by [Mogh Technologies](https://github.com/moghtech) and its contributors. This fork isn't connected to them: please don't ask them about it.
 
 Licensed under the [GPL-3.0](LICENSE), like the original, and without any warranty.
+The font and icons in [`ui/public/fonts`](ui/public/fonts) have their own licences, next to them there.
