@@ -326,6 +326,15 @@ pub fn default_root_directory() -> PathBuf {
   pick_root(Path::new(ROOT_DIRECTORY), Path::new(OLD_ROOT_DIRECTORY))
 }
 
+/// Why nobody can tell what is at `path`: no permission, or a link
+/// which leads nowhere. None when it can be looked at, and when there
+/// is nothing.
+pub fn cannot_look_at(path: &Path) -> Option<std::io::Error> {
+  let e = path.metadata().err()?;
+  (e.kind() != std::io::ErrorKind::NotFound || path.is_symlink())
+    .then_some(e)
+}
+
 /// `new`, unless only `old` exists, or both do and only `old` holds
 /// a `keys` folder. `old` is the folder of an agent which came from 2.4
 /// and never named it, as it was the default. In another one it would
@@ -337,15 +346,16 @@ pub fn default_root_directory() -> PathBuf {
 /// mounted) counts as existing, a folder as well as the keys in it: the
 /// agent then stops with an error about them, instead of starting with
 /// other keys.
+///
+/// What can't be told: a folder which is the empty mount point of a
+/// disk which isn't mounted. It looks like any other empty folder, so
+/// with both there and no keys in either, `new` counts.
 fn pick_root(new: &Path, old: &Path) -> PathBuf {
-  let exists = |path: &Path| match path.metadata() {
-    Ok(metadata) => metadata.is_dir(),
-    Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
-      path.is_symlink()
-    }
-    Err(_) => true,
+  let exists =
+    |path: &Path| path.is_dir() || cannot_look_at(path).is_some();
+  let has_keys = |root: &Path| {
+    cannot_look_at(root).is_some() || exists(&root.join("keys"))
   };
-  let has_keys = |root: &Path| exists(&root.join("keys"));
   let use_old = exists(old)
     && (!exists(new) || (has_keys(old) && !has_keys(new)));
   if use_old { old } else { new }.to_path_buf()
@@ -769,8 +779,21 @@ mod tests {
     std::os::unix::fs::symlink(dir.0.join("not-mounted"), &link)
       .unwrap();
     assert_eq!(pick_root(&missing, &link), link);
+    // The keys may be on that disk, so an empty folder, or the keys in
+    // the other one, don't take over.
+    let empty = dir.0.join("empty");
+    std::fs::create_dir(&empty).unwrap();
+    assert_eq!(pick_root(&empty, &link), link);
+    let with_keys = dir.0.join("with-keys");
+    std::fs::create_dir_all(with_keys.join("keys")).unwrap();
+    assert_eq!(pick_root(&link, &with_keys), link);
+    assert_eq!(pick_root(&with_keys, &link), with_keys);
+    // Mounted, its own keys tell.
     std::fs::create_dir(dir.0.join("not-mounted")).unwrap();
     assert_eq!(pick_root(&missing, &link), link);
+    assert_eq!(pick_root(&empty, &link), empty);
+    std::fs::create_dir(link.join("keys")).unwrap();
+    assert_eq!(pick_root(&empty, &link), link);
   }
 
   /// A temporary directory, removed on drop.

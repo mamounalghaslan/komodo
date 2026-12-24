@@ -386,6 +386,73 @@ mod tests {
     assert_eq!(dir.load(&paths).1, 70);
   }
 
+  /// The settings of `km` go by the rule of all others: the new name
+  /// counts, and the old one is named.
+  #[test]
+  fn the_new_name_of_a_km_setting_counts() {
+    use crate::config::env::rename_old_variables;
+    let dir = TestDir::new("km_names");
+    let write = |file: &str, contents: &str| {
+      dir.write(file, contents);
+      dir.0.join(file).display().to_string()
+    };
+    let new = write(
+      "new.toml",
+      "[[profile]]\nname = \"a\"\nmax_backups = 50\n[[profile]]\nname = \"b\"\nmax_backups = 60\n",
+    );
+    let old = write("old.toml", "max_backups = 70\n");
+    let core = TestDir::new("km_names_core");
+    let check = |vars: &[(&str, &str)], max: u16, names: &[&str]| {
+      for reversed in [false, true] {
+        let mut vars = vars.to_vec();
+        if reversed {
+          vars.reverse();
+        }
+        assert_eq!(core.load(&vars).1, max, "{vars:?}");
+        let (_, ignored) = rename_old_variables(
+          vars
+            .iter()
+            .map(|(name, value)| (name.into(), value.into()))
+            .collect(),
+        );
+        assert_eq!(ignored, names, "{vars:?}");
+      }
+    };
+    let profile = ("TEGU_CLI_DEFAULT_PROFILE", "a");
+    for name in ["KOMODO_CLI_CONFIG_PATHS", "KOMODO_CLI_CONFIG_PATH"]
+    {
+      check(&[(name, &old)], 70, &[]);
+      for new_name in
+        ["TEGU_CLI_CONFIG_PATHS", "TEGU_CLI_CONFIG_PATH"]
+      {
+        check(
+          &[(new_name, &new), profile, (name, &old)],
+          50,
+          &[name],
+        );
+        check(&[(new_name, ""), (name, &old)], 70, &[]);
+      }
+    }
+    check(
+      &[
+        ("TEGU_CLI_CONFIG_PATHS", &new),
+        profile,
+        ("KOMODO_CLI_DEFAULT_PROFILE", "b"),
+      ],
+      50,
+      &["KOMODO_CLI_DEFAULT_PROFILE"],
+    );
+    // `km` read no `_FILE` of these: one doesn't hide the old name.
+    check(
+      &[
+        ("TEGU_CLI_CONFIG_PATHS_FILE", &new),
+        ("KOMODO_CLI_CONFIG_PATHS", &old),
+      ],
+      70,
+      &[],
+    );
+  }
+
   /// Pruning stops only while nothing else sets the count: a count
   /// set by Core's config or the environment is kept, so doing what
   /// the warning says turns pruning back on.

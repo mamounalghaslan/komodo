@@ -73,6 +73,14 @@ const CAN_BE_EMPTY: [&str; 5] = [
 /// (no config files), see [super::loader_env].
 const CONFIG_PATHS: &str = "TEGU_CONFIG_PATHS";
 
+/// The variables of `km` which [super::km_file] reads itself: `(name,
+/// setting)`. `km` took none of them from a `_FILE`.
+const KM_SETTINGS: [(&str, &str); 3] = [
+  ("TEGU_CLI_CONFIG_PATHS", "TEGU_CLI_CONFIG_PATHS"),
+  ("TEGU_CLI_CONFIG_PATH", "TEGU_CLI_CONFIG_PATHS"),
+  ("TEGU_CLI_DEFAULT_PROFILE", "TEGU_CLI_DEFAULT_PROFILE"),
+];
+
 /// Core's environment variables, see the module docs. The table is
 /// derived from the config type: every leaf of `CoreConfig::default()`
 /// (as it serializes, so a field added to the config gets its
@@ -123,28 +131,14 @@ pub(super) fn core_env_source() -> EnvSource {
 pub(super) fn rename_old_variables(
   vars: Vec<(OsString, OsString)>,
 ) -> (Vec<(OsString, OsString)>, Vec<String>) {
-  let settings = Settings::new();
-  let read = vars
-    .iter()
-    .map(|(name, _)| settings.read(name))
-    .collect::<Vec<_>>();
-  // Whether `setting` has a value under its old or its new name.
-  let has_value = |setting: &str, old: bool| {
-    vars.iter().zip(&read).any(|((_, value), read)| {
-      read.as_ref().is_some_and(|read| {
-        read.old == old
-          && read.setting == setting
-          && read.is_value(value)
-      })
-    })
-  };
+  let names = read_names(&vars);
   let mut renamed = Vec::with_capacity(vars.len());
   let mut ignored = Vec::new();
-  for ((name, value), read) in vars.iter().zip(&read) {
+  for ((name, value), read) in vars.iter().zip(&names) {
     let name = match read {
       None => name.clone(),
       Some(read) if read.old => {
-        if has_value(&read.setting, false) {
+        if has_value(&vars, &names, &read.setting, false) {
           if read.known && read.is_value(value) {
             ignored.push(name.to_string_lossy().into_owned());
           }
@@ -153,10 +147,21 @@ pub(super) fn rename_old_variables(
         OsString::from(&read.new_name)
       }
       Some(read) => {
-        // Blank, or a file holding nothing: it gives way, or the two
-        // would be one name set twice.
-        if has_value(&read.setting, true)
-          && !has_value(&read.setting, false)
+        // Without a value (blank, or a file holding nothing) it gives
+        // way to the old name, or the two would be one name set twice.
+        // Also when that is another file holding nothing.
+        let same_name = || {
+          vars.iter().zip(&names).any(|((_, value), other)| {
+            other.as_ref().is_some_and(|other| {
+              other.old
+                && other.new_name == read.new_name
+                && other.is_set(value)
+            })
+          })
+        };
+        if !has_value(&vars, &names, &read.setting, false)
+          && (same_name()
+            || has_value(&vars, &names, &read.setting, true))
         {
           continue;
         }
@@ -166,6 +171,64 @@ pub(super) fn rename_old_variables(
     renamed.push((name, value.clone()));
   }
   (renamed, ignored)
+}
+
+/// Refuses (stops Core at startup) an old name which is set in two
+/// spellings (`KOMODO_X`, `komodo_x`). [EnvSource] would, as in 2.4,
+/// but by the new name, which is nowhere in the admin's files.
+pub(super) fn refuse_old_name_set_twice(
+  vars: &[(OsString, OsString)],
+) -> anyhow::Result<()> {
+  let names = read_names(vars);
+  let set = vars
+    .iter()
+    .zip(&names)
+    .filter_map(|((name, value), read)| {
+      let read = read.as_ref()?;
+      (read.old && read.known && !read.of_km && read.is_set(value))
+        .then_some((name, read))
+    })
+    .collect::<Vec<_>>();
+  for (index, (name, read)) in set.iter().enumerate() {
+    let twice = set[index + 1..]
+      .iter()
+      .find(|(_, other)| other.new_name == read.new_name);
+    if let Some((other, _)) = twice
+      && !has_value(vars, &names, &read.setting, false)
+    {
+      return Err(anyhow!(
+        "Environment variable {} is set twice, also as {}: remove one",
+        name.to_string_lossy(),
+        other.to_string_lossy(),
+      ));
+    }
+  }
+  Ok(())
+}
+
+/// What each of `vars` sets, if its name is one of Core's.
+fn read_names(
+  vars: &[(OsString, OsString)],
+) -> Vec<Option<CoreVariable>> {
+  let settings = Settings::new();
+  vars.iter().map(|(name, _)| settings.read(name)).collect()
+}
+
+/// Whether `setting` has a value under its old or its new name, with
+/// `names` read from `vars` ([read_names]).
+fn has_value(
+  vars: &[(OsString, OsString)],
+  names: &[Option<CoreVariable>],
+  setting: &str,
+  old: bool,
+) -> bool {
+  vars.iter().zip(names).any(|((_, value), read)| {
+    read.as_ref().is_some_and(|read| {
+      read.old == old
+        && read.setting == setting
+        && read.is_value(value)
+    })
+  })
 }
 
 /// Whether `vars` sets something Core reads by its old name.
@@ -198,9 +261,10 @@ struct CoreVariable {
   /// The variable of the setting: `new_name` without `_FILE`, and the
   /// current name for an older one.
   setting: String,
-  /// Core reads the setting (or it is one of `km`, a removed one, or
-  /// no setting at all).
+  /// Core reads the setting (it is no removed one, nor none at all).
   known: bool,
+  /// One of [KM_SETTINGS].
+  of_km: bool,
   /// Names a file which holds the value.
   file: bool,
 }
@@ -235,22 +299,36 @@ impl Settings {
       None => (false, name.strip_prefix(PREFIX)?),
     };
     let new_name = format!("{PREFIX}{rest}");
+    let km_setting = |name: &str| {
+      KM_SETTINGS.iter().find(|(of_km, _)| *of_km == name)
+    };
+    if let Some((_, setting)) = km_setting(&new_name) {
+      return Some(CoreVariable {
+        old,
+        new_name,
+        setting: setting.to_string(),
+        known: true,
+        of_km: true,
+        file: false,
+      });
+    }
     // A name of its own may end in `_FILE` (`TEGU_SSL_KEY_FILE`).
     let (setting, file) = match (
       self.current(&new_name),
       new_name.strip_suffix(FILE_SUFFIX),
     ) {
       (Some(setting), _) => (setting, false),
-      (None, Some(name)) => {
+      (None, Some(name)) if km_setting(name).is_none() => {
         (self.current(name).unwrap_or(name), true)
       }
-      (None, None) => (new_name.as_str(), false),
+      (None, _) => (new_name.as_str(), false),
     };
     let setting = setting.to_string();
     Some(CoreVariable {
       old,
       new_name,
       known: self.names.contains(&setting),
+      of_km: false,
       setting,
       file,
     })
@@ -270,23 +348,32 @@ impl Settings {
 }
 
 impl CoreVariable {
+  /// Whether [EnvSource] takes the variable for set, before it looks
+  /// into a file.
+  fn is_set(&self, value: &OsStr) -> bool {
+    !is_blank(&value.to_string_lossy())
+      || (self.can_be_empty() && !self.file)
+  }
+
+  fn can_be_empty(&self) -> bool {
+    CAN_BE_EMPTY.contains(&self.setting.as_str())
+      || self.setting == CONFIG_PATHS
+  }
+
   /// Whether `value` is one, by the rules of [EnvSource]: blank is
   /// none, and neither is a file holding nothing, unless the setting
   /// can be empty. A file which can't be read counts, for the error
   /// which names it.
   fn is_value(&self, value: &OsStr) -> bool {
-    let value = value.to_string_lossy();
-    let can_be_empty = CAN_BE_EMPTY.contains(&self.setting.as_str())
-      || self.setting == CONFIG_PATHS;
-    if is_blank(&value) {
-      return can_be_empty && !self.file;
+    if !self.is_set(value) {
+      return false;
     }
     // A key file may be missing or empty: Core reads it itself.
     let holds_the_value =
       self.file && !KEY_FILES.contains(&self.setting.as_str());
-    can_be_empty
+    self.can_be_empty()
       || !holds_the_value
-      || !std::fs::read_to_string(&*value)
+      || !std::fs::read_to_string(value)
         .is_ok_and(|contents| is_blank(&contents))
   }
 }
@@ -731,9 +818,55 @@ mod tests {
     ])
     .unwrap();
     assert_eq!(config.jwt_secret, "old");
-    let e = load(&[("KOMODO_TITLE", "a"), ("komodo_title", "b")])
-      .unwrap_err();
-    assert!(format!("{e:#}").contains("TEGU_TITLE"), "{e:#}");
+  }
+
+  /// Files which both hold nothing set nothing, rather than stop Core
+  /// with one name set twice.
+  #[test]
+  fn two_files_which_hold_nothing_set_nothing() {
+    let dir = TestDir::new("both_blank");
+    let new = dir.write("new", "");
+    let old = dir.write("old", "\n");
+    let title = CoreConfig::default().title;
+    for vars in [
+      [
+        ("TEGU_TITLE_FILE", new.as_str()),
+        ("KOMODO_TITLE_FILE", &old),
+      ],
+      [
+        ("KOMODO_TITLE_FILE", old.as_str()),
+        ("TEGU_TITLE_FILE", &new),
+      ],
+      [("TEGU_TITLE_FILE", new.as_str()), ("KOMODO_TITLE", " ")],
+    ] {
+      let config =
+        load(&vars).unwrap_or_else(|e| panic!("{vars:?} | {e:#}"));
+      assert_eq!(config.title, title, "{vars:?}");
+      let (_, ignored) = rename_old_variables(os_vars(&vars));
+      assert_eq!(ignored, [""; 0], "{vars:?}");
+    }
+  }
+
+  /// One old name in two spellings stops Core as it did in 2.4, by the
+  /// names which are in the admin's file. Not when they don't count.
+  #[test]
+  fn an_old_name_set_twice_is_told_as_written() {
+    let twice = [("KOMODO_TITLE", "hunter2"), ("komodo_title", "b")];
+    let e = format!("{:#}", load(&twice).unwrap_err());
+    assert!(e.contains("KOMODO_TITLE"), "{e}");
+    assert!(e.contains("komodo_title"), "{e}");
+    assert!(!e.contains("hunter2"), "{e}");
+    let [a, b] = twice;
+    let config = load(&[a, b, ("TEGU_TITLE", "new")]).unwrap();
+    assert_eq!(config.title, "new");
+    let config = load(&[a, ("komodo_title", "")]).unwrap();
+    assert_eq!(config.title, "hunter2");
+    // Read by the first spelling, as before: no setting of Core.
+    load(&[
+      ("KOMODO_CLI_CONFIG_PATHS", "/a"),
+      ("komodo_cli_config_paths", "/b"),
+    ])
+    .unwrap();
   }
 
   /// A blank variable counts as not set, as everywhere: a compose file

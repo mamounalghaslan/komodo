@@ -414,6 +414,7 @@ fn load_core_config(
       "INFO".green(),
     );
   }
+  env::refuse_old_name_set_twice(&vars)?;
   let (vars, ignored) = env::rename_old_variables(vars);
   if !ignored.is_empty() {
     println!(

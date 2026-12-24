@@ -9,6 +9,7 @@ import shlex
 import shutil
 import stat
 import json
+import re
 import subprocess
 import time
 
@@ -196,16 +197,54 @@ def pick_directory(new, old):
 		return new
 	if not directory_exists(new):
 		return old
-	only_old_has_keys = directory_exists(f"{old}/keys") and not directory_exists(f"{new}/keys")
-	return old if only_old_has_keys else new
+	return old if has_keys(old) and not has_keys(new) else new
 
-def config_directory(new, old):
-	"""Where the config file is, or goes: an existing one stays in use, as the
-	service file names it, even if somebody made the new folder since."""
-	for directory in [new, old]:
-		if os.path.isfile(f"{directory}/{CONFIG_FILE}"):
-			return directory
-	return pick_directory(new, old)
+def has_keys(directory):
+	"""Whether an existing `directory` (directory_exists) holds the keys of an
+	agent. It counts as holding them when it can't be looked at."""
+	return not os.path.exists(directory) or directory_exists(f"{directory}/keys")
+
+def check_directories(directories):
+	"""Stops (ValueError) before anything is installed when a directory to use
+	is a link which leads nowhere: the agent wouldn't start without its keys."""
+	for directory in directories:
+		if os.path.islink(directory) and not os.path.exists(directory):
+			raise ValueError(f"{directory} is a link which leads nowhere. Is its disk mounted? The agent's keys may be on it.")
+
+def config_directory(new, old, service_dir):
+	"""Where the config file is, or goes: an existing one stays in use, even if
+	somebody made the new folder since. With one in both, the one the service
+	file names."""
+	existing = [directory for directory in [new, old] if os.path.isfile(f"{directory}/{CONFIG_FILE}")]
+	if not existing:
+		return pick_directory(new, old)
+	if len(existing) == 1:
+		return existing[0]
+	service_file = f"{service_dir}/periphery.service"
+	named = [directory for directory in existing if service_names_config(service_file, directory)]
+	if len(named) == 1:
+		return named[0]
+	print(
+		f"WARN: There is a config in both {new}/{CONFIG_FILE} and {old}/{CONFIG_FILE}, and {service_file}"
+		f" doesn't tell which one is in use. Going on with the first."
+	)
+	return new
+
+def service_names_config(service_file, directory):
+	"""Whether the service starts the agent with the config in `directory`, given
+	as the file or the directory. False when the service file can't be read."""
+	try:
+		service = read_text_file(service_file)
+	except (OSError, UnicodeDecodeError):
+		return False
+	# As write_service_file writes it, or by hand.
+	escaped = systemd_escape(directory).replace("$", "$$")
+	config = "|".join(re.escape(path) for path in {directory, escaped})
+	return re.search(
+		rf"""^\s*ExecStart=.*\s(?:--config-path|-c)[ =]['"]?(?:{config})(?:/(?:{re.escape(CONFIG_FILE)})?)?(?:['"\s]|$)""",
+		service,
+		re.MULTILINE,
+	) is not None
 
 def load_paths(args):
 	home_dir = os.environ['HOME']
@@ -216,7 +255,11 @@ def load_paths(args):
 			# binary location
 			f'{home_dir}/.local/bin',
 			# config location
-			config_directory(f'{home_dir}/.config/tegu', f'{home_dir}/.config/komodo'),
+			config_directory(
+				f'{home_dir}/.config/tegu',
+				f'{home_dir}/.config/komodo',
+				f'{home_dir}/.config/systemd/user',
+			),
 			# service file location
 	 		f'{home_dir}/.config/systemd/user',
 		]
@@ -227,7 +270,7 @@ def load_paths(args):
 			# binary location
 			"/usr/local/bin",
 			# config location
-			config_directory("/etc/tegu", "/etc/komodo"),
+			config_directory("/etc/tegu", "/etc/komodo", "/etc/systemd/system"),
 			# service file location
 	 		"/etc/systemd/system",
 		]
@@ -1050,6 +1093,7 @@ def main():
 			raise ValueError(f"There is no file {args.binary} to install.")
 		if not os.path.isfile(config_file):
 			config_template()
+			check_directories([config_dir, root_dir])
 		check_core_key_files(core_key_files)
 		if core_post_quantum_pins:
 			add_post_quantum_pins(

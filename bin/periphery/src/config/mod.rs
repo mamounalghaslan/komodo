@@ -14,6 +14,7 @@ use tegu_client::entities::{
   config::{
     periphery::{
       CliArgs, OLD_ROOT_DIRECTORY, PeripheryConfig, ROOT_DIRECTORY,
+      cannot_look_at,
     },
     removed,
   },
@@ -84,20 +85,53 @@ pub fn log_removed_variables() {
 pub fn log_root_directory() {
   let root = &periphery_config().root_directory;
   info!("Folder of the agent: {root:?}");
-  let other = if root == Path::new(ROOT_DIRECTORY) {
-    OLD_ROOT_DIRECTORY
-  } else if root == Path::new(OLD_ROOT_DIRECTORY) {
-    ROOT_DIRECTORY
-  } else {
-    return;
-  };
-  if Path::new(other).join("keys").is_dir() {
-    info!(
-      "There are keys in {other} too, which are not used. To use them, set 'root_directory' (PERIPHERY_ROOT_DIRECTORY) to {other}"
-    );
-  } else if Path::new(other).is_dir() {
-    info!("{other} exists too. It holds no keys and is not used");
+  if let Some(note) = other_root_note(
+    root,
+    [Path::new(ROOT_DIRECTORY), Path::new(OLD_ROOT_DIRECTORY)],
+  ) {
+    info!("{note}");
   }
+}
+
+/// What to say about the one of the two `defaults` which `root` isn't.
+fn other_root_note(
+  root: &Path,
+  defaults: [&Path; 2],
+) -> Option<String> {
+  let other = match defaults {
+    [new, old] if root == new => old,
+    [new, old] if root == old => new,
+    _ => return None,
+  };
+  if let Some(e) = cannot_look_at(other)
+    .or_else(|| cannot_look_at(&other.join("keys")))
+  {
+    Some(format!(
+      "There may be keys in {other:?} too, which are not used. The agent can't look at them | {e}"
+    ))
+  } else if other.join("keys").is_dir() {
+    Some(format!(
+      "There are keys in {other:?} too, which are not used. To use them, set 'root_directory' (PERIPHERY_ROOT_DIRECTORY) to {other:?}"
+    ))
+  } else if other.is_dir() {
+    Some(format!(
+      "{other:?} exists too. It holds no keys and is not used"
+    ))
+  } else {
+    None
+  }
+}
+
+/// An error, which stops the agent, when its folder is a link which
+/// leads nowhere. Only its own key would stop it otherwise, which can be
+/// in another place: it would then trust the first Core which connects.
+pub fn check_root_directory(root: &Path) -> anyhow::Result<()> {
+  if root.is_symlink() && !root.exists() {
+    return Err(anyhow::anyhow!(
+      "The folder of the agent, {root:?}, is a link which leads nowhere. Is its disk mounted? The agent doesn't start without the keys in it"
+    ));
+  }
+  Ok(())
 }
 
 /// The agent's config: the config files of `--config-path` (else
@@ -300,6 +334,34 @@ mod tests {
         .iter()
         .all(|key| !key.to_string().contains("hunter2"))
     );
+  }
+
+  /// The agent tells about the other default folder, also when it can't
+  /// look into it, and doesn't start on a link to nowhere: its keys,
+  /// and Core's, are on a disk which isn't mounted.
+  #[test]
+  fn a_root_directory_which_leads_nowhere_is_told() {
+    let dir = test_dir("config_root_directory");
+    let new = dir.join("tegu");
+    let old = dir.join("komodo");
+    let note = |root: &Path| other_root_note(root, [&new, &old]);
+    assert_eq!(note(&new), None);
+    check_root_directory(&new).unwrap();
+
+    std::os::unix::fs::symlink(dir.join("disk"), &old).unwrap();
+    let told = note(&new).unwrap();
+    assert!(told.contains("komodo"), "{told}");
+    assert!(told.contains("may be keys"), "{told}");
+    let e = check_root_directory(&old).unwrap_err().to_string();
+    assert!(e.contains("komodo"), "{e}");
+    assert!(e.contains("mounted"), "{e}");
+
+    std::fs::create_dir(dir.join("disk")).unwrap();
+    check_root_directory(&old).unwrap();
+    assert!(note(&new).unwrap().contains("holds no keys"));
+    std::fs::create_dir(old.join("keys")).unwrap();
+    assert!(note(&new).unwrap().contains("There are keys"));
+    assert_eq!(note(&dir.join("another")), None);
   }
 
   /// mogh_pki's key subcommands say nothing of what the keys are

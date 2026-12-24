@@ -1,6 +1,8 @@
 """Which folders the installer uses: python3 scripts/test_setup_periphery.py"""
 import argparse
+import contextlib
 import importlib.util
+import io
 import os
 import tempfile
 import unittest
@@ -64,12 +66,66 @@ class Folders(unittest.TestCase):
 		os.symlink(f"{self.home}/komodo/keys", f"{self.home}/komodo/keys")
 		self.assertEqual(self.folders()[1], "komodo")
 
+	def test_a_link_to_a_disk_which_is_not_mounted_counts(self):
+		self.make("tegu")
+		os.symlink(f"{self.home}/disk", f"{self.home}/komodo")
+		self.assertEqual(self.folders()[1], "komodo")
+		os.rename(f"{self.home}/komodo", f"{self.home}/link")
+		os.rmdir(f"{self.home}/tegu")
+		os.rename(f"{self.home}/link", f"{self.home}/tegu")
+		self.make("komodo/keys")
+		self.assertEqual(self.folders()[1], "tegu")
+
+	def test_a_folder_which_leads_nowhere_stops_the_installer(self):
+		self.make("there")
+		os.symlink(f"{self.home}/disk", f"{self.home}/link")
+		setup.check_directories([f"{self.home}/there", f"{self.home}/missing"])
+		with self.assertRaisesRegex(ValueError, f"{self.home}/link .*mounted"):
+			setup.check_directories([f"{self.home}/there", f"{self.home}/link"])
+
+	def test_with_two_configs_the_one_of_the_service_counts(self):
+		self.make(".config/komodo", config=True)
+		self.make(".config/tegu", config=True)
+		self.make(".config/systemd/user")
+		new, old = (f"{self.home}/.config/{name}" for name in ["tegu", "komodo"])
+		start = f'ExecStart=/bin/sh -lc "{self.home}/.local/bin/periphery --config-path'
+		for service, expected, warns in [
+			(f'{start} {old}/{setup.CONFIG_FILE}"', "komodo", False),
+			(f'{start} {new}/{setup.CONFIG_FILE}"', "tegu", False),
+			(f"ExecStart=/x/periphery -c {old}", "komodo", False),
+			(f"ExecStart=/x/periphery --config-path={old}/", "komodo", False),
+			(f"# {start} {new}/{setup.CONFIG_FILE}\"\n{start} {old}/{setup.CONFIG_FILE}\"", "komodo", False),
+			(f"ExecStart=/x/periphery -c {old} -c {new}", "tegu", True),
+			(f"ExecStart=/x/periphery -c {old}-2", "tegu", True),
+			("ExecStart=/x/start-the-agent", "tegu", True),
+			(None, "tegu", True),
+		]:
+			file = f"{self.home}/.config/systemd/user/periphery.service"
+			if service is None:
+				os.remove(file)
+			else:
+				with open(file, "w") as f:
+					f.write(f"[Service]\n{service}\nRestart=on-failure\n")
+			output = io.StringIO()
+			with contextlib.redirect_stdout(output):
+				self.assertEqual(self.folders()[0], f".config/{expected}", service)
+			for directory in [new, old]:
+				self.assertEqual(f"{directory}/{setup.CONFIG_FILE}" in output.getvalue(), warns, service)
+
+	def test_the_service_file_the_installer_writes_is_read(self):
+		self.home += "/a 100% $home"
+		self.make(".config/komodo", config=True)
+		self.make(".config/tegu", config=True)
+		old, service = f"{self.home}/.config/komodo", f"{self.home}/.config/systemd/user"
+		self.args.force_service_file = False
+		with mock.patch.object(setup, "systemctl"), contextlib.redirect_stdout(io.StringIO()):
+			setup.write_service_file(self.args, self.home, "/x", old, service)
+		self.assertEqual(self.folders()[0], ".config/komodo")
+
 	def test_an_existing_config_stays_in_use(self):
 		self.make(".config/komodo", config=True)
 		self.make(".config/tegu")
 		self.assertEqual(self.folders()[0], ".config/komodo")
-		self.make(".config/tegu", config=True)
-		self.assertEqual(self.folders()[0], ".config/tegu")
 
 	def test_a_root_directory_given_counts(self):
 		self.make("komodo")

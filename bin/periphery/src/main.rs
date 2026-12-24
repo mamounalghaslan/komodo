@@ -46,6 +46,7 @@ async fn app() -> anyhow::Result<()> {
     config::log_removed_variables();
     // Before the keys: an error about them names a file in it.
     config::log_root_directory();
+    config::check_root_directory(&config.root_directory)?;
 
     // Init + log public key. Will crash if invalid private key here.
     let keys = periphery_keys();
@@ -103,10 +104,10 @@ async fn app() -> anyhow::Result<()> {
       }
     }
 
-    handles
+    anyhow::Ok(handles)
   }.instrument(startup_span).await;
 
-  Err(connections_ended(handles).await)
+  Err(connections_ended(handles?).await)
 }
 
 /// Waits until no connection to a Core, nor the server for them, is
