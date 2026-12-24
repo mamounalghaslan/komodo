@@ -21,7 +21,8 @@ and removes the rest.
 - Shows processor, memory, disk, network and NVIDIA GPU use of all servers, now and over time.
 - Lists the containers, images and volumes of all servers in one place, with each container's log.
 - Finds stopped containers, unused images, unattached volumes and build cache, and deletes the ones you choose.
-- Sends an alert to Slack, Discord, ntfy, Pushover or any web address when a disk fills up.
+- Sends an alert to Slack, Discord, ntfy, Pushover or any web address when a disk fills up, a server is offline,
+  or a backup fails.
 - Gives the servers new keys and backs up its own database every day.
 
 ## What it leaves out

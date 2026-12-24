@@ -16,7 +16,7 @@ have looked at it and clicked.
 - Shows processor, memory, disk, network and NVIDIA GPU use of every server, now and over time.
 - Lists the containers, images and volumes of every server in one place, with each container's log.
 - Finds stopped containers, unused images, unattached volumes and build cache, and deletes the ones you choose.
-- Sends an alert when a disk fills up.
+- Sends an alert when a disk fills up, a server is offline, or a backup fails.
 - Gives the servers new keys and backs up its own database every day.
 
 ## What it doesn't do

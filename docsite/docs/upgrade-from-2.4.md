@@ -16,7 +16,7 @@ From a version before 2.4, upgrade to 2.4 first.
 - Stacks, deployments, builds, repos, swarms, procedures, actions and syncs. **What they deployed keeps running.**
 - Terminals, and starting, stopping or restarting containers.
 - The daily image prune. Nothing is deleted without a click any more.
-- Alerts about anything but disks. That includes the alert for servers that can't be reached.
+- Alerts about anything but [disks, offline servers and failed jobs](alerts.md).
 - All accounts but the administrator's.
 - Every login but the one with a password: GitHub, Google, OIDC, API keys and signing keys. The password login is always on, `local_auth` does nothing any more.
 - Webhooks, variables, tags, and the `km` program.
@@ -35,8 +35,10 @@ The upgrade converts these:
 | Disk alerts on, at 75% and 95% | the rule **Global** |
 | Disk alerts on, at other limits | the rule **Custom**, with those limits |
 | The procedures "Rotate Server Keys" and "Backup Core Database" | the two [daily jobs](jobs-and-keys.md), at the same time, if they ran once a day |
+| The alert for a server that can't be reached | the same alert, after 3 minutes. Off for a server stays off |
 | Alert destinations only for kinds that are gone | kept, but switched off |
-| Open alerts that aren't about disks | closed |
+| Alert destinations for some kinds that are left | still only for those. They don't get the new alert about a failed job until you [change it](alerts.md#where-to) |
+| Open alerts that aren't about disks | closed. A server that is still offline gets a new one after 3 minutes |
 | Onboarding keys | switched off. Servers already connected don't need them, even if the old key is still in the agent's settings. For a new server, [make a new key](connect-servers.md#1-make-a-key) |
 | `[[NAME]]` in the address of an alert destination | the value of that variable or secret. See [`[secrets]`](#keep-secrets-for-the-first-start) |
 
@@ -241,7 +243,7 @@ Then give that account a password with the command above, if it has none.
 
 ## Go back to 2.4
 
-2.4 can't read the upgraded database, so going back means restoring the backup from before the upgrade. It is in the backup folder, in
+2.4 can't read the upgraded database: its lists of alerts and updates fail on entries it doesn't know. So going back means restoring the backup from before the upgrade. It is in the backup folder, in
 `before-3.0.0`, and is never deleted by Komodo. If you upgraded more than once, there are also `before-3.0.0-2` and so on: the upgrade's entry in
 **Updates** names the right one, the one with the highest number.
 

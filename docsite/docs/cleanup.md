@@ -40,13 +40,13 @@ The column **If deleted** says what you lose:
 | Text | Meaning |
 |---|---|
 | Safe, gets rebuilt | cache, also the downloads that builds keep in cache mounts (`RUN --mount=type=cache`). The next build takes longer |
-| Loses its logs and files | a stopped container. Its volumes stay, and show up in the next scan |
+| Loses its logs and files | a stopped container. Files saved inside it are lost for good. Its volumes stay, and show up in the next scan |
 | Was pulled from docker.io | Docker says the image was downloaded from there. Komodo doesn't check that it still can be |
 | Built here, may be the only copy | nobody may be able to get this image back |
 | Origin unknown, may be the only copy | Docker doesn't say where the image came from. Older Docker versions and Podman never do |
 | May hold data | a volume. Ask the team first |
 
-For volumes, and images that may be the only copy, you have to type "delete".
+For volumes, stopped containers, and images that may be the only copy, you have to type "delete".
 
 Some rows stand for several items:
 

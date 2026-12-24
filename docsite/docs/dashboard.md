@@ -19,7 +19,7 @@ The first page shows all servers: totals at the top, one row per server, and cha
 
 You can filter by server, search, and sort by any of these uses. The browser remembers it.
 
-An offline server shows no numbers, and **no alert is sent for it**.
+An offline server shows no numbers. After 3 minutes, [an alert](alerts.md#server-offline) is sent.
 
 ## The charts
 
@@ -33,14 +33,15 @@ Click a server's name.
 
 - **Stats**: the server's own charts, disks, GPUs, processes and containers.
 - **Docker**: its containers, images, volumes and networks.
-- **Config**: its address and key, disks to ignore, its alert limits and maintenance windows.
+- **Config**: its address and key, disks to ignore, its alerts and maintenance windows.
 
 A disk you don't care about, such as a mounted ISO file, can be left out with **Ignore Disks** in **Config**.
 
 ## Containers, Images, Volumes
 
 These pages list what Docker has on all servers, with the Compose project it belongs to. A container's page has its log, which you can search
-with a [regular expression](https://docs.rs/regex/latest/regex/#syntax), and Docker's full description of it under **Inspect**. Stopped containers can be [deleted](cleanup.md#delete) here.
+with a [regular expression](https://docs.rs/regex/latest/regex/#syntax), and Docker's full description of it under **Inspect**. Stopped containers can be [deleted](cleanup.md#delete)
+here, after typing "delete".
 
 An image's size here includes the layers it shares with others, so the sizes add up to more than the disk holds.
 A volume's size comes from the last disk scan, as Docker only measures volumes then.
