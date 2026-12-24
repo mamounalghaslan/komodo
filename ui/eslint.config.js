@@ -1,4 +1,4 @@
-// ESLint for the Komodo UI: `npm run lint` (after `npm run lint:install`).
+// ESLint for the UI of Tegu: `npm run lint` (after `npm run lint:install`).
 //
 // ESLint and its plugins are installed in `./lint`, a package of their
 // own: the UI builds with TypeScript 7, which has no JavaScript API,

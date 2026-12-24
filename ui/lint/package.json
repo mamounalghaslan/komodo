@@ -1,7 +1,7 @@
 {
   "name": "tegu-ui-lint",
   "private": true,
-  "description": "ESLint for the Komodo UI. A package of its own because the UI builds with TypeScript 7, which has no JavaScript API, and typescript-eslint parses with TypeScript up to 6.0.",
+  "description": "ESLint for the UI of Tegu. A package of its own because the UI builds with TypeScript 7, which has no JavaScript API, and typescript-eslint parses with TypeScript up to 6.0.",
   "type": "module",
   "devDependencies": {
     "@eslint/js": "10.0.1",

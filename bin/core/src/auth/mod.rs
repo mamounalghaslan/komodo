@@ -1178,11 +1178,11 @@ mod tests {
   /// compose example) gets a random secret.
   #[test]
   fn short_jwt_secrets_are_refused() {
-    let e = jwt_provider("komodo2024", 1_000).err().unwrap();
+    let e = jwt_provider("hunter2024", 1_000).err().unwrap();
     let e = format!("{e:#}");
     assert!(e.contains("at least 32"), "{e}");
     assert!(e.contains("10 bytes"), "{e}");
-    assert!(!e.contains("komodo2024"), "{e}");
+    assert!(!e.contains("hunter2024"), "{e}");
     jwt_provider(&"x".repeat(32), 1_000).unwrap();
     jwt_provider("", 1_000).unwrap();
     jwt_provider(EXAMPLE_JWT_SECRET, 1_000).unwrap();
