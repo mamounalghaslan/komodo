@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="204" height="70" viewBox="0 -3 204 70" role="img" aria-label="Tegu">
+<g transform="translate(6 6) scale(.8125)" fill="#54E4BA">
+<path stroke="#54E4BA" stroke-width="4" fill="none" stroke-linejoin="round" d="M22 10L15 1H7 M9 23H1V14 M9 41H1V50 M23 54L16 63H8"/>
+<path d="M3 -3H11V5H3Z M-3 10H5V18H-3Z M-3 46H5V54H-3Z M4 59H12V67H4Z"/>
+<path fill-rule="evenodd" d="M58 24H36C28 24 26 17 22 20C10 29 17 48 32 48Q41 48 46 40H32V29H60V55L54 51A29 29 0 1 1 32 3Q45 3 53 12L60 19Q63 24 58 24Z M42 14a4 4 0 1 0-8 0 4 4 0 1 0 8 0Z"/>
+</g>
+<g transform="translate(0 0)" fill="#F4F7FC">
+<path transform="translate(64.67 11) scale(1.034)" d="M0 0H34V8H22V40H12V8H0Z"/>
+<path transform="translate(64.67 11) scale(1.034)" fill-rule="evenodd" d="M61 28H40C41 34 48 36 55 31L60 36C50 46 31 41 31 25C31 4 63 3 61 28ZM40 22H52C51 15 41 15 40 22Z M87 10H96V38C96 53 79 58 66 49L70 42C78 47 87 46 87 37V36C78 45 64 38 64 25S78 5 87 13Z M87 25C87 14 73 14 73 25S87 36 87 25Z"/>
+<path transform="translate(64.67 11) scale(1.034)" d="M102 10H111V28C111 35 122 35 122 27V10H131V40H122V37C114 45 102 40 102 29Z"/>
+</g>
+</svg>

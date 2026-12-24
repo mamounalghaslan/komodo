@@ -9,6 +9,7 @@ import {
   Text,
 } from "@mantine/core";
 import { ThemeToggle } from "mogh_ui";
+import { Logo } from "@/components/logo";
 import { Link } from "react-router-dom";
 import UserDropdown from "@/app/topbar/user-dropdown";
 import TopbarUpdates from "@/app/topbar/updates";
@@ -58,7 +59,7 @@ const Topbar = ({
           aria-label={opened ? "Close the menu" : "Open the menu"}
         />
 
-        {/* Home. The logo alone on small screens. */}
+        {/* Home. Without the name on small screens. */}
         <Button
           component={Link}
           to="/"
@@ -67,12 +68,9 @@ const Topbar = ({
           size="lg"
           px={{ base: 0, sm: "xs" }}
           aria-label="Home"
-          leftSection={<img src="/mogh-512x512.png" width={32} alt="" />}
-          styles={{ section: { marginRight: 0 } }}
         >
-          <Text fw={700} fz="lg" lts="0.1em" ml="sm" visibleFrom="md">
-            KOMODO
-          </Text>
+          <Logo h={32} hiddenFrom="md" />
+          <Logo name h={36} visibleFrom="md" />
         </Button>
       </Group>
 

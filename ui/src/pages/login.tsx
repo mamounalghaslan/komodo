@@ -1,6 +1,8 @@
 import { Alert, Center } from "@mantine/core";
 import { LoginPage, useLoginOptions } from "mogh_ui";
+import { useScheme } from "@/components/logo";
 import { useIsAuthenticated, useUserInvalidate } from "@/lib/hooks";
+import { logoFile } from "@/lib/logo";
 
 export default function Login(props: {
   passkeyIsPending?: boolean;
@@ -29,9 +31,9 @@ export default function Login(props: {
       <LoginPage
         {...props}
         alreadyLoggedIn={alreadyLoggedIn}
-        appName="KOMODO"
-        iconLink="/mogh-512x512.png"
-        iconLinkAlt="Komodo"
+        appName="Tegu"
+        iconLink={logoFile(useScheme())}
+        iconLinkAlt=""
         // Only shown without a way to log in, and the password is always one.
         exampleConfigLink=""
         onLogin={userInvalidate}

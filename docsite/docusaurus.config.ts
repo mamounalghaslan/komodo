@@ -63,12 +63,11 @@ const config: Config = {
       respectPrefersColorScheme: true,
     },
     navbar: {
-      title: "KOMODO",
       hideOnScroll: true,
       logo: {
-        alt: "",
-        src: "img/logo.png",
-        width: "32px",
+        alt: "Tegu",
+        src: "img/logo-with-name.svg",
+        srcDark: "img/logo-with-name-dark.svg",
       },
     },
     footer: {
