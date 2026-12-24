@@ -24,7 +24,10 @@ import {
   useSyncExternalStore,
 } from "react";
 import { RowSelectionState } from "@tanstack/react-table";
-import { rememberDeletedResource } from "@/lib/deleted-resources";
+import {
+  isReadOfDeleted,
+  rememberDeletedResource,
+} from "@/lib/deleted-resources";
 import { keepRowSelection } from "@/lib/docker-selection";
 import { resourceTypeOfPath } from "@/lib/targets";
 import { atom, PrimitiveAtom, useAtom } from "jotai";
@@ -379,7 +382,9 @@ export function readQueryOptions<
     queryKey: [type, params] as (T | P)[],
     queryFn: () => sendWithToken((client) => client.read<T, R>(type, params)),
     // Always apply the auth guard, even if config passes `enabled`.
-    enabled: authenticated && config?.enabled !== false,
+    // Asked each time: a server may be deleted while its page is open.
+    enabled: () =>
+      authenticated && config?.enabled !== false && !isReadOfDeleted(params),
   };
 }
 

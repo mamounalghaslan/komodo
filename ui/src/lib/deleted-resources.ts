@@ -20,6 +20,7 @@ export function rememberDeletedResource(resource: unknown) {
     name?: string;
   };
   const id = _id?.$oid;
+  if (id) rememberDeletedId(id);
   if (!id || !name) return;
   // Last in, the oldest go first.
   names.delete(id);
@@ -28,6 +29,22 @@ export function rememberDeletedResource(resource: unknown) {
     if (names.size <= KEPT) break;
     names.delete(oldest);
   }
+}
+
+const deletedIds = new Set<string>();
+
+/**
+ * Remembers that a resource is gone, also one deleted in another tab:
+ * its page asks for it on a timer, and again after each write.
+ */
+export function rememberDeletedId(id: string) {
+  deletedIds.add(id);
+}
+
+/** Whether a read is about a server known to be deleted. */
+export function isReadOfDeleted(params: unknown) {
+  const { server } = (params ?? {}) as { server?: unknown };
+  return typeof server === "string" && deletedIds.has(server);
 }
 
 /** The name of a resource this tab deleted, by its id. */

@@ -4,6 +4,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   deletedResourceName,
+  isReadOfDeleted,
+  rememberDeletedId,
   rememberDeletedResource,
 } from "./deleted-resources.ts";
 
@@ -26,4 +28,16 @@ test("only the last deletes are kept", () => {
   assert.equal(deletedResourceName("id-49"), undefined);
   assert.equal(deletedResourceName("id-50"), "name-50");
   assert.equal(deletedResourceName("id-149"), "name-149");
+});
+
+test("no read is sent for a deleted server", () => {
+  assert.equal(isReadOfDeleted({ server: "gone" }), false);
+  rememberDeletedId("gone");
+  assert.equal(isReadOfDeleted({ server: "gone" }), true);
+  assert.equal(isReadOfDeleted({ server: "there" }), false);
+  assert.equal(isReadOfDeleted({}), false);
+  assert.equal(isReadOfDeleted(undefined), false);
+  // Deleted in this tab: the answer of the write tells.
+  rememberDeletedResource({ _id: { $oid: "mine" }, name: "a" });
+  assert.equal(isReadOfDeleted({ server: "mine" }), true);
 });

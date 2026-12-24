@@ -2220,6 +2220,11 @@ export interface ServerListItemInfo {
 	stats?: MinimalSystemStats;
 	/** The disk limits the server follows. */
 	disk_alerts: DiskAlertRule;
+	/**
+	 * Whether one of its maintenance windows is active: no alert of
+	 * the server opens meanwhile.
+	 */
+	in_maintenance?: boolean;
 	/** The server's number of physical cores. */
 	core_count?: number;
 	/** The server's number of logical cores. */

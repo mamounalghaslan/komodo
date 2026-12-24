@@ -67,7 +67,11 @@ export default function ServerDockerResources({
       <Section titleOther={titleOther}>
         <Center h="20vh">
           <Stack align="center" justify="center" gap="0">
-            <Text fz="h2">Server unreachable</Text>
+            <Text fz="h2">
+              {state === Types.ServerState.Disabled
+                ? "Server disabled"
+                : "Server offline"}
+            </Text>
             <Text c="dimmed">Docker resources are not available</Text>
           </Stack>
         </Center>

@@ -2,13 +2,13 @@ import { serverVersionMismatch } from "@/lib/server-version";
 import { serverStateIntention } from "@/lib/color";
 import { useListItem, useRead } from "@/lib/hooks";
 import { ICONS } from "@/lib/icons";
+import { Wrench } from "lucide-react";
 import { RequiredResourceComponents } from "..";
 import { Types } from "komodo_client";
 import { CopyButton, hexColorByIntention } from "mogh_ui";
 import ServerVersion from "./version";
-import { Box, Group, HoverCard } from "@mantine/core";
+import { Box, Group, HoverCard, Text } from "@mantine/core";
 import ConfirmServerPubkey from "./confirm-pubkey";
-import { fmtUpperCamelcase } from "mogh_ui";
 import ResourceHeader from "../header";
 import { useIsServerAvailable } from "./hooks";
 import { ServerLoadAverage } from "./stats/current/load-average";
@@ -70,7 +70,9 @@ export function ServerPageHeader({ id }: { id: string }) {
       state={
         server?.info.state === Types.ServerState.Ok && versionMismatch
           ? "Version Mismatch"
-          : fmtUpperCamelcase(server?.info.state ?? "")
+          : server?.info.state === Types.ServerState.NotOk
+            ? "Offline"
+            : server?.info.state
       }
       status={server?.info.region}
     />
@@ -215,6 +217,15 @@ export const SERVER_INFO: { [info: string]: React.FC<{ id: string }> } = {
       <Box>
         <HoverError {...err} />
       </Box>
+    );
+  },
+  Maintenance: ({ id }) => {
+    if (!useServer(id)?.info.in_maintenance) return null;
+    return (
+      <Group gap="xs" wrap="nowrap">
+        <Wrench size="1rem" />
+        <Text c="yellow">Maintenance window: its alerts are held back</Text>
+      </Group>
     );
   },
   ConfirmServerPubkey,

@@ -18,9 +18,12 @@ import AddServer from "./add-server";
 
 /** The servers, their agents and the keys they log in with. */
 export default function ServerSettings() {
-  const servers =
-    useRead("ListServers", { limit: 0 }, { refetchInterval: 15_000 }).data ??
-    [];
+  const { data } = useRead(
+    "ListServers",
+    { limit: 0 },
+    { refetchInterval: 15_000 },
+  );
+  const servers = data ?? [];
   const rotations = useLastRotations(servers);
   return (
     <Stack gap="xl">
@@ -49,6 +52,15 @@ export default function ServerSettings() {
             </Table.Tr>
           </Table.Thead>
           <Table.Tbody>
+            {data?.length === 0 && (
+              <Table.Tr>
+                <Table.Td colSpan={6}>
+                  <Text c="dimmed">
+                    No servers yet. Add the first one with the button above.
+                  </Text>
+                </Table.Td>
+              </Table.Tr>
+            )}
             {servers.map((server) => (
               <ServerRow
                 key={server.id}

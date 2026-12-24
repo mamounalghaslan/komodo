@@ -23,7 +23,7 @@ use periphery_client::api;
 use crate::{
   disk,
   helpers::{
-    maintenance::validate_maintenance_windows,
+    maintenance::{is_in_maintenance, validate_maintenance_windows},
     periphery_client,
     status::{bad_request, conflict},
   },
@@ -98,6 +98,10 @@ impl super::KomodoResource for Server {
         err: status.as_ref().and_then(|s| s.err.clone()),
         stats: system_stats.map(Into::into),
         disk_alerts: server.config.disk_alerts,
+        in_maintenance: is_in_maintenance(
+          &server.config.maintenance_windows,
+          komodo_timestamp(),
+        ),
         core_count: system_info.and_then(|i| i.core_count),
         logical_core_count: system_info
           .and_then(|i| i.logical_core_count),

@@ -37,6 +37,10 @@ pub struct ServerListItemInfo {
   pub stats: Option<MinimalSystemStats>,
   /// The disk limits the server follows.
   pub disk_alerts: DiskAlertRule,
+  /// Whether one of its maintenance windows is active: no alert of
+  /// the server opens meanwhile.
+  #[serde(default)]
+  pub in_maintenance: bool,
   /// The server's number of physical cores.
   pub core_count: Option<u32>,
   /// The server's number of logical cores.

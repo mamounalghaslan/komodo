@@ -100,7 +100,7 @@ export default function ServerConfig({
             fields: {
               enabled: () => (
                 <ConfigInput
-                  label="Periphery Public Key"
+                  label="Agent Public Key"
                   description={PERIPHERY_PUBLIC_KEY_DESCRIPTION}
                   placeholder="custom-public-key"
                   value={publicKey}
@@ -165,12 +165,13 @@ export default function ServerConfig({
             fields: {
               address: {
                 description:
-                  "For Core -> Periphery connection mode, specify address of periphery in your network.",
+                  "Where the agent answers in your network. Empty when the agent connects to Core.",
                 placeholder: "12.34.56.78:8120",
               },
               insecure_tls: {
                 hidden: !tlsAddress,
-                description: "Skip Periphery TLS certificate validation.",
+                label: "Insecure TLS",
+                description: "Don't check the agent's TLS certificate.",
               },
               external_address: {
                 description:
@@ -182,6 +183,24 @@ export default function ServerConfig({
                   "Optional. Attach a region to the server for visual grouping.",
                 placeholder: "Configure Region",
               },
+            },
+          },
+          {
+            label: "Links",
+            labelHidden: true,
+            fields: {
+              links: (values, set) => (
+                <ConfigList
+                  label="Links"
+                  addLabel="Add Link"
+                  description="Add quick links in the resource header"
+                  field="links"
+                  values={values ?? []}
+                  set={set}
+                  disabled={disabled}
+                  placeholder="https://my.server.int"
+                />
+              ),
             },
           },
           {

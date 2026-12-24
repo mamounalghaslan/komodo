@@ -107,7 +107,7 @@ test("the confirm dialog says when the saved key came back with another post-qua
   // key is from before it and can't be written (read-only, or inline).
   assert.match(
     attemptedKeyNote("key.fp", "key"),
-    /^The saved public key, without its post-quantum key\. Confirm it only if this Periphery was downgraded, or its private key was replaced/,
+    /^The saved public key, without its post-quantum key\. Confirm it only if this agent was downgraded, or its private key was replaced/,
   );
   // Another public key is what the dialog shows, a reinstall as before.
   assert.equal(attemptedKeyNote("key.fp", "other.fp"), undefined);

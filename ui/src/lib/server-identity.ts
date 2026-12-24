@@ -5,17 +5,17 @@
 // this file directly.
 
 /**
- * The "Periphery Public Key" field. Core pins the key of a Server's
+ * The "Agent Public Key" field. Core pins the key of a Server's
  * first accepted login when the field is empty (outbound: the
  * Periphery answering at the address; inbound: a key of the Core
  * config's `periphery_public_keys`, or one confirmed by hand), and
  * refuses (409) a key another Server has.
  */
 export const PERIPHERY_PUBLIC_KEY_DESCRIPTION =
-  "Periphery's public key: left empty, the key of its first accepted connection is saved. The part behind the '.' is the fingerprint of its post-quantum key, which it has to prove too.";
+  "The agent's public key: left empty, the key of its first accepted connection is saved. The part behind the '.' is the fingerprint of its post-quantum key, which it has to prove too.";
 
 /**
- * The key pinned on a Server as its "Periphery Public Key" field shows
+ * The key pinned on a Server as its "Agent Public Key" field shows
  * and saves it: the X25519 key, followed by `.` and the fingerprint of
  * the post-quantum key pinned with it when there is one (the form
  * Periphery logs its key in, and `UpdateServerPublicKey` takes).
@@ -29,7 +29,7 @@ export function pinnedPublicKey(
 }
 
 /**
- * What the "Periphery Public Key" field shows under the input (the
+ * What the "Agent Public Key" field shows under the input (the
  * enrollment badge, as Cicada shows it under a device's saved key):
  * the fingerprint of the post-quantum key pinned with the saved key,
  * "" when none is pinned. Only while the field holds the saved key,
@@ -89,7 +89,7 @@ export function attemptedKeyNote(
 ) {
   // Confirming it removes the post-quantum key ([removesPostQuantumKey]).
   if (removesPostQuantumKey(saved, attempted)) {
-    return "The saved public key, without its post-quantum key. Confirm it only if this Periphery was downgraded, or its private key was replaced by one from before v2.4. The Server then stops requiring the post-quantum key.";
+    return "The saved public key, without its post-quantum key. Confirm it only if this agent was downgraded, or its private key was replaced by one from before v2.4. The server then stops requiring the post-quantum key.";
   }
   const [savedKey, savedPostQuantum] = splitPublicKey(saved);
   const [attemptedKey, attemptedPostQuantum] = splitPublicKey(attempted);
@@ -101,5 +101,5 @@ export function attemptedKeyNote(
   ) {
     return undefined;
   }
-  return "The saved public key, with another post-quantum key. Confirm it only if this Periphery's private key file was restored or converted: otherwise it is not the Server's Periphery.";
+  return "The saved public key, with another post-quantum key. Confirm it only if this agent's private key file was restored or converted: otherwise it is not the server's agent.";
 }

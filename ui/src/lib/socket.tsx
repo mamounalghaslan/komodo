@@ -14,6 +14,7 @@ import {
   coalescedInvalidator,
   updateListItemChanged,
 } from "@/lib/socket-batching";
+import { rememberDeletedId } from "@/lib/deleted-resources";
 import { ResourceComponents, UsableResource } from "@/resources";
 import { notifications } from "@mantine/notifications";
 import { Badge, Group, Text } from "@mantine/core";
@@ -281,6 +282,14 @@ function onUpdate(
   // The reads, type checked.
   const invalidate: Invalidate = invalidateKeys;
   if (!update?.target) return;
+  // Before the reads below: none is sent for a deleted server.
+  if (
+    update.operation === Types.Operation.DeleteServer &&
+    update.status === Types.UpdateStatus.Complete &&
+    update.success
+  ) {
+    rememberDeletedId(update.target.id);
+  }
   const RC = ResourceComponents[update.target.type as UsableResource];
   const [state, color] =
     update.status !== Types.UpdateStatus.Complete
