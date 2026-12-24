@@ -41,8 +41,8 @@ allow 'docsite/docs/upgrade-from-2\.4\.md' \
   '(COMPOSE_)?KOMODO_(BACKUPS_(PATH|FOLDER)|KEEP_UPDATES_FOR_DAYS|TITLE=Komodo|DATABASE_DB_NAME|\.\.\.)|s/KOMODO_/|\(KOMODO\|TEGU\)|komodo\.cli\.toml' \
   'The settings of 2.4, and how to rename them.'
 allow 'docsite/docs/upgrade-from-2\.4\.md' \
-  'komodo-2\.4|komodo_2_4|ghcr\.io/moghtech/komodo-(core|periphery):2\.4\.0' \
-  'What is saved of 2.4, to go back to it, and its images.'
+  'komodo-2\.4|komodo_2_4' \
+  'What is saved of 2.4, to go back to it.'
 allow 'docsite/docs/upgrade-from-2\.4\.md' \
   '\| `komodo` \||`komodo` on this page|, and `komodo` if you|called `komodo`|_PASSWORD" komodo|DATABASE_ADDRESS/komodo' \
   'The name of the project, of its folder and of the database.'
@@ -80,7 +80,7 @@ allow 'bin/core/src/config/env\.rs' \
   'The old prefix, the old folder and the default name of the database, see below.'
 allow 'bin/core/src/config/env\.rs|client/core/rs/src/entities/config/removed\.rs' 'komodo\.example' \
   'An address an install of 2.4 has set, in tests.'
-allow 'bin/core/src/recovery\.rs' 'KOMODO_DATABASE_DB_NAME|"KOMODO_"|"komodo"' \
+allow 'bin/core/src/recovery\.rs' 'KOMODO_DATABASE_DB_NAME|"komodo"' \
   'What Komodo 2.4 reads a restored database from, and the default name of the database, in tests.'
 allow 'bin/core/src/config/km_file\.rs' 'komodo\.cli|\.config/komodo' \
   'The file and folder of the old program km.'

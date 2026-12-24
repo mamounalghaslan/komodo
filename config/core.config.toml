@@ -446,7 +446,9 @@ ssl_cert_file = "/config/ssl/cert.pem"
 ## which still works. Don't combine `[mongo]` with `database.*` keys: the merged
 ## config would give the field twice, which fails to parse. The keys are left
 ## commented out here for that reason. (With both a KOMODO_MONGO_* and its
-## TEGU_DATABASE_* variable set, the KOMODO_MONGO_* one is ignored with a warning.)
+## TEGU_DATABASE_* variable set, the KOMODO_MONGO_* one is ignored with a warning.
+## But Core refuses to start when two of them give the database's name, address or
+## uri different values.)
 
 ## Pass a full Mongo URI to the database.
 ## Example: mongodb://username:password@localhost:27017
