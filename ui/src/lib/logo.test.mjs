@@ -3,7 +3,13 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
-import { animationFile, firstRun, logoFile, shownRun } from "./logo.ts";
+import {
+  animationFile,
+  firstRun,
+  logoFile,
+  nextRun,
+  shownRun,
+} from "./logo.ts";
 
 const inPublic = (path) =>
   new URL(`../../public${path.split("?")[0]}`, import.meta.url);
@@ -35,6 +41,23 @@ test("each run has its own address, or the browser shows its end", () => {
     animationFile({ scheme: "light", run: 1 }),
     animationFile({ scheme: "light", run: 2 }),
   );
+});
+
+test("a run's number is new in this page, and after it loads again", async () => {
+  const now = 1_800_000_000_000;
+  const first = nextRun(now);
+  assert.equal(first, now);
+  // Twice in one millisecond, and after the clock was set back.
+  const second = nextRun(now);
+  const third = nextRun(now - 60_000);
+  assert.ok(second > first && third > second);
+
+  // The next load of the page starts to count again, at a later time.
+  const loadedAgain = await import("./logo.ts?again");
+  assert.ok(![first, second, third].includes(loadedAgain.nextRun(now + 500)));
+
+  const before = Date.now();
+  assert.ok((await import("./logo.ts?clock")).nextRun() >= before);
 });
 
 test("another theme shows the still logo, not a second run", () => {

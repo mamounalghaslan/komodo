@@ -12,14 +12,26 @@ export const logoFile = (scheme: Scheme, name = false) =>
 /** One run of the animation on the login page. */
 export interface AnimationRun {
   scheme: Scheme;
-  /** Never the same twice while the app is open. */
+  /** Never the same twice, from `nextRun`. */
   run: number;
 }
 
+let lastRun = 0;
+
+/**
+ * The number of a new run. It counts from the time, not from 1: the
+ * next load of the page, such as after a log out, has to get other
+ * numbers than this one (see `animationFile`).
+ */
+export const nextRun = (now = Date.now()) =>
+  (lastRun = Math.max(lastRun + 1, now));
+
 /**
  * The file a run of the animation loads. An SVG plays once from when
- * it is loaded, and the browser keeps it, at its end, for the next
- * image with the same address: only a new address plays it again.
+ * it is loaded, and the browser keeps it, part-way or at its end, for
+ * the next image with the same address, also when the page itself was
+ * loaded again in the same tab: only a new address plays it from the
+ * start.
  */
 export const animationFile = ({ scheme, run }: AnimationRun) =>
   `/logo-animation${suffix(scheme)}.svg?run=${run}`;

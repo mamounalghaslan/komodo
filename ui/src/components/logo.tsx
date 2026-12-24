@@ -13,6 +13,7 @@ import {
   animationFile,
   firstRun,
   logoFile,
+  nextRun,
   shownRun,
 } from "@/lib/logo";
 import classes from "./logo.module.scss";
@@ -34,9 +35,6 @@ export function Logo({ name, ...props }: { name?: boolean } & BoxProps) {
   );
 }
 
-/** Counts the runs, also over several visits to the login page. */
-let runs = 0;
-
 /**
  * The lizard walks in and curls into the logo: once, and again with the
  * button. Its space is there from the start.
@@ -45,7 +43,7 @@ export function LogoAnimation() {
   const scheme = useScheme();
   const reduceMotion = useReducedMotion(false, AT_ONCE);
   const [played, setPlayed] = useState<AnimationRun | undefined>(() =>
-    firstRun(scheme, reduceMotion, ++runs),
+    firstRun(scheme, reduceMotion, nextRun()),
   );
   const run = shownRun(scheme, played);
   return (
@@ -67,7 +65,7 @@ export function LogoAnimation() {
           bdrs="xl"
           size="md"
           aria-label="Play again"
-          onClick={() => setPlayed({ scheme, run: ++runs })}
+          onClick={() => setPlayed({ scheme, run: nextRun() })}
         >
           <RotateCcw size="0.95rem" />
         </ActionIcon>
