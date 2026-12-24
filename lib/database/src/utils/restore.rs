@@ -1,7 +1,4 @@
-use std::{
-  path::{Path, PathBuf},
-  sync::{Arc, atomic},
-};
+use std::path::{Path, PathBuf};
 
 use anyhow::{Context, anyhow};
 use async_compression::tokio::bufread::GzipDecoder;
@@ -29,6 +26,10 @@ pub struct RestoredBackup {
   pub folder: BackupFolder,
   /// Whether it finished, and has everything the database had.
   pub whole: bool,
+  /// What the backup has but couldn't be read or written, a line for
+  /// each problem of a collection. The caller must not call the
+  /// restore a success without saying so.
+  pub missing: Vec<String>,
 }
 
 /// Restores a backup into `db`, which has to be empty: a restore
@@ -61,10 +62,11 @@ pub async fn restore_into_empty(
     Ok(None) => {}
     Err(e) => warn!("{e:#}"),
   }
-  restore(db, backups_folder, &picked.path).await?;
+  let missing = restore(db, backups_folder, &picked.path).await?;
   Ok(RestoredBackup {
     folder: picked,
     whole,
+    missing,
   })
 }
 
@@ -120,105 +122,159 @@ async fn pick_restore_folder(
 }
 
 /// Restores the backup in `restore_folder`, the folder
-/// [pick_restore_folder] picked (its `path`), and its Stats.
+/// [pick_restore_folder] picked (its `path`), and its Stats. Gives
+/// what is missing ([RestoredBackup::missing]).
 async fn restore(
   db: &Database,
   backups_folder: &Path,
   restore_folder: &Path,
-) -> anyhow::Result<()> {
+) -> anyhow::Result<Vec<String>> {
   info!("Restore folder: {restore_folder:?}");
 
   let restore_files =
     get_restore_files(backups_folder, restore_folder).await?;
 
-  let has_error = Arc::new(atomic::AtomicBool::new(false));
-
   let mut handles = restore_files
     .into_iter()
     .map(|(collection, restore_file)| {
       let db = db.clone();
-      let has_error = has_error.clone();
       async {
         let col = collection.clone();
         tokio::join!(
           async { col },
           tokio::spawn(async move {
-            let res = async {
-              let mut batch = Batch::default();
-              let mut count = 0;
-              let mut line_number = 0;
-
-              let file = tokio::fs::File::open(&restore_file)
-                .await
-                .with_context(|| format!("Failed to open file {restore_file:?}"))?;
-
-              let mut reader = FramedRead::new(
-                GzipDecoder::new(BufReader::new(file)),
-                LinesCodec::new()
-              );
-
-              while let Some(line) = reader.try_next()
-                .await
-                .context("Failed to get next line")?
-              {
-                line_number += 1;
-                if line.is_empty() {
-                  continue;
-                }
-                let upsert = match upsert_of_line(&line) {
-                  Ok(upsert) => upsert,
-                  Err(why) => {
-                    error!("[{collection}]: Line {line_number} of the backup isn't restored: {why}");
-                    has_error.store(true, atomic::Ordering::Relaxed);
-                    continue;
-                  }
-                };
-                count += 1;
-                if let Some(full) = batch.add(upsert, line.len())
-                  && let Err(e) = full.write(&db, &collection).await
-                {
-                  error!("Failed to flush document batch in {collection} collection | {e:#}");
-                  has_error.store(true, atomic::Ordering::Relaxed);
-                }
-              }
-              if !batch.upserts.is_empty() {
-                batch.write(&db, &collection).await?;
-              }
-              anyhow::Ok(count)
-            }.await;
-            match res {
-              Ok(count) => {
-                if count > 0 {
-                  info!("[{collection}]: Restored {count} items");
-                }
-              }
-              Err(e) => {
-                error!("[{collection}]: {e:#}");
-                has_error.store(true, atomic::Ordering::Relaxed);
-              }
-            }
+            restore_collection(&db, &collection, &restore_file).await
           })
         )
       }
     })
     .collect::<FuturesUnordered<_>>();
 
+  let mut missing = Vec::new();
+  while let Some((collection, res)) = handles.next().await {
+    let problems = res.unwrap_or_else(|e| {
+      error!("[{collection}]: {e:#}");
+      vec![format!("The restore of it failed: {e:#}")]
+    });
+    missing.extend(
+      problems
+        .into_iter()
+        .map(|problem| format!("[{collection}]: {problem}")),
+    );
+  }
+  missing.sort();
+
+  if missing.is_empty() {
+    info!("Finished restoring database ✅");
+  } else {
+    error!("Finished restoring database with errors 🚨");
+  }
+  Ok(missing)
+}
+
+/// Restores what it can of a collection. Gives what is missing then.
+async fn restore_collection(
+  db: &Database,
+  collection: &str,
+  restore_file: &Path,
+) -> Vec<String> {
+  let file = match tokio::fs::File::open(restore_file).await {
+    Ok(file) => file,
+    Err(e) => {
+      error!("[{collection}]: Failed to open {restore_file:?} | {e}");
+      return vec![format!("Failed to open {restore_file:?}: {e}")];
+    }
+  };
+  let mut reader = FramedRead::new(
+    GzipDecoder::new(BufReader::new(file)),
+    LinesCodec::new(),
+  );
+
+  let mut batch = Batch::default();
+  let mut count = 0;
+  let mut line_number = 0;
+  let mut lines = Problems::default();
+  let mut writes = Problems::default();
+  let mut stopped = None;
   loop {
-    match handles.next().await {
-      Some((_collection, Ok(()))) => {}
-      Some((collection, Err(e))) => {
-        error!("[{collection}]: {e:#}");
-        has_error.store(true, atomic::Ordering::Relaxed);
+    let line = match reader.try_next().await {
+      Ok(Some(line)) => line,
+      Ok(None) => break,
+      Err(e) => {
+        error!(
+          "[{collection}]: Failed to read the backup after line {line_number} | {e}"
+        );
+        stopped = Some(format!(
+          "Everything after line {line_number} of the backup, which can't be read: {e}"
+        ));
+        break;
       }
-      None => break,
+    };
+    line_number += 1;
+    if line.is_empty() {
+      continue;
+    }
+    let upsert = match upsert_of_line(&line) {
+      Ok(upsert) => upsert,
+      Err(why) => {
+        error!(
+          "[{collection}]: Line {line_number} of the backup isn't restored: {why}"
+        );
+        lines.add(format!("line {line_number}: {why}"));
+        continue;
+      }
+    };
+    count += 1;
+    if let Some(full) = batch.add(upsert, line.len())
+      && let Err(e) = full.write(db, collection).await
+    {
+      error!("[{collection}]: {e:#}");
+      writes.add(format!("{e:#}"));
     }
   }
+  if !batch.upserts.is_empty()
+    && let Err(e) = batch.write(db, collection).await
+  {
+    error!("[{collection}]: {e:#}");
+    writes.add(format!("{e:#}"));
+  }
+  if count > 0 && writes.count == 0 {
+    info!("[{collection}]: Restored {count} items");
+  }
 
-  if has_error.load(atomic::Ordering::Relaxed) {
-    Err(anyhow!("Finished restoring database with errors 🚨"))
-  } else {
-    info!("Finished restoring database ✅");
-    Ok(())
+  let mut missing = Vec::new();
+  if lines.count > 0 {
+    missing.push(format!(
+      "{} line{} of the backup, the first one is {}",
+      lines.count,
+      if lines.count == 1 { "" } else { "s" },
+      lines.first
+    ));
+  }
+  if writes.count > 0 {
+    missing.push(format!(
+      "Documents which couldn't be written, the first error is: {}",
+      writes.first
+    ));
+  }
+  missing.extend(stopped);
+  missing
+}
+
+/// How often something went wrong, and how at first: a damaged file
+/// can have thousands of such lines.
+#[derive(Default)]
+struct Problems {
+  count: usize,
+  first: String,
+}
+
+impl Problems {
+  fn add(&mut self, problem: String) {
+    if self.count == 0 {
+      self.first = problem;
+    }
+    self.count += 1;
   }
 }
 
@@ -522,19 +578,28 @@ mod tests {
     dir
   }
 
-  /// A line which can't be restored is missing in the database: the
-  /// restore says so in the end, and has all others.
+  /// The others are restored. After text which isn't UTF-8 nothing
+  /// more is read.
   #[tokio::test]
   #[ignore = "needs a throwaway MongoDB at KOMODO_TEST_MONGO_URI"]
-  async fn a_line_which_is_not_restored_is_an_error() {
+  async fn a_line_which_is_not_restored_is_named() {
     let uri = std::env::var("KOMODO_TEST_MONGO_URI").expect(
       "KOMODO_TEST_MONGO_URI: the throwaway MongoDB the ignored tests run against",
     );
     let client =
       mungos::mongodb::Client::with_uri_str(&uri).await.unwrap();
-    for (name, line) in [
-      ("cut", r#"{ "_id": "b", "name": "#),
-      ("no_id", r#"{ "name": "b" }"#),
+    let cut = "[Tag]: 1 line of the backup, the first one is line 2: it can't be read (Eof error in column 22)";
+    let no_id = "[Tag]: 1 line of the backup, the first one is line 2: its document has no _id";
+    let no_text = "[Tag]: Everything after line 1 of the backup, which can't be read: Unable to decode input as UTF8";
+    for (name, line, ids, missing) in [
+      (
+        "cut",
+        br#"{ "_id": "b", "name": "#.as_slice(),
+        ["a", "c"].as_slice(),
+        cut,
+      ),
+      ("no_id", br#"{ "name": "b" }"#, &["a", "c"], no_id),
+      ("no_text", b"\xff", &["a"], no_text),
     ] {
       let db =
         client.database(&format!("komodo_test_restore_line_{name}"));
@@ -542,23 +607,23 @@ mod tests {
       let dir = temp_dir(name);
       let folder = dir.join("2026-12-01_01-00-00");
       std::fs::create_dir_all(&folder).unwrap();
-      let lines = format!(
-        "{{ \"_id\": \"a\" }}\n{line}\n{{ \"_id\": \"c\" }}\n"
-      );
-      write_gzip(&folder.join("Tag.gz"), lines.as_bytes()).await;
+      let lines = [br#"{ "_id": "a" }"#, line, br#"{ "_id": "c" }"#]
+        .join(&b'\n');
+      write_gzip(&folder.join("Tag.gz"), &lines).await;
 
       let restored =
         restore_into_empty(&db, &dir, Some(&folder)).await;
-      let ids = db
+      let restored_ids = db
         .collection::<Document>("Tag")
         .distinct("_id", doc! {})
         .await
         .unwrap();
       let _ = std::fs::remove_dir_all(&dir);
       db.drop().await.unwrap();
-      assert_eq!(ids, ["a", "c"].map(Bson::from), "{name}");
-      let e = restored.err().expect(name).to_string();
-      assert!(e.contains("with errors"), "{e}");
+      let ids =
+        ids.iter().map(|id| Bson::from(*id)).collect::<Vec<_>>();
+      assert_eq!(restored_ids, ids, "{name}");
+      assert_eq!(restored.unwrap().missing, [missing]);
     }
   }
 
@@ -614,7 +679,7 @@ mod tests {
     let _ = std::fs::remove_dir_all(&dir);
     db.drop().await.unwrap();
     assert_eq!(ids, (0..10).collect::<Vec<_>>());
-    restored.unwrap();
+    assert_eq!(restored.unwrap().missing, [""; 0]);
   }
 
   /// The newest complete backup is restored by default, never a

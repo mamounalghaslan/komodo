@@ -116,7 +116,7 @@ async fn execute(command: Command) -> anyhow::Result<()> {
       folder,
       keys_from,
     } => {
-      let by_hand = restore(
+      let restored = restore(
         &config.database,
         &config.backups_folder,
         &into,
@@ -126,15 +126,16 @@ async fn execute(command: Command) -> anyhow::Result<()> {
       )
       .await?;
       println!("Restored into the database '{into}'.");
-      if !by_hand.is_empty() {
+      if !restored.by_hand.is_empty() {
         println!(
           "The current keys of these servers weren't found, accept each one's key by hand in its Config tab: {}",
-          by_hand.join(", ")
+          restored.by_hand.join(", ")
         );
       }
       println!(
         "To use it, set 'database.db_name' (KOMODO_DATABASE_DB_NAME) to '{into}' and restart Core."
       );
+      restored.check()?;
     }
     Command::SetPassword { username, stdin } => {
       let password =
@@ -155,11 +156,38 @@ async fn execute(command: Command) -> anyhow::Result<()> {
   Ok(())
 }
 
+/// What the admin has to know of a restore.
+#[derive(Debug)]
+struct Restored {
+  /// The names of the servers whose current key wasn't found, to be
+  /// accepted by hand.
+  by_hand: Vec<String>,
+  /// [RestoredBackup::missing]
+  missing: Vec<String>,
+}
+
+impl Restored {
+  /// An error when something is missing.
+  fn check(&self) -> anyhow::Result<()> {
+    if self.missing.is_empty() {
+      return Ok(());
+    }
+    let but = if self.by_hand.is_empty() {
+      ""
+    } else {
+      ", but for the servers named above"
+    };
+    Err(anyhow!(
+      "The restore finished with errors. The current server keys were taken over{but}. This is missing in the database:\n{}",
+      self.missing.join("\n")
+    ))
+  }
+}
+
 /// Restores a backup of `backups_folder` into the empty database
 /// `into`, with the server keys of the database `keys_from`, which is
-/// only read. The backup folders are named in `timezone`. Gives the
-/// names of the restored servers whose key
-/// wasn't found there, to be accepted by hand.
+/// only read. The backup folders are named in `timezone`. What can't
+/// be read or written is left out, and the rest is finished.
 async fn restore(
   database: &DatabaseConfig,
   backups_folder: &Path,
@@ -167,7 +195,7 @@ async fn restore(
   folder: Option<&Path>,
   keys_from: &str,
   timezone: &TimeZone,
-) -> anyhow::Result<Vec<String>> {
+) -> anyhow::Result<Restored> {
   let named = |db_name: &str| DatabaseConfig {
     db_name: db_name.to_string(),
     ..database.clone()
@@ -181,14 +209,26 @@ async fn restore(
   let db = database::init(&named(into)).await?;
   let backup =
     utils::restore_into_empty(&db, backups_folder, folder).await?;
-  // Everything is restored by now, only the page would be wrong.
+  // The restore is done by now, only the page would be wrong.
   if let Err(e) = finish_restored_backup(&db, &backup, timezone).await
   {
     warn!(
       "Failed to mark the restored backup as successful, Core will show it as failed | {e:#}"
     );
   }
-  set_server_keys(&db, &keys).await
+  let missing = backup.missing;
+  let by_hand =
+    set_server_keys(&db, &keys).await.with_context(|| {
+      let mut failed = String::from(
+        "The backup is restored, but the current server keys weren't taken over",
+      );
+      if !missing.is_empty() {
+        failed.push_str(". This is missing in the database too:\n");
+        failed.push_str(&missing.join("\n"));
+      }
+      failed
+    })?;
+  Ok(Restored { by_hand, missing })
 }
 
 /// How long a backup may take from its Update to its folder, which
@@ -655,7 +695,7 @@ mod tests {
     let dir = TestDir::new("every");
     back_up(&source, &dir.0).await;
 
-    let by_hand = restore(
+    let Restored { by_hand, .. } = restore(
       &config(&source),
       &dir.0,
       target.name(),
@@ -835,7 +875,7 @@ mod tests {
       .unwrap();
     let before = contents(&source).await;
 
-    let by_hand = restore(
+    let Restored { by_hand, .. } = restore(
       &config(&source),
       &dir.0,
       target.name(),
@@ -867,7 +907,7 @@ mod tests {
     assert_eq!(contents(&source).await, before);
 
     // Without a database to take them from, every server.
-    let by_hand = restore(
+    let Restored { by_hand, .. } = restore(
       &config(&source),
       &dir.0,
       lost.name(),
@@ -882,6 +922,65 @@ mod tests {
     for db in [source, target, lost] {
       db.drop().await.unwrap();
     }
+  }
+
+  /// Whoever uses such a database all the same has its servers
+  /// connected.
+  #[tokio::test]
+  #[ignore = "needs a throwaway MongoDB at KOMODO_TEST_MONGO_URI"]
+  async fn a_damaged_backup_gets_the_current_server_keys() {
+    let source = live_database("damaged_source").await;
+    let target = live_database("damaged_target").await;
+    insert(&source, "Tag", doc! { "name": "lost" }).await;
+    insert(
+      &source,
+      "Server",
+      doc! { "name": "web-1", "info": { "public_key": "old" } },
+    )
+    .await;
+    let dir = TestDir::new("damaged");
+    back_up(&source, &dir.0).await;
+    source
+      .collection::<Document>("Server")
+      .update_one(
+        doc! {},
+        doc! { "$set": { "info.public_key": "new" } },
+      )
+      .await
+      .unwrap();
+    let folder = &utils::backup_folders(&dir.0).await.unwrap()[0];
+    std::fs::write(folder.path.join("Tag.gz"), "damaged").unwrap();
+
+    let restored = restore(
+      &config(&source),
+      &dir.0,
+      target.name(),
+      None,
+      source.name(),
+      &TimeZone::UTC,
+    )
+    .await
+    .unwrap();
+    let server = target
+      .collection::<Document>("Server")
+      .find_one(doc! {})
+      .await
+      .unwrap()
+      .unwrap();
+    let info = server.get_document("info").unwrap();
+    assert_eq!(info.get_str("public_key"), Ok("new"));
+    assert!(restored.by_hand.is_empty());
+    let e = restored.check().unwrap_err().to_string();
+    let (says, missing) = e.split_once('\n').unwrap();
+    assert!(says.contains("server keys were taken over."), "{e}");
+    assert!(
+      missing.starts_with("[Tag]: Everything after line 0"),
+      "{e}"
+    );
+    assert_eq!(missing.lines().count(), 1, "{e}");
+
+    source.drop().await.unwrap();
+    target.drop().await.unwrap();
   }
 
   /// A mistyped `--keys-from` is an empty database, not an error:
