@@ -6,6 +6,8 @@ export interface ShownLog {
   /** Whether there is another stream to look at. */
   canSwitch: boolean;
   text: string | undefined;
+  /** What to show in place of an empty text. */
+  empty: string;
   /** What there is to say about it, above the text. */
   note?: { text: string; failed: boolean };
 }
@@ -31,6 +33,8 @@ export function shownLog(
       stream: "stdout",
       canSwitch: false,
       text: log?.stdout,
+      // Only a search which went through the whole log tells.
+      empty: log?.success ? "No lines match" : "",
       note: text
         ? { text, failed: error !== undefined || !log?.success }
         : undefined,
@@ -48,6 +52,7 @@ export function shownLog(
     stream,
     canSwitch,
     text: log?.[stream],
+    empty: "No log.",
     note: reason ? { text: reason, failed: true } : undefined,
   };
 }

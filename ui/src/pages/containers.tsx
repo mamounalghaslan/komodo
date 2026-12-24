@@ -14,6 +14,7 @@ import { useEffect, useMemo, useState } from "react";
 import { SearchInput } from "mogh_ui";
 import ResourceMultiSelector from "@/resources/multi-selector";
 import ListPagination from "@/components/list-pagination";
+import OfflineNote from "@/components/docker/offline-note";
 import DeleteStopped from "@/components/docker/delete-stopped";
 import { containerColumns } from "@/components/docker/container-columns";
 import { isStopped } from "@/lib/disk";
@@ -59,6 +60,9 @@ export default function Containers() {
       placeholderData: keepPreviousData,
     },
   ).data;
+  const servers =
+    useRead("ListServers", { limit: 0 }, { refetchInterval: 15_000 }).data ??
+    [];
   // A stable empty list while loading, for the table memo below.
   const containers = useMemo(() => containersData ?? [], [containersData]);
 
@@ -137,6 +141,12 @@ export default function Containers() {
             count={containers.length}
           />
         </Group>
+        <OfflineNote
+          servers={servers.filter(
+            ({ name }) =>
+              !selectedServers.length || selectedServers.includes(name),
+          )}
+        />
 
         {Table}
       </Stack>

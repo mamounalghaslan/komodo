@@ -24,12 +24,21 @@ test("a search shows what it found, and what it says about itself", () => {
     stream: "stdout",
     canSwitch: false,
     text: "",
+    empty: "No lines match",
     note: { text: plain, failed: false },
   });
   const stopped = shownLog(log("a", "stopped", false), "stdout", true);
   assert.equal(stopped.text, "a");
   assert.deepEqual(stopped.note, { text: "stopped", failed: true });
   assert.equal(shownLog(log("a", ""), "stdout", true).note, undefined);
+});
+
+test("only a finished search tells that no line matches", () => {
+  const empty = (log, searching) => shownLog(log, "stdout", searching).empty;
+  assert.equal(empty(log("", ""), true), "No lines match");
+  assert.equal(empty(log("", "stopped", false), true), "");
+  assert.equal(empty(undefined, true), "");
+  assert.equal(empty(log("", ""), false), "No log.");
 });
 
 test("a log which failed part way says why, on either stream", () => {

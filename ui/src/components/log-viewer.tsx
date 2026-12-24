@@ -11,11 +11,14 @@ import { logLineToHtml } from "@/lib/log-html";
 
 export interface LogViewerProps extends ScrollAreaProps {
   log: string | undefined;
+  /** Shown when there is no log. */
+  empty: string;
   autoScroll?: boolean;
 }
 
 export default function LogViewer({
   log,
+  empty,
   autoScroll = true,
   h = "max(200px, calc(100vh - 320px))",
   ...props
@@ -93,7 +96,7 @@ export default function LogViewer({
             }}
           />
         ))}
-        {!(lines?.length ?? 0) && <Text>No log.</Text>}
+        {!(lines?.length ?? 0) && <Text>{empty}</Text>}
       </Box>
       <ActionIcon
         onClick={scrollToBottom}

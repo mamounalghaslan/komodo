@@ -1,5 +1,7 @@
+import OfflineNote from "@/components/docker/offline-note";
+import SizeCell from "@/components/docker/size-cell";
 import ScansError from "@/components/scans-error";
-import { fmtBytes, fmtDaysAgo } from "@/lib/disk";
+import { fmtDaysAgo, isSameVolume } from "@/lib/disk";
 import {
   readQueryOptions,
   useIsAuthenticated,
@@ -15,7 +17,6 @@ import { Types } from "komodo_client";
 import {
   DataTable,
   filterBySplit,
-  fmtDateWithMinutes,
   LabelledSwitch,
   Page,
   SearchInput,
@@ -70,11 +71,6 @@ export default function Inventory({ kind }: { kind: "Image" | "Volume" }) {
       ),
     [rows, chosen, unused, search],
   );
-  const offline = servers.filter(
-    ({ info, name }) =>
-      info.state === Types.ServerState.NotOk &&
-      (!chosen.length || chosen.includes(name)),
-  );
 
   const Icon = ICONS[kind];
   return (
@@ -95,19 +91,20 @@ export default function Inventory({ kind }: { kind: "Image" | "Volume" }) {
           />
           <SearchInput value={search} onSearch={setSearch} />
           <LabelledSwitch
-            label="Only unused"
+            label="Only without containers"
             checked={unused}
             onCheckedChange={setUnused}
           />
         </Group>
-        {offline.length > 0 && (
-          <Text c="dimmed" size="sm">
-            Offline, so not listed: {offline.map(({ name }) => name).join(", ")}
-          </Text>
-        )}
+        <OfflineNote
+          servers={servers.filter(
+            ({ name }) => !chosen.length || chosen.includes(name),
+          )}
+        />
         <ScansError error={scansError} />
         <DataTable
-          tableKey={`${title.toLowerCase()}-page`}
+          tableKey={`${title.toLowerCase()}-page-v1`}
+          defaultSort={[{ id: "bytes", desc: true }]}
           data={shown}
           loading={!rows}
           getRowId={({ server_id, id }) => `${server_id} ${id}`}
@@ -159,6 +156,7 @@ export default function Inventory({ kind }: { kind: "Image" | "Volume" }) {
             },
             {
               accessorKey: "bytes",
+              sortUndefined: "last",
               header: ({ column }) => (
                 <SortableHeader
                   column={column}
@@ -171,7 +169,7 @@ export default function Inventory({ kind }: { kind: "Image" | "Volume" }) {
                   }
                 />
               ),
-              cell: ({ row }) => <SizeCell row={row.original} />,
+              cell: ({ row }) => <SizeCell {...row.original} />,
             },
             {
               id: "used",
@@ -271,11 +269,7 @@ function useRows(
       }
       // Not one created again since, under the same name.
       const measured =
-        scanned?.created_at &&
-        item.created &&
-        Date.parse(item.created) === scanned.created_at
-          ? scanned
-          : undefined;
+        scanned && isSameVolume(scanned, item.created) ? scanned : undefined;
       return {
         ...row,
         tags: [],
@@ -287,22 +281,6 @@ function useRows(
     });
   }, [kind, images, volumes, scans, scansLoading, projects]);
   return { rows, scansError: scans ? undefined : error };
-}
-
-function SizeCell({ row: { bytes, measured_at, not_scanned } }: { row: Row }) {
-  if (bytes === undefined) {
-    return <Text c="dimmed">{not_scanned ? "Not scanned" : "Unknown"}</Text>;
-  }
-  return (
-    <Group gap="xs" wrap="nowrap">
-      <Text>{fmtBytes(bytes)}</Text>
-      {measured_at && (
-        <Text c="dimmed" size="sm">
-          as of {fmtDateWithMinutes(new Date(measured_at))}
-        </Text>
-      )}
-    </Group>
-  );
 }
 
 function UsedBy({ row }: { row: Row }) {
@@ -317,7 +295,7 @@ function UsedBy({ row }: { row: Row }) {
   return (
     <Group gap="xs" wrap="nowrap">
       <Badge color="red" variant="light" tt="none">
-        Unused
+        No containers
       </Badge>
       {row.last_used_at !== undefined && (
         <Text c="dimmed" size="sm">

@@ -108,7 +108,7 @@ function LogSectionInner({ target, ...props }: LogSectionProps) {
     setTerms([]);
   };
 
-  const { stream, canSwitch, text, note } = shownLog(
+  const { stream, canSwitch, text, empty, note } = shownLog(
     log,
     _stream,
     !!terms.length,
@@ -203,7 +203,7 @@ function LogSectionInner({ target, ...props }: LogSectionProps) {
           {note.text}
         </Text>
       )}
-      <LogViewer log={text} />
+      <LogViewer log={text} empty={empty} />
     </Section>
   );
 }

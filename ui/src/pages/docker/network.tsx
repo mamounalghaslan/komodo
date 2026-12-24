@@ -1,6 +1,7 @@
 import { useRead, useSetTitle } from "@/lib/hooks";
 import DockerLabelsSection from "@/components/docker/labels-section";
 import DockerResourceLink from "@/components/docker/link";
+import DockerMissing from "@/components/docker/missing";
 import DockerOptions from "@/components/docker/options";
 import InspectSection from "@/components/inspect-section";
 import { useServer } from "@/resources/server";
@@ -41,29 +42,24 @@ function NetworkInner({
   const {
     data: network,
     isPending,
-    isError,
+    error,
   } = useRead("InspectNetwork", { server: serverId, network: networkName });
 
-  if (isPending) {
+  if (error) {
+    return (
+      <DockerMissing
+        type="Network"
+        serverId={serverId}
+        name={networkName}
+        error={error}
+      />
+    );
+  }
+
+  if (isPending || !network) {
     return (
       <Center h="30vh">
         <Loader size="xl" />
-      </Center>
-    );
-  }
-
-  if (isError) {
-    return (
-      <Center h="30vh">
-        <Text>Failed to inspect network.</Text>
-      </Center>
-    );
-  }
-
-  if (!network) {
-    return (
-      <Center h="30vh">
-        <Text>No network found with given name: {networkName}</Text>
       </Center>
     );
   }

@@ -1,7 +1,10 @@
 import ContainersSection from "@/components/docker/containers-section";
 import DockerLabelsSection from "@/components/docker/labels-section";
+import DockerMissing from "@/components/docker/missing";
 import DockerOptions from "@/components/docker/options";
 import InspectSection from "@/components/inspect-section";
+import SizeCell from "@/components/docker/size-cell";
+import { measuredVolume } from "@/lib/disk";
 import { useRead, useSetTitle } from "@/lib/hooks";
 import { useServer } from "@/resources/server";
 import ResourceSubPage from "@/resources/sub-page";
@@ -40,7 +43,7 @@ function VolumeInner({
   const {
     data: volume,
     isPending,
-    isError,
+    error,
   } = useRead("InspectVolume", { server: serverId, volume: volumeName });
 
   const containers = useRead(
@@ -51,26 +54,24 @@ function VolumeInner({
     { refetchInterval: 10_000 },
   ).data?.filter((container) => container.volumes?.includes(volumeName));
 
-  if (isPending) {
+  // Docker doesn't tell it here, a scan measures it.
+  const scans = useRead("ListLatestDiskScans", {}).data;
+
+  if (error) {
+    return (
+      <DockerMissing
+        type="Volume"
+        serverId={serverId}
+        name={volumeName}
+        error={error}
+      />
+    );
+  }
+
+  if (isPending || !volume) {
     return (
       <Center h="30vh">
         <Loader size="xl" />
-      </Center>
-    );
-  }
-
-  if (isError) {
-    return (
-      <Center h="30vh">
-        <Text>Failed to inspect volume.</Text>
-      </Center>
-    );
-  }
-
-  if (!volume) {
-    return (
-      <Center h="30vh">
-        <Text>No volume found with given name: {volumeName}</Text>
       </Center>
     );
   }
@@ -84,7 +85,6 @@ function VolumeInner({
     Driver: volume.Driver,
     Scope: scope,
     CreatedAt: volume.CreatedAt,
-    Size: volume.UsageData?.Size,
   };
 
   return (
@@ -94,7 +94,7 @@ function VolumeInner({
       name={volumeName}
       icon={ICONS.Volume}
       intent={intention}
-      state={unused ? "Unused" : "In Use"}
+      state={unused ? "No containers" : "In Use"}
       info={
         scope && (
           <Group gap="xs">
@@ -127,8 +127,21 @@ function VolumeInner({
               header: "Created At",
             },
             {
-              accessorKey: "Size",
-              header: "Used Size",
+              id: "Size",
+              header: "Size",
+              cell: () => (
+                <SizeCell
+                  {...measuredVolume(
+                    scans ?? [],
+                    serverId,
+                    volumeName,
+                    volume.CreatedAt,
+                  )}
+                  not_scanned={
+                    scans && !scans.some((scan) => scan.server_id === serverId)
+                  }
+                />
+              ),
             },
           ]}
         />

@@ -1,4 +1,5 @@
 import { ContainerPort } from "@/components/docker/container-ports";
+import DockerMissing from "@/components/docker/missing";
 import DockerResourceLink from "@/components/docker/link";
 import { containerStateIntention } from "@/lib/color";
 import { fmtContainerState } from "@/lib/formatting";
@@ -6,7 +7,7 @@ import { useContainerPortsMap, useRead, useSetTitle } from "@/lib/hooks";
 import { useServer } from "@/resources/server";
 import { ICONS } from "@/lib/icons";
 import { Section } from "mogh_ui";
-import { Center, Text } from "@mantine/core";
+import { Center, Loader, Text } from "@mantine/core";
 import { Types } from "komodo_client";
 import { useParams } from "react-router-dom";
 import { DataTable } from "mogh_ui";
@@ -43,32 +44,58 @@ function ContainerInner({
 }) {
   const server = useServer(serverId);
   useSetTitle(`${server?.name} | Container | ${containerName}`);
-  const listContainer = useRead(
+  const containers = useRead(
     "ListContainers",
     {
       server: serverId,
     },
     { refetchInterval: 10_000 },
-  ).data?.find((container) => container.name === containerName);
+  ).data;
+  const listContainer = containers?.find(
+    (container) => container.name === containerName,
+  );
   const {
     data: inspect,
     isPending: inspectPending,
-    isError: inspectError,
-  } = useRead("InspectContainer", {
-    server: serverId,
-    container: containerName,
-  });
+    error: inspectError,
+  } = useRead(
+    "InspectContainer",
+    {
+      server: serverId,
+      container: containerName,
+    },
+    // Not listed (anymore): this tells whether it is there.
+    { refetchInterval: containers && !listContainer ? 10_000 : false },
+  );
   const portsMap = useContainerPortsMap(listContainer?.ports ?? []);
 
   const state = listContainer?.state ?? Types.ContainerStateStatusEnum.Empty;
   const health = listContainer?.health;
   const intention = containerStateIntention(state, health);
 
+  if (!listContainer && inspectError) {
+    return (
+      <DockerMissing
+        type="Container"
+        serverId={serverId}
+        name={containerName}
+        error={inspectError}
+      />
+    );
+  }
+  if (!listContainer && inspectPending) {
+    return (
+      <Center h="30vh">
+        <Loader size="xl" />
+      </Center>
+    );
+  }
+
   return (
     <ResourceSubPage
       entityTypeName="Container"
       serverId={serverId}
-      name={listContainer?.name}
+      name={containerName}
       icon={ICONS.Container}
       intent={intention}
       state={fmtContainerState(state, health)}
@@ -117,7 +144,7 @@ function ContainerInner({
         intent={intention}
         inspect={inspect}
         inspectPending={inspectPending}
-        inspectError={inspectError}
+        inspectError={!!inspectError}
       />
 
       {/* TOP LEVEL CONTAINER INFO */}

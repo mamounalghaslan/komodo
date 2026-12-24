@@ -2,7 +2,8 @@ import { ReactNode } from "react";
 import { useServerDockerSearch } from ".";
 import { useRead } from "@/lib/hooks";
 import { filterBySplit } from "mogh_ui";
-import { fmtSizeBytes, Section } from "mogh_ui";
+import { fmtBytes } from "@/lib/disk";
+import { Section } from "mogh_ui";
 import { Badge, Group } from "@mantine/core";
 import { DataTable, SortableHeader } from "mogh_ui";
 import DockerResourceLink from "@/components/docker/link";
@@ -45,7 +46,7 @@ export default function ServerImages({
                 name={row.original.name}
                 id={row.original.id}
                 extra={
-                  !row.original.in_use && <Badge color="red">Unused</Badge>
+                  !row.original.in_use && <Badge color="red">No containers</Badge>
                 }
               />
             ),
@@ -62,7 +63,7 @@ export default function ServerImages({
               <SortableHeader column={column} title="Size" />
             ),
             cell: ({ row }) =>
-              row.original.size ? fmtSizeBytes(row.original.size) : "Unknown",
+              row.original.size ? fmtBytes(row.original.size) : "Unknown",
           },
         ]}
       />

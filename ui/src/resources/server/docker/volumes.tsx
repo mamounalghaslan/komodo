@@ -44,7 +44,7 @@ export default function ServerVolumes({
                 serverId={id}
                 name={row.original.name}
                 extra={
-                  !row.original.in_use && <Badge color="red">Unused</Badge>
+                  !row.original.in_use && <Badge color="red">No containers</Badge>
                 }
               />
             ),

@@ -21,9 +21,11 @@ use periphery_client::api as periphery;
 use crate::{
   api::read::{ReadArgs, list_limit},
   helpers::{
-    log_search::periphery_log_search_terms, periphery_client,
-    query::check_server_reachable, reachable_periphery_client,
-    status::bad_request,
+    log_search::periphery_log_search_terms,
+    periphery_client,
+    query::check_server_reachable,
+    reachable_periphery_client,
+    status::{bad_request, not_found},
   },
   resource,
   state::server_status_cache,
@@ -143,10 +145,30 @@ impl Resolve<ReadArgs> for InspectContainer {
     let res = periphery_client(&server)
       .await?
       .request(periphery::container::InspectContainer {
-        name: self.container,
+        name: self.container.clone(),
       })
-      .await?;
+      .await
+      .map_err(|e| {
+        or_not_found(e, &server, "container", &self.container)
+      })?;
     Ok(res)
+  }
+}
+
+/// An inspect's error, as a `404` when Docker says there is no such
+/// thing. The agent passes on what Docker said as text only.
+fn or_not_found(
+  error: anyhow::Error,
+  server: &Server,
+  kind: &str,
+  name: &str,
+) -> anyhow::Error {
+  if format!("{error:#}")
+    .contains("Docker responded with status code 404")
+  {
+    not_found(format!("{} has no {kind} '{name}'", server.name))
+  } else {
+    error
   }
 }
 
@@ -234,9 +256,12 @@ impl Resolve<ReadArgs> for InspectNetwork {
     let res = periphery_client(&server)
       .await?
       .request(periphery::docker::InspectNetwork {
-        name: self.network,
+        name: self.network.clone(),
       })
-      .await?;
+      .await
+      .map_err(|e| {
+        or_not_found(e, &server, "network", &self.network)
+      })?;
     Ok(res)
   }
 }
@@ -333,8 +358,11 @@ impl Resolve<ReadArgs> for InspectImage {
     check_server_reachable(&server, "inspect image").await?;
     let res = periphery_client(&server)
       .await?
-      .request(periphery::docker::InspectImage { name: self.image })
-      .await?;
+      .request(periphery::docker::InspectImage {
+        name: self.image.clone(),
+      })
+      .await
+      .map_err(|e| or_not_found(e, &server, "image", &self.image))?;
     Ok(res)
   }
 }
@@ -348,8 +376,11 @@ impl Resolve<ReadArgs> for ListImageHistory {
     check_server_reachable(&server, "get image history").await?;
     let res = periphery_client(&server)
       .await?
-      .request(periphery::docker::ImageHistory { name: self.image })
-      .await?;
+      .request(periphery::docker::ImageHistory {
+        name: self.image.clone(),
+      })
+      .await
+      .map_err(|e| or_not_found(e, &server, "image", &self.image))?;
     Ok(res)
   }
 }
@@ -411,8 +442,13 @@ impl Resolve<ReadArgs> for InspectVolume {
     check_server_reachable(&server, "inspect volume").await?;
     let res = periphery_client(&server)
       .await?
-      .request(periphery::docker::InspectVolume { name: self.volume })
-      .await?;
+      .request(periphery::docker::InspectVolume {
+        name: self.volume.clone(),
+      })
+      .await
+      .map_err(|e| {
+        or_not_found(e, &server, "volume", &self.volume)
+      })?;
     Ok(res)
   }
 }
@@ -444,6 +480,33 @@ mod tests {
       assert_eq!(e.status, StatusCode::BAD_REQUEST);
       assert!(e.error.to_string().contains(reason), "{}", e.error);
     }
+  }
+
+  #[test]
+  fn what_docker_does_not_have_is_404() {
+    let server = Server {
+      name: String::from("web-1"),
+      ..Default::default()
+    };
+    let status = |text: &str| {
+      let e = anyhow::anyhow!("{text}").context("Failed to inspect");
+      let e =
+        marked_status(or_not_found(e, &server, "volume", "a").into());
+      (e.status, e.error.to_string())
+    };
+    assert_eq!(
+      status(
+        "Docker responded with status code 404: get a: no such volume"
+      ),
+      (
+        StatusCode::NOT_FOUND,
+        String::from("web-1 has no volume 'a'")
+      )
+    );
+    assert_eq!(
+      status("Docker responded with status code 500: 404").0,
+      StatusCode::INTERNAL_SERVER_ERROR
+    );
   }
 
   /// By the image's id, not its name: a container keeps using the

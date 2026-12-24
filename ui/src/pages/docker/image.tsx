@@ -1,11 +1,13 @@
 import ContainersSection from "@/components/docker/containers-section";
 import DockerLabelsSection from "@/components/docker/labels-section";
+import DockerMissing from "@/components/docker/missing";
 import InspectSection from "@/components/inspect-section";
+import { fmtBytes } from "@/lib/disk";
 import { useRead, useSetTitle } from "@/lib/hooks";
 import { useServer } from "@/resources/server";
 import ResourceSubPage from "@/resources/sub-page";
 import { ICONS } from "@/lib/icons";
-import { fmtDateWithMinutes, fmtSizeBytes } from "mogh_ui";
+import { fmtDateWithMinutes } from "mogh_ui";
 import { DataTable } from "mogh_ui";
 import { PageGuard } from "mogh_ui";
 import { Section } from "mogh_ui";
@@ -44,7 +46,7 @@ function ImageInner({
   const {
     data: image,
     isPending,
-    isError,
+    error,
   } = useRead("InspectImage", { server: serverId, image: imageName });
 
   const imageId = image?.Id;
@@ -72,17 +74,19 @@ function ImageInner({
     Size: image?.Size,
   };
 
+  if (error) {
+    return (
+      <DockerMissing
+        type="Image"
+        serverId={serverId}
+        name={imageName}
+        error={error}
+      />
+    );
+  }
+
   return (
-    <PageGuard
-      isPending={isPending}
-      error={
-        isError
-          ? "Failed to inspect image."
-          : !image
-            ? "No image found with name: " + imageName
-            : undefined
-      }
-    >
+    <PageGuard isPending={isPending}>
       {image && (
         <ResourceSubPage
           entityTypeName="Image"
@@ -90,7 +94,7 @@ function ImageInner({
           name={imageName}
           icon={ICONS.Image}
           intent={intention}
-          state={unused ? "Unused" : "In Use"}
+          state={unused ? "No containers" : "In Use"}
           info={
             imageId && (
               <Group gap="xs">
@@ -125,7 +129,7 @@ function ImageInner({
                   header: "Size",
                   cell: ({ row }) =>
                     row.original.Size
-                      ? fmtSizeBytes(row.original.Size)
+                      ? fmtBytes(row.original.Size)
                       : "Unknown",
                 },
               ]}
