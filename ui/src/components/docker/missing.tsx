@@ -36,7 +36,7 @@ export default function DockerMissing({
       inv([`Inspect${type}`], ["ListImageHistory"]);
     }
     wasOff.current = off;
-  }, [off]);
+  }, [off, inv, type]);
 
   const notFound = (error as { status?: number } | undefined)?.status === 404;
   return (
