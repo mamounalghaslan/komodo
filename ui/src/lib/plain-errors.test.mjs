@@ -49,7 +49,7 @@ test("a passkey the browser refuses: what can be done", () => {
   for (const message of shown) {
     assert.match(message, /^Try again\./);
     assert.match(message, /https/);
-    assert.match(message, /KOMODO_HOST/);
+    assert.match(message, /TEGU_HOST/);
   }
 });
 

@@ -277,22 +277,22 @@ fn load_config_files(
 /// environment before the config files (they say which files), the
 /// table every app of mogh_config reads ([LoaderEnv]):
 ///
-/// - `KOMODO_CONFIG_PATHS` (or `KOMODO_CONFIG_PATH`): the config
+/// - `TEGU_CONFIG_PATHS` (or `TEGU_CONFIG_PATH`): the config
 ///   files or directories, merged in order (later ones override
 ///   earlier ones). Default: `/config`, which in the image holds the
 ///   bundled default config (`/config/.default.config.toml`). Blank
 ///   loads no file: the defaults, with the environment.
-/// - `KOMODO_CONFIG_KEYWORDS` (or `KOMODO_CONFIG_KEYWORD`): the files
+/// - `TEGU_CONFIG_KEYWORDS` (or `TEGU_CONFIG_KEYWORD`): the files
 ///   of the config directories which are loaded, those whose whole
 ///   name matches one of these wildcard patterns. Default:
 ///   `*config.*`.
-/// - `KOMODO_MERGE_NESTED_CONFIG`, `KOMODO_EXTEND_CONFIG_ARRAYS`:
+/// - `TEGU_MERGE_NESTED_CONFIG`, `TEGU_EXTEND_CONFIG_ARRAYS`:
 ///   merge nested config objects / extend arrays across the config
 ///   files. Default: `true`.
-/// - `KOMODO_CONFIG_DEBUG`: print which files and variables the config
+/// - `TEGU_CONFIG_DEBUG`: print which files and variables the config
 ///   is loaded from.
 fn loader_env() -> LoaderEnv {
-  LoaderEnv::new("KOMODO_")
+  LoaderEnv::new(env::PREFIX)
     .default_paths(["/config"])
     .allow_empty_paths()
 }
@@ -328,7 +328,8 @@ pub fn log_unknown_config_keys() {
 }
 
 /// Warns about the variables of the environment which did something up
-/// to 2.4, by name ([removed]). Called once logging is set up.
+/// to 2.4, by the name they are set under ([removed]). Called once
+/// logging is set up.
 pub fn log_removed_variables() {
   if let Some(warning) =
     removed::warning(removed::CORE, std::env::vars_os())
@@ -362,6 +363,7 @@ pub fn old_secrets() -> anyhow::Result<HashMap<String, String>> {
 fn read_old_secrets(
   vars: Vec<(OsString, OsString)>,
 ) -> anyhow::Result<HashMap<String, String>> {
+  let (vars, _) = env::rename_old_variables(vars);
   let loader = loader_env().read_vars(vars)?;
   let paths = loader
     .config_paths
@@ -394,13 +396,32 @@ fn read_old_secrets(
   )
 }
 
-/// Core's config: the config files at KOMODO_CONFIG_PATHS, with the
+/// Core's config: the config files at TEGU_CONFIG_PATHS, with the
 /// variables of `vars` (the process environment) over them, see
 /// [env::core_env_source], and the keys of the config files no
 /// config field takes ([UnknownKey]).
+///
+/// The variables of an install which came from Komodo 2.4 get their
+/// new names first ([env::rename_old_variables]): everything after
+/// that only knows those. Said on stdout, as the logger isn't up yet
+/// and an error below names a variable by its new name.
 fn load_core_config(
   vars: Vec<(OsString, OsString)>,
 ) -> anyhow::Result<(CoreConfig, Vec<UnknownKey>, Option<String>)> {
+  if env::old_names_in_use(&vars) {
+    println!(
+      "{}: Settings named KOMODO_... are read as TEGU_..., the new name, which messages use too. The old names keep working",
+      "INFO".green(),
+    );
+  }
+  let (vars, ignored) = env::rename_old_variables(vars);
+  if !ignored.is_empty() {
+    println!(
+      "{}: Ignored, as the same setting is set under its new name TEGU_... too: {}",
+      "WARN".yellow(),
+      ignored.join(", "),
+    );
+  }
   env::refuse_short_raw_key_file(&vars)?;
   let loader = loader_env().read_vars(vars.clone())?;
   if loader.config_paths.is_empty() {
@@ -675,7 +696,7 @@ mod tests {
     dir.write(".default.config.toml", template);
     let load = || {
       load_core_config(vec![(
-        OsString::from("KOMODO_CONFIG_PATHS"),
+        OsString::from("TEGU_CONFIG_PATHS"),
         OsString::from(dir.0.as_os_str()),
       )])
       .unwrap_or_else(|e| panic!("{e:#}"))
@@ -866,7 +887,7 @@ mod tests {
       include_str!("../../../../config/core.config.toml"),
     );
     let (template, ..) = load_core_config(vec![(
-      OsString::from("KOMODO_CONFIG_PATHS"),
+      OsString::from("TEGU_CONFIG_PATHS"),
       OsString::from(dir.0.as_os_str()),
     )])
     .unwrap();

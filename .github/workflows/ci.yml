@@ -137,7 +137,9 @@ jobs:
       # With the oldest Python of the systems it supports, the one of
       # RHEL 9. Its help only shows if all of it compiles.
       - name: Check the installer
-        run: docker run --rm -v "$PWD/scripts:/scripts:ro" python:3.9-slim python3 -B /scripts/setup-periphery.py --help
+        run: |
+          docker run --rm -v "$PWD/scripts:/scripts:ro" python:3.9-slim python3 -B /scripts/setup-periphery.py --help
+          docker run --rm -v "$PWD/scripts:/scripts:ro" python:3.9-slim python3 -B /scripts/test_setup_periphery.py
 
       # Only read, not run, each by the shell its first line names.
       - name: Check shell scripts

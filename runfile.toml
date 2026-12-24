@@ -3,7 +3,7 @@
 [dev-core]
 alias = "dc"
 description = "runs core --release pointing to .dev/core.config.toml"
-cmd = "KOMODO_CONFIG_PATH=.dev/core.config.toml cargo run -p tegu_core --release"
+cmd = "TEGU_CONFIG_PATH=.dev/core.config.toml cargo run -p tegu_core --release"
 
 [dev-periphery]
 alias = "dp"

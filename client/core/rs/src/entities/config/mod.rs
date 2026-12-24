@@ -35,7 +35,7 @@ pub struct DatabaseConfig {
   /// Mongo user password
   #[serde(default, skip_serializing_if = "String::is_empty")]
   pub password: String,
-  /// Mongo app name. default: `komodo_core`
+  /// Mongo app name. default: `tegu_core`
   #[serde(default = "default_database_app_name")]
   pub app_name: String,
   /// Mongo db name. Which mongo database to create the collections in.
@@ -49,9 +49,12 @@ fn default_database_address() -> String {
 }
 
 fn default_database_app_name() -> String {
-  "komodo_core".to_string()
+  "tegu_core".to_string()
 }
 
+/// Still the name of 2.4, on purpose: with another default, an upgraded
+/// Core which doesn't set it would open an empty database, and the
+/// first visitor could make themselves the admin.
 fn default_database_db_name() -> String {
   "komodo".to_string()
 }

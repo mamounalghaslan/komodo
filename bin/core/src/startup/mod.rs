@@ -297,7 +297,7 @@ pub(crate) async fn ensure_init_admin(config: &CoreConfig) {
   {
     Ok(()) => info!("Successfully created init admin user."),
     Err(e) => error!(
-      "Nobody can log in: the admin '{username}' couldn't be created. Correct 'init_admin_username' (KOMODO_INIT_ADMIN_USERNAME) or 'init_admin_password' (KOMODO_INIT_ADMIN_PASSWORD) and restart Core | {e:#}"
+      "Nobody can log in: the admin '{username}' couldn't be created. Correct 'init_admin_username' (TEGU_INIT_ADMIN_USERNAME) or 'init_admin_password' (TEGU_INIT_ADMIN_PASSWORD) and restart Core | {e:#}"
     ),
   }
 }

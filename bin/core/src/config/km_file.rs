@@ -120,7 +120,7 @@ fn read(
     debug_print: false,
   }
   .load::<Map<String, Value>>()?;
-  apply_profile(&mut table, var("KOMODO_CLI_DEFAULT_PROFILE"))?;
+  apply_profile(&mut table, var("TEGU_CLI_DEFAULT_PROFILE"))?;
   table.retain(|key, _| {
     KEYS.contains(&key.as_str()) && !set.contains_key(key)
   });
@@ -151,14 +151,16 @@ fn core_set(
 
 /// The files, and the folders holding `komodo.cli.*` files, where `km`
 /// looked: the folders of Core's config, then its own
-/// (KOMODO_CLI_CONFIG_PATHS, else `/config` as Core's image set it,
-/// and its defaults), later ones overriding.
+/// (`KOMODO_CLI_CONFIG_PATHS`, which [super::env::rename_old_variables]
+/// turned into `TEGU_CLI_CONFIG_PATHS` as every old name, else
+/// `/config` as Core's image set it, and its defaults), later ones
+/// overriding.
 fn km_files(
   core_paths: &[&Path],
   var: &impl Fn(&str) -> Option<String>,
 ) -> anyhow::Result<Vec<PathBuf>> {
-  let own = var("KOMODO_CLI_CONFIG_PATHS")
-    .or_else(|| var("KOMODO_CLI_CONFIG_PATH"));
+  let own = var("TEGU_CLI_CONFIG_PATHS")
+    .or_else(|| var("TEGU_CLI_CONFIG_PATH"));
   let own = match own {
     Some(paths) => paths
       .split(',')
@@ -311,7 +313,7 @@ mod tests {
         include_str!("../../../../config/core.config.toml"),
       );
       let mut env = vec![(
-        OsString::from("KOMODO_CONFIG_PATHS"),
+        OsString::from("TEGU_CONFIG_PATHS"),
         OsString::from(&self.0),
       )];
       env.extend(vars.iter().map(|(name, value)| {
@@ -355,8 +357,8 @@ mod tests {
     assert_eq!(dir.load(&old).1, 3);
     let both = [
       ("KOMODO_CLI_MAX_BACKUPS", "3"),
-      ("KOMODO_MAX_BACKUPS", "5"),
-      ("KOMODO_BACKUPS_FOLDER", "/new"),
+      ("TEGU_MAX_BACKUPS", "5"),
+      ("TEGU_BACKUPS_FOLDER", "/new"),
     ];
     let (folder, max, note) = dir.load(&both);
     assert_eq!((folder, max), (PathBuf::from("/new"), 5));
@@ -426,7 +428,7 @@ mod tests {
       let note = note.unwrap();
       assert!(note.contains("not pruned"), "{note}");
 
-      for name in ["KOMODO_MAX_BACKUPS", "KOMODO_CLI_MAX_BACKUPS"] {
+      for name in ["TEGU_MAX_BACKUPS", "KOMODO_CLI_MAX_BACKUPS"] {
         kept(load(&[(name, "5")]), 5);
       }
       dir.write("config.toml", "max_backups = 30\n");

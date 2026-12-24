@@ -133,7 +133,7 @@ async fn execute(command: Command) -> anyhow::Result<()> {
         );
       }
       println!(
-        "To use it, set 'database.db_name' (KOMODO_DATABASE_DB_NAME) to '{into}' and restart Core."
+        "To use it, set 'database.db_name' (TEGU_DATABASE_DB_NAME) to '{into}' and restart Core."
       );
       restored.check()?;
     }

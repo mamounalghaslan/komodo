@@ -13,7 +13,7 @@
             "options": {
                 "cwd": "${workspaceFolder}",
                 "env": {
-                    "KOMODO_CONFIG_PATH": ".dev/core.config.toml"
+                    "TEGU_CONFIG_PATH": ".dev/core.config.toml"
                 }
             },
             "problemMatcher": [

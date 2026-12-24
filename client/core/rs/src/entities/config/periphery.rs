@@ -20,7 +20,10 @@
 use clap::Parser;
 use mogh_request_ip::cidr::{CidrSet, parse_cidr};
 use serde::Deserialize;
-use std::{path::PathBuf, sync::OnceLock};
+use std::{
+  path::{Path, PathBuf},
+  sync::OnceLock,
+};
 
 use crate::{
   deserializers::{
@@ -253,7 +256,8 @@ pub struct PeripheryConfig {
   /// (`${root_directory}/keys`) and the ssl certificate
   /// (`${root_directory}/ssl`), unless their own settings say otherwise.
   ///
-  /// Default: `/etc/komodo`
+  /// Default: `/etc/tegu`, or `/etc/komodo` where that folder exists
+  /// and `/etc/tegu` doesn't (an install which came from Komodo 2.4).
   #[serde(default = "default_root_directory")]
   pub root_directory: PathBuf,
 
@@ -310,8 +314,39 @@ fn default_periphery_bind_ip() -> String {
   "[::]".to_string()
 }
 
-fn default_root_directory() -> PathBuf {
-  "/etc/komodo".parse().unwrap()
+/// The folder of a new install.
+pub const ROOT_DIRECTORY: &str = "/etc/tegu";
+
+/// The folder up to 2.4.
+pub const OLD_ROOT_DIRECTORY: &str = "/etc/komodo";
+
+/// Where the agent keeps its keys when nothing sets it.
+pub fn default_root_directory() -> PathBuf {
+  pick_root(Path::new(ROOT_DIRECTORY), Path::new(OLD_ROOT_DIRECTORY))
+}
+
+/// `new`, unless only `old` exists: the folder of an agent which came
+/// from 2.4 and never named it, as it was the default. In another one
+/// it would make itself a new key, which Core doesn't know, and trust
+/// the first Core which connects.
+///
+/// So a folder which can't be looked at (no permission, a link to a
+/// disk which isn't mounted) counts as existing: the agent then stops
+/// with an error about the keys in it, instead of starting without
+/// them.
+fn pick_root(new: &Path, old: &Path) -> PathBuf {
+  let exists = |path: &Path| match path.metadata() {
+    Ok(metadata) => metadata.is_dir(),
+    Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+      path.is_symlink()
+    }
+    Err(_) => true,
+  };
+  if !exists(new) && exists(old) {
+    old.to_path_buf()
+  } else {
+    new.to_path_buf()
+  }
 }
 
 fn default_stats_polling_rate() -> Timelength {
@@ -640,18 +675,88 @@ mod tests {
     assert!(!allowed("fe80::1"));
   }
 
+  /// The folder of 2.4 is used as long as there is no new one: the
+  /// agent's own key and the key of its Core are in it.
+  #[test]
+  fn the_root_directory_is_the_one_which_exists() {
+    let dir = TestDir::new("pick_root");
+    let new = dir.0.join("tegu");
+    let old = dir.0.join("komodo");
+    assert_eq!(pick_root(&new, &old), new, "none");
+    // A file is no folder.
+    std::fs::write(&old, "").unwrap();
+    assert_eq!(pick_root(&new, &old), new, "a file");
+    std::fs::remove_file(&old).unwrap();
+
+    std::fs::create_dir(&old).unwrap();
+    assert_eq!(pick_root(&new, &old), old, "old only");
+    std::fs::write(&new, "").unwrap();
+    assert_eq!(pick_root(&new, &old), old, "old, and a file");
+    std::fs::remove_file(&new).unwrap();
+    std::fs::create_dir(&new).unwrap();
+    assert_eq!(pick_root(&new, &old), new, "both");
+    std::fs::remove_dir(&old).unwrap();
+    assert_eq!(pick_root(&new, &old), new, "new only");
+  }
+
+  /// A folder the agent can't look at counts as there. It then fails
+  /// on the keys in it, rather than start with new ones elsewhere,
+  /// which Core doesn't know and which trust the first Core to come.
+  #[test]
+  fn a_root_directory_which_cannot_be_looked_at_counts() {
+    let dir = TestDir::new("pick_root_unknown");
+    let missing = dir.0.join("missing");
+    // Looking below a file fails for root too, and not with "not found".
+    std::fs::write(dir.0.join("file"), "").unwrap();
+    let unknown = dir.0.join("file/folder");
+    assert_eq!(pick_root(&missing, &unknown), unknown);
+    assert_eq!(pick_root(&unknown, &missing), unknown);
+    // A link to a disk which isn't mounted yet.
+    let link = dir.0.join("link");
+    std::os::unix::fs::symlink(dir.0.join("not-mounted"), &link)
+      .unwrap();
+    assert_eq!(pick_root(&missing, &link), link);
+    std::fs::create_dir(dir.0.join("not-mounted")).unwrap();
+    assert_eq!(pick_root(&missing, &link), link);
+  }
+
+  /// A temporary directory, removed on drop.
+  struct TestDir(PathBuf);
+
+  impl TestDir {
+    fn new(name: &str) -> TestDir {
+      let path = std::env::temp_dir().join(format!(
+        "tegu_client_periphery_test_{}_{name}",
+        std::process::id()
+      ));
+      let _ = std::fs::remove_dir_all(&path);
+      std::fs::create_dir_all(&path).unwrap();
+      TestDir(path)
+    }
+  }
+
+  impl Drop for TestDir {
+    fn drop(&mut self) {
+      let _ = std::fs::remove_dir_all(&self.0);
+    }
+  }
+
   /// Without 'core_public_keys', Core's key is pinned at the default
   /// file in both directions: inbound too, where any client may
   /// connect, and with both directions enabled.
   #[test]
   fn core_public_keys_default_to_the_core_pub_pin() {
-    let pin = vec![String::from("file:/etc/komodo/keys/core.pub")];
-    let inbound = PeripheryConfig::default();
+    let inbound = PeripheryConfig {
+      root_directory: PathBuf::from("/root/of/the/agent"),
+      ..Default::default()
+    };
+    let pin =
+      vec![String::from("file:/root/of/the/agent/keys/core.pub")];
     assert!(inbound.server_enabled());
     assert_eq!(inbound.core_public_keys_spec(), Some(pin.clone()));
     let outbound = PeripheryConfig {
       core_addresses: vec![String::from("wss://komodo.example.com")],
-      ..Default::default()
+      ..inbound.clone()
     };
     assert!(!outbound.server_enabled());
     assert_eq!(outbound.core_public_keys_spec(), Some(pin.clone()));

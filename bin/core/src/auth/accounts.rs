@@ -296,7 +296,7 @@ pub async fn check_on_startup() -> anyhow::Result<()> {
   ANY_EXIST.store(!accounts.is_empty(), Ordering::Relaxed);
   if accounts.is_empty() && may_sign_up() {
     warn!(
-      "There is no account yet: whoever opens the page first becomes the admin. Sign up there now. Or set 'init_admin_username' and 'init_admin_password' (KOMODO_INIT_ADMIN_USERNAME, KOMODO_INIT_ADMIN_PASSWORD) and restart Core, which then creates the admin itself"
+      "There is no account yet: whoever opens the page first becomes the admin. Sign up there now. Or set 'init_admin_username' and 'init_admin_password' (TEGU_INIT_ADMIN_USERNAME, TEGU_INIT_ADMIN_PASSWORD) and restart Core, which then creates the admin itself"
     );
   }
   if let Some(advice) = no_log_in_advice(&who_can_log_in(&accounts)) {

@@ -12,7 +12,9 @@ use mogh_config::{
 };
 use tegu_client::entities::{
   config::{
-    periphery::{CliArgs, PeripheryConfig},
+    periphery::{
+      CliArgs, OLD_ROOT_DIRECTORY, PeripheryConfig, ROOT_DIRECTORY,
+    },
     removed,
   },
   logger::LogLevel,
@@ -72,6 +74,22 @@ pub fn log_removed_variables() {
     removed::warning(removed::PERIPHERY, std::env::vars_os())
   {
     warn!("{warning}");
+  }
+}
+
+/// Logs the folder the agent keeps its keys in, which depends on what
+/// exists when nothing sets it. With keys left in the folder of 2.4,
+/// says so too: an agent which moved on without them is one Core
+/// refuses.
+pub fn log_root_directory() {
+  let root = &periphery_config().root_directory;
+  info!("Folder of the agent: {root:?}");
+  if root == Path::new(ROOT_DIRECTORY)
+    && Path::new(OLD_ROOT_DIRECTORY).join("keys").is_dir()
+  {
+    info!(
+      "There are keys in {OLD_ROOT_DIRECTORY} too, from before the upgrade, which are not used. To use them, set 'root_directory' (PERIPHERY_ROOT_DIRECTORY) to {OLD_ROOT_DIRECTORY}"
+    );
   }
 }
 
@@ -141,7 +159,7 @@ fn load_periphery_config(
     .health_file
     .filter(|path| !path.as_os_str().is_empty());
   // Without a service name of its own, Periphery's traces would export
-  // under the app's name, "Komodo", like Core's: eg. the Periphery of
+  // under the app's name, "Tegu", like Core's: eg. the Periphery of
   // the bundled compose files, which has no config file.
   if config.logging.opentelemetry_service_name.trim().is_empty() {
     config.logging.opentelemetry_service_name =
@@ -383,7 +401,7 @@ mod tests {
     };
     assert_eq!(
       service_name(Vec::new()),
-      (String::from("Periphery"), String::from("Komodo"))
+      (String::from("Periphery"), String::from("Tegu"))
     );
     assert_eq!(
       service_name(vec![(

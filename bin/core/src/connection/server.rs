@@ -233,7 +233,7 @@ fn log_failed_login(
 ) {
   if is_binding_failure(e) {
     warn!(
-      "Periphery login from {ip} as Server {server_query} failed on the host the handshake binds: {} | {} | If Periphery connects through a reverse proxy, have it pass the Host header through unchanged (eg. nginx 'proxy_set_header Host $host;'), or list the proxy in Core's 'trusted_proxies' (KOMODO_TRUSTED_PROXIES) for its X-Forwarded-Host to be used",
+      "Periphery login from {ip} as Server {server_query} failed on the host the handshake binds: {} | {} | If Periphery connects through a reverse proxy, have it pass the Host header through unchanged (eg. nginx 'proxy_set_header Host $host;'), or list the proxy in Core's 'trusted_proxies' (TEGU_TRUSTED_PROXIES) for its X-Forwarded-Host to be used",
       identifiers.binding_hint(),
       Refusal(e)
     );

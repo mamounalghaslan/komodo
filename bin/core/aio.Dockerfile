@@ -49,7 +49,7 @@ ENTRYPOINT [ "entrypoint.sh" ]
 CMD [ "core" ]
 
 # Healthy while the Core /version route responds.
-# Honors KOMODO_PORT / KOMODO_SSL_ENABLED, see ./bin/core/healthcheck.sh
+# Honors TEGU_PORT / TEGU_SSL_ENABLED, see ./bin/core/healthcheck.sh
 HEALTHCHECK --timeout=5s --start-period=30s --start-interval=1s \
   CMD healthcheck.sh
 

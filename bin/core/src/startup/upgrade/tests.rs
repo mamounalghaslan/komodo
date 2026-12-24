@@ -945,7 +945,7 @@ async fn a_backup_that_fails_stops_the_upgrade() {
     let e = upgrade(&db, &folder).run(&STEPS).await.unwrap_err();
     let e = format!("{e:#}");
     assert!(e.contains(&format!("{folder:?}")), "{e}");
-    assert!(e.contains("KOMODO_BACKUPS_FOLDER"), "{e}");
+    assert!(e.contains("TEGU_BACKUPS_FOLDER"), "{e}");
     assert_eq!(contents(&db).await, before);
   }
   assert!(!dir.0.join("missing").exists());

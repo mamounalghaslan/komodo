@@ -188,7 +188,7 @@ mod tests {
   use tegu_client::entities::{
     Timelength,
     config::{
-      periphery::{CliArgs, PeripheryConfig},
+      periphery::{CliArgs, PeripheryConfig, default_root_directory},
       removed,
     },
     logger::{LogLevel, StdioLogMode},
@@ -642,7 +642,10 @@ mod tests {
     assert_eq!(config.core_public_keys, None);
     assert_eq!(
       config.core_public_keys_spec(),
-      Some(vec![String::from("file:/etc/komodo/keys/core.pub")])
+      Some(vec![format!(
+        "file:{}/keys/core.pub",
+        default_root_directory().display()
+      )])
     );
     // A key: the environment's over the file's.
     let file =

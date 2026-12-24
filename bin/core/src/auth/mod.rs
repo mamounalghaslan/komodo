@@ -99,7 +99,7 @@ fn jwt_provider(
     random_string(40)
   } else if configured == EXAMPLE_JWT_SECRET {
     error!(
-      "'jwt_secret' (KOMODO_JWT_SECRET) is the example value \
+      "'jwt_secret' (TEGU_JWT_SECRET) is the example value \
       from the example compose.env, which anyone can issue tokens with. It \
       is not used: Core uses a random secret instead, so logins \
       don't survive a restart. Set it \
@@ -110,13 +110,13 @@ fn jwt_provider(
   } else {
     configured.to_string()
   };
-  // Fixed app-specific iss / aud claims. Note this is a
-  // one-time forced re-login when upgrading from JWTs
-  // issued without these claims.
+  // Fixed app-specific iss / aud claims. Logins from before an
+  // upgrade from 2.4 (issued by "Komodo") don't count anymore:
+  // everyone logs in once more.
   Ok(
     JwtProvider::try_new(secret.as_bytes(), ttl_ms)?
-      .with_iss("Komodo")
-      .with_aud("Komodo"),
+      .with_iss(APP_NAME)
+      .with_aud(APP_NAME),
   )
 }
 
@@ -152,11 +152,11 @@ pub fn check_auth_rate_limit(
     return Ok(Some(
       "The auth rate limiter is off in effect: \
       'auth_rate_limit_window_seconds' \
-      (KOMODO_AUTH_RATE_LIMIT_WINDOW_SECONDS) is 0, which forgets \
+      (TEGU_AUTH_RATE_LIMIT_WINDOW_SECONDS) is 0, which forgets \
       every failed attempt at once, so passwords and 2fa codes \
       can be guessed without a limit. Set a window of at \
       least 1 second to limit them, or 'auth_rate_limit_disabled' \
-      (KOMODO_AUTH_RATE_LIMIT_DISABLED) to turn the limiter off on \
+      (TEGU_AUTH_RATE_LIMIT_DISABLED) to turn the limiter off on \
       purpose.",
     ));
   }
@@ -463,6 +463,11 @@ pub(crate) async fn login_user(
   }
 }
 
+/// Who issues the logins and whom they are for, and the name an
+/// authenticator app shows for a new entry. An entry from before keeps
+/// its label, and its codes keep working.
+const APP_NAME: &str = "Tegu";
+
 pub struct TeguAuthImpl;
 
 impl AuthImpl for TeguAuthImpl {
@@ -471,7 +476,7 @@ impl AuthImpl for TeguAuthImpl {
   }
 
   fn app_name(&self) -> &'static str {
-    "Komodo"
+    APP_NAME
   }
 
   fn host(&self) -> &str {
@@ -1146,6 +1151,26 @@ mod tests {
     for name in ["system", "action-runner", "ci-bot"] {
       TeguAuthImpl.validate_new_username(name).unwrap();
     }
+  }
+
+  /// Everyone logs in once more after the upgrade from 2.4, whose
+  /// logins were issued by "Komodo" with the same secret.
+  #[test]
+  fn logins_are_issued_by_and_for_tegu() {
+    let secret = "x".repeat(32);
+    let ours = jwt_provider(&secret, 60_000).unwrap();
+    let jwt = ours.encode_sub("user").unwrap().jwt;
+    assert_eq!(ours.decode_sub(&jwt).unwrap(), "user");
+    let provider = |name: &str| {
+      JwtProvider::try_new(secret.as_bytes(), 60_000)
+        .unwrap()
+        .with_iss(name)
+        .with_aud(name)
+    };
+    assert_eq!(provider("Tegu").decode_sub(&jwt).unwrap(), "user");
+    let of_2_4 = provider("Komodo").encode_sub("user").unwrap().jwt;
+    ours.decode_sub(&of_2_4).unwrap_err();
+    assert_eq!(TeguAuthImpl.app_name(), "Tegu");
   }
 
   /// A configured `jwt_secret` under 32 bytes stops Core, the error

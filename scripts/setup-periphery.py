@@ -33,7 +33,7 @@ def parse_args():
 
 	p.add_argument(
 		"--root-directory", "-r",
-		help="Specify a specific Periphery root directory. (default: /etc/komodo, or ~/komodo with --user)"
+		help="Specify a specific Periphery root directory. (default: /etc/tegu, or ~/tegu with --user. Where only the folder of Komodo 2.4 exists, that one: /etc/komodo, or ~/komodo)"
 	)
 
 	p.add_argument(
@@ -175,6 +175,22 @@ def make_directory(path, owner):
 		for directory in missing:
 			os.chown(directory, owner[0], owner[1], follow_symlinks=False)
 
+CONFIG_FILE = "periphery.config.toml"
+
+def pick_directory(new, old):
+	"""`new`, unless only `old` exists: an agent installed by Komodo 2.4 keeps
+	its folder, with the keys in it. The agent picks its root directory by the
+	same rule when its config names none."""
+	return old if os.path.isdir(old) and not os.path.isdir(new) else new
+
+def config_directory(new, old):
+	"""Where the config file is, or goes: an existing one stays in use, as the
+	service file names it, even if somebody made the new folder since."""
+	for directory in [new, old]:
+		if os.path.isfile(f"{directory}/{CONFIG_FILE}"):
+			return directory
+	return pick_directory(new, old)
+
 def load_paths(args):
 	home_dir = os.environ['HOME']
 	if args.user:
@@ -184,7 +200,7 @@ def load_paths(args):
 			# binary location
 			f'{home_dir}/.local/bin',
 			# config location
-	 		f'{home_dir}/.config/komodo',
+			config_directory(f'{home_dir}/.config/tegu', f'{home_dir}/.config/komodo'),
 			# service file location
 	 		f'{home_dir}/.config/systemd/user',
 		]
@@ -195,7 +211,7 @@ def load_paths(args):
 			# binary location
 			"/usr/local/bin",
 			# config location
-	 		"/etc/komodo",
+			config_directory("/etc/tegu", "/etc/komodo"),
 			# service file location
 	 		"/etc/systemd/system",
 		]
@@ -204,8 +220,8 @@ def root_directory(args, home_dir):
 	if args.root_directory != None:
 		return args.root_directory
 	if args.user:
-		return f'{home_dir}/komodo'
-	return "/etc/komodo"
+		return pick_directory(f'{home_dir}/tegu', f'{home_dir}/komodo')
+	return pick_directory("/etc/tegu", "/etc/komodo")
 
 def systemctl(args, *command):
 	user = ["--user"] if args.user else []
@@ -776,13 +792,11 @@ def set_core_public_keys(config, spec):
 		lines.insert(first_table, new_line)
 	return "\n".join(lines), None
 
-def map_config_line(args, home_dir, line):
-	## Handle root directory
-	if line.startswith("root_directory ="):
-		if args.root_directory != None:
-			return f'root_directory = {toml_string(args.root_directory)}'
-		if args.user:
-			return f'root_directory = {toml_string(f"{home_dir}/komodo")}'
+def map_config_line(args, root_dir, line):
+	## Handle root directory: always written, so it stays this one whatever
+	## folders are made later.
+	if line.startswith(("root_directory =", "# root_directory =")):
+		return f'root_directory = {toml_string(root_dir)}'
 	## Handle core_address
 	if line.startswith("# core_address =") and args.core_address != None:
 		return f'core_address = {toml_string(args.core_address)}'
@@ -798,13 +812,13 @@ def map_config_line(args, home_dir, line):
 		return f'core_public_keys = {toml_string(args.core_public_keys_spec)}'
 	return line
 
-def write_config(args, home_dir, config_dir, owner):
+def write_config(args, root_dir, config_dir, owner):
 	"""
 	Writes a new config file for the `owner` of new files (new_file_owner): it
 	can hold the onboarding key, and later other secrets. Returns whether it
 	wrote one.
 	"""
-	config_file = f'{config_dir}/periphery.config.toml'
+	config_file = f'{config_dir}/{CONFIG_FILE}'
 
 	# early return if config file already exists
 	if os.path.isfile(config_file):
@@ -833,7 +847,7 @@ def write_config(args, home_dir, config_dir, owner):
 	make_directory(config_dir, owner)
 
 	template = read_text_file(config_template()).split("\n")
-	lines = [map_config_line(args, home_dir, line) for line in template]
+	lines = [map_config_line(args, root_dir, line) for line in template]
 	create_file(config_file, "\n".join(lines), owner)
 
 	return True
@@ -996,11 +1010,12 @@ def main():
 		sys.exit(1)
 
 	[home_dir, bin_dir, config_dir, service_dir] = load_paths(args)
-	config_file = f'{config_dir}/periphery.config.toml'
+	config_file = f'{config_dir}/{CONFIG_FILE}'
 
 	# The Core public key files go where Periphery looks for them: under the
 	# root directory of the config it runs with, which a re-run keeps.
-	pin_root = root_directory(args, home_dir)
+	root_dir = root_directory(args, home_dir)
+	pin_root = root_dir
 	existing_config = None
 	if core_pins and os.path.isfile(config_file):
 		try:
@@ -1051,7 +1066,7 @@ def main():
 		print(f"ERROR: {e}")
 		sys.exit(1)
 	owner = new_file_owner(args)
-	new_config = write_config(args, home_dir, config_dir, owner)
+	new_config = write_config(args, root_dir, config_dir, owner)
 	write_core_key_files(core_key_files, owner)
 	try:
 		write_post_quantum_pins(
@@ -1083,7 +1098,7 @@ def main():
 		print(
 			"\nNote. Periphery accepts inbound connections (no '--core-address'), and no '--core-public-keys' were given."
 			"\nIt trusts the first Core which connects, and pins that Core's public key at"
-			f"\n{root_directory(args, home_dir)}/keys/core.pub. Until then, anyone who can reach port 8120 could connect first."
+			f"\n{root_dir}/keys/core.pub. Until then, anyone who can reach port 8120 could connect first."
 			"\nLet only Core reach the port until it has connected, or pin Core's public key (Komodo Settings page)"
 			"\nup front: run this installer again with '--core-public-keys=<key>', which writes it there."
 		)
@@ -1106,4 +1121,5 @@ def main():
 	if args.user:
 		print(f'Note. Use "sudo loginctl enable-linger $USER" to make sure Periphery keeps runnning after user logs out')
 
-main()
+if __name__ == "__main__":
+	main()

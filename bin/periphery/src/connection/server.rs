@@ -263,7 +263,7 @@ impl std::fmt::Display for AlreadyConnected {
   fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
     write!(
       f,
-      "Connection for {} is already active: Periphery accepts a login of this Core again once that connection ends. If this lasts, another Core with the same host (KOMODO_HOST) and an accepted key may be connected, or this Periphery connects to the Core itself (core_addresses)",
+      "Connection for {} is already active: Periphery accepts a login of this Core again once that connection ends. If this lasts, another Core with the same host (TEGU_HOST) and an accepted key may be connected, or this Periphery connects to the Core itself (core_addresses)",
       self.0
     )
   }
@@ -442,7 +442,7 @@ mod tests {
 
   /// The keys of a Periphery which accepts the key of `core` alone:
   /// generated, and pinned in `root`. Never those of the config: its
-  /// root directory is /etc/komodo by default, where the keys of the
+  /// root directory is one of the host by default, where the keys of the
   /// host's own Periphery can be.
   fn login_keys(core: &EncodedKeyPair, root: &TestDir) -> LoginKeys {
     std::fs::create_dir_all(root.join("keys")).unwrap();

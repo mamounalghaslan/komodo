@@ -7,7 +7,7 @@ pub use mogh_logger::{LogApp, LogLevel, StdioLogMode};
 
 /// The logging config (`[logging]`). Fields left out
 /// of the config get their defaults; the OpenTelemetry service and
-/// scope names default to empty, which exports as "Komodo"
+/// scope names default to empty, which exports as "Tegu"
 /// ([LOG_APP]'s name). Periphery's service name defaults to
 /// "Periphery" instead (set when its config sets none, or a blank
 /// one), so its traces are told apart from Core's. The config's
@@ -17,7 +17,7 @@ pub type LogConfig = mogh_logger::LoggingConfig;
 
 /// What Komodo's binaries log, next to the operator's [LogConfig].
 pub const LOG_APP: LogApp<'static> = LogApp {
-  name: "Komodo",
+  name: "Tegu",
   // The Komodo release (the client is versioned with it).
   version: Some(env!("CARGO_PKG_VERSION")),
   // Everything else is filtered out: every library which logs in

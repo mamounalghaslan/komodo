@@ -987,7 +987,7 @@ pub fn check_listed_post_quantum(
     return Ok(());
   }
   Err(anyhow!(
-    "The Core config's 'periphery_public_keys' gives the public key {} with another post-quantum key ({}) than {}, and a login with this key has to prove the one given there. If this is the right one, change the fingerprint in 'periphery_public_keys' (KOMODO_PERIPHERY_PUBLIC_KEYS) and restart Core",
+    "The Core config's 'periphery_public_keys' gives the public key {} with another post-quantum key ({}) than {}, and a login with this key has to prove the one given there. If this is the right one, change the fingerprint in 'periphery_public_keys' (TEGU_PERIPHERY_PUBLIC_KEYS) and restart Core",
     key.public_key,
     shown_fingerprints(&listed),
     key.post_quantum
@@ -1055,7 +1055,7 @@ fn post_quantum_key_not_proved(
         "in the Core config's 'periphery_public_keys' ({})",
         shown_fingerprints(listed)
       ),
-      "The fingerprint comes from 'periphery_public_keys' in the Core config (KOMODO_PERIPHERY_PUBLIC_KEYS), which goes before the one saved on a Server: if this is the right Periphery, change the fingerprint given with its key there and restart Core",
+      "The fingerprint comes from 'periphery_public_keys' in the Core config (TEGU_PERIPHERY_PUBLIC_KEYS), which goes before the one saved on a Server: if this is the right Periphery, change the fingerprint given with its key there and restart Core",
     ),
   };
   anyhow!(
@@ -3384,7 +3384,7 @@ mod tests {
     assert_eq!(
       e,
       format!(
-        "The Core config's 'periphery_public_keys' gives the public key key with another post-quantum key ({fp1} or {fp2}) than {fp3}, and a login with this key has to prove the one given there. If this is the right one, change the fingerprint in 'periphery_public_keys' (KOMODO_PERIPHERY_PUBLIC_KEYS) and restart Core"
+        "The Core config's 'periphery_public_keys' gives the public key key with another post-quantum key ({fp1} or {fp2}) than {fp3}, and a login with this key has to prove the one given there. If this is the right one, change the fingerprint in 'periphery_public_keys' (TEGU_PERIPHERY_PUBLIC_KEYS) and restart Core"
       )
     );
   }

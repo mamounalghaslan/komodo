@@ -8,7 +8,9 @@
 
 use std::ffi::OsString;
 
-/// Core's variables, and those of the `km` command, which is gone.
+/// Core's variables, and those of the `km` command, which is gone, by
+/// the names they had in 2.4. Set under their new name (`TEGU_X`),
+/// they are found too.
 pub const CORE: &[&str] = &[
   "KOMODO_ACTION_DIRECTORY",
   "KOMODO_ACTION_LISTEN_ADDRESS",
@@ -128,6 +130,11 @@ pub fn warning(
     .filter_map(|(name, _)| {
       let name = name.into_string().ok()?;
       let upper = name.to_ascii_uppercase();
+      // Written over by someone who renamed all of them.
+      let upper = match upper.strip_prefix("TEGU_") {
+        Some(rest) => format!("KOMODO_{rest}"),
+        None => upper,
+      };
       let without_file =
         upper.strip_suffix("_FILE").unwrap_or(&upper);
       (removed.contains(&upper.as_str())
@@ -164,6 +171,9 @@ mod tests {
         ("KOMODO_WEBHOOK_SECRET", "hunter2"),
         ("KOMODO_OIDC_CLIENT_SECRET_FILE", "/run/secrets/hunter2"),
         ("komodo_oidc_enabled", "false"),
+        ("TEGU_TRANSPARENT_MODE", "true"),
+        ("TEGU_WEBHOOK_SECRET_FILE", "/run/secrets/hunter2"),
+        ("TEGU_HOST", "https://tegu.example"),
         ("KOMODO_HOST", "https://komodo.example"),
         ("KOMODO_HSOT", "https://komodo.example"),
         ("PERIPHERY_REPO_DIR", "/repos"),
@@ -172,7 +182,7 @@ mod tests {
     .unwrap();
     assert!(
       warning.ends_with(
-        ": KOMODO_OIDC_CLIENT_SECRET_FILE, KOMODO_WEBHOOK_SECRET, komodo_oidc_enabled"
+        ": KOMODO_OIDC_CLIENT_SECRET_FILE, KOMODO_WEBHOOK_SECRET, TEGU_TRANSPARENT_MODE, TEGU_WEBHOOK_SECRET_FILE, komodo_oidc_enabled"
       ),
       "{warning}"
     );

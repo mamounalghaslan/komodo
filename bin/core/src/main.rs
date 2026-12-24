@@ -29,6 +29,14 @@ mod resource;
 mod startup;
 mod state;
 
+/// The addresses which only stand for one, in our config file and in
+/// the ones up to 2.4, which an install may still have.
+const EXAMPLE_HOSTS: [&str; 3] = [
+  "https://tegu.example.com",
+  "https://komodo.example.com",
+  "https://example.komodo.com",
+];
+
 async fn app() -> anyhow::Result<()> {
   let config = core_config();
   mogh_logger::init(config.logging.with_app(LOG_APP))?;
@@ -86,12 +94,9 @@ async fn app() -> anyhow::Result<()> {
 
     // The session cookie ('Secure' for an https host) and passkeys
     // go by 'host'.
-    if matches!(
-      config.host.as_str(),
-      "https://komodo.example.com" | "https://example.komodo.com"
-    ) {
+    if EXAMPLE_HOSTS.contains(&config.host.as_str()) {
       warn!(
-        "'host' (KOMODO_HOST) is set to the example placeholder value. Set it to the url users open Komodo at, scheme included (eg. 'http://192.168.1.10:9120'), or logins with 2fa or passkeys fail."
+        "'host' (TEGU_HOST) is set to the example placeholder value. Set it to the url users open Komodo at, scheme included (eg. 'http://192.168.1.10:9120'), or logins with 2fa or passkeys fail."
       );
     }
 

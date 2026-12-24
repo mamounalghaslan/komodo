@@ -497,7 +497,7 @@ mod tests {
 
   /// The env var which names the directory of a test that
   /// [run_in_namespace] runs, outside `/run`.
-  const NAMESPACE_TEST_DIR: &str = "KOMODO_CORE_RUN_SECRETS_TEST_DIR";
+  const NAMESPACE_TEST_DIR: &str = "TEGU_CORE_RUN_SECRETS_TEST_DIR";
 
   /// Runs the ignored test `test` (its full name) as root of a new
   /// user and mount namespace, where [tmpfs_over_run] mounts a tmpfs

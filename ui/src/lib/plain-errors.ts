@@ -46,7 +46,7 @@ export function plainTitle(title: string) {
  * was a cancelled dialog, or an address it allows none on.
  */
 const NO_PASSKEY =
-  "Try again. If that doesn't help, the browser may not allow passkeys here: they need https, and the address set as KOMODO_HOST.";
+  "Try again. If that doesn't help, the browser may not allow passkeys here: they need https, and the address set as TEGU_HOST.";
 
 /** Any other text stays as it is. */
 export function plainMessage(message: string, title?: string) {

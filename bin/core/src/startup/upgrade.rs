@@ -327,7 +327,7 @@ impl Upgrade<'_> {
   ) -> anyhow::Result<PathBuf> {
     let advice = || {
       format!(
-        "Core backs up the database before it upgrades it, and could not write the backup to {:?}. Nothing was changed. Make sure this folder ('backups_folder', KOMODO_BACKUPS_FOLDER) exists, has space left and that Core can write to it, then start Core again",
+        "Core backs up the database before it upgrades it, and could not write the backup to {:?}. Nothing was changed. Make sure this folder ('backups_folder', TEGU_BACKUPS_FOLDER) exists, has space left and that Core can write to it, then start Core again",
         self.backups_folder
       )
     };

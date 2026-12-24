@@ -35,7 +35,7 @@ impl Core {
     // Safety: the test is alone in its process, on one thread, and
     // nothing has read the config yet.
     unsafe {
-      std::env::set_var("KOMODO_AUTH_RATE_LIMIT_DISABLED", "true");
+      std::env::set_var("TEGU_AUTH_RATE_LIMIT_DISABLED", "true");
     }
     init_test_db_client(name).await;
     let listener =
@@ -699,7 +699,7 @@ async fn sign_up_is_refused_once_an_admin_exists() {
     let logged = warnings.take();
     logged.iter().any(|line| {
       line.contains("whoever opens the page first")
-        && line.contains("KOMODO_INIT_ADMIN_USERNAME")
+        && line.contains("TEGU_INIT_ADMIN_USERNAME")
     })
   };
   crate::startup::ensure_init_admin(core_config()).await;
@@ -741,8 +741,8 @@ async fn sign_up_is_refused_once_an_admin_exists() {
 async fn nobody_signs_up_when_the_config_names_the_admin() {
   // Safety: as in [Core::start].
   unsafe {
-    std::env::set_var("KOMODO_INIT_ADMIN_USERNAME", "owner");
-    std::env::set_var("KOMODO_INIT_ADMIN_PASSWORD", "short");
+    std::env::set_var("TEGU_INIT_ADMIN_USERNAME", "owner");
+    std::env::set_var("TEGU_INIT_ADMIN_PASSWORD", "short");
   }
   let core = Core::start("the_config_names_the_admin").await;
   let logged = Logged::at(tracing::Level::ERROR);
@@ -755,7 +755,7 @@ async fn nobody_signs_up_when_the_config_names_the_admin() {
     assert!(
       errors.iter().any(|line| {
         line.contains("'owner'")
-          && line.contains("KOMODO_INIT_ADMIN_PASSWORD")
+          && line.contains("TEGU_INIT_ADMIN_PASSWORD")
           && line.contains("Failed to validate password")
       }),
       "start {start}: {errors:?}"

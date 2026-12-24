@@ -314,7 +314,7 @@ pub(crate) fn make_request(
   request.headers_mut().insert(
     "user-agent",
     HeaderValue::from_static(concat!(
-      "komodo/",
+      "tegu/",
       env!("CARGO_PKG_VERSION")
     )),
   );

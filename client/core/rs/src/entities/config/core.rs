@@ -1,11 +1,12 @@
 //! # Configuring the Komodo Core API
 //!
 //! Komodo Core is configured by parsing base configuration file ([CoreConfig]), and overriding
-//! any fields given in the file with ones provided on the environment: `KOMODO_` and the
-//! field's path in uppercase (`KOMODO_DATABASE_ADDRESS` for `database.address`), each also
+//! any fields given in the file with ones provided on the environment: `TEGU_` and the
+//! field's path in uppercase (`TEGU_DATABASE_ADDRESS` for `database.address`), each also
 //! as `<NAME>_FILE` holding the value in a file. The
 //! example file (`config/core.config.toml`)
-//! names the variable of each field. A blank variable counts as unset.
+//! names the variable of each field. A blank variable counts as unset. The names of 2.4
+//! (`KOMODO_` in place of `TEGU_`) keep working.
 //!
 //! The recommended method for running Komodo Core is via the docker image. This image has a default
 //! configuration file provided in the image, meaning any custom configuration can be provided
@@ -33,7 +34,7 @@ use super::empty_or_redacted;
 ///
 /// The Core API initializes it's configuration by reading the environment,
 /// parsing the [CoreConfig] schema from the config files found at
-/// `KOMODO_CONFIG_PATHS` (files or directories, merged in order),
+/// `TEGU_CONFIG_PATHS` (files or directories, merged in order),
 /// and then applying any config field overrides specified in the environment.
 ///
 /// *Note.* The Komodo Core docker image includes the default core configuration found at
@@ -126,11 +127,11 @@ pub struct CoreConfig {
   /// would make a guessable key, and stops Core at startup.
   ///
   /// If a file is specified and does not exist, will try to generate one at the path
-  /// and use it going forward. `KOMODO_PRIVATE_KEY_FILE=/path` names the
-  /// key file (the same as `KOMODO_PRIVATE_KEY=file:/path`), it doesn't
+  /// and use it going forward. `TEGU_PRIVATE_KEY_FILE=/path` names the
+  /// key file (the same as `TEGU_PRIVATE_KEY=file:/path`), it doesn't
   /// hold the key. A key file holds pem, base64 der, or exactly 32 raw
   /// bytes (one trailing line break allowed); one named by
-  /// `KOMODO_PRIVATE_KEY_FILE` holding a shorter raw value (the value
+  /// `TEGU_PRIVATE_KEY_FILE` holding a shorter raw value (the value
   /// was trimmed and zero padded before 2.4) stops Core at startup.
   ///
   /// Note. The private key used can be overridden for individual Servers.
@@ -194,8 +195,8 @@ pub struct CoreConfig {
 
   /// A TZ Identifier. If not provided, will use Core local timezone.
   /// https://en.wikipedia.org/wiki/List_of_tz_database_time_zones.
-  /// Env: `KOMODO_TIMEZONE`, else `TZ`: with both set,
-  /// `KOMODO_TIMEZONE` is used.
+  /// Env: `TEGU_TIMEZONE`, else `TZ`: with both set,
+  /// `TEGU_TIMEZONE` is used.
   #[serde(default)]
   pub timezone: String,
 
@@ -829,7 +830,7 @@ impl mogh_server::session::SessionConfig for &CoreConfig {
     &self.host
   }
   fn host_env_field(&self) -> &str {
-    "KOMODO_HOST"
+    "TEGU_HOST"
   }
   fn expiry_seconds(&self) -> i64 {
     60 * 3
