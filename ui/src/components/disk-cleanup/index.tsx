@@ -5,7 +5,7 @@ import {
   fmtBytes,
   groupItems,
   isOutdated,
-  needsTyping,
+  lostForGood,
   ServerCleanup,
 } from "@/lib/disk";
 import {
@@ -122,9 +122,9 @@ function Confirm({
   );
   const added = rowsOf(plan, ({ added }) => added);
   const outdated = !!scans && isOutdated(plan, scans);
-  const typing = needsTyping(items);
+  const warnings = lostForGood(items);
   const ready =
-    items.length > 0 && !outdated && (!typing || text === "delete");
+    items.length > 0 && !outdated && (!warnings.length || text === "delete");
   return (
     <Modal
       opened
@@ -173,13 +173,9 @@ function Confirm({
             item is gone. Close this and select again.
           </Text>
         )}
-        {typing && !outdated && (
+        {warnings.length > 0 && !outdated && (
           <TextInput
-            label={`${
-              items.some(({ kind }) => kind === Types.DiskItemKind.Volume)
-                ? "Volumes can't be recovered."
-                : "An image here may be the only copy."
-            } Type "delete" to confirm.`}
+            label={`${warnings.join(" ")} Type "delete" to confirm.`}
             value={text}
             onChange={(e) => setText(e.currentTarget.value)}
             autoComplete="off"

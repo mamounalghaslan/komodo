@@ -12,9 +12,9 @@ import {
   groupItems,
   imageText,
   isOutdated,
+  lostForGood,
   isStopped,
   missingNote,
-  needsTyping,
   newRunId,
   planCleanup,
   planContainers,
@@ -165,22 +165,32 @@ test("an image says where it came from", () => {
   );
 });
 
-test("what may be the only copy needs typing", () => {
-  const pulled = item("Image", "a", { origin: "Pulled" });
+test("what is lost for good is named, and needs typing", () => {
   const harmless = [
-    pulled,
-    item("Container", "c"),
+    item("Image", "a", { origin: "Pulled" }),
     item("BuildCache", "build-cache"),
     item("CiCache", "runner-1-cache-a"),
   ];
-  assert.equal(needsTyping([]), false);
-  assert.equal(needsTyping(harmless), false);
-  for (const risky of [
-    item("Volume", "v"),
-    item("Image", "b", { origin: "Built" }),
-    item("Image", "b"),
+  assert.deepEqual(lostForGood([]), []);
+  assert.deepEqual(lostForGood(harmless), []);
+  const volume = item("Volume", "v");
+  const container = item("Container", "c");
+  const built = item("Image", "b", { origin: "Built" });
+  for (const [risky, warnings] of [
+    [[volume], ["Volumes can't be recovered."]],
+    [[container], ["Files saved inside a container are lost for good."]],
+    [[built], ["An image here may be the only copy."]],
+    [[item("Image", "b")], ["An image here may be the only copy."]],
+    [
+      [built, container, volume, container],
+      [
+        "Volumes can't be recovered.",
+        "Files saved inside a container are lost for good.",
+        "An image here may be the only copy.",
+      ],
+    ],
   ]) {
-    assert.equal(needsTyping([...harmless, risky]), true);
+    assert.deepEqual(lostForGood([...harmless, ...risky]), warnings);
   }
 });
 

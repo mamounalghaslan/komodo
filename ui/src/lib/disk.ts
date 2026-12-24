@@ -125,15 +125,28 @@ export function imageText(item: Types.DiskItem) {
 }
 
 /**
- * Whether deleting the items could lose something for good, which has
- * to be confirmed by typing.
+ * What deleting the items may lose for good, as sentences. If there is
+ * any, it has to be confirmed by typing.
  */
-export function needsTyping(items: Types.DiskItem[]) {
-  return items.some((item) => {
-    const kind: `${Types.DiskItemKind}` = item.kind;
-    const origin: `${Types.ImageOrigin}` | undefined = item.origin;
-    return kind === "Volume" || (kind === "Image" && origin !== "Pulled");
-  });
+export function lostForGood(items: Types.DiskItem[]) {
+  const of = (kind: `${Types.DiskItemKind}`) =>
+    items.filter((item) => item.kind === kind);
+  const warnings: string[] = [];
+  if (of("Volume").length) {
+    warnings.push("Volumes can't be recovered.");
+  }
+  if (of("Container").length) {
+    warnings.push("Files saved inside a container are lost for good.");
+  }
+  if (
+    of("Image").some(({ origin }) => {
+      const from: `${Types.ImageOrigin}` | undefined = origin;
+      return from !== "Pulled";
+    })
+  ) {
+    warnings.push("An image here may be the only copy.");
+  }
+  return warnings;
 }
 
 /**
