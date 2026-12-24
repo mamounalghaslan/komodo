@@ -1,10 +1,10 @@
-# Komodo, as a small fleet monitor
+# Tegu, a small fleet monitor
 
 One page for one administrator who looks after many GPU servers that many teams share. It shows how busy every server is, which disks are filling up,
 and what Docker keeps on them that nobody uses, and it deletes that waste when you say so.
 
-This is a fork of [Komodo](https://github.com/moghtech/komodo). The original builds and deploys software on many servers. This fork keeps its monitoring
-and removes the rest.
+Tegu is a fork of [Komodo](https://github.com/moghtech/komodo). The original builds and deploys software on many servers. This fork keeps its monitoring
+and removes the rest. A tegu is a lizard too, smaller than a Komodo dragon, as this is a smaller Komodo. The G stands for GPUs.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docsite/static/img/dashboard-dark.webp">
@@ -43,7 +43,7 @@ It writes the images of Core and the agent, and the agent as a program for syste
 1. [Install](docsite/docs/install.md)
 2. [Connect servers](docsite/docs/connect-servers.md)
 
-If you have Komodo 2.4 running, read [Upgrade from 2.4](docsite/docs/upgrade-from-2.4.md) instead. Your history stays, and you can go back.
+If you have Komodo 2.4 running, read [Upgrade from Komodo 2.4](docsite/docs/upgrade-from-2.4.md) instead. Your settings and history stay, and you can go back.
 
 ## Read more
 

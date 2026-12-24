@@ -45,14 +45,15 @@ There is one account. **Settings > Account** changes the password, adds a second
 
 ### When you can't log in
 
-Whoever can run Docker on Core's machine can set a new password. It asks for it twice, and logs the account out everywhere:
+Whoever can run Docker on Core's machine can set a new password. In an install that came from Komodo 2.4, the container is `komodo-core-1`. The
+command asks for the password twice, and logs the account out everywhere:
 
 ```sh
-docker exec -it komodo-core-1 core set-password admin
+docker exec -it tegu-core-1 core set-password admin
 ```
 
 This switches off the second factor, app and passkey both:
 
 ```sh
-docker exec -it komodo-core-1 core clear-2fa admin
+docker exec -it tegu-core-1 core clear-2fa admin
 ```

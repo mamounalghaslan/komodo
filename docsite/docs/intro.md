@@ -4,7 +4,7 @@ slug: /
 description: One page for every GPU server, and a way to free the disk space Docker wastes.
 ---
 
-Komodo shows one administrator a whole fleet of servers at once: how busy they are, which disks are
+Tegu shows one administrator a whole fleet of servers at once: how busy they are, which disks are
 filling up, and what Docker keeps on them that nobody uses. It can delete that waste, after you
 have looked at it and clicked.
 
@@ -33,10 +33,12 @@ you [set](configuration.md#history).
 | **MongoDB** | beside Core, in a container | stores everything |
 | **The agent** | every server | reads the statistics, asks Docker, deletes what you chose |
 
-The agent is called **Periphery** in file names, settings and some labels. It usually connects to Core, so
+The agent's program, service, files and settings are called `periphery`. It usually connects to Core, so
 the servers need no open port. Core and each agent prove who they are with a key.
 
-Start with [Install](install.md), or with [Upgrade from 2.4](upgrade-from-2.4.md) if you have Komodo running already.
+Start with [Install](install.md), or with [Upgrade from Komodo 2.4](upgrade-from-2.4.md) if you have Komodo running already.
 
-This is a fork of [Komodo](https://github.com/moghtech/komodo), which its authors made to build and deploy software.
-Both are under the GPL-3.0 licence.
+## Where it comes from
+
+Tegu is a fork of [Komodo](https://github.com/moghtech/komodo) by Mogh Technologies, which builds and deploys software on many servers. A tegu is a lizard
+too, smaller than a Komodo dragon, as this is a smaller Komodo. The G stands for GPUs. Both programs are under the GPL-3.0 licence.

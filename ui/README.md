@@ -1,6 +1,6 @@
-# Komodo UI
+# Tegu UI
 
-Komodo UI uses NPM + Vite + React + Mantine UI
+Tegu UI uses NPM + Vite + React + Mantine UI
 
 ## Setup Dev Environment
 
@@ -19,7 +19,7 @@ You can make a new file `.env.development` (gitignored) which holds:
 ```sh
 VITE_TEGU_HOST=http://localhost:9120
 ```
-You can point it to any Komodo host you like.
+You can point it to any Tegu host you like.
 Only the dev server (`npm run dev`) reads it: a build (`npm run build`)
 always talks to the Core serving it.
 

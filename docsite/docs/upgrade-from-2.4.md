@@ -1,7 +1,10 @@
 ---
-title: Upgrade from 2.4
+title: Upgrade from Komodo 2.4
 description: What changes, how to upgrade, and how to go back.
 ---
+
+This is how you get from Komodo 2.4 to Tegu 3.0.0. It is the same program with a new name and [fewer features](#what-goes-away). Your servers, keys,
+settings and history stay.
 
 Upgrade Core first, and use it for a while with the 2.4 agents. Statistics, containers, logs, disk alerts and new keys all work with them.
 Only scanning and cleanup need the new agent.
@@ -10,6 +13,34 @@ Upgrade the agents, one by one, once you are sure you want to stay. **Going back
 understand a 3.0.0 agent.
 
 From a version before 2.4, upgrade to 2.4 first.
+
+## Old and new names
+
+**You only change the image lines.** Everything else in your install keeps its old name:
+
+| | A new install of Tegu | Yours, after the upgrade |
+|---|---|---|
+| Images | `tegu-core`, `tegu-agent` | the same: change these lines |
+| Compose project | `tegu` | `komodo` |
+| Containers | `tegu-core-1`, `tegu-periphery-1` | `komodo-core-1`, `komodo-periphery-1` |
+| Folder with the Compose file | `tegu` | the one you have, `komodo` on this page |
+| Core's settings | `TEGU_...` | `KOMODO_...` still works. You can [rename them](#rename-the-settings) |
+| Agent's settings, program and service | `PERIPHERY_...`, `periphery` | the same |
+| Agent's folder | `/etc/tegu` | `/etc/komodo` |
+| Name of the database | `komodo` | the same |
+
+The commands on this page have your names, the other pages those of a new install.
+
+**Always start it with `-p komodo`**, or the project name you chose yourself. Docker ties the database to that name: with `-p tegu`, it would start a
+second, empty install next to yours. If that happened, your data is still there. Run the same command with `down` instead of `up -d`, then start yours again.
+
+What you will notice:
+
+- Everyone has to log in once more.
+- The entry in your authenticator app is still called Komodo, and keeps working.
+- Your address, such as `komodo.example.com`, can stay. If you change it, passkeys have to be made again, as they belong to the address.
+- The browser tab still says Komodo if `core.env` has the line `KOMODO_TITLE=Komodo`, as the one of 2.4 does. Delete that line, or put your own title in it.
+- If you send traces with OpenTelemetry and didn't set a name for them, they come from `Tegu` instead of `Komodo`.
 
 ## What goes away
 
@@ -29,7 +60,7 @@ or work that a schedule in Komodo does, replace it before you upgrade.
 Statistics, alerts and the entries in Updates stay, old kinds included. Servers, their keys and alert destinations stay too.
 The upgrade converts these:
 
-| In 2.4 | In 3.0.0 |
+| In Komodo 2.4 | In Tegu 3.0.0 |
 |---|---|
 | Disk alerts off for a server | the rule **Off** |
 | Disk alerts on, at 75% and 95% | the rule **Global** |
@@ -124,25 +155,25 @@ Copy its own `config.toml` too, if you mount one. The keys are only for an accid
 1. [Build the files](install.md#1-build). Copy only these to Core's machine. **Don't copy the `compose` folder**, it would overwrite your settings:
 
    ```sh
-   ssh core-host mkdir -p komodo-3.0.0
-   scp release/3.0.0/komodo-*.tar release/3.0.0/SHA256SUMS core-host:komodo-3.0.0/
+   ssh core-host mkdir -p tegu-3.0.0
+   scp release/3.0.0/tegu-*.tar release/3.0.0/SHA256SUMS core-host:tegu-3.0.0/
    ```
 
 2. On Core's machine, load the image right before the next steps. 2.4 deletes unused images every day, and would take this one too:
 
    ```sh
-   (cd komodo-3.0.0 && grep tar SHA256SUMS | sha256sum -c && docker load -i komodo-core.tar)
+   (cd tegu-3.0.0 && grep tar SHA256SUMS | sha256sum -c && docker load -i tegu-core.tar)
    ```
 
 3. In your Compose file, change the image of `core`, and nothing else:
 
    ```yaml
      core:
-       image: komodo-core:3.0.0
+       image: tegu-core:3.0.0
        pull_policy: never
    ```
 
-   On an arm64 machine it is `komodo-core:3.0.0-arm64`, and `komodo-agent:3.0.0-arm64` for the agent.
+   On an arm64 machine it is `tegu-core:3.0.0-arm64`, and `tegu-agent:3.0.0-arm64` for the agent.
 
    This is the same if your database is FerretDB or DocumentDB. Leave the `mongo` image as it is: MongoDB can't jump over major versions.
 
@@ -187,14 +218,14 @@ python3 setup-periphery.py --binary periphery --user
 
 Log in as that user itself, for example with ssh: switching to the user with `su` or `sudo` isn't enough.
 
-Your settings, keys and service file stay. That also means that an old service file doesn't get the new line `RestartSec=5`, see
+Your settings, keys and service file stay as and where they are. That also means that an old service file doesn't get the new line `RestartSec=5`, see
 [The service file](connect-servers.md#the-service-file).
 
-**In a container**: copy `komodo-agent.tar` there, `docker load -i` it, change the image in the Compose file, and run your `docker compose ... up -d`:
+**In a container**: copy `tegu-agent.tar` there, `docker load -i` it, change the image in the Compose file, and run your `docker compose ... up -d`:
 
 ```yaml
   periphery:
-    image: komodo-agent:3.0.0
+    image: tegu-agent:3.0.0
     pull_policy: never
 ```
 
@@ -207,6 +238,18 @@ a warning for each one in a **file**, and one warning that names all of them in 
 
 If you have a `komodo.cli.toml`, Core still takes `backups_folder` and `max_backups` from it, when they aren't set anywhere else. The log says so.
 Move them into Core's settings, then delete that file.
+
+### Rename the settings
+
+You don't have to: `KOMODO_...` keeps working. If you want the new names, change `core.env` and the Compose file together, as the Compose file uses some of the
+settings too:
+
+```sh
+sed -i 's/KOMODO_/TEGU_/g' komodo/core.env komodo/*.yaml
+```
+
+Then run your `docker compose -p komodo ... up -d` command again. If your own `config.toml` uses one of them, as `${KOMODO_...}`, change it there too.
+Komodo 2.4 doesn't know the new names, so [going back](#go-back-to-24) needs the old files.
 
 ## If Core doesn't start
 
@@ -243,9 +286,9 @@ If your Compose file has FerretDB or DocumentDB, there is no service `mongo`. Ru
 comes from its container. If Core's Compose project isn't called `komodo`, change the network's name:
 
 ```sh
-docker exec komodo-core-1 env | grep ^KOMODO_DATABASE_ |
+docker exec komodo-core-1 env | sed -nE 's/^(KOMODO|TEGU)_DATABASE_/DATABASE_/p' |
 docker run --rm --env-file /dev/stdin --network komodo_default mongo:9 \
-  sh -c 'mongosh "mongodb://$KOMODO_DATABASE_ADDRESS/komodo" -u "$KOMODO_DATABASE_USERNAME" -p "$KOMODO_DATABASE_PASSWORD" \
+  sh -c 'mongosh "mongodb://$DATABASE_ADDRESS/komodo" -u "$DATABASE_USERNAME" -p "$DATABASE_PASSWORD" \
   --eval "db.User.updateOne({username: \"admin\"}, {\$set: {enabled: true, super_admin: true}})"'
 ```
 
@@ -255,7 +298,7 @@ Then give that account a password with the command above, if it has none.
 
 2.4 can't read the upgraded database: its list of updates fails on the upgrade's own entry, and its list of alerts on one about a failed job.
 So going back means restoring the backup from before the upgrade. It is in the backup folder, in
-`before-3.0.0`, and is never deleted by Komodo. If you upgraded more than once, there are also `before-3.0.0-2` and so on: the upgrade's entry in
+`before-3.0.0`, and is never deleted by Tegu. If you upgraded more than once, there are also `before-3.0.0-2` and so on: the upgrade's entry in
 **Updates** names the right one, the one with the highest number.
 
 What was recorded since the upgrade stays in the 3.0.0 database and doesn't come back with you. You need the folder `komodo-2.4` you
@@ -284,7 +327,7 @@ What was recorded since the upgrade stays in the 3.0.0 database and doesn't come
 3. Copy out the present keys. The 3.0.0 database needs them if you ever return to it:
 
    ```sh
-   mkdir -m 700 komodo-keys-3.0.0 && docker cp komodo-core-1:/config/keys/. komodo-keys-3.0.0
+   mkdir -m 700 tegu-keys-3.0.0 && docker cp komodo-core-1:/config/keys/. tegu-keys-3.0.0
    ```
 
    If the folder exists, it stops. Leave this command out only if you are starting this list again **and** the folder has `encryption.key` in it.
@@ -296,9 +339,9 @@ What was recorded since the upgrade stays in the 3.0.0 database and doesn't come
    docker cp komodo-2.4/keys/encryption.key komodo-core-1:/config/keys/
    ```
 
-4. Put back the settings you removed since the upgrade, from the files in `komodo-2.4`: `core.env`, and `config.toml` and `komodo.cli.toml` if
-   you have them. **One of them is `local_auth`: without it, 2.4 refuses the login with a password.** Then, in `core.env`, point Core at the
-   database from step 2:
+4. Put back the settings you removed or [renamed](#rename-the-settings) since the upgrade, from the files in `komodo-2.4`: `core.env`, and `config.toml` and
+   `komodo.cli.toml` if you have them. If you renamed any, put the Compose file back too. **One of them is `local_auth`:
+   without it, 2.4 refuses the login with a password.** Then, in `core.env`, point Core at the database from step 2:
 
    ```sh
    KOMODO_DATABASE_DB_NAME=komodo_2_4

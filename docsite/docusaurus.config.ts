@@ -12,7 +12,7 @@ const onBackground = (
 });
 
 const config: Config = {
-  title: "Komodo",
+  title: "Tegu",
   tagline: "One page for every GPU server",
   favicon: "img/favicon.ico",
 

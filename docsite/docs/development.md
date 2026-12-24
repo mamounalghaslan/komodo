@@ -7,7 +7,7 @@ description: Build, run and test the code.
 
 | Folder | What it is |
 |---|---|
-| `bin/core` | Core: the API, the jobs, the alerts, the upgrade from 2.4 |
+| `bin/core` | Core: the API, the jobs, the alerts, the upgrade from Komodo 2.4 |
 | `bin/periphery` | the agent |
 | `client/core/rs` | the types Core, the agent and the page share |
 | `client/core/ts` | the same types for the page, generated from the Rust ones |
@@ -66,14 +66,14 @@ To only build what you install, `scripts/build-release.sh` needs none of these, 
 4. Start Core and the agent, each in its own terminal:
 
    ```sh
-   KOMODO_CONFIG_PATHS=.dev/core.config.toml cargo run -p komodo_core
+   TEGU_CONFIG_PATHS=.dev/core.config.toml cargo run -p tegu_core
    ```
 
    ```sh
-   cargo run -p komodo_periphery -- -c .dev/periphery.config.toml
+   cargo run -p tegu_periphery -- -c .dev/periphery.config.toml
    ```
 
-5. Open `http://localhost:9120`. To work on the page, put `VITE_KOMODO_HOST=http://localhost:9120` in `ui/.env.development`,
+5. Open `http://localhost:9120`. To work on the page, put `VITE_TEGU_HOST=http://localhost:9120` in `ui/.env.development`,
    run `npm run dev` in `ui`, and open `http://localhost:5173`.
 
 The agent uses the Docker of your machine. **The Cleanup page deletes for real there.** For work on cleanup, start a Docker to throw away, and give the
@@ -81,7 +81,7 @@ agent its address in `DOCKER_HOST`:
 
 ```sh
 docker run -d --privileged --name dev-docker -e DOCKER_TLS_CERTDIR= -p 127.0.0.1:23750:2375 docker:dind
-DOCKER_HOST=tcp://127.0.0.1:23750 cargo run -p komodo_periphery -- -c .dev/periphery.config.toml
+DOCKER_HOST=tcp://127.0.0.1:23750 cargo run -p tegu_periphery -- -c .dev/periphery.config.toml
 ```
 
 ## After changing a shared type
@@ -107,8 +107,8 @@ Some Rust tests need a database or a Docker, and are left out unless you ask. Ru
 **They write and delete there, so only give them ones to throw away**:
 
 ```sh
-KOMODO_TEST_MONGO_URI=mongodb://127.0.0.1:27017 \
-KOMODO_TEST_DOCKER_HOST=tcp://127.0.0.1:23750 \
+TEGU_TEST_MONGO_URI=mongodb://127.0.0.1:27017 \
+TEGU_TEST_DOCKER_HOST=tcp://127.0.0.1:23750 \
 cargo test --workspace name_of_the_test -- --ignored
 ```
 
@@ -121,7 +121,7 @@ npm start        # shows changes right away
 npm run build    # fails on a broken link
 ```
 
-## Data written by 2.4
+## Data written by Komodo 2.4
 
-Databases keep entries written by 2.4 forever. The names it used for operations, resources and alerts must stay readable. The test `every_2_4_name_still_loads` checks this,
+Databases keep entries written by Komodo 2.4 forever. The names it used for operations, resources and alerts must stay readable. The test `every_2_4_name_still_loads` checks this,
 with samples in the repository. A new field on something stored needs a default, or old entries stop loading.
