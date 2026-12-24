@@ -3,7 +3,9 @@ import {
   DeviceSeries,
   DeviceStatType,
   fmtChartTime,
+  withGaps,
 } from "@/lib/stat-charts";
+import { useStatsGranularity } from "@/resources/server/hooks";
 import { Group, Stack, Text } from "@mantine/core";
 import { Types } from "komodo_client";
 import { useMemo } from "react";
@@ -84,13 +86,18 @@ export function ExpandDeviceCharts({
 
 function DeviceChart({
   type,
-  device: { label, name, data },
+  device: { label, name, data: records },
   color,
 }: {
   type: DeviceStatType;
   device: DeviceSeries;
   color: string;
 }) {
+  const [granularity] = useStatsGranularity();
+  const data = useMemo(
+    () => withGaps(records, granularity),
+    [records, granularity],
+  );
   const timeDiff = (data[data.length - 1]?.date ?? 0) - (data[0]?.date ?? 0);
   return (
     <Stack gap={4} className="bordered-light" p="sm" bdrs="md">

@@ -6,6 +6,7 @@
 
 import type { Types } from "komodo_client";
 import { usagePercent } from "./stats.ts";
+import { timelengthMs } from "./timelength.ts";
 
 export type StatType =
   | "Cpu"
@@ -28,6 +29,11 @@ export const STAT_TYPE_ORDER: StatType[] = [
   "Network Ingress",
   "Network Egress",
 ];
+
+/** A chart's title: the types are also the values Core sorts by. */
+export function statTypeName(type: StatType) {
+  return type.replace("Cpu", "CPU").replace("Gpu", "GPU");
+}
 
 export function isGpuStat(type: StatType) {
   return type === "Gpu" || type === "Gpu Memory";
@@ -187,6 +193,95 @@ export function statValue(stat: Types.SystemStatsRecord, type: StatType) {
     case "Load Average":
       return stat.load_average?.one ?? 0;
   }
+}
+
+/**
+ * The time between two records of a chart (`dates`: oldest first): the
+ * granularity, or how far apart they really are when the Server is
+ * polled less often than that.
+ */
+function recordStep(dates: number[], granularity: string) {
+  const spacing = dates
+    .slice(1)
+    .map((date, i) => date - dates[i])
+    .sort((a, b) => a - b);
+  return Math.max(
+    timelengthMs(granularity) ?? 0,
+    spacing[Math.floor((spacing.length - 1) / 2)] ?? 0,
+  );
+}
+
+/** One or two missed polls are no outage: the line goes on. */
+const GAP_STEPS = 2.5;
+
+/**
+ * The stretches (first and last timestamp) in which a Server has
+ * records. Core returns nothing for the time it was unreachable: a
+ * line drawn from one stretch to the next would hide the outage.
+ */
+export function dataRuns(
+  dates: number[],
+  granularity: string,
+): [number, number][] {
+  const gap = GAP_STEPS * recordStep(dates, granularity);
+  const runs: [number, number][] = [];
+  for (const date of dates) {
+    const run = runs[runs.length - 1];
+    if (run && date - run[1] <= gap) run[1] = date;
+    else runs.push([date, date]);
+  }
+  return runs;
+}
+
+/**
+ * The rows of a chart (oldest first) with one without values after each
+ * stretch of data: it breaks the line there. When the records stop
+ * before `now`, the chart still goes up to it.
+ */
+export function withGaps<Row extends { date: number }>(
+  rows: Row[],
+  granularity: string,
+  now = Date.now(),
+): (Row | { date: number })[] {
+  if (rows.length === 0) return rows;
+  const dates = rows.map(({ date }) => date);
+  const step = recordStep(dates, granularity);
+  const ends = new Set(dataRuns(dates, granularity).map(([, end]) => end));
+  const last = dates[dates.length - 1];
+  const filled = rows.flatMap((row) =>
+    ends.has(row.date) && row.date !== last
+      ? [row, { date: row.date + step }]
+      : [row],
+  );
+  if (now - last > GAP_STEPS * step) {
+    filled.push({ date: last + step }, { date: now });
+  }
+  return filled;
+}
+
+/**
+ * A colour (its index) for each charted Server. It goes by the Server's
+ * place among all of them by id, ie by age: sorting, searching or
+ * filtering repaints none, nor does a new Server. With more Servers
+ * than colours, one whose colour is taken gets the next free one.
+ */
+export function serverColorIndexes(
+  allIds: string[],
+  chartedIds: string[],
+  colors: number,
+): Map<string, number> {
+  const order = [...allIds].sort();
+  const taken = new Set<number>();
+  const indexes = new Map<string, number>();
+  for (const id of [...chartedIds].sort()) {
+    let index = Math.max(order.indexOf(id), 0) % colors;
+    while (taken.size < colors && taken.has(index)) {
+      index = (index + 1) % colors;
+    }
+    taken.add(index);
+    indexes.set(id, index);
+  }
+  return indexes;
 }
 
 /** How often the records of a granularity (`Timelength`) are refetched. */
