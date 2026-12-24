@@ -103,22 +103,8 @@ patched font is Copyright (c) 2014, Ryan L McIntyre
 (https://ryanlmcintyre.com), under the SIL Open Font License above. Nerd
 Fonts' own work is under the MIT license below.
 
-The icons come from these projects, each under its own license (from
-https://github.com/ryanoasis/nerd-fonts/blob/master/license-audit.md):
-
-  Codicons                  CC BY 4.0
-  Devicons                  MIT
-  Font Awesome              CC BY 4.0
-  Font Awesome Extension    MIT
-  Font Logos                Unlicensed
-  IEC Power Symbols         MIT
-  Material Design Icons     Apache 2.0
-  Octicons                  MIT
-  Pomicons                  SIL OFL 1.1
-  Powerline Extra Symbols   MIT
-  Powerline Symbols         free license
-  Seti-UI, modified         MIT
-  Weather Icons             SIL OFL 1.1
+The icons come from other projects, each with its own copyright and
+license: ICONS.txt, next to this file, has them.
 
 -----------------------------------------------------------
 The MIT License (MIT)

@@ -13,4 +13,12 @@
       display: none;
     }
   }
+
+  // The second step on a phone, where its three buttons don't fit on a
+  // line: "Log In" takes the next one, instead of a part of it.
+  @media (max-width: 30em) {
+    :global(.mantine-Group-root + .mantine-Button-root) {
+      width: 100% !important;
+    }
+  }
 }

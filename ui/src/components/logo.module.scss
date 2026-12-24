@@ -3,6 +3,8 @@
 // The canvas of logo-animation.svg, whose viewBox is `-43 -3 288 85`.
 $width: 288;
 $height: 85;
+// The width of "Play again".
+$again: 1.75rem;
 
 .stage {
   position: relative;
@@ -16,13 +18,15 @@ $height: 85;
   width: 100%;
   height: 100%;
   // The lizard and the letters come in from the sides: they fade in
-  // rather than being cut off in the middle of the page.
+  // rather than being cut off in the middle of the page. The name ends
+  // at 84.4%; on the right it all happens left of the button, which
+  // keeps its size on a phone.
   mask-image: linear-gradient(
     to right,
     transparent,
     black 12%,
-    black 86%,
-    transparent 95%
+    black 85%,
+    transparent calc(100% - #{$again} - 0.5rem)
   );
 }
 

@@ -12,7 +12,8 @@ a container's log. `src/fonts.scss` names the characters of each file.
 The ligatures (`calt`) are left out: `->`, `!=` or `--` in a name, a log
 or a command must show the characters it has.
 
-The licenses are in `OFL.txt`.
+The licenses are in `OFL.txt` (the font) and `ICONS.txt` (each set of
+icons, with its authors).
 
 ## Making them again
 
