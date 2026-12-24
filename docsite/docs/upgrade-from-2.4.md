@@ -45,6 +45,7 @@ What you will notice:
 - The entry in your authenticator app is still called Komodo, and keeps working.
 - Your address, such as `komodo.example.com`, can stay. If you change it, passkeys have to be made again, as they belong to the address.
 - The browser tab still says Komodo if `core.env` has the line `KOMODO_TITLE=Komodo`, as the one of 2.4 does. Delete that line, or put your own title in it.
+  The same goes for `title = "Komodo"` in a `config.toml` of your own.
 - If you send traces with OpenTelemetry and didn't set a name for them, they come from `Tegu` instead of `Komodo`.
 
 ## What goes away

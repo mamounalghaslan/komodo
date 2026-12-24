@@ -100,7 +100,8 @@ The old database stays as it was. Delete it yourself once you are sure.
 1. On the old machine, run **Back up the database** in **Settings > Jobs**, [copy the keys](#keep-the-keys), and then stop Core, as above. Two
    running Cores would fight over the servers.
 2. Install Core on the new machine as in [Install](install.md), up to step 3, but with the old `core.env`, `periphery.env` and
-   `mongo.compose.yaml` in the folder `tegu`: they belong together. Don't start it. If `core.env` has a line `TEGU_DATABASE_DB_NAME` or
+   `mongo.compose.yaml` in the folder `tegu`: they belong together. If a setting in them ends in `_FILE`, copy its file too, to where the
+   Compose file looks for it. Only the two keys come later, in step 4. Don't start it. If `core.env` has a line `TEGU_DATABASE_DB_NAME` or
    `KOMODO_DATABASE_DB_NAME` from an earlier restore, remove it. From here on, the names on this page are right for every install.
 3. Copy the backup folder, with `Stats.gz`, to the same path there, and the folder with the keys next to `tegu`.
 4. Put the two keys in place before Core makes its own:

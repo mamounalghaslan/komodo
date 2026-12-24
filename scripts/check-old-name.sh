@@ -47,7 +47,7 @@ allow 'docsite/docs/upgrade-from-2\.4\.md' \
   '\| `komodo` \||`komodo` on this page|, and `komodo` if you|called `komodo`|_PASSWORD" komodo|DATABASE_ADDRESS/komodo' \
   'The name of the project, of its folder and of the database.'
 allow 'docsite/docs/upgrade-from-2\.4\.md' \
-  'still called Komodo|tab still says Komodo|instead of `Komodo`|a schedule in Komodo|`komodo\.example\.com`' \
+  'still called Komodo|tab still says Komodo|`title = "Komodo"`|instead of `Komodo`|a schedule in Komodo|`komodo\.example\.com`' \
   'What still says Komodo after the upgrade, or did before it.'
 allow 'docsite/docs/install\.md' '`-p komodo`|`komodo-core-1`' \
   'What an install which came from 2.4 has instead.'
