@@ -20,7 +20,8 @@
 ## Most fields can also be configured using environment variables, named on the field's
 ## `Env:` line. Environment variables will override values set in this file.
 ## The names Komodo 2.4 had for them, KOMODO_TITLE for TEGU_TITLE, still work.
-## With both set, the TEGU_ one counts.
+## With both set, the TEGU_ one counts. But Core refuses to start when they give the database's
+## name, address or uri two different values.
 ## Every variable can also be given as a file holding its value (eg. a docker secret):
 ## TEGU_TITLE_FILE=/run/secrets/title for TEGU_TITLE. The file wins over the variable.
 ## Except the key files: TEGU_PRIVATE_KEY_FILE, TEGU_ENCRYPTION_KEY_FILE and

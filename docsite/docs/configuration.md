@@ -12,7 +12,9 @@ A setting can be in a file or in an environment variable. The variable has the s
 `TEGU_BACKUPS_FOLDER` for Core, and `port` is `PERIPHERY_PORT` for the agent. **The variable wins.** Restart the program after a change.
 
 In an install that came from Komodo 2.4, the names for Core start with `KOMODO_` instead of `TEGU_`, and they still work. If a setting has
-both, `TEGU_` counts, and Core's log names the one it ignores. To change them, see [Rename the settings](upgrade-from-2.4.md#rename-the-settings).
+both, `TEGU_` counts, and Core's log names the one it ignores. Only for the database's name, address and uri, Core refuses to start if the two
+values differ, as they may name two different databases: delete the line that doesn't belong. To change the names, see
+[Rename the settings](upgrade-from-2.4.md#rename-the-settings).
 
 | | Variables | File |
 |---|---|---|

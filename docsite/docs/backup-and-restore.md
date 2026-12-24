@@ -80,6 +80,8 @@ these commands, `tegu_restored` is that name: choose any.
    TEGU_DATABASE_DB_NAME=tegu_restored
    ```
 
+   If the file has a line `KOMODO_DATABASE_DB_NAME`, delete that one. With two different names, Core refuses to start.
+
 4. Start Core:
 
    ```sh

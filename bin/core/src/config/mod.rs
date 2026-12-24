@@ -415,6 +415,7 @@ fn load_core_config(
     );
   }
   env::refuse_old_name_set_twice(&vars)?;
+  env::refuse_two_databases(&vars)?;
   let (vars, ignored) = env::rename_old_variables(vars);
   if !ignored.is_empty() {
     println!(

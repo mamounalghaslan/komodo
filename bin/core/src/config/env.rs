@@ -69,6 +69,14 @@ const CAN_BE_EMPTY: [&str; 5] = [
   "TEGU_CONTENT_SECURITY_POLICY",
 ];
 
+/// The settings which name the database. Nobody can tell which of two
+/// is meant, see [refuse_two_databases].
+const DATABASE_NAMES: [&str; 3] = [
+  "TEGU_DATABASE_DB_NAME",
+  "TEGU_DATABASE_ADDRESS",
+  "TEGU_DATABASE_URI",
+];
+
 /// The variable of the config loading which means something when blank
 /// (no config files), see [super::loader_env].
 const CONFIG_PATHS: &str = "TEGU_CONFIG_PATHS";
@@ -122,7 +130,8 @@ pub(super) fn core_env_source() -> EnvSource {
 /// and the settings of `km` only know the new ones. Variables of other
 /// programs stay as they are.
 ///
-/// A setting with a value under both names keeps the new one, also
+/// A setting with a value under both names (two different ones of the
+/// [DATABASE_NAMES] are refused before) keeps the new one, also
 /// when one of the two is given as a file (`X_FILE`) or by an even
 /// older name ([ALIASES]). [EnvSource] alone would prefer the file, or
 /// call the setting set twice. The second part of the result are the
@@ -201,6 +210,47 @@ pub(super) fn refuse_old_name_set_twice(
         name.to_string_lossy(),
         other.to_string_lossy(),
       ));
+    }
+  }
+  Ok(())
+}
+
+/// Refuses (stops Core, and its commands) two different values under an
+/// old and a new name for one of the [DATABASE_NAMES]. With the new one
+/// counting, a line left over from an earlier upgrade or restore would
+/// quietly open another database. The error never holds the values: an
+/// address or uri can hold a password.
+pub(super) fn refuse_two_databases(
+  vars: &[(OsString, OsString)],
+) -> anyhow::Result<()> {
+  let names = read_names(vars);
+  let set = |old: bool| {
+    vars.iter().zip(&names).filter_map(
+      move |((name, value), read)| {
+        let read = read.as_ref()?;
+        (read.old == old
+          && DATABASE_NAMES.contains(&read.setting.as_str())
+          && read.is_value(value))
+        .then_some((name, value, read))
+      },
+    )
+  };
+  for (old_name, old_value, old) in set(true) {
+    for (name, value, new) in set(false) {
+      if old.setting != new.setting {
+        continue;
+      }
+      // A file which can't be read may hold anything.
+      let same = old
+        .value(old_value)
+        .is_some_and(|old| new.value(value) == Some(old));
+      if !same {
+        return Err(anyhow!(
+          "{} and {} are the old and the new name of one setting, and have different values. They may name two different databases, so Core opens neither: delete the line which doesn't belong",
+          old_name.to_string_lossy(),
+          name.to_string_lossy(),
+        ));
+      }
     }
   }
   Ok(())
@@ -358,6 +408,16 @@ impl CoreVariable {
   fn can_be_empty(&self) -> bool {
     CAN_BE_EMPTY.contains(&self.setting.as_str())
       || self.setting == CONFIG_PATHS
+  }
+
+  /// The value itself, as [EnvSource] reads it. None for a file which
+  /// can't be read.
+  fn value(&self, value: &OsStr) -> Option<String> {
+    if !self.file {
+      return Some(value.to_string_lossy().into_owned());
+    }
+    let contents = std::fs::read_to_string(value).ok()?;
+    Some(contents.trim().to_string())
   }
 
   /// Whether `value` is one, by the rules of [EnvSource]: blank is
@@ -787,14 +847,19 @@ mod tests {
       }
     }
     // Also where one of the two has an even older name.
-    let vars =
-      [("TEGU_MONGO_URI", "new"), ("KOMODO_DATABASE_URI", "old")];
-    assert_eq!(ignored(&vars), ["KOMODO_DATABASE_URI"]);
-    assert_eq!(load(&vars).unwrap().database.uri, "new");
-    let vars =
-      [("KOMODO_MONGO_URI", "old"), ("TEGU_DATABASE_URI", "new")];
-    assert_eq!(ignored(&vars), ["KOMODO_MONGO_URI"]);
-    assert_eq!(load(&vars).unwrap().database.uri, "new");
+    for vars in [
+      [
+        ("TEGU_MONGO_USERNAME", "new"),
+        ("KOMODO_DATABASE_USERNAME", "old"),
+      ],
+      [
+        ("TEGU_DATABASE_USERNAME", "new"),
+        ("KOMODO_MONGO_USERNAME", "old"),
+      ],
+    ] {
+      assert_eq!(ignored(&vars), [vars[1].0]);
+      assert_eq!(load(&vars).unwrap().database.username, "new");
+    }
     // A name which ends in `_FILE` itself is no file of another one.
     let vars =
       [("TEGU_SSL_KEY", "x"), ("KOMODO_SSL_KEY_FILE", "/old.pem")];
@@ -818,6 +883,75 @@ mod tests {
     ])
     .unwrap();
     assert_eq!(config.jwt_secret, "old");
+  }
+
+  /// Which database Core opens isn't guessed: a line left over from an
+  /// earlier upgrade or restore would open another one, and look like
+  /// lost data. Every other setting has one warning, as above.
+  #[test]
+  fn two_names_with_two_databases_are_refused() {
+    let dir = TestDir::new("two_databases");
+    let same = dir.write("same", "mongodb://a:hunter2@same\n");
+    let other = dir.write("other", "mongodb://a:hunter2@other\n");
+    let blank = dir.write("blank", "\n");
+    let missing = dir.0.join("missing").display().to_string();
+    let uri = "mongodb://a:hunter2@same";
+    for (old, new) in [
+      (
+        ("KOMODO_DATABASE_URI", "hunter2"),
+        ("TEGU_DATABASE_URI", uri),
+      ),
+      (("KOMODO_MONGO_URI", "hunter2"), ("TEGU_DATABASE_URI", uri)),
+      (("KOMODO_DATABASE_URI", "hunter2"), ("TEGU_MONGO_URI", uri)),
+      (
+        ("Komodo_Database_Uri", "hunter2"),
+        ("tegu_database_uri", uri),
+      ),
+      (
+        ("KOMODO_DATABASE_ADDRESS", "hunter2:1"),
+        ("TEGU_DATABASE_ADDRESS", "hunter2:2"),
+      ),
+      (
+        ("KOMODO_DATABASE_DB_NAME", "hunter2"),
+        ("TEGU_DATABASE_DB_NAME", "hunter2_restored"),
+      ),
+      // By what the files hold.
+      (
+        ("KOMODO_DATABASE_URI_FILE", other.as_str()),
+        ("TEGU_DATABASE_URI", uri),
+      ),
+      (
+        ("KOMODO_DATABASE_URI_FILE", other.as_str()),
+        ("TEGU_DATABASE_URI_FILE", same.as_str()),
+      ),
+      // Nobody knows what it holds.
+      (
+        ("KOMODO_DATABASE_URI_FILE", missing.as_str()),
+        ("TEGU_DATABASE_URI", uri),
+      ),
+    ] {
+      for vars in [[old, new], [new, old]] {
+        let e = format!("{:#}", load(&vars).unwrap_err());
+        assert!(
+          e.contains(&format!("{} and {}", old.0, new.0)),
+          "{e}"
+        );
+        assert!(!e.contains("hunter2"), "{e}");
+      }
+    }
+    // The same value twice, or no value under one of them.
+    for vars in [
+      [("KOMODO_DATABASE_URI", uri), ("TEGU_DATABASE_URI", uri)],
+      [("KOMODO_MONGO_URI", uri), ("TEGU_DATABASE_URI_FILE", &same)],
+      [("KOMODO_DATABASE_URI_FILE", &same), ("TEGU_MONGO_URI", uri)],
+      [("KOMODO_DATABASE_URI", uri), ("TEGU_DATABASE_URI", " ")],
+      [
+        ("KOMODO_DATABASE_URI_FILE", &blank),
+        ("TEGU_MONGO_URI", uri),
+      ],
+    ] {
+      assert_eq!(load(&vars).unwrap().database.uri, uri, "{vars:?}");
+    }
   }
 
   /// Files which both hold nothing set nothing, rather than stop Core
