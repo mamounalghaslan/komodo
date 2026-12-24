@@ -86,8 +86,9 @@ const INSTALL_WAYS: Record<
         The installer doesn't change the settings of an agent that is there
         already. Put these lines into its{" "}
         <Named>/etc/komodo/periphery.config.toml</Named>, in place of the ones
-        with the same names: with a name in it twice, the agent doesn't start.
-        Then run <Named>systemctl restart periphery</Named>.
+        with the same names, also of one called <Named>core_addresses</Named>.
+        With a setting in it twice, the agent doesn't start. Then run{" "}
+        <Named>systemctl restart periphery</Named>.
       </>
     ),
     keyLine: (
