@@ -375,9 +375,9 @@ function ServerOutcome({
       ))}
       {outcome && isUnknown(outcome) && (
         <Text>
-          It may still be running, or may have deleted items. Updates has{" "}
-          {result ? "what is known" : "the result"}, and a new scan shows what
-          is left.
+          It may still be running, or may have deleted items. Updates shows{" "}
+          {result ? "what is known" : "whether it ran and how it went"}, and a
+          new scan shows what is left.
         </Text>
       )}
       {!!result?.others.length && (

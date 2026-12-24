@@ -505,7 +505,7 @@ test("only what Core answers is a refusal", () => {
     assert.equal(isRefusal({ status }), true, `${status}`);
   }
   // No answer, or a proxy's: Core may have got the request.
-  for (const status of [undefined, 0, 1, 502, 503, 504]) {
+  for (const status of [undefined, 0, 1, 502, 503, 504, 524]) {
     assert.equal(isRefusal({ status }), false, `${status}`);
   }
   assert.equal(isRefusal(new Error("x")), false);

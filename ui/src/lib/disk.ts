@@ -571,12 +571,12 @@ export function isUnknown({ result, unknown }: CleanupOutcome) {
 }
 
 /**
- * Whether Core refused a request, so that nothing ran. Without an answer,
- * or with one of a proxy which got none, Core may have started it.
+ * Whether Core refused a request (4xx or 500), so that nothing ran. Without
+ * an answer, or with one of a proxy which got none, Core may have started it.
  */
 export function isRefusal(error: unknown) {
   const status = (error as { status?: number } | undefined)?.status ?? 0;
-  return status >= 400 && ![502, 503, 504].includes(status);
+  return status >= 400 && status <= 500;
 }
 
 /** How the cleanup of all its servers went, for a title: the worst of it. */
