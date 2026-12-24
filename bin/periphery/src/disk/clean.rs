@@ -235,7 +235,8 @@ async fn clean_image(
     // it by its digest, eg. for a Compose file which names that.
     if names.iter().any(|name| {
       removed_tags.contains(name) || !was_scanned(item, &image, name)
-    }) {
+    }) || has_new_digest(item, &image)
+    {
       return Ok(CleanOutcome::Changed);
     }
     if removed_tags.is_empty() && !names.is_empty() {
@@ -326,6 +327,27 @@ fn was_scanned(
     .is_none_or(|digests| digests.contains(name))
 }
 
+/// Whether the image got a digest since it was scanned, also one of a
+/// repository of which it has a tag. Docker 24 tells no more about a
+/// pull by digest. It answers the same after a push, so the image is
+/// kept then too.
+fn has_new_digest(item: &CleanItem, image: &TaggedImage) -> bool {
+  // With containerd's image store such a pull is among the tags, and
+  // the list of images, which the scan reads, has the digest of only
+  // one of the repositories.
+  if image.descriptor.is_some() {
+    return false;
+  }
+  item.digests.as_ref().is_some_and(|scanned| {
+    image
+      .repo_digests
+      .iter()
+      .flatten()
+      .filter(|digest| !digest.contains("<none>"))
+      .any(|digest| !scanned.contains(digest))
+  })
+}
+
 /// By an id or a name.
 async fn find_image(
   api: &DockerApi,
@@ -351,6 +373,9 @@ struct TaggedImage {
   repo_tags: Option<Vec<String>>,
   #[serde(default)]
   repo_digests: Option<Vec<String>>,
+  /// Only there when containerd stores the images.
+  #[serde(default)]
+  descriptor: Option<serde::de::IgnoredAny>,
 }
 
 impl TaggedImage {
@@ -945,56 +970,74 @@ mod tests {
   async fn an_image_pulled_by_its_digest_since_the_scan_stays() {
     const DIGEST: &str = "registry.example.com/app@sha256:1dc8";
     const OWN: &str = "app@sha256:1dc8";
-    let clean = async |tags: &[&str],
-                       digests: Option<&[&str]>,
-                       now: (Value, Value)| {
-      let docker =
-        FakeDocker::start_with_status(move |request, _| {
-          if request.starts_with("GET /images/")
-            && request.ends_with("/json")
-          {
-            let (tags, digests) = &now;
-            return (
-              200,
-              json!({ "Id": app(), "RepoTags": tags,
-                "RepoDigests": digests }),
-            );
-          }
-          if request.starts_with("DELETE ") {
-            return (200, json!([{ "Deleted": app() }]));
-          }
-          has_one_of_each(request)
-        })
-        .await;
-      let item = CleanItem {
-        digests: digests.map(|digests| {
-          digests.iter().map(ToString::to_string).collect()
-        }),
-        ..image_item(&app(), tags)
+    let clean =
+      async |tags: &[&str], digests: Option<&[&str]>, now: Value| {
+        let docker =
+          FakeDocker::start_with_status(move |request, _| {
+            if request.starts_with("GET /images/")
+              && request.ends_with("/json")
+            {
+              return (200, now.clone());
+            }
+            if request.starts_with("DELETE ") {
+              return (200, json!([{ "Deleted": app() }]));
+            }
+            has_one_of_each(request)
+          })
+          .await;
+        let item = CleanItem {
+          digests: digests.map(|digests| {
+            digests.iter().map(ToString::to_string).collect()
+          }),
+          ..image_item(&app(), tags)
+        };
+        let outcome =
+          outcomes(&docker.host, vec![item]).await.remove(0);
+        (outcome, deletions(&docker).len())
       };
-      let outcome =
-        outcomes(&docker.host, vec![item]).await.remove(0);
-      (outcome, deletions(&docker).len())
-    };
     let changed = (CleanOutcome::Changed, 0);
     let deleted = (CleanOutcome::Deleted, 1);
 
-    let old = || (json!(["app:1"]), json!([DIGEST]));
-    assert_eq!(clean(&["app:1"], Some(&[]), old()).await, changed);
-    assert_eq!(
-      clean(&["app:1"], Some(&[DIGEST]), old()).await,
-      deleted
-    );
-    // A scan which doesn't tell the digests.
-    assert_eq!(clean(&["app:1"], None, old()).await, deleted);
-    // The digest which comes with a tag is no other name.
-    let pushed = (json!(["app:1"]), json!([OWN]));
-    assert_eq!(clean(&["app:1"], Some(&[]), pushed).await, deleted);
+    let old = |digests: &[&str]| {
+      json!({ "Id": app(), "RepoTags": ["app:1"],
+        "RepoDigests": digests })
+    };
+    for digest in [DIGEST, OWN] {
+      let now = || old(&[digest]);
+      assert_eq!(
+        clean(&["app:1"], Some(&[]), now()).await,
+        changed,
+        "{digest}"
+      );
+      assert_eq!(
+        clean(&["app:1"], Some(&[digest]), now()).await,
+        deleted,
+        "{digest}"
+      );
+      // A scan which doesn't tell the digests.
+      assert_eq!(
+        clean(&["app:1"], None, now()).await,
+        deleted,
+        "{digest}"
+      );
+    }
 
+    let new = |tags: &[&str], digests: &[&str]| {
+      json!({ "Id": app(), "RepoTags": tags,
+        "RepoDigests": digests, "Descriptor": {} })
+    };
+    // It lists the digest of only one of the repositories.
+    let two = ["app:1", "registry.example.com/app:1"];
+    assert_eq!(
+      clean(&two, Some(&[DIGEST]), new(&two, &[OWN, DIGEST]))
+        .await
+        .0,
+      CleanOutcome::Deleted
+    );
     for (name, digests) in
-      [(DIGEST, json!([OWN, DIGEST])), (OWN, json!([OWN]))]
+      [(DIGEST, vec![OWN, DIGEST]), (OWN, vec![OWN])]
     {
-      let new = || (json!(["app:1", name]), digests.clone());
+      let new = || new(&["app:1", name], &digests);
       assert_eq!(
         clean(&["app:1"], Some(&[OWN]), new()).await,
         changed,

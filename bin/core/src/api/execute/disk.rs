@@ -62,9 +62,10 @@ async fn reserve_scan(
       "The 'run_id' of a scan must be a UUID.",
     ));
   }
+  let reservation = disk::reserve_for_scan(&server).await?;
   Ok(DiskWork {
-    reservation: disk::reserve_for_scan(&server).await?,
-    server,
+    server: read_again(&server).await?,
+    reservation,
     kind: Kind::Scan {
       run_id: request.run_id.clone(),
     },
@@ -78,6 +79,7 @@ async fn reserve_cleanup(
   // Reserved first: from then on no other scan or cleanup changes
   // what is selected from.
   let reservation = disk::reserve_for_cleanup(&server).await?;
+  let server = read_again(&server).await?;
   let (scan, selected) =
     disk::select(&server, &request.scan_id, &request.items).await?;
   Ok(DiskWork {
@@ -85,6 +87,13 @@ async fn reserve_cleanup(
     reservation,
     kind: Kind::Cleanup { scan, selected },
   })
+}
+
+/// Once it is reserved: a rotation of its keys may have ended just
+/// before that. With the old key, a request takes the new connection
+/// for a stale one and ends it.
+async fn read_again(server: &Server) -> anyhow::Result<Server> {
+  resource::get::<Server>(&server.id).await
 }
 
 impl DiskWork {
@@ -161,5 +170,65 @@ impl Resolve<ExecuteArgs> for CleanDisk {
     let server = resource::get::<Server>(&self.server).await?;
     let work = reserve_cleanup(server, &self).await?;
     Ok(work.run(update.clone()).await?)
+  }
+}
+
+#[cfg(test)]
+mod tests {
+  use database::mungos::mongodb::bson::oid::ObjectId;
+  use komodo_client::{
+    api::execute::CleanDiskItem, entities::disk_scan::DiskItemKind,
+  };
+  use serde_json::json;
+
+  use crate::state::init_test_db_client;
+
+  use super::*;
+
+  /// A key rotation can end between reading the server and reserving
+  /// it. The server as it was before has the old key.
+  #[tokio::test]
+  #[ignore = "needs a throwaway MongoDB at KOMODO_TEST_MONGO_URI"]
+  async fn the_server_is_read_after_it_is_reserved() {
+    crate::encryption::init_test_keys();
+    let db = init_test_db_client("disk_reserved_server").await;
+    let before = Server {
+      id: ObjectId::new().to_hex(),
+      name: String::from("web-1"),
+      ..Default::default()
+    };
+    let mut now = before.clone();
+    now.info.public_key = String::from("the new key");
+    db.servers.insert_one(&now).await.unwrap();
+
+    let scan = ScanDisk {
+      server: now.id.clone(),
+      run_id: Uuid::new_v4().to_string(),
+    };
+    let work = reserve_scan(before.clone(), &scan).await.unwrap();
+    assert_eq!(work.server.info.public_key, "the new key");
+    drop(work);
+
+    let item = json!({
+      "kind": "Volume", "id": "data", "name": "data", "tags": [],
+      "count": 1, "bytes": 1, "blocked_by": [], "origin": "Unknown",
+    });
+    let stored = DiskScan {
+      id: ObjectId::new().to_hex(),
+      server_id: now.id.clone(),
+      items: vec![serde_json::from_value(item).unwrap()],
+      ..Default::default()
+    };
+    db.disk_scans.insert_one(&stored).await.unwrap();
+    let clean = CleanDisk {
+      server: now.id.clone(),
+      scan_id: stored.id,
+      items: vec![CleanDiskItem {
+        kind: DiskItemKind::Volume,
+        id: String::from("data"),
+      }],
+    };
+    let work = reserve_cleanup(before, &clean).await.unwrap();
+    assert_eq!(work.server.info.public_key, "the new key");
   }
 }

@@ -165,18 +165,15 @@ async fn restore(
                   continue;
                 };
                 count += 1;
-                batch.push(upsert, line.len());
-                if batch.is_full() {
-                  if let Err(e) = bulk_update_retry_too_big(&db, &collection, &batch.upserts, true).await.and_then(|res| check_bulk_write_result(&res)).context("Failed to flush documents")
-                  {
-                    error!("Failed to flush document batch in {collection} collection | {e:#}");
-                    has_error.store(true, atomic::Ordering::Relaxed);
-                  };
-                  batch = Batch::default();
+                if let Some(full) = batch.add(upsert, line.len())
+                  && let Err(e) = full.write(&db, &collection).await
+                {
+                  error!("Failed to flush document batch in {collection} collection | {e:#}");
+                  has_error.store(true, atomic::Ordering::Relaxed);
                 }
               }
               if !batch.upserts.is_empty() {
-                bulk_update_retry_too_big(&db, &collection, &batch.upserts, true).await.and_then(|res| check_bulk_write_result(&res)).context("Failed to flush documents")?;
+                batch.write(&db, &collection).await?;
               }
               if without_id > 0 {
                 warn!("[{collection}]: Skipped {without_id} documents without an _id");
@@ -291,19 +288,38 @@ struct Batch {
 
 impl Batch {
   const MAX_DOCUMENTS: usize = 10_000;
-  /// Some collections (Update, DiskScan) have documents of megabytes.
-  /// MongoDB also refuses a write over 16 MB, which is then sent
-  /// again in halves.
+  /// Some collections (Update, DiskScan) have documents of megabytes,
+  /// and MongoDB 7 refuses a write over 16 MB. Such a write is sent
+  /// again in halves, but a half which is still too large is lost. So
+  /// a batch stays well below that, unless it is one document.
   const MAX_BYTES: usize = 8 * 1024 * 1024;
 
-  fn push(&mut self, upsert: BulkUpdate, bytes: usize) {
+  /// Gives the documents before this one, to be written now, when
+  /// there is no room for it with them.
+  #[must_use]
+  fn add(
+    &mut self,
+    upsert: BulkUpdate,
+    bytes: usize,
+  ) -> Option<Batch> {
+    let full = !self.upserts.is_empty()
+      && (self.upserts.len() >= Self::MAX_DOCUMENTS
+        || self.bytes + bytes > Self::MAX_BYTES);
+    let before = full.then(|| std::mem::take(self));
     self.upserts.push(upsert);
     self.bytes += bytes;
+    before
   }
 
-  fn is_full(&self) -> bool {
-    self.upserts.len() >= Self::MAX_DOCUMENTS
-      || self.bytes >= Self::MAX_BYTES
+  async fn write(
+    &self,
+    db: &Database,
+    collection: &str,
+  ) -> anyhow::Result<()> {
+    bulk_update_retry_too_big(db, collection, &self.upserts, true)
+      .await
+      .and_then(|res| check_bulk_write_result(&res))
+      .context("Failed to flush documents")
   }
 }
 
@@ -418,17 +434,25 @@ mod tests {
   /// The disk scans of a year can be gigabytes.
   #[test]
   fn a_batch_is_full_by_number_or_by_size() {
-    let until_full = |bytes: usize| {
+    let batches = |sizes: &[usize]| {
       let mut batch = Batch::default();
-      while !batch.is_full() {
+      let mut written = Vec::new();
+      for bytes in sizes {
         let upsert = upsert_by_id(doc! { "_id": 1 }).unwrap();
-        batch.push(upsert, bytes);
+        if let Some(full) = batch.add(upsert, *bytes) {
+          written.push(full.upserts.len());
+        }
       }
-      batch.upserts.len()
+      written.push(batch.upserts.len());
+      written
     };
-    assert_eq!(until_full(100), 10_000);
-    assert_eq!(until_full(3 * 1024 * 1024), 3);
-    assert_eq!(until_full(16 * 1024 * 1024), 1);
+    const MB: usize = 1024 * 1024;
+    assert_eq!(batches(&[100; 10_001]), [10_000, 1]);
+    assert_eq!(batches(&[3 * MB; 5]), [2, 2, 1]);
+    assert_eq!(batches(&[4 * MB; 4]), [2, 2]);
+    // A large one goes alone, also after small ones.
+    assert_eq!(batches(&[16 * MB; 2]), [1, 1]);
+    assert_eq!(batches(&[MB, MB, 15 * MB, MB, MB]), [2, 1, 2]);
   }
 
   fn temp_dir(name: &str) -> PathBuf {
@@ -437,6 +461,59 @@ mod tests {
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
     dir
+  }
+
+  /// A document can take nearly 16 MB, which is all that MongoDB 7
+  /// takes in one write. MongoDB 9 takes 32 MB, so there this passes
+  /// with larger batches too.
+  #[tokio::test]
+  #[ignore = "needs a throwaway MongoDB at KOMODO_TEST_MONGO_URI"]
+  async fn a_large_document_after_small_ones_is_restored() {
+    use async_compression::tokio::write::GzipEncoder;
+    use tokio::io::AsyncWriteExt;
+
+    let uri = std::env::var("KOMODO_TEST_MONGO_URI").expect(
+      "KOMODO_TEST_MONGO_URI: the throwaway MongoDB the ignored tests run against",
+    );
+    let db = mungos::mongodb::Client::with_uri_str(&uri)
+      .await
+      .unwrap()
+      .database("komodo_test_restore_large");
+    db.drop().await.unwrap();
+
+    const MB: usize = 1024 * 1024;
+    let dir = temp_dir("large");
+    let folder = dir.join("2026-12-01_01-00-00");
+    std::fs::create_dir_all(&folder).unwrap();
+    let mut backup = GzipEncoder::new(Vec::new());
+    // Nearly 8 MB together, then a large one, and small ones again.
+    let sizes = [vec![MB; 7], vec![15 * MB], vec![MB; 2]].concat();
+    for (id, bytes) in sizes.iter().enumerate() {
+      let document =
+        serde_json::json!({ "_id": id, "text": "x".repeat(*bytes) });
+      backup
+        .write_all(format!("{document}\n").as_bytes())
+        .await
+        .unwrap();
+    }
+    backup.shutdown().await.unwrap();
+    std::fs::write(folder.join("Update.gz"), backup.into_inner())
+      .unwrap();
+
+    let restored = restore_into_empty(&db, &dir, Some(&folder)).await;
+    let mut ids = db
+      .collection::<Document>("Update")
+      .distinct("_id", doc! {})
+      .await
+      .unwrap()
+      .into_iter()
+      .map(|id| id.as_i32().map(i64::from).or(id.as_i64()).unwrap())
+      .collect::<Vec<_>>();
+    ids.sort();
+    let _ = std::fs::remove_dir_all(&dir);
+    db.drop().await.unwrap();
+    assert_eq!(ids, (0..10).collect::<Vec<_>>());
+    restored.unwrap();
   }
 
   /// The newest complete backup is restored by default, never a

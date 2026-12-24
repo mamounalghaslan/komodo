@@ -1130,9 +1130,6 @@ mod tests {
     assert!(config.send_unreachable_alerts);
   }
 
-  /// A server template of 2.4 is no server: Core lists it nowhere,
-  /// connects to it nowhere, and leaves its document alone. Its name
-  /// stays taken, with an error which says by what.
   /// The alerts of a deleted server are closed. Those which were
   /// closed before keep their time: they are deleted some time after
   /// it. That it is no longer offline is told, also to a destination
@@ -1224,6 +1221,9 @@ mod tests {
     assert_eq!((other.resolved, other.resolved_ts), (false, None));
   }
 
+  /// A server template of 2.4 is no server: Core lists it nowhere,
+  /// connects to it nowhere, and leaves its document alone. Its name
+  /// stays taken, with an error which says by what.
   #[tokio::test]
   #[ignore = "needs a throwaway MongoDB at KOMODO_TEST_MONGO_URI"]
   async fn templates_are_no_servers_on_mongodb() {
