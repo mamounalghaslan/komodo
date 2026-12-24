@@ -1,6 +1,6 @@
 import { usableResourcePath } from "@/lib/utils";
 import { ResourceComponents, UsableResource, isResourceType } from ".";
-import { Group, GroupProps, Text, TextProps } from "@mantine/core";
+import { Box, Group, GroupProps, Text, TextProps } from "@mantine/core";
 import { Link } from "react-router-dom";
 import { ICONS } from "@/lib/icons";
 import { Types } from "tegu_client";
@@ -66,16 +66,19 @@ function UsableResourceLink({
       }}
       wrap="nowrap"
       gap="xs"
+      maw="100%"
       {...groupProps}
     >
-      <RC.Icon
-        id={useName ? resource?.id : id}
-        noColor={noColor}
-        size={iconSize}
-      />
+      {/* A long name is cut, the icon keeps its size. */}
+      <Box component="span" display="inline-flex" style={{ flexShrink: 0 }}>
+        <RC.Icon
+          id={useName ? resource?.id : id}
+          noColor={noColor}
+          size={iconSize}
+        />
+      </Box>
       <Text
-        className="hover-underline"
-        style={{ textWrap: "nowrap" }}
+        className="hover-underline text-ellipsis"
         fz={{ base: "sm", lg: "md" }}
         {...textProps}
       >

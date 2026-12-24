@@ -7,7 +7,7 @@ import {
   PageBreadcrumbs,
 } from "mogh_ui";
 import { ReactNode } from "react";
-import { Stack, Text } from "@mantine/core";
+import { Box, Stack, Text } from "@mantine/core";
 import { DividedChildren } from "mogh_ui";
 import ResourceLink from "./link";
 import { resourceTypeCrumb } from "@/lib/utils";
@@ -50,7 +50,9 @@ export default function ResourceSubPage({
       }
     >
       <Stack gap="md" pb="md" className="bordered-light" bdrs="md">
-        <EntityHeader {...headerProps} />
+        <Box className="long-names">
+          <EntityHeader {...headerProps} />
+        </Box>
         <DividedChildren px="md">
           {entityTypeName && <Text>{entityTypeName}</Text>}
           <ResourceLink type="Server" id={serverId} />

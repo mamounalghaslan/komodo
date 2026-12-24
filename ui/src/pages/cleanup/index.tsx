@@ -207,8 +207,11 @@ function Found({
 
   return (
     <Section
-      title={server ? `Found on ${server}` : "Found on all servers"}
-      titleFz="h3"
+      titleNode={
+        <Text fz="h3" className="long-names">
+          Found on {server ?? "all servers"}
+        </Text>
+      }
       icon={<ICONS.Search size="1.2rem" />}
     >
       <Group justify="space-between">

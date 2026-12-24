@@ -626,6 +626,8 @@ function MultiServerStatChart({
             <Legend
               iconType="line"
               wrapperStyle={{ fontSize: 11, paddingTop: 4 }}
+              // A server's name can be one word, wider than a phone.
+              labelStyle={{ overflowWrap: "anywhere" }}
             />
             <Tooltip
               {...CHART_TOOLTIP}

@@ -8,6 +8,27 @@ body[data-mantine-color-scheme="dark"] {
   background-color: #0f1115;
 }
 
+// A name can be one long word, eg. with underscores: it breaks rather
+// than running out of the window or its dialog. The width of a table's
+// columns doesn't change by this.
+body {
+  overflow-wrap: break-word;
+}
+
+// These share a line with other things (an icon, a button), so they also
+// have to be allowed to get narrower than the name.
+.long-names,
+.mantine-Modal-title {
+  overflow-wrap: anywhere;
+}
+
+// The pencil stays beside a name of several lines, not over the state
+// below it.
+.long-names
+  .mantine-Group-root:has(> .mantine-Text-root + .mantine-ActionIcon-root) {
+  flex-wrap: nowrap;
+}
+
 // The headers of a table with many columns: no wider than their text.
 .narrow-headers th .mantine-Group-root {
   min-width: max-content !important;

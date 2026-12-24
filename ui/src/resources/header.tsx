@@ -1,4 +1,5 @@
 import { EntityHeader, EntityHeaderProps } from "mogh_ui";
+import { Box } from "@mantine/core";
 import { useInvalidate, useCanWrite, useWrite } from "@/lib/hooks";
 import { notifications } from "@mantine/notifications";
 import ResourceHeaderAction from "./header-action";
@@ -20,12 +21,14 @@ export default function ResourceHeader({ id, ...props }: ResourceHeaderProps) {
     },
   );
   return (
-    <EntityHeader
-      action={<ResourceHeaderAction id={id} />}
-      // Without it the name isn't editable.
-      onRename={canWrite ? (name) => rename({ id, name }) : undefined}
-      renamePending={renamePending}
-      {...props}
-    />
+    <Box className="long-names">
+      <EntityHeader
+        action={<ResourceHeaderAction id={id} />}
+        // Without it the name isn't editable.
+        onRename={canWrite ? (name) => rename({ id, name }) : undefined}
+        renamePending={renamePending}
+        {...props}
+      />
+    </Box>
   );
 }
