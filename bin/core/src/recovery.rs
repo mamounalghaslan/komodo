@@ -34,6 +34,7 @@ use crate::{
   config::{
     backup_settings_note, core_config, log_unknown_config_keys,
   },
+  startup,
 };
 
 /// The `core` command line. Without a command, Core runs.
@@ -128,12 +129,17 @@ async fn execute(command: Command) -> anyhow::Result<()> {
       println!("Restored into the database '{into}'.");
       if !restored.by_hand.is_empty() {
         println!(
-          "The current keys of these servers weren't found, accept each one's key by hand in its Config tab: {}",
+          "The current keys of these servers weren't found, so they have the ones of the backup: {}. If one shows \"Invalid Pubkey\" on its page once Core runs, its agent has another key by now: confirm that one there.",
           restored.by_hand.join(", ")
         );
       }
       println!(
-        "To use it, set 'database.db_name' (TEGU_DATABASE_DB_NAME) to '{into}' and restart Core."
+        "{}",
+        how_to_use(
+          &into,
+          &config.database.db_name,
+          restored.before_v3
+        )
       );
       restored.check()?;
     }
@@ -156,12 +162,40 @@ async fn execute(command: Command) -> anyhow::Result<()> {
   Ok(())
 }
 
+/// How to get Core to use the database `into`, with the one it is
+/// `configured` with.
+fn how_to_use(
+  into: &str,
+  configured: &str,
+  before_v3: bool,
+) -> String {
+  let mut text = if into == configured {
+    String::from(
+      "Core is set to use this database already: only restart Core.",
+    )
+  } else {
+    format!(
+      "To use it, set 'database.db_name' (TEGU_DATABASE_DB_NAME) to '{into}' and restart Core."
+    )
+  };
+  if before_v3 {
+    text.push_str(&format!(
+      " Komodo 2.4 only reads KOMODO_DATABASE_DB_NAME: to go back to it with this database, set that one to '{into}' instead."
+    ));
+  }
+  text
+}
+
 /// What the admin has to know of a restore.
 #[derive(Debug)]
 struct Restored {
-  /// The names of the servers whose current key wasn't found, to be
-  /// accepted by hand.
+  /// The names of the servers whose current key wasn't found. They
+  /// keep the one of the backup, which their agent may have changed
+  /// since: it is refused then, until its key is confirmed by hand.
   by_hand: Vec<String>,
+  /// The database is of a version before 3.0: Core upgrades it when it
+  /// starts on it, and Komodo 2.4 can use it.
+  before_v3: bool,
   /// [RestoredBackup::missing]
   missing: Vec<String>,
   /// The servers couldn't be read, and none was restored: there was
@@ -244,8 +278,10 @@ async fn restore(
         .await
         .context("Failed to query the restored servers")?
         .is_none();
+  let before_v3 = !startup::is_of_v3(&db).await?;
   Ok(Restored {
     by_hand,
+    before_v3,
     missing,
     no_servers,
   })
@@ -715,7 +751,9 @@ mod tests {
     let dir = TestDir::new("every");
     back_up(&source, &dir.0).await;
 
-    let Restored { by_hand, .. } = restore(
+    let Restored {
+      by_hand, before_v3, ..
+    } = restore(
       &config(&source),
       &dir.0,
       target.name(),
@@ -727,6 +765,7 @@ mod tests {
     .unwrap();
     // These servers never had a key.
     assert_eq!(by_hand, ["s0", "s1", "s2"]);
+    assert!(before_v3);
     let restored = contents(&target).await;
     assert_eq!(restored.len(), 3);
     for ((name, restored), (_, documents)) in
@@ -737,6 +776,71 @@ mod tests {
 
     source.drop().await.unwrap();
     target.drop().await.unwrap();
+  }
+
+  /// The database knows whether 3.0 used it, whatever the backup's
+  /// folder is called. The backup before the upgrade has the claim of
+  /// the Core which made it, but no step which is done.
+  #[tokio::test]
+  #[ignore = "needs a throwaway MongoDB at TEGU_TEST_MONGO_URI"]
+  async fn a_restore_knows_a_database_from_before_v3() {
+    let source = live_database("version_source").await;
+    let target = live_database("version_target").await;
+    let dir = TestDir::new("version");
+    let before_v3 = async || {
+      back_up(&source, &dir.0).await;
+      let folder = &utils::backup_folders(&dir.0).await.unwrap()[0];
+      let renamed = dir.0.join("before-3.0.0");
+      std::fs::rename(&folder.path, &renamed).unwrap();
+      target.drop().await.unwrap();
+      let restored = restore(
+        &config(&source),
+        &dir.0,
+        target.name(),
+        Some(&renamed),
+        source.name(),
+        &TimeZone::UTC,
+      )
+      .await
+      .unwrap();
+      std::fs::remove_dir_all(&renamed).unwrap();
+      restored.before_v3
+    };
+    insert(&source, "Server", doc! { "name": "s" }).await;
+    insert(&source, "Upgrade", doc! { "_id": "claim" }).await;
+    assert!(before_v3().await);
+    insert(
+      &source,
+      "Upgrade",
+      doc! { "_id": "3.0.0/backup", "ts": 1_700_000_000_000i64 },
+    )
+    .await;
+    assert!(!before_v3().await);
+
+    source.drop().await.unwrap();
+    target.drop().await.unwrap();
+  }
+
+  /// Komodo 2.4 reads the database's name from its own variable only,
+  /// and nothing has to be set for the name Core uses already.
+  #[test]
+  fn a_restore_says_how_to_use_the_database() {
+    let other = how_to_use("restored", "komodo", false);
+    assert!(other.contains("TEGU_DATABASE_DB_NAME"), "{other}");
+    assert!(other.contains("'restored'"), "{other}");
+    assert!(!other.contains("KOMODO_"), "{other}");
+
+    let same = how_to_use("komodo", "komodo", false);
+    assert!(same.contains("only restart Core"), "{same}");
+    assert!(!same.contains("DB_NAME"), "{same}");
+
+    let old = "KOMODO_DATABASE_DB_NAME";
+    for (into, tegu) in [("restored", other), ("komodo", same)] {
+      let text = how_to_use(into, "komodo", true);
+      let added = text.strip_prefix(&tegu).unwrap();
+      assert!(added.contains(old), "{text}");
+      assert!(added.contains(&format!("'{into}'")), "{text}");
+    }
   }
 
   /// The backup was running when it read its own Update. The next

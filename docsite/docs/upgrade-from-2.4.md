@@ -360,7 +360,7 @@ What was recorded since the upgrade stays in the 3.0.0 database and doesn't come
    - Then **delete every line in `core.env` that starts with `TEGU_`**. 2.4 ignores them, but at your next upgrade they would count more than the
      `KOMODO_...` ones. If they name another database, Core refuses to start then.
 
-   Then, in `core.env`, point Core at the database from step 2. 2.4 only knows this name of the setting, whatever the restore said at its end:
+   Then, in `core.env`, point Core at the database from step 2. 2.4 only knows this name of the setting:
 
    ```sh
    KOMODO_DATABASE_DB_NAME=komodo_2_4

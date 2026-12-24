@@ -80,6 +80,8 @@ allow 'bin/core/src/config/env\.rs' \
   'The old prefix, the old folder and the default name of the database, see below.'
 allow 'bin/core/src/config/env\.rs|client/core/rs/src/entities/config/removed\.rs' 'komodo\.example' \
   'An address an install of 2.4 has set, in tests.'
+allow 'bin/core/src/recovery\.rs' 'KOMODO_DATABASE_DB_NAME|"KOMODO_"|"komodo"' \
+  'What Komodo 2.4 reads a restored database from, and the default name of the database, in tests.'
 allow 'bin/core/src/config/km_file\.rs' 'komodo\.cli|\.config/komodo' \
   'The file and folder of the old program km.'
 allow 'bin/(core|periphery)/tests/fixtures/.*-2\.4\.toml' '.*' 'Files of 2.4, for the tests.'

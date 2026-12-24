@@ -30,7 +30,7 @@ use crate::{
 
 mod upgrade;
 
-pub use upgrade::upgrade_to_v3;
+pub use upgrade::{is_of_v3, upgrade_to_v3};
 
 /// This function should be run on startup,
 /// after the db client has been initialized

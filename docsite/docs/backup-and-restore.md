@@ -90,8 +90,8 @@ these commands, `tegu_restored` is that name: choose any.
    ```
 
 The server keys change daily, so the ones in the backup are out of date. The restore takes the current ones from the old database.
-If it can't, it lists the servers: each then shows **Invalid Pubkey**, and you
-[confirm its key](connect-servers.md#when-core-refuses-the-key).
+If it can't, it lists the servers, and they keep the key from the backup. If one of them then shows **Invalid Pubkey** on its page, its agent has
+another key by now, and you [confirm it](connect-servers.md#when-core-refuses-the-key).
 
 The old database stays as it was. Delete it yourself once you are sure.
 
@@ -116,7 +116,8 @@ The old database stays as it was. Delete it yourself once you are sure.
 
 5. Restore as in step 2 above, but into the name `komodo`. That is the default name of the database, and it is still empty, so
    `core.env` needs no change.
-6. Start everything, and confirm the servers' keys. If Core's address changed, change it in each agent's settings too.
+6. Start everything, and confirm the key of each server that shows **Invalid Pubkey**, such as the one of the new agent beside Core. If Core's
+   address changed, change it in each agent's settings too.
 
 The install is called `tegu` from now on, also if it came from Komodo 2.4: `docker ps -a` shows `tegu-core-1`, and you start it with `-p tegu`. Only the
 folders named in its settings stay, such as `/etc/komodo/backups`.

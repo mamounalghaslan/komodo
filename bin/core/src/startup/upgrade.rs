@@ -21,7 +21,7 @@ use anyhow::{Context as _, anyhow};
 use database::{
   MONITOR_SETTINGS_ID,
   bson::{Bson, Document, doc, oid::ObjectId, to_bson},
-  mungos::mongodb::{Collection, options::ReturnDocument},
+  mungos::mongodb::{Collection, Database, options::ReturnDocument},
   utils,
 };
 use futures_util::TryStreamExt as _;
@@ -77,6 +77,23 @@ pub async fn upgrade_to_v3() -> anyhow::Result<()> {
   }
   .run(&STEPS)
   .await
+}
+
+/// Whether 3.0 has used the database, so its upgrade has begun or was
+/// not needed. The backup from before the upgrade is not of 3.0.
+pub async fn is_of_v3(db: &Database) -> anyhow::Result<bool> {
+  is_done(&db.collection("Upgrade"), Step::Backup).await
+}
+
+async fn is_done(
+  upgrades: &Collection<Document>,
+  step: Step,
+) -> anyhow::Result<bool> {
+  let done = upgrades
+    .find_one(doc! { "_id": step.id(), "ts": { "$exists": true } })
+    .await
+    .context("Failed to read which upgrade steps are done")?;
+  Ok(done.is_some())
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -154,7 +171,7 @@ impl Upgrade<'_> {
   ) -> anyhow::Result<Vec<Step>> {
     let mut left = Vec::new();
     for step in steps {
-      if !self.is_done(*step).await? {
+      if !is_done(&self.db.upgrades, *step).await? {
         left.push(*step);
       }
     }
@@ -233,16 +250,6 @@ impl Upgrade<'_> {
       }
     }
     Ok(true)
-  }
-
-  async fn is_done(&self, step: Step) -> anyhow::Result<bool> {
-    let done = self
-      .db
-      .upgrades
-      .find_one(doc! { "_id": step.id(), "ts": { "$exists": true } })
-      .await
-      .context("Failed to read which upgrade steps are done")?;
-    Ok(done.is_some())
   }
 
   /// Keeps the notes for the summary. Called before the changes they
