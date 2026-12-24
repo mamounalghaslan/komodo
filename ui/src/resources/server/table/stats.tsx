@@ -212,6 +212,15 @@ function CleanupCell({
 /** Short bars, to leave the width to the disks and GPUs. */
 const BAR_WIDTH = 80;
 
+/**
+ * And no more room between number and bar than "100.0%" needs, or the
+ * GPU percentages end up off the side of a 1440 px screen.
+ */
+const NARROW = {
+  gap: 6,
+  textProps: { w: "6ch", style: { textWrap: "nowrap" } },
+} as const;
+
 function CpuCell({ server }: { server: Types.ServerListItem }) {
   const stats = server.info.stats;
   const cpu = stats?.cpu_perc ?? 0;
@@ -225,6 +234,7 @@ function CpuCell({ server }: { server: Types.ServerListItem }) {
       value={stats ? cpu : undefined}
       intent={intent}
       barProps={{ value: cpu, w: BAR_WIDTH }}
+      {...NARROW}
     />
   );
 }
@@ -244,6 +254,7 @@ function MemCell({ server }: { server: Types.ServerListItem }) {
       value={stats ? perc : undefined}
       intent={intent}
       barProps={{ value: perc, w: BAR_WIDTH }}
+      {...NARROW}
     />
   );
 }
