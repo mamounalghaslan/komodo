@@ -6,7 +6,7 @@
 // this file directly.
 
 export interface NewAgent {
-  /** How the server reaches Komodo. */
+  /** How the server reaches Tegu. */
   coreAddress: string;
   /** What the server is called. */
   name: string;

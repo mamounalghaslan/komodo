@@ -76,7 +76,7 @@ async fn refuse_non_empty(db: &Database) -> anyhow::Result<()> {
     .await
     .context("Failed to list collections on target db")?;
   for collection in collections {
-    // The database's own, not data of Komodo's.
+    // The database's own, not data of Tegu's.
     if collection.starts_with("system.") {
       continue;
     }

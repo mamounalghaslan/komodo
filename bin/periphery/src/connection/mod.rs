@@ -106,7 +106,7 @@ fn post_quantum_key_not_proved(
   };
   let fix = match &pinned.given {
     Some(given_in) => format!(
-      "If this is your Core, set the fingerprint behind its public key in {given_in} to the one Core shows (Komodo Settings page), or remove the fingerprint, and restart Periphery"
+      "If this is your Core, set the fingerprint behind its public key in {given_in} to the one Tegu shows in Settings > Servers, or remove the fingerprint, and restart Periphery"
     ),
     None => format!(
       "If this is your Core, remove the line of its public key from {pins:?} on the Periphery host and restart Periphery: it pins the post-quantum key Core proves next"
@@ -163,19 +163,19 @@ async fn handle_socket<W: Websocket>(
   let (mut ws_write, mut ws_read) = match socket.into_connection() {
     Ok(halves) => halves,
     Err(e) => {
-      warn!("No connection with Komodo Core {core} | {e:#}");
+      warn!("No connection with Tegu Core {core} | {e:#}");
       return;
     }
   };
   if legacy {
     warn!(
-      "Komodo Core {core} runs a version before v2.4, which doesn't encrypt the connection with the keys of the login: it is protected by TLS alone. Update Core to v2.4 or newer."
+      "Tegu Core {core} runs a version before v2.4, which doesn't encrypt the connection with the keys of the login: it is protected by TLS alone. Update Core to v2.4 or newer."
     );
   }
 
   let config = periphery_config();
   info!(
-    "Logged in to Komodo Core {core} websocket{}",
+    "Logged in to Tegu Core {core} websocket{}",
     if !config.core_addresses.is_empty()
       && !config.connect_as.is_empty()
     {
@@ -499,7 +499,7 @@ mod tests {
         Box::leak(Box::new(PeripheryConfig {
           root_directory: root.to_path_buf(),
           core_addresses: vec![String::from(
-            "wss://komodo.example.com",
+            "wss://tegu.example.com",
           )],
           core_public_keys: core_public_keys.map(|key| vec![key]),
           ..Default::default()
@@ -536,9 +536,7 @@ mod tests {
     let config: &'static PeripheryConfig =
       Box::leak(Box::new(PeripheryConfig {
         root_directory: root.to_path_buf(),
-        core_addresses: vec![String::from(
-          "wss://komodo.example.com",
-        )],
+        core_addresses: vec![String::from("wss://tegu.example.com")],
         core_public_keys: Some(vec![core.public.to_string()]),
         ..Default::default()
       }));

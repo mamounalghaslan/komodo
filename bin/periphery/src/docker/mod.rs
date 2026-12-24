@@ -174,7 +174,7 @@ mod tests {
   fn url_path_names_stay_one_path_segment() {
     for valid in [
       "web",
-      "komodo-core-1",
+      "tegu-core-1",
       "my_app.v2",
       "4f6c1a2b3c4d",
       "bridge",

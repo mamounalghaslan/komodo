@@ -31,7 +31,7 @@ pub fn db_client() -> &'static database::Client {
 /// For an ignored test running Core's own code (which reads
 /// [db_client]) against the throwaway MongoDB at
 /// `TEGU_TEST_MONGO_URI`: a database of its own (`name`, emptied
-/// first) with Komodo's collections and indexes. The client is bound
+/// first) with Tegu's collections and indexes. The client is bound
 /// to the runtime of the test which makes it (its connections end
 /// with it), so one test of a run does this: it panics when the
 /// client is set already.

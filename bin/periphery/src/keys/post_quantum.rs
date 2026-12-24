@@ -415,7 +415,7 @@ fn parse_post_quantum_pins(
     }
     if pin.post_quantum == Some(unprovable_fingerprint()) {
       error!(
-        "The line `{line}` of {path:?} pins a Core public key to no post-quantum key a Core can prove: what follows the public key is no fingerprint (or the one no key has). No Core logs in with this public key until the line is corrected (<public key>.<fingerprint>, as the Komodo Settings page shows Core's key) or removed, and Periphery restarted"
+        "The line `{line}` of {path:?} pins a Core public key to no post-quantum key a Core can prove: what follows the public key is no fingerprint (or the one no key has). No Core logs in with this public key until the line is corrected (<public key>.<fingerprint>, as Tegu shows Core's key in Settings > Servers) or removed, and Periphery restarted"
       );
     }
     pins.push(pin);

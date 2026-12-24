@@ -782,7 +782,7 @@ async fn server_added(
 
 fn unusable_onboarding_key() -> anyhow::Error {
   anyhow!(
-    "This onboarding key can't add a Server: it works once, for a day. Create a new one in Komodo"
+    "This onboarding key can't add a Server: it works once, for a day. Create a new one in Tegu"
   )
 }
 
@@ -868,7 +868,7 @@ fn check_onboarding_key(
   // key off, and its Peripheries may still have one.
   if server_exists {
     return Err(anyhow!(
-      "This Server exists already, and an onboarding key only adds new ones: check in Komodo that the Server is enabled and has no address"
+      "This Server exists already, and an onboarding key only adds new ones: check in Tegu that the Server is enabled and has no address"
     ));
   }
   // One of 2.4 could be used any number of times, and without an
@@ -901,10 +901,10 @@ fn check_onboarding_key(
     PinVerdict::PostQuantumRequired => {
       Err(match &proved.post_quantum {
         None => anyhow!(
-          "This onboarding key comes with a post-quantum key, which the Periphery didn't prove to hold: it takes Periphery v2.4 or later, with the onboarding key as Komodo showed it"
+          "This onboarding key comes with a post-quantum key, which the Periphery didn't prove to hold: it takes Periphery v2.4 or later, with the onboarding key as Tegu showed it"
         ),
         Some(_) => anyhow!(
-          "The Periphery proved another post-quantum key than the one this onboarding key was created with: give it the onboarding key as Komodo showed it"
+          "The Periphery proved another post-quantum key than the one this onboarding key was created with: give it the onboarding key as Tegu showed it"
         ),
       })
     }
@@ -1067,7 +1067,7 @@ pub(crate) mod tests {
     ServerLoginFlow::login(LoginFlowArgs {
       socket: &mut SessionWebsocket::new(Recorder::default()),
       identifiers: ConnectionIdentifiers {
-        host: b"komodo.example.com",
+        host: b"tegu.example.com",
         query: b"server=web-1",
         accept: b"accept",
       },
@@ -1224,7 +1224,7 @@ pub(crate) mod tests {
       async |peer: &str, trusted_proxies: Option<TrustedProxies>| {
         let mut request = axum::http::Request::builder()
           .uri("/ws/periphery?server=web-1")
-          .header("host", "komodo.example.com")
+          .header("host", "tegu.example.com")
           .header("x-forwarded-host", "relay.example.net")
           .header("x-forwarded-proto", "https")
           .header("sec-websocket-key", "dGhlIHNhbXBsZSBub25jZQ==")
@@ -1260,7 +1260,7 @@ pub(crate) mod tests {
     ] {
       assert_eq!(
         bound_host(peer, policy.clone()).await,
-        "komodo.example.com",
+        "tegu.example.com",
         "{peer} {policy:?}"
       );
     }
@@ -1413,7 +1413,7 @@ pub(crate) mod tests {
     }
   }
 
-  /// An onboarding key created with a post-quantum key (one Komodo
+  /// An onboarding key created with a post-quantum key (one Tegu
   /// generates, a chosen key which carries one) is held to it: the
   /// Periphery has to prove both. One without is its X25519 key
   /// alone. The checks from before come first.
@@ -1594,10 +1594,10 @@ pub(crate) mod tests {
   }
 
   /// What Core reads off the upgrade request of a Periphery which
-  /// connects to it at `komodo.example.com`.
+  /// connects to it at `tegu.example.com`.
   fn upgrade_identifiers() -> HeaderConnectionIdentifiers {
     let mut headers = HeaderMap::new();
-    headers.insert("host", "komodo.example.com".parse().unwrap());
+    headers.insert("host", "tegu.example.com".parse().unwrap());
     headers.insert(
       "sec-websocket-key",
       "dGhlIHNhbXBsZSBub25jZQ==".parse().unwrap(),

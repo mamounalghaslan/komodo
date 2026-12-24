@@ -58,7 +58,7 @@ pub use server::{
   update_server_key,
 };
 
-/// Implement on each Komodo resource for common methods
+/// Implement on each Tegu resource for common methods
 /// A resource of type `T`, as the database and the caches hold it.
 pub type CachedResource<T> =
   Resource<<T as TeguResource>::Config, <T as TeguResource>::Info>;
@@ -894,7 +894,7 @@ fn name_taken(
     && holder.get_bool("template").unwrap_or_default()
   {
     return conflict(format!(
-      "A server template of Komodo 2.4 is named '{name}'. Komodo no longer shows templates, but keeps them in the database. Take another name, or rename or delete the template there (collection 'Server')"
+      "A server template of Komodo 2.4 is named '{name}'. Tegu no longer shows templates, but keeps them in the database. Take another name, or rename or delete the template there (collection 'Server')"
     ));
   }
   let resource_type = type_name(resource_type);
@@ -904,7 +904,7 @@ fn name_taken(
 }
 
 /// The error of a write refused as the resource is busy: an action
-/// Komodo runs on it is in progress (eg. a disk cleanup). `409`, a retry
+/// Tegu runs on it is in progress (eg. a disk cleanup). `409`, a retry
 /// once it finishes goes through.
 fn busy<T: TeguResource>() -> anyhow::Error {
   conflict(format!(

@@ -752,12 +752,12 @@ fn unpinned_key_error(
       String::new()
     };
     return format!(
-      "{e:#} | Core's public key is pinned in {pin}, and no Core is trusted while it can't be read. Put Core's public key (on the Komodo Settings page) there{or_remove}."
+      "{e:#} | Core's public key is pinned in {pin}, and no Core is trusted while it can't be read. Put Core's public key (in Tegu: Settings > Servers) there{or_remove}."
     );
   }
   let default = config.root_directory.join("keys/core.pub");
   format!(
-    "{e:#} | Periphery accepts inbound connections, and doesn't trust the first Core which connects for a key file set in 'core_public_keys' (PERIPHERY_CORE_PUBLIC_KEYS): any client reaching it could be the first. Put Core's public key (on the Komodo Settings page) at {path:?} first, or remove 'core_public_keys' to pin the first Core which connects at the default {default:?}."
+    "{e:#} | Periphery accepts inbound connections, and doesn't trust the first Core which connects for a key file set in 'core_public_keys' (PERIPHERY_CORE_PUBLIC_KEYS): any client reaching it could be the first. Put Core's public key (in Tegu: Settings > Servers) at {path:?} first, or remove 'core_public_keys' to pin the first Core which connects at the default {default:?}."
   )
 }
 
@@ -774,7 +774,7 @@ mod tests {
   pub fn outbound(root: &Path) -> PeripheryConfig {
     PeripheryConfig {
       root_directory: root.to_path_buf(),
-      core_addresses: vec![String::from("wss://komodo.example.com")],
+      core_addresses: vec![String::from("wss://tegu.example.com")],
       ..Default::default()
     }
   }
@@ -1109,7 +1109,7 @@ mod tests {
   }
 
   /// A Core key given with the fingerprint of its ML-DSA-65 key
-  /// (as the Komodo Settings page shows it) requires both from the
+  /// (as Settings > Servers shows it) requires both from the
   /// first login, inline and in a pin file, and wins over one this
   /// Periphery recorded.
   #[tokio::test]
@@ -1917,19 +1917,19 @@ mod tests {
     // trusts no first Core.
     assert_eq!(
       refused(&inbound_configured, &invalid),
-      "Core's public key is pinned in this file, and no Core is trusted while it can't be read. Put Core's public key (on the Komodo Settings page) there."
+      "Core's public key is pinned in this file, and no Core is trusted while it can't be read. Put Core's public key (in Tegu: Settings > Servers) there."
     );
     for config in [PeripheryConfig::default(), outbound(&dir)] {
       assert_eq!(
         refused(&config, &invalid),
         format!(
-          "Core's public key is pinned in this file, and no Core is trusted while it can't be read. Put Core's public key (on the Komodo Settings page) there, or remove {invalid:?} to trust the first Core which connects."
+          "Core's public key is pinned in this file, and no Core is trusted while it can't be read. Put Core's public key (in Tegu: Settings > Servers) there, or remove {invalid:?} to trust the first Core which connects."
         )
       );
       assert_eq!(
         refused(&config, &link),
         format!(
-          "Core's public key is pinned in the file this symlink points to, and no Core is trusted while it can't be read. Put Core's public key (on the Komodo Settings page) there, or remove {link:?} to trust the first Core which connects."
+          "Core's public key is pinned in the file this symlink points to, and no Core is trusted while it can't be read. Put Core's public key (in Tegu: Settings > Servers) there, or remove {link:?} to trust the first Core which connects."
         )
       );
     }

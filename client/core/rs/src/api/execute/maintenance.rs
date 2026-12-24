@@ -8,7 +8,7 @@ use super::TeguExecuteRequest;
 
 //
 
-/// Backs up the Komodo Core database to compressed jsonl files.
+/// Backs up the Tegu Core database to compressed jsonl files.
 /// Response: [Update].
 ///
 /// Mount a folder to `/backups`, and Core will use it to create

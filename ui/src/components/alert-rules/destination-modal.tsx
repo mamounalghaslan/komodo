@@ -217,7 +217,7 @@ export default function DestinationModal({
               <Text c="dimmed" size="sm">
                 {savedKinds.length
                   ? `Gets only: ${fmtAlertKinds(savedKinds)}.`
-                  : "Gets none: it was for alerts Komodo no longer has."}
+                  : "Gets none: it was for alerts Tegu no longer has."}
               </Text>
             )}
           </Stack>

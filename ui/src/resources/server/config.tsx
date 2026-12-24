@@ -90,7 +90,7 @@ export default function ServerConfig({
             fields: {
               enabled: {
                 description:
-                  "Whether Komodo connects to this server, and watches it.",
+                  "Whether Tegu connects to this server, and watches it.",
               },
             },
           },

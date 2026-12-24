@@ -434,7 +434,7 @@ mod tests {
   /// of `TEGU_`, and keeps working under that name.
   const ROWS: &[Row] = rows! {
     "TEGU_TITLE" = "Env Title" => |c| c.title == "Env Title";
-    "TEGU_HOST" = "https://komodo.env.example" => |c| c.host == "https://komodo.env.example";
+    "TEGU_HOST" = "https://tegu.env.example" => |c| c.host == "https://tegu.env.example";
     "TEGU_PORT" = "9999" => |c| c.port == 9999;
     "TEGU_BIND_IP" = "127.0.0.2" => |c| c.bind_ip == "127.0.0.2";
     "TEGU_TRUSTED_PROXIES" = "10.0.0.1, private" => |c| c.trusted_proxies == ["10.0.0.1", "private"];

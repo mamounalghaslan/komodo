@@ -7,7 +7,7 @@ pub mod periphery;
 pub mod removed;
 
 /// Provide database connection information.
-/// Komodo uses the MongoDB api driver for database communication,
+/// Tegu uses the MongoDB api driver for database communication,
 /// and DocumentDB or FerretDB to support Postgres-backed storage.
 ///
 /// Provide ONE of:

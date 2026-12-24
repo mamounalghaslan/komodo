@@ -444,7 +444,7 @@ mod tests {
       .with_vars(Vec::<(&str, &str)>::new());
     std::fs::write(
       &file,
-      "core_address = \"wss://komodo.example.com\"\nallowed_ips = [\"10.0.0.1\"]",
+      "core_address = \"wss://tegu.example.com\"\nallowed_ips = [\"10.0.0.1\"]",
     )
     .unwrap();
     let config =

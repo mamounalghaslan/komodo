@@ -1,5 +1,5 @@
 //! The `logging` section of the Core and Periphery configs: the
-//! config types of `mogh_logger`, and Komodo's own side of them
+//! config types of `mogh_logger`, and Tegu's own side of them
 //! ([LOG_APP]). A binary installs its logger with
 //! `mogh_logger::init(config.logging.with_app(LOG_APP))`.
 
@@ -15,13 +15,13 @@ pub use mogh_logger::{LogApp, LogLevel, StdioLogMode};
 /// [sanitized].
 pub type LogConfig = mogh_logger::LoggingConfig;
 
-/// What Komodo's binaries log, next to the operator's [LogConfig].
+/// What Tegu's binaries log, next to the operator's [LogConfig].
 pub const LOG_APP: LogApp<'static> = LogApp {
   name: "Tegu",
-  // The Komodo release (the client is versioned with it).
+  // The Tegu release (the client is versioned with it).
   version: Some(env!("CARGO_PKG_VERSION")),
   // Everything else is filtered out: every library which logs in
-  // Komodo's processes is listed.
+  // Tegu's processes is listed.
   targets: &[
     "core",
     "periphery",
@@ -65,7 +65,7 @@ mod tests {
   use super::*;
 
   /// Only the targets are logged: the libraries which log in
-  /// Komodo's processes (Core, Periphery) are all among them, the
+  /// Tegu's processes (Core, Periphery) are all among them, the
   /// loader embedded through mogh_config's `cicada` feature included.
   #[test]
   fn the_libraries_which_log_are_targets() {

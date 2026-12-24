@@ -1,4 +1,4 @@
-//! Which accounts can log in. Komodo has a single admin, while a
+//! Which accounts can log in. Tegu has a single admin, while a
 //! database from before 3.0 can hold any number of accounts.
 
 use std::{

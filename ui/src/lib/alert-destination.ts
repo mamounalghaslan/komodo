@@ -74,7 +74,7 @@ export function sameServerFilter(a: ServerFilter, b: ServerFilter) {
 type Kinds = Types.AlerterConfig["alert_types"];
 
 /**
- * The kinds of alert a destination gets, of those Komodo still opens.
+ * The kinds of alert a destination gets, of those Tegu still opens.
  * Undefined when it isn't limited to some.
  */
 export function liveKinds(kinds: Kinds): LiveKind[] | undefined {
@@ -85,7 +85,7 @@ export function liveKinds(kinds: Kinds): LiveKind[] | undefined {
 
 /**
  * The kinds of a destination which is switched on. One limited to
- * kinds Komodo no longer has (the upgrade switches those off) would
+ * kinds Tegu no longer has (the upgrade switches those off) would
  * send nothing: it gets all.
  */
 export function kindsWhenSwitchedOn(kinds: Kinds): Kinds {

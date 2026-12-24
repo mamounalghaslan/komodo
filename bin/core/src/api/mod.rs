@@ -165,7 +165,7 @@ mod tests {
   /// The login routes answer a server error with its top-level
   /// message only (X1a-4): Core's own context of a database error,
   /// never the driver's message naming the database host, and the
-  /// hint Komodo writes for a user whose 2fa can't be read (both
+  /// hint Tegu writes for a user whose 2fa can't be read (both
   /// were "Internal Server Error"). The authenticated manage api
   /// keeps the whole error, token exchange its OAuth error.
   #[tokio::test]

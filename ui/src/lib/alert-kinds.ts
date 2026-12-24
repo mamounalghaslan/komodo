@@ -5,7 +5,7 @@ import type { Types } from "tegu_client";
 
 type Kind = Types.AlertData["type"];
 
-/** The kinds of alert Komodo still opens, by the name they show. */
+/** The kinds of alert Tegu still opens, by the name they show. */
 const LIVE_KIND_NAMES = {
   ServerDisk: "Disk usage",
   ServerUnreachable: "Server offline",
@@ -16,7 +16,7 @@ export type LiveKind = keyof typeof LIVE_KIND_NAMES;
 
 export const LIVE_KINDS = Object.keys(LIVE_KIND_NAMES) as LiveKind[];
 
-/** The plain name of a kind Komodo still opens. */
+/** The plain name of a kind Tegu still opens. */
 export function liveKindName(kind: string): string | undefined {
   return kind in LIVE_KIND_NAMES
     ? LIVE_KIND_NAMES[kind as LiveKind]

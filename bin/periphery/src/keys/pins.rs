@@ -27,7 +27,7 @@ pub fn candidate_pin(pin: &Path) -> PathBuf {
 
 /// The key the file at `path` pins, if it holds one: in any form a
 /// Core public key is given in, also with the fingerprint of its
-/// ML-DSA-65 key behind it (as the Komodo Settings page shows it).
+/// ML-DSA-65 key behind it (as Settings > Servers shows it).
 pub fn pinned_at(path: &Path) -> Option<SpkiPublicKey> {
   HybridPublicKey::from_file(PkiKind::Mutual, path)
     .ok()
@@ -180,7 +180,7 @@ pub fn rotation_pin(
   // there is no new key to add yet) and an older one (switched).
   let in_config = || {
     anyhow!(
-      "This Periphery pins Core's key inline in its config ('core_public_keys'), which a Core key rotation can't update. Either move the pin to a file, which rotations update: write Core's current public key (Komodo Settings page) to <root_directory>/keys/core.pub and remove 'core_public_keys' (or set it to 'file:<path>' of another file), then restart Periphery. Or keep it inline: disable this Server in Komodo for the rotation, and once Core has its new key, put that key in 'core_public_keys', restart Periphery and enable the Server again"
+      "This Periphery pins Core's key inline in its config ('core_public_keys'), which a Core key rotation can't update. Either move the pin to a file, which rotations update: write Core's current public key (in Tegu: Settings > Servers) to <root_directory>/keys/core.pub and remove 'core_public_keys' (or set it to 'file:<path>' of another file), then restart Periphery. Or keep it inline: disable this Server in Tegu for the rotation, and once Core has its new key, put that key in 'core_public_keys', restart Periphery and enable the Server again"
     )
   };
   let Some(previous) = previous else {
@@ -211,7 +211,7 @@ pub fn rotation_pin(
   }
   files.into_iter().find(|file| !file.exists()).ok_or_else(|| {
     anyhow!(
-      "None of the Core public key files of this Periphery holds the key of the Core rotating it, so it can't tell which one to update: write Core's current public key (Komodo Settings page) to the file of this Core and restart Periphery, or disable this Server in Komodo for the rotation, and once Core has its new key, put that key in the file of this Core, restart Periphery and enable the Server again"
+      "None of the Core public key files of this Periphery holds the key of the Core rotating it, so it can't tell which one to update: write Core's current public key (in Tegu: Settings > Servers) to the file of this Core and restart Periphery, or disable this Server in Tegu for the rotation, and once Core has its new key, put that key in the file of this Core, restart Periphery and enable the Server again"
     )
   })
 }
@@ -457,18 +457,18 @@ pub(crate) mod tests {
   #[test]
   fn the_default_pin_is_rotated() {
     let outbound = PeripheryConfig {
-      core_addresses: vec![String::from("wss://komodo.example.com")],
-      root_directory: PathBuf::from("/nonexistent/komodo"),
+      core_addresses: vec![String::from("wss://tegu.example.com")],
+      root_directory: PathBuf::from("/nonexistent/tegu"),
       ..Default::default()
     };
     let spec = outbound.core_public_keys_spec().unwrap();
     assert_eq!(
       rotation_pin(&spec, Some(&key())).unwrap(),
-      PathBuf::from("/nonexistent/komodo/keys/core.pub")
+      PathBuf::from("/nonexistent/tegu/keys/core.pub")
     );
     assert_eq!(
       rotation_pin(&spec, None).unwrap(),
-      PathBuf::from("/nonexistent/komodo/keys/core.pub")
+      PathBuf::from("/nonexistent/tegu/keys/core.pub")
     );
   }
 }

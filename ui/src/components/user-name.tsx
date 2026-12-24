@@ -2,7 +2,7 @@ import { useRead } from "@/lib/hooks";
 import { ICONS } from "@/lib/icons";
 import { Group, Text, TextProps } from "@mantine/core";
 
-/** Who made a change: the admin, or Komodo itself (eg. `System`). */
+/** Who made a change: the admin, or Tegu itself (eg. `System`). */
 export default function UserName({
   userId,
   iconSize = "1rem",

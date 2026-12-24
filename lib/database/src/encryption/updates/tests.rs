@@ -534,7 +534,7 @@ fn a_pushed_log_is_sealed_with_the_others() {
   assert_eq!(write.left.malformed, 1);
 }
 
-/// The limits of the strictest server Komodo supports: MongoDB 4.4
+/// The limits of the strictest server Tegu supports: MongoDB 4.4
 /// and 7.0 refuse an update command (all of it) over 16 MiB + 16
 /// KiB, and any server a document over 16 MiB.
 const MAX_COMMAND: usize = 16 * MIB + 16 * 1024;

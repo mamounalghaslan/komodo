@@ -371,7 +371,7 @@ export interface JobSettings {
 	enabled: boolean;
 	/**
 	 * The time of day it runs at, as `HH:MM` (24 h), in the time zone
-	 * of Komodo Core.
+	 * of Tegu Core.
 	 */
 	time: string;
 }
@@ -753,7 +753,7 @@ export interface Version {
 	patch: number;
 }
 
-/** Represents an action performed by Komodo. */
+/** Represents an action performed by Tegu. */
 export interface Update {
 	/**
 	 * The Mongo ID of the update.
@@ -2240,7 +2240,7 @@ export interface ServerListItemInfo {
 	external_address?: string;
 	/** Host public ip, if it could be resolved. */
 	public_ip?: string;
-	/** The Komodo Periphery version. */
+	/** The Tegu Periphery version. */
 	version?: string;
 	/**
 	 * The Periphery public key the Server's connection logged in
@@ -2333,7 +2333,7 @@ export type _PartialAlerterConfig = Partial<AlerterConfig>;
 export type _PartialServerConfig = Partial<ServerConfig>;
 
 /**
- * Backs up the Komodo Core database to compressed jsonl files.
+ * Backs up the Tegu Core database to compressed jsonl files.
  * Response: [Update].
  * 
  * Mount a folder to `/backups`, and Core will use it to create
@@ -2400,7 +2400,7 @@ export interface CreateOnboardingKey {
 
 /**
  * An public key used to authenticate new Periphery -> Core connections
- * to join Komodo as a newly created Server.
+ * to join Tegu as a newly created Server.
  * 
  * Server onboarding keys correspond to private / public key pairs.
  * While the public key is stored, the private key will only be returned to the user.
@@ -2418,7 +2418,7 @@ export interface OnboardingKey {
 	public_key: string;
 	/**
 	 * The fingerprint of the post-quantum (ML-DSA-65) key of the
-	 * private key, when it has one: a key Komodo generated from v2.4
+	 * private key, when it has one: a key Tegu generated from v2.4
 	 * on.
 	 * A login with the onboarding key has to prove it too, which
 	 * takes Periphery v2.4 or newer. Empty for a key without one:
@@ -2528,7 +2528,7 @@ export interface GetContainerLog {
 }
 
 /**
- * Get information about the Komodo Core API configuration.
+ * Get information about the Tegu Core API configuration.
  * Response: [GetCoreInfoResponse].
  */
 export interface GetCoreInfo {
@@ -2703,7 +2703,7 @@ export interface GetUsernameResponse {
 }
 
 /**
- * Get the version of the Komodo Core API.
+ * Get the version of the Tegu Core API.
  * Response: [GetVersionResponse].
  */
 export interface GetVersion {
@@ -2711,7 +2711,7 @@ export interface GetVersion {
 
 /** Response for [GetVersion]. */
 export interface GetVersionResponse {
-	/** The version of the Komodo Core API. */
+	/** The version of the Tegu Core API. */
 	version: string;
 }
 
@@ -3166,7 +3166,7 @@ export interface ListUpdates {
 	page?: number;
 }
 
-/** Minimal representation of an action performed by Komodo. */
+/** Minimal representation of an action performed by Tegu. */
 export interface UpdateListItem {
 	/** The id of the update */
 	id: string;
@@ -3197,7 +3197,7 @@ export interface UpdateListItem {
 	target_name?: string;
 	/**
 	 * Whether the target is a Server template (before v3), which
-	 * Komodo keeps but no longer shows.
+	 * Tegu keeps but no longer shows.
 	 */
 	target_template?: boolean;
 	/**
@@ -3485,7 +3485,7 @@ export interface UpdateDiskLimits {
 export interface UpdateJob {
 	job: JobKind;
 	enabled: boolean;
-	/** `HH:MM` (24 h), in the time zone of Komodo Core. */
+	/** `HH:MM` (24 h), in the time zone of Tegu Core. */
 	time: string;
 }
 
@@ -3605,7 +3605,7 @@ export interface UserSessions {
 }
 
 /**
- * An account. Komodo has one admin, but a database from before v3
+ * An account. Tegu has one admin, but a database from before v3
  * may hold more: they stay stored, and can't log in. So do the
  * fields v3 doesn't have (the permissions on resource types, the
  * logins through GitHub, Google or OIDC): a user is only ever

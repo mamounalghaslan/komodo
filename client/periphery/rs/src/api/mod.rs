@@ -12,7 +12,7 @@ pub mod stats;
 
 #[derive(Deserialize, Debug, Clone)]
 pub struct CoreConnectionQuery {
-  /// Core host (eg komodo.example.com)
+  /// Core host (eg tegu.example.com)
   pub core: String,
 }
 

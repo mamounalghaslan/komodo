@@ -1043,12 +1043,12 @@ fn post_quantum_key_not_proved(
         "Periphery proved the public key {}, the next key of the Server's key rotation, which Core stored without a post-quantum key while the Server's key has one pinned: no login with the next key is accepted, as it would take the post-quantum key off the Server",
         proved.public_key
       )
-      .context("If this is the Server's Periphery, which switched to its next key, accept the key it logged in with on the Server's page in Komodo, after comparing it with the key the Periphery logs at startup (`Public Key: ...`). If it still has its previous key, rotate the Server's key again: the next key is then stored with its post-quantum key")
+      .context("If this is the Server's Periphery, which switched to its next key, confirm the key it logged in with on the Server's page in Tegu (\"Invalid Pubkey\"), after comparing it with the key the Periphery logs at startup (`Public Key: ...`). If it still has its previous key, rotate the Server's key again: the next key is then stored with its post-quantum key")
       .context("Core failed to validate Periphery public key");
     }
     RequiredPostQuantum::Server(pinned) => (
       format!("({pinned})"),
-      "If this is the Server's Periphery, accept the key it logged in with on the Server's page in Komodo, after comparing it with the key the Periphery logs at startup (`Public Key: ...`). With the API: UpdateServerPublicKey, with 'remove_post_quantum' if it proved none",
+      "If this is the Server's Periphery, confirm the key it logged in with on the Server's page in Tegu (\"Invalid Pubkey\"), after comparing it with the key the Periphery logs at startup (`Public Key: ...`). With the API: UpdateServerPublicKey, with 'remove_post_quantum' if it proved none",
     ),
     RequiredPostQuantum::Listed(listed) => (
       format!(
@@ -2790,7 +2790,7 @@ mod tests {
           "{e}"
         );
         assert!(
-          e.contains("accept the key it logged in with"),
+          e.contains("confirm the key it logged in with"),
           "{e}"
         );
         assert!(e.contains("rotate the Server's key again"), "{e}");
@@ -2854,7 +2854,7 @@ mod tests {
       assert!(none.contains("it proved none"), "{none}");
       assert!(none.contains(&fp), "{none}");
       assert!(
-        none.contains("accept the key it logged in with"),
+        none.contains("confirm the key it logged in with"),
         "{none}"
       );
       let another = format!("key.{other}");
@@ -3171,7 +3171,7 @@ mod tests {
       ),
       "{e}"
     );
-    assert!(!e.contains("accept the key it logged in with"), "{e}");
+    assert!(!e.contains("confirm the key it logged in with"), "{e}");
     e
   }
 
@@ -3299,7 +3299,7 @@ mod tests {
           .unwrap_err();
         let e = format!("{e:#}");
         assert!(
-          e.contains("accept the key it logged in with"),
+          e.contains("confirm the key it logged in with"),
           "{e}"
         );
         assert!(!e.contains("periphery_public_keys"), "{e}");

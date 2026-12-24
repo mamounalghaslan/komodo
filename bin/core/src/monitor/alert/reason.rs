@@ -1,5 +1,5 @@
 //! Why something failed, as an alert says it. An alert goes to a chat
-//! channel, while the full errors stay in Komodo: on the Server, and
+//! channel, while the full errors stay in Tegu: on the Server, and
 //! in the texts of the Updates, which are stored encrypted.
 
 /// The most characters of a reason.

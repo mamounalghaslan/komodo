@@ -22,7 +22,7 @@ pub mod disk_scan;
 /// Networks, Images, Containers.
 pub mod docker;
 /// The logging config ([LogConfig][logger::LogConfig], mogh_logger's)
-/// and what Komodo logs ([LOG_APP][logger::LOG_APP]).
+/// and what Tegu logs ([LOG_APP][logger::LOG_APP]).
 pub mod logger;
 /// Subtypes of [LoginRecord][login_record::LoginRecord].
 pub mod login_record;
@@ -963,19 +963,19 @@ mod tests {
     use super::{ResourceTargetVariant, resource_link};
     assert_eq!(
       resource_link(
-        "https://komodo",
+        "https://tegu",
         ResourceTargetVariant::System,
         ""
       ),
-      "https://komodo/updates"
+      "https://tegu/updates"
     );
     assert_eq!(
       resource_link(
-        "https://komodo",
+        "https://tegu",
         ResourceTargetVariant::Server,
         "id"
       ),
-      "https://komodo/servers/id"
+      "https://tegu/servers/id"
     );
   }
 

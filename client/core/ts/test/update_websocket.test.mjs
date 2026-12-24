@@ -8,7 +8,7 @@ import { TeguClient } from "../dist/lib.js";
  * Core does, and then closes. Resolves once closed, with the url and
  * what the callbacks were told.
  */
-async function connect(replies, url = "http://komodo.test") {
+async function connect(replies, url = "http://tegu.test") {
   const original = globalThis.WebSocket;
   globalThis.WebSocket = class extends EventTarget {
     constructor(url) {
@@ -67,6 +67,6 @@ test("a refused login and a login which ended are told", async () => {
 });
 
 test("a trailing slash of the url is trimmed", async () => {
-  const { url } = await connect([], "http://komodo.test//");
-  assert.equal(url, "ws://komodo.test/ws/update");
+  const { url } = await connect([], "http://tegu.test//");
+  assert.equal(url, "ws://tegu.test/ws/update");
 });

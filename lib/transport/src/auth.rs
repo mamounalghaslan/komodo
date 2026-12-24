@@ -927,9 +927,9 @@ fn forwarded_tls(headers: &HeaderMap) -> Option<bool> {
 /// The client binds the handshake to the host of the address it
 /// connects to, as the url crate normalizes it ([url_host]). The
 /// `Host` header carries the host as written in that address, so
-/// eg. `https://NAS.lan:8120` or `https://komodo.example.com:443`
-/// arrive as `NAS.lan:8120` / `komodo.example.com:443`, while the
-/// client bound `nas.lan:8120` / `komodo.example.com`. The header is
+/// eg. `https://NAS.lan:8120` or `https://tegu.example.com:443`
+/// arrive as `NAS.lan:8120` / `tegu.example.com:443`, while the
+/// client bound `nas.lan:8120` / `tegu.example.com`. The header is
 /// normalized the same way, the default port being the one of the
 /// scheme the client used (`tls`). The first entry of a list (a
 /// proxy chain's `X-Forwarded-Host`) is the client facing host.
@@ -984,9 +984,9 @@ mod tests {
   #[test]
   fn server_and_client_bind_the_same_host() {
     for address in [
-      "wss://komodo.example.com",
-      "wss://komodo.example.com:443",
-      "wss://Komodo.Example.com:443",
+      "wss://tegu.example.com",
+      "wss://tegu.example.com:443",
+      "wss://Tegu.Example.com:443",
       "wss://NAS.lan:8120",
       "ws://NAS.lan:80",
       "ws://192.168.1.10:9120",
@@ -994,7 +994,7 @@ mod tests {
       "wss://192.168.1.10:80",
       "wss://[::1]:8120",
       "wss://[0:0:0:0:0:0:0:1]:8120",
-      "wss://user@komodo.example.com",
+      "wss://user@tegu.example.com",
     ] {
       let client = AddressConnectionIdentifiers::extract(address)
         .unwrap()
@@ -1044,7 +1044,7 @@ mod tests {
   #[test]
   fn a_host_header_above_the_limit_is_refused() {
     let extract = |name: &'static str, len: usize, trusted: bool| {
-      let mut headers = header_map(&[("host", "komodo.example.com")]);
+      let mut headers = header_map(&[("host", "tegu.example.com")]);
       headers.insert(name, "h".repeat(len).parse().unwrap());
       HeaderConnectionIdentifiers::extract(
         &mut headers,
@@ -1063,7 +1063,7 @@ mod tests {
           if bound {
             MAX_HOST_HEADER_LEN
           } else {
-            "komodo.example.com".len()
+            "tegu.example.com".len()
           },
           "{name} {trusted}"
         );
@@ -1097,12 +1097,12 @@ mod tests {
     assert_eq!(
       extract(
         &[
-          ("host", "komodo.example.com:443"),
+          ("host", "tegu.example.com:443"),
           ("x-forwarded-proto", "https")
         ],
         false
       ),
-      "komodo.example.com"
+      "tegu.example.com"
     );
     // The forwarded host wins over the host, the first entry being
     // the one the client connected to.
@@ -1110,12 +1110,12 @@ mod tests {
       extract(
         &[
           ("host", "core:9120"),
-          ("x-forwarded-host", "Komodo.Example.com, proxy.internal"),
+          ("x-forwarded-host", "Tegu.Example.com, proxy.internal"),
           ("x-forwarded-proto", "https, http"),
         ],
         false
       ),
-      "komodo.example.com"
+      "tegu.example.com"
     );
     // Without a proxy, the server's own TLS tells the scheme.
     assert_eq!(
@@ -1144,7 +1144,7 @@ mod tests {
   #[test]
   fn forwarded_headers_count_only_from_a_trusted_proxy() {
     let headers = [
-      ("host", "komodo.example.com"),
+      ("host", "tegu.example.com"),
       ("x-forwarded-host", "relay.example.net"),
       ("x-forwarded-proto", "http"),
     ];
@@ -1157,41 +1157,41 @@ mod tests {
       .unwrap()
     };
     let untrusted = extract(false);
-    assert_eq!(untrusted.host(), "komodo.example.com");
+    assert_eq!(untrusted.host(), "tegu.example.com");
     assert_eq!(
       untrusted.binding_hint(),
-      "this side bound the host \"komodo.example.com\" from the Host header, and ignored X-Forwarded-Host \"relay.example.net\": the peer isn't a trusted proxy"
+      "this side bound the host \"tegu.example.com\" from the Host header, and ignored X-Forwarded-Host \"relay.example.net\": the peer isn't a trusted proxy"
     );
     // Its proto tells the default port only (K-C-2, it was ignored):
     // `:443` dialled over http is no default, as from a trusted proxy.
     let untrusted = HeaderConnectionIdentifiers::extract(
       &mut header_map(&[
-        ("host", "komodo.example.com:443"),
+        ("host", "tegu.example.com:443"),
         ("x-forwarded-proto", "http"),
       ]),
       true,
       false,
     )
     .unwrap();
-    assert_eq!(untrusted.host(), "komodo.example.com:443");
+    assert_eq!(untrusted.host(), "tegu.example.com:443");
 
     // From a trusted proxy both count: plain http, so `:443` stays.
     let trusted = extract(true);
     assert_eq!(trusted.host(), "relay.example.net");
     assert_eq!(
       trusted.binding_hint(),
-      "this side bound the host \"relay.example.net\" from X-Forwarded-Host \"relay.example.net\" (Host: \"komodo.example.com\")"
+      "this side bound the host \"relay.example.net\" from X-Forwarded-Host \"relay.example.net\" (Host: \"tegu.example.com\")"
     );
     let trusted = HeaderConnectionIdentifiers::extract(
       &mut header_map(&[
-        ("host", "komodo.example.com:443"),
+        ("host", "tegu.example.com:443"),
         ("x-forwarded-proto", "http"),
       ]),
       true,
       true,
     )
     .unwrap();
-    assert_eq!(trusted.host(), "komodo.example.com:443");
+    assert_eq!(trusted.host(), "tegu.example.com:443");
 
     // No Host header: no host, whatever is forwarded.
     assert!(

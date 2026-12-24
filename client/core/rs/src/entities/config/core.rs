@@ -1,6 +1,6 @@
-//! # Configuring the Komodo Core API
+//! # Configuring the Tegu Core API
 //!
-//! Komodo Core is configured by parsing base configuration file ([CoreConfig]), and overriding
+//! Tegu Core is configured by parsing base configuration file ([CoreConfig]), and overriding
 //! any fields given in the file with ones provided on the environment: `TEGU_` and the
 //! field's path in uppercase (`TEGU_DATABASE_ADDRESS` for `database.address`), each also
 //! as `<NAME>_FILE` holding the value in a file. The
@@ -8,7 +8,7 @@
 //! names the variable of each field. A blank variable counts as unset. The names of 2.4
 //! (`KOMODO_` in place of `TEGU_`) keep working.
 //!
-//! The recommended method for running Komodo Core is via the docker image. This image has a default
+//! The recommended method for running Tegu Core is via the docker image. This image has a default
 //! configuration file provided in the image, meaning any custom configuration can be provided
 //! on the environment alone. However, if a custom configuration file is prefered, it can be mounted
 //! into the image at `/config/config.toml`.
@@ -37,7 +37,7 @@ use super::empty_or_redacted;
 /// `TEGU_CONFIG_PATHS` (files or directories, merged in order),
 /// and then applying any config field overrides specified in the environment.
 ///
-/// *Note.* The Komodo Core docker image includes the default core configuration found at
+/// *Note.* The Tegu Core docker image includes the default core configuration found at
 /// `config/core.config.toml`.
 /// To configure the core api, you can either mount your own custom configuration file to
 /// `/config/config.toml` inside the container,
@@ -55,17 +55,17 @@ pub struct CoreConfig {
   // ===========
   // = General =
   // ===========
-  /// The title of this Komodo Core deployment. Will be used in the browser page title.
-  /// Default: 'Komodo'
+  /// The title of this Tegu Core deployment. Will be used in the browser page title.
+  /// Default: 'Tegu'
   #[serde(default = "default_title")]
   pub title: String,
 
-  /// The url users open Komodo at, scheme included,
-  /// eg `https://komodo.domain.com` or `http://192.168.1.10:9120`.
+  /// The url users open Tegu at, scheme included,
+  /// eg `https://tegu.domain.com` or `http://192.168.1.10:9120`.
   ///
   /// Used for the passkey relying party and the login session cookie: with an `https://` host
   /// the cookie is `Secure` (and named `__Host-id`), which browsers
-  /// only keep over https. So when users open Komodo over plain
+  /// only keep over https. So when users open Tegu over plain
   /// http, this must be the `http://` url, or the login steps using
   /// the session (2fa, passkeys) fail.
   #[serde(default = "default_host")]
@@ -160,7 +160,7 @@ pub struct CoreConfig {
 
   /// To change the encryption key, set the previous key here
   /// and the new key as `encryption_key`. When Core starts, it encrypts
-  /// everything it still uses again with `encryption_key`. Nothing Komodo
+  /// everything it still uses again with `encryption_key`. Nothing Tegu
   /// still uses needs the previous key then, and this can be removed.
   ///
   /// Keep a copy of the previous key somewhere safe all the same: going
@@ -316,7 +316,7 @@ pub struct CoreConfig {
   /// If empty, no other origin is allowed (the UI Core serves itself
   /// needs none). `["*"]` allows any origin; never combine it with
   /// `cors_allow_credentials`.
-  /// Example: `["https://komodo.example.com", "https://app.example.com"]`.
+  /// Example: `["https://tegu.example.com", "https://app.example.com"]`.
   #[serde(default)]
   pub cors_allowed_origins: Vec<String>,
 
@@ -372,7 +372,7 @@ pub struct CoreConfig {
   /// omit the header entirely. Default: `0`, the XSS auditor of the
   /// old browsers which have one turned off (current browsers have
   /// none). `1; mode=block`, the default before 2.4, let a page of
-  /// another site probe Komodo's pages by what got blocked; the
+  /// another site probe Tegu's pages by what got blocked; the
   /// `content_security_policy` is the protection against XSS.
   #[serde(default = "default_x_xss_protection")]
   pub x_xss_protection: String,
@@ -494,11 +494,11 @@ pub struct CoreConfig {
 }
 
 fn default_title() -> String {
-  String::from("Komodo")
+  String::from("Tegu")
 }
 
 fn default_host() -> String {
-  String::from("https://komodo.example.com")
+  String::from("https://tegu.example.com")
 }
 
 fn default_core_port() -> u16 {
@@ -871,13 +871,21 @@ mod tests {
     );
   }
 
+  /// What an install shows which sets neither.
+  #[test]
+  fn title_and_example_host_say_tegu() {
+    let config = CoreConfig::default();
+    assert_eq!(config.title, "Tegu");
+    assert_eq!(config.host, "https://tegu.example.com");
+  }
+
   /// The startup log never shows a credential written into a url or
   /// address (its userinfo or its query), and shows the ones without
   /// as they are.
   #[test]
   fn sanitized_config_redacts_url_credentials() {
     let config = CoreConfig {
-      host: String::from("https://user:hunter1@komodo.example.com"),
+      host: String::from("https://user:hunter1@tegu.example.com"),
       first_server_address: Some(String::from(
         "wss://ci:hunter3@periphery:8120",
       )),
@@ -900,7 +908,7 @@ mod tests {
     }
     assert_eq!(
       sanitized.host,
-      "https://##############@komodo.example.com/"
+      "https://##############@tegu.example.com/"
     );
     assert_eq!(
       sanitized.database.address,
@@ -908,14 +916,14 @@ mod tests {
     );
     // Without credentials, as written.
     let config = CoreConfig {
-      host: String::from("https://komodo.example.com"),
+      host: String::from("https://tegu.example.com"),
       first_server_address: Some(String::from(
         "https://periphery:8120",
       )),
       ..Default::default()
     };
     let sanitized = config.sanitized();
-    assert_eq!(sanitized.host, "https://komodo.example.com");
+    assert_eq!(sanitized.host, "https://tegu.example.com");
     assert_eq!(
       sanitized.first_server_address.as_deref(),
       Some("https://periphery:8120")

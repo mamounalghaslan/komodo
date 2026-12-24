@@ -2,7 +2,7 @@
   "name": "tegu_client",
   "version": "3.0.0",
   "private": true,
-  "description": "The client the UI calls Komodo Core with, and the types of its API",
+  "description": "The client the UI calls Tegu Core with, and the types of its API",
   "main": "dist/lib.js",
   "type": "module",
   "license": "GPL-3.0-or-later",

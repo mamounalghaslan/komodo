@@ -44,7 +44,7 @@ async fn app() -> anyhow::Result<()> {
   let startup_span = info_span!("CoreStartup");
 
   async {
-    info!("Komodo Core version: v{}", env!("CARGO_PKG_VERSION"));
+    info!("Tegu Core version: v{}", env!("CARGO_PKG_VERSION"));
 
     match (
       config.pretty_startup_config,
@@ -96,7 +96,7 @@ async fn app() -> anyhow::Result<()> {
     // go by 'host'.
     if EXAMPLE_HOSTS.contains(&config.host.as_str()) {
       warn!(
-        "'host' (TEGU_HOST) is set to the example placeholder value. Set it to the url users open Komodo at, scheme included (eg. 'http://192.168.1.10:9120'), or logins with 2fa or passkeys fail."
+        "'host' (TEGU_HOST) is set to the example placeholder value. Set it to the url users open Tegu at, scheme included (eg. 'http://192.168.1.10:9120'), or logins with 2fa or passkeys fail."
       );
     }
 

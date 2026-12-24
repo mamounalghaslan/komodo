@@ -57,7 +57,7 @@ const INSTALL_WAYS: Record<
     keyLine: (
       <>
         <Named>onboarding_key</Named> out of{" "}
-        <Named>/etc/komodo/periphery.config.toml</Named>
+        <Named>/etc/tegu/periphery.config.toml</Named>
       </>
     ),
   },
@@ -86,9 +86,11 @@ const INSTALL_WAYS: Record<
       <>
         The installer doesn't change the settings of an agent that is there
         already. Put these lines into its{" "}
-        <Named>/etc/komodo/periphery.config.toml</Named>, in place of the ones
-        with the same names, also of one called <Named>core_addresses</Named>.
-        With a setting in it twice, the agent doesn't start. Then run{" "}
+        <Named>/etc/tegu/periphery.config.toml</Named> (in{" "}
+        <Named>/etc/komodo</Named> if it came from Komodo 2.4), in place of the
+        ones with the same names, also of one called{" "}
+        <Named>core_addresses</Named>. With a setting in it twice, the agent
+        doesn't start. Then run{" "}
         <Named>systemctl restart periphery</Named>.
       </>
     ),
@@ -202,7 +204,7 @@ export default function AddServer({
               data-autofocus
             />
             <TextInput
-              label="Komodo's address"
+              label="Tegu's address"
               description="As the new server reaches it."
               value={address}
               onChange={(e) => setAddress(e.target.value)}

@@ -34,7 +34,7 @@ async fn app() -> anyhow::Result<()> {
   let startup_span = info_span!("PeripheryStartup");
 
   let handles = async {
-    info!("Komodo Periphery version: v{}", env!("CARGO_PKG_VERSION"));
+    info!("Tegu Periphery version: v{}", env!("CARGO_PKG_VERSION"));
 
     if config.pretty_startup_config {
       info!("{:#?}", config.sanitized());

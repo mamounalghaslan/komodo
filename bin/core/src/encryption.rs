@@ -1,4 +1,4 @@
-//! At-rest encryption of the secrets Komodo stores on the database,
+//! At-rest encryption of the secrets Tegu stores on the database,
 //! under the configured `encryption_key`.
 //!
 //! Values are encrypted where they are written, and stay encrypted
@@ -243,7 +243,7 @@ pub async fn init() -> anyhow::Result<()> {
 }
 
 /// Whether values remain under the previous key `id`, which `place`
-/// holds, and so whether Komodo still needs it: the line to log. No
+/// holds, and so whether Tegu still needs it: the line to log. No
 /// longer needed doesn't mean worthless: what this version doesn't
 /// read (the old collections of removed features, a database backup
 /// of before the change) keeps its values under that key.
@@ -256,7 +256,7 @@ fn previous_key_line(
     0 => (
       Level::INFO,
       format!(
-        "Nothing Komodo still uses needs the previous encryption key in {place} (id {id}), \
+        "Nothing Tegu still uses needs the previous encryption key in {place} (id {id}), \
         once the texts of the Updates are re-encrypted in the background (logged when done). \
         Keep a copy of it somewhere safe all the same: going back to Komodo 2.4, or restoring \
         a database backup from before the key was changed, needs it."

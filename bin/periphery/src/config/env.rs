@@ -85,7 +85,7 @@ pub(super) fn periphery_env_source() -> EnvSource {
 
 /// What to do about a `core_public_keys` which holds no key, appended
 /// to the refusals.
-pub(super) const NO_CORE_KEY_FIX: &str = "Remove it to pin the first Core which connects at the default 'keys/core.pub' (in the root directory), or set it to Core's public key (on the Komodo Settings page).";
+pub(super) const NO_CORE_KEY_FIX: &str = "Remove it to pin the first Core which connects at the default 'keys/core.pub' (in the root directory), or set it to Core's public key (in Tegu: Settings > Servers).";
 
 /// Refuses PERIPHERY_CORE_PUBLIC_KEYS (or its older name) set to no
 /// key: blank, nothing but commas, or a `_FILE` naming no file or a
@@ -266,13 +266,13 @@ mod tests {
     "PERIPHERY_PRIVATE_KEY" = "file:/env/periphery.key" => |c| c.private_key.as_deref() == Some("file:/env/periphery.key");
     "PERIPHERY_ONBOARDING_KEY" = "env-onboarding-key" => |c| c.onboarding_key.as_deref() == Some("env-onboarding-key");
     "PERIPHERY_CORE_PUBLIC_KEYS" = "file:/a.pub, file:/b.pub" => |c| c.core_public_keys.as_ref().is_some_and(|keys| keys == &["file:/a.pub", "file:/b.pub"]);
-    "PERIPHERY_CORE_ADDRESSES" = " wss://komodo.env.example" => |c| c.core_addresses == ["wss://komodo.env.example"];
+    "PERIPHERY_CORE_ADDRESSES" = " wss://tegu.env.example" => |c| c.core_addresses == ["wss://tegu.env.example"];
     "PERIPHERY_CORE_TLS_INSECURE_SKIP_VERIFY" = "true" => |c| c.core_tls_insecure_skip_verify;
     "PERIPHERY_CONNECT_AS" = "env-server" => |c| c.connect_as == "env-server";
     "PERIPHERY_SERVER_ENABLED" = "true" => |c| c.server_enabled == Some(true);
     "PERIPHERY_PORT" = "8121" => |c| c.port == 8121;
     "PERIPHERY_BIND_IP" = "127.0.0.2" => |c| c.bind_ip == "127.0.0.2";
-    "PERIPHERY_ROOT_DIRECTORY" = "/env/komodo" => |c| c.root_directory == Path::new("/env/komodo");
+    "PERIPHERY_ROOT_DIRECTORY" = "/env/tegu" => |c| c.root_directory == Path::new("/env/tegu");
     "PERIPHERY_STATS_POLLING_RATE" = "10-sec" => |c| c.stats_polling_rate == Timelength::TenSeconds;
     "PERIPHERY_CONTAINER_STATS_POLLING_RATE" = "1-min" => |c| c.container_stats_polling_rate == Timelength::OneMinute;
     "PERIPHERY_HEALTH_FILE" = "/tmp/env-healthy" => |c| c.health_file.as_deref() == Some(Path::new("/tmp/env-healthy"));
@@ -298,7 +298,7 @@ mod tests {
   /// The older names, still read.
   const OLD_NAME_ROWS: &[Row] = rows! {
     "PERIPHERY_CORE_PUBLIC_KEY" = "file:/a.pub" => |c| c.core_public_keys.as_ref().is_some_and(|keys| keys == &["file:/a.pub"]);
-    "PERIPHERY_CORE_ADDRESS" = "wss://komodo.env.example" => |c| c.core_addresses == ["wss://komodo.env.example"];
+    "PERIPHERY_CORE_ADDRESS" = "wss://tegu.env.example" => |c| c.core_addresses == ["wss://tegu.env.example"];
   };
 
   fn check_rows(rows: &[Row], dir: &TestDir) {
@@ -475,7 +475,7 @@ mod tests {
     let dir = TestDir::new("blank");
     let file = dir.write(
       "periphery.config.toml",
-      "allowed_ips = [\"10.0.0.1\"]\ninclude_disk_mounts = [\"/mnt/file\"]\ncore_addresses = [\"wss://komodo.file.example\"]\nport = 8125\n",
+      "allowed_ips = [\"10.0.0.1\"]\ninclude_disk_mounts = [\"/mnt/file\"]\ncore_addresses = [\"wss://tegu.file.example\"]\nport = 8125\n",
     );
     let config = load(&[
       ("PERIPHERY_CONFIG_PATHS", &file),
@@ -487,7 +487,7 @@ mod tests {
     .unwrap();
     assert_eq!(config.allowed_ips.networks().len(), 1);
     assert_eq!(config.include_disk_mounts, [Path::new("/mnt/file")]);
-    assert_eq!(config.core_addresses, ["wss://komodo.file.example"]);
+    assert_eq!(config.core_addresses, ["wss://tegu.file.example"]);
     assert_eq!(config.port, 8125);
   }
 

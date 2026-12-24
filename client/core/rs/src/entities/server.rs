@@ -54,7 +54,7 @@ pub struct ServerListItemInfo {
   pub external_address: Option<String>,
   /// Host public ip, if it could be resolved.
   pub public_ip: Option<String>,
-  /// The Komodo Periphery version.
+  /// The Tegu Periphery version.
   pub version: Option<String>,
   /// The Periphery public key the Server's connection logged in
   /// with (the key Periphery proved it holds), else the one pinned on

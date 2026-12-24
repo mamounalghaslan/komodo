@@ -38,7 +38,7 @@ use crate::{
 
 /// The `core` command line. Without a command, Core runs.
 #[derive(clap::Parser)]
-#[command(name = "core", about = "Komodo Core", version)]
+#[command(name = "core", about = "Tegu Core", version)]
 pub struct Cli {
   #[command(subcommand)]
   pub command: Option<Command>,

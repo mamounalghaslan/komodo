@@ -10,7 +10,7 @@ import {
 } from "./agent-settings.ts";
 
 const agent = {
-  coreAddress: "https://komodo.example.com",
+  coreAddress: "https://tegu.example.com",
   name: "h100-01",
   onboardingKey: "MC4CAQ+/=",
 };
@@ -19,7 +19,7 @@ test("the installer gets everything but the key on its command line", () => {
   const command = agentInstallCommand(agent);
   assert.match(
     command,
-    / --core-address https:\/\/komodo\.example\.com --connect-as h100-01 /,
+    / --core-address https:\/\/tegu\.example\.com --connect-as h100-01 /,
   );
   assert.ok(!command.includes(agent.onboardingKey));
   // `read` takes the next line of a pasted text for the key, unless the
@@ -39,7 +39,7 @@ test("the lines for periphery.env", () => {
   assert.equal(
     agentEnvLines(agent),
     [
-      "PERIPHERY_CORE_ADDRESS=https://komodo.example.com",
+      "PERIPHERY_CORE_ADDRESS=https://tegu.example.com",
       "PERIPHERY_CONNECT_AS=h100-01",
       "PERIPHERY_ONBOARDING_KEY=MC4CAQ+/=",
     ].join("\n"),

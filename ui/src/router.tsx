@@ -146,7 +146,7 @@ const WaitingForCore = ({ failure }: { failure: unknown }) => {
         <Loader size="xl" />
         <Stack align="center" gap="0">
           <Text fw={500} mt="sm">
-            Waiting for Komodo Core
+            Waiting for Tegu Core
           </Text>
           <Text
             c="dimmed"

@@ -257,7 +257,7 @@ const DOCKER_SECRETS: &str = "/run/secrets";
 /// This is mogh_pki's rule from 4.2.1 (`under_docker_secrets`: the
 /// resolved path, by its components, so `/run/secrets2` is another
 /// directory), where `begin_rotation` refuses such a key file with an
-/// error. Komodo builds on mogh_pki 4.2.0, which writes it: checked
+/// error. Tegu builds on mogh_pki 4.2.0, which writes it: checked
 /// here first, so the rotation is answered as not rotated with why,
 /// which Core skips, rather than failing (with 4.2.1's error too) at
 /// every daily "Rotate Server Keys".
@@ -812,7 +812,7 @@ mod tests {
       "/run/secretsx",
       "/run/periphery.key",
       "/config/keys/periphery.key",
-      "/etc/komodo/run/secrets/periphery.key",
+      "/etc/tegu/run/secrets/periphery.key",
     ] {
       assert!(
         docker_secret_key_file(Path::new(path)).is_none(),

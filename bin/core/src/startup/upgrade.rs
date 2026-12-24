@@ -504,7 +504,7 @@ impl Upgrade<'_> {
   }
 
   /// Fills in the Variables and secrets the addresses of the alert
-  /// destinations refer to, as 2.4 did at each alert: Komodo no longer
+  /// destinations refer to, as 2.4 did at each alert: Tegu no longer
   /// has either. An address with one which isn't there stays as it is,
   /// for the admin to see what it was meant to be.
   async fn alert_addresses(&self) -> anyhow::Result<()> {
@@ -579,7 +579,7 @@ impl Upgrade<'_> {
   }
 
   /// Resolves the open alerts nothing would resolve any more. Those
-  /// about offline servers too, though Komodo still has that kind: a
+  /// about offline servers too, though Tegu still has that kind: a
   /// server which is still offline gets a new one, by the rules of now.
   async fn open_alerts(&self) -> anyhow::Result<()> {
     let filter = doc! {
@@ -600,7 +600,7 @@ impl Upgrade<'_> {
           "",
         ),
         kind => note(
-          "Open alerts marked resolved, as Komodo no longer checks for them",
+          "Open alerts marked resolved, as Tegu no longer checks for them",
           kind,
         ),
       })
@@ -773,8 +773,8 @@ impl Upgrade<'_> {
 }
 
 const FILLED_IN: &str = "Alert destinations whose address now holds the values of the Variables and secrets it referred to";
-const UNKNOWN_REFERENCE: &str = "Alert destinations which can't be reached, as their address refers to a Variable or secret Komodo couldn't read: set their address again";
-const SERVER_TEMPLATES: &str = "Server templates, which Komodo no longer shows or connects to (they are kept in the database, set 'template' to false there to get one back)";
+const UNKNOWN_REFERENCE: &str = "Alert destinations which can't be reached, as their address refers to a Variable or secret Tegu couldn't read: set their address again";
+const SERVER_TEMPLATES: &str = "Server templates, which Tegu no longer shows or connects to (they are kept in the database, set 'template' to false there to get one back)";
 const ALERTER_TEMPLATES: &str = "Alert destinations which were templates, and are now like every other";
 
 /// Whether 2.4 had the resource marked as a template.
@@ -1167,7 +1167,7 @@ fn alerter_changes(
   if nothing_left && enabled {
     set.insert("enabled", false);
     titles.push(
-      "Alert destinations switched off, as they were only for alerts or resources Komodo no longer has",
+      "Alert destinations switched off, as they were only for alerts or resources Tegu no longer has",
     );
   }
   if no_resources {

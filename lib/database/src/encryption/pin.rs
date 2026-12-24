@@ -37,7 +37,7 @@ pub const PIN_BYTES: usize = 256;
 ///   the head. A writer which seals anew draws a new data key and new
 ///   nonces, and a rewrap (another pass, a rotation) a new key nonce:
 ///   either changes the head.
-/// - A plaintext value is never changed in place: Komodo writes the
+/// - A plaintext value is never changed in place: Tegu writes the
 ///   encrypted fields and the Update texts sealed (the stored
 ///   plaintext comes from before v2.4, or a database write), and the
 ///   only plaintext an Update gets is a log appended by the startup

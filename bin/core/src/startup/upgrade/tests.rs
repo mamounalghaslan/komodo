@@ -686,15 +686,15 @@ Disk alerts with limits of their own: own (80 / 90 %)
 Disk alerts with other limits than before, which weren't valid: swapped (from 95 / 75 % to 74 / 75 %)
 Rotating the server keys is off.
 Backing up the database daily at 02:30.
-Alert destinations switched off, as they were only for alerts or resources Komodo no longer has: builds, stacks
+Alert destinations switched off, as they were only for alerts or resources Tegu no longer has: builds, stacks
 Alert destinations now limited to their servers: mixed
 Alert destinations which are off and have no server left to be limited to: once switched on, they are for every server: off, stacks
 Alert destinations whose address now holds the values of the Variables and secrets it referred to: refers, refers to config
-Alert destinations which can't be reached, as their address refers to a Variable or secret Komodo couldn't read: set their address again: refers to nothing
-Open alerts marked resolved, as Komodo no longer checks for them: ServerCpu, StackStateChange
+Alert destinations which can't be reached, as their address refers to a Variable or secret Tegu couldn't read: set their address again: refers to nothing
+Open alerts marked resolved, as Tegu no longer checks for them: ServerCpu, StackStateChange
 Open alerts about offline servers marked resolved. A server which is still offline gets a new one after 3 minutes.
 Keys for adding servers switched off (connected servers stay connected): (without a name), first
-Server templates, which Komodo no longer shows or connects to (they are kept in the database, set 'template' to false there to get one back): blueprint
+Server templates, which Tegu no longer shows or connects to (they are kept in the database, set 'template' to false there to get one back): blueprint
 Alert destinations which were templates, and are now like every other: refers
 Procedures which no longer run by themselves: Global Auto Update
 Actions which no longer run by themselves: Backup Core Database, Report, Warm up

@@ -4,7 +4,7 @@ use typeshare::typeshare;
 use super::I64;
 
 /// An public key used to authenticate new Periphery -> Core connections
-/// to join Komodo as a newly created Server.
+/// to join Tegu as a newly created Server.
 ///
 /// Server onboarding keys correspond to private / public key pairs.
 /// While the public key is stored, the private key will only be returned to the user.
@@ -28,7 +28,7 @@ pub struct OnboardingKey {
   pub public_key: String,
 
   /// The fingerprint of the post-quantum (ML-DSA-65) key of the
-  /// private key, when it has one: a key Komodo generated from v2.4
+  /// private key, when it has one: a key Tegu generated from v2.4
   /// on.
   /// A login with the onboarding key has to prove it too, which
   /// takes Periphery v2.4 or newer. Empty for a key without one:

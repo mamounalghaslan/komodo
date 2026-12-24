@@ -1,6 +1,6 @@
 [package]
 name = "tegu_client"
-description = "The types Komodo Core, the agent (Periphery) and the UI share"
+description = "The types Tegu Core, the agent and the UI share"
 version.workspace = true
 edition.workspace = true
 license.workspace = true

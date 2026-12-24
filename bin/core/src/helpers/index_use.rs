@@ -10,7 +10,7 @@
 //! tegu_core -- --ignored`, against a throwaway server (eg.
 //! `docker run --rm --ulimit nofile=64000:64000 -p
 //! 127.0.0.1:27017:27017 mongo`). The server needs the high open file
-//! limit: each test makes a database of its own with Komodo's
+//! limit: each test makes a database of its own with Tegu's
 //! collections and their indexes (a file each for mongod), and with
 //! Docker's default of 1024 mongod runs out of files ("Too many open
 //! files") and stalls, so the tests hang instead of failing.

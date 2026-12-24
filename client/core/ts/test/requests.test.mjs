@@ -50,14 +50,14 @@ async function recordingFetch(answer, run) {
 test("a request carries its credential and follows no redirect", async () => {
   const answer = () => Response.json({ version: "3.0.0" });
   const calls = await recordingFetch(answer, async () => {
-    const client = tegu_at("http://komodo.test");
+    const client = tegu_at("http://tegu.test");
     assert.deepEqual(await client.read("GetVersion", {}), {
       version: "3.0.0",
     });
   });
   assert.equal(calls.length, 1);
   const [{ url, init }] = calls;
-  assert.equal(url, "http://komodo.test/read/GetVersion");
+  assert.equal(url, "http://tegu.test/read/GetVersion");
   assert.equal(init.method, "POST");
   assert.equal(init.credentials, "include");
   assert.equal(init.redirect, "error");

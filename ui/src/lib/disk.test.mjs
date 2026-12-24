@@ -485,15 +485,15 @@ test("the title says so when a result isn't known", () => {
     ),
   };
   // Core restarted meanwhile: its Update has no lines of items.
-  const interrupted = {
+  // Updates from before the rename say Komodo.
+  const interrupted = ["Tegu", "Komodo"].map((name) => ({
     result: cleanupResult(
       cleanUpdate("", {
-        stderr:
-          "Komodo shutdown during execution. If this is a disk cleanup, items may have been deleted: a new scan shows what is left.",
+        stderr: `${name} shutdown during execution. If this is a disk cleanup, items may have been deleted: a new scan shows what is left.`,
       }),
     ),
-  };
-  for (const unknown of [timedOut, itemsUnknown, interrupted]) {
+  }));
+  for (const unknown of [timedOut, itemsUnknown, ...interrupted]) {
     assert.equal(cleanupTitle([unknown]), "Result unknown");
     assert.equal(cleanupTitle([done, unknown]), "Result unknown");
     assert.equal(cleanupTitle([unknown, refused]), "Result unknown");

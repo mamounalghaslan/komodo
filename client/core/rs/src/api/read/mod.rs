@@ -26,7 +26,7 @@ pub trait TeguReadRequest: HasResponse {}
 
 //
 
-/// Get the version of the Komodo Core API.
+/// Get the version of the Tegu Core API.
 /// Response: [GetVersionResponse].
 #[typeshare]
 #[derive(Serialize, Deserialize, Debug, Clone, Resolve)]
@@ -39,13 +39,13 @@ pub struct GetVersion {}
 #[typeshare]
 #[derive(Serialize, Deserialize, Debug, Clone)]
 pub struct GetVersionResponse {
-  /// The version of the Komodo Core API.
+  /// The version of the Tegu Core API.
   pub version: String,
 }
 
 //
 
-/// Get information about the Komodo Core API configuration.
+/// Get information about the Tegu Core API configuration.
 /// Response: [GetCoreInfoResponse].
 #[typeshare]
 #[derive(Serialize, Deserialize, Debug, Clone, Resolve)]

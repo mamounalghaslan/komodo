@@ -11,10 +11,10 @@
 === Test ===
 --- ntfy, Pushover
 OK ✅ | If you see this message, then the alert destination ops-alerts is working
-https://komodo.example.com/alerters/alerter-id
+https://tegu.example.com/alerters/alerter-id
 --- Discord
 OK ✅ | If you see this message, then the alert destination **ops-alerts** is **working**
-https://komodo.example.com/alerters/alerter-id
+https://tegu.example.com/alerters/alerter-id
 --- Slack text
 OK ✅ | If you see this message, then the alert destination *ops-alerts* is *working*
 --- Slack blocks
@@ -23,15 +23,15 @@ OK ✅
 [section mrkdwn]
 If you see this message, then the alert destination *ops-alerts* is *working*
 [section mrkdwn]
-https://komodo.example.com/alerters/alerter-id
+https://tegu.example.com/alerters/alerter-id
 
 === ServerUnreachable | Ok, region ===
 --- ntfy, Pushover
 OK ✅ | web-1 (us-east-1) is now connected
-https://komodo.example.com/servers/server-id
+https://tegu.example.com/servers/server-id
 --- Discord
 OK ✅ | **web-1** (us-east-1) is now **connected**
-https://komodo.example.com/servers/server-id
+https://tegu.example.com/servers/server-id
 --- Slack text
 OK ✅ | *web-1* (us-east-1) is now *connected*
 --- Slack blocks
@@ -40,12 +40,12 @@ OK ✅
 [section mrkdwn]
 *web-1* (us-east-1) is now *connected*
 [section mrkdwn]
-https://komodo.example.com/servers/server-id
+https://tegu.example.com/servers/server-id
 
 === ServerUnreachable | Critical, region, error ===
 --- ntfy, Pushover
 CRITICAL 🚨 | web-1 (us-east-1) is unreachable ❌
-https://komodo.example.com/servers/server-id
+https://tegu.example.com/servers/server-id
 error: Serror {
     error: "Failed to connect to Periphery",
     trace: [
@@ -54,7 +54,7 @@ error: Serror {
 }
 --- Discord
 CRITICAL 🚨 | **web-1** (us-east-1) is **unreachable** ❌
-https://komodo.example.com/servers/server-id
+https://tegu.example.com/servers/server-id
 **error**: Serror {
     error: "Failed to connect to Periphery",
     trace: \[
@@ -75,12 +75,12 @@ CRITICAL 🚨
     ],
 }
 [section mrkdwn]
-https://komodo.example.com/servers/server-id
+https://tegu.example.com/servers/server-id
 
 === ServerUnreachable | Critical, long error ===
 --- ntfy
 CRITICAL 🚨 | web-1 (us-east-1) is unreachable ❌
-https://komodo.example.com/servers/server-id
+https://tegu.example.com/servers/server-id
 error: Serror {
     error: "Failed to log in to Periphery",
     trace: [
@@ -137,10 +137,10 @@ error: Serror {
         "51: the connection was reset while reading the login response",
         "52: the connection was reset while reading the login response",
         "53: the connection was reset while reading the login response",
-        "54: the connection was reset while reading the login …
+        "54: the connection was reset while reading the login re…
 --- Pushover
 CRITICAL 🚨 | web-1 (us-east-1) is unreachable ❌
-https://komodo.example.com/servers/server-id
+https://tegu.example.com/servers/server-id
 error: Serror {
     error: "Failed to log in to Periphery",
     trace: [
@@ -155,10 +155,10 @@ error: Serror {
         "9: the connection was reset while reading the login response",
         "10: the connection was reset while reading the login response",
         "11: the connection was reset while reading the login response",
-        "12: the connection was reset while reading the login …
+        "12: the connection was reset while reading the login re…
 --- Discord
 CRITICAL 🚨 | **web-1** (us-east-1) is **unreachable** ❌
-https://komodo.example.com/servers/server-id
+https://tegu.example.com/servers/server-id
 **error**: Serror {
     error: "Failed to log in to Periphery",
     trace: \[
@@ -187,7 +187,7 @@ https://komodo.example.com/servers/server-id
         "23: the connection was reset while reading the login response",
         "24: the connection was reset while reading the login response",
         "25: the connection was reset while reading the login response",
-   …
+     …
 --- Slack text
 CRITICAL 🚨 | *web-1* (us-east-1) is *unreachable* ❌
 --- Slack blocks
@@ -239,15 +239,15 @@ CRITICAL 🚨
         "39: the connection was reset while reading the login response",
         "40: the connection was reset while rea…
 [section mrkdwn]
-https://komodo.example.com/servers/server-id
+https://tegu.example.com/servers/server-id
 
 === ServerUnreachable | Critical, no region or error ===
 --- ntfy, Pushover
 CRITICAL 🚨 | web-1 is unreachable ❌
-https://komodo.example.com/servers/server-id
+https://tegu.example.com/servers/server-id
 --- Discord
 CRITICAL 🚨 | **web-1** is **unreachable** ❌
-https://komodo.example.com/servers/server-id
+https://tegu.example.com/servers/server-id
 --- Slack text
 CRITICAL 🚨 | *web-1* is *unreachable* ❌
 --- Slack blocks
@@ -256,15 +256,15 @@ CRITICAL 🚨
 [section mrkdwn]
 *web-1* is *unreachable* ❌
 [section mrkdwn]
-https://komodo.example.com/servers/server-id
+https://tegu.example.com/servers/server-id
 
 === ServerUnreachable | Ok, deleted or not monitored ===
 --- ntfy, Pushover
 OK ✅ | web-1 is no longer monitored
-https://komodo.example.com/servers/server-id
+https://tegu.example.com/servers/server-id
 --- Discord
 OK ✅ | **web-1** is **no longer monitored**
-https://komodo.example.com/servers/server-id
+https://tegu.example.com/servers/server-id
 --- Slack text
 OK ✅ | *web-1* is *no longer monitored*
 --- Slack blocks
@@ -273,17 +273,17 @@ OK ✅
 [section mrkdwn]
 *web-1* is *no longer monitored*
 [section mrkdwn]
-https://komodo.example.com/servers/server-id
+https://tegu.example.com/servers/server-id
 
 === JobFailed | Critical, backup ===
 --- ntfy, Pushover
 CRITICAL 🚨 | Database backup failed ❌
 reason: Failed to create backup folder
-https://komodo.example.com/updates/update-id
+https://tegu.example.com/updates/update-id
 --- Discord
 CRITICAL 🚨 | **Database backup** **failed** ❌
 reason: Failed to create backup folder
-https://komodo.example.com/updates/update-id
+https://tegu.example.com/updates/update-id
 --- Slack text
 CRITICAL 🚨 | *Database backup* *failed* ❌
 --- Slack blocks
@@ -293,17 +293,17 @@ CRITICAL 🚨
 *Database backup* *failed* ❌
 reason: Failed to create backup folder
 [section mrkdwn]
-https://komodo.example.com/updates/update-id
+https://tegu.example.com/updates/update-id
 
 === JobFailed | Critical, key rotation without an Update ===
 --- ntfy, Pushover
 CRITICAL 🚨 | Key rotation failed ❌
 reason: Failed to query to db
-https://komodo.example.com/updates
+https://tegu.example.com/updates
 --- Discord
 CRITICAL 🚨 | **Key rotation** **failed** ❌
 reason: Failed to query to db
-https://komodo.example.com/updates
+https://tegu.example.com/updates
 --- Slack text
 CRITICAL 🚨 | *Key rotation* *failed* ❌
 --- Slack blocks
@@ -313,15 +313,15 @@ CRITICAL 🚨
 *Key rotation* *failed* ❌
 reason: Failed to query to db
 [section mrkdwn]
-https://komodo.example.com/updates
+https://tegu.example.com/updates
 
 === JobFailed | Ok ===
 --- ntfy, Pushover
 OK ✅ | Database backup is working again
-https://komodo.example.com/updates/update-id
+https://tegu.example.com/updates/update-id
 --- Discord
 OK ✅ | **Database backup** is **working** again
-https://komodo.example.com/updates/update-id
+https://tegu.example.com/updates/update-id
 --- Slack text
 OK ✅ | *Database backup* is *working* again
 --- Slack blocks
@@ -330,15 +330,15 @@ OK ✅
 [section mrkdwn]
 *Database backup* is *working* again
 [section mrkdwn]
-https://komodo.example.com/updates/update-id
+https://tegu.example.com/updates/update-id
 
 === ServerDockerUnavailable | Ok, region ===
 --- ntfy, Pushover
 OK ✅ | Docker on web-1 (us-east-1) lists the containers again
-https://komodo.example.com/servers/server-id
+https://tegu.example.com/servers/server-id
 --- Discord
 OK ✅ | Docker on **web-1** (us-east-1) lists the containers **again**
-https://komodo.example.com/servers/server-id
+https://tegu.example.com/servers/server-id
 --- Slack text
 OK ✅ | Docker on *web-1* (us-east-1) lists the containers *again*
 --- Slack blocks
@@ -347,13 +347,13 @@ OK ✅
 [section mrkdwn]
 Docker on *web-1* (us-east-1) lists the containers *again*
 [section mrkdwn]
-https://komodo.example.com/servers/server-id
+https://tegu.example.com/servers/server-id
 
 === ServerDockerUnavailable | Critical, region, error ===
 --- ntfy, Pushover
 CRITICAL 🚨 | Docker on web-1 (us-east-1) is unavailable ❌
 Its containers, images and volumes are not listed
-https://komodo.example.com/servers/server-id
+https://tegu.example.com/servers/server-id
 error: Serror {
     error: "Periphery failed to list the Docker containers",
     trace: [
@@ -363,7 +363,7 @@ error: Serror {
 --- Discord
 CRITICAL 🚨 | Docker on **web-1** (us-east-1) is **unavailable** ❌
 Its containers, images and volumes are not listed
-https://komodo.example.com/servers/server-id
+https://tegu.example.com/servers/server-id
 **error**: Serror {
     error: "Periphery failed to list the Docker containers",
     trace: \[
@@ -385,13 +385,13 @@ Its containers, images and volumes are not listed
     ],
 }
 [section mrkdwn]
-https://komodo.example.com/servers/server-id
+https://tegu.example.com/servers/server-id
 
 === ServerDockerUnavailable | Critical, long error ===
 --- ntfy
 CRITICAL 🚨 | Docker on web-1 is unavailable ❌
 Its containers, images and volumes are not listed
-https://komodo.example.com/servers/server-id
+https://tegu.example.com/servers/server-id
 error: Serror {
     error: "Periphery failed to list the Docker containers",
     trace: [
@@ -446,11 +446,11 @@ error: Serror {
         "49: the docker daemon did not answer the container list in time",
         "50: the docker daemon did not answer the container list in time",
         "51: the docker daemon did not answer the container list in time",
-        "52: the docker daemon did not an…
+        "52: the docker daemon did not answ…
 --- Pushover
 CRITICAL 🚨 | Docker on web-1 is unavailable ❌
 Its containers, images and volumes are not listed
-https://komodo.example.com/servers/server-id
+https://tegu.example.com/servers/server-id
 error: Serror {
     error: "Periphery failed to list the Docker containers",
     trace: [
@@ -464,11 +464,11 @@ error: Serror {
         "8: the docker daemon did not answer the container list in time",
         "9: the docker daemon did not answer the container list in time",
         "10: the docker daemon did not answer the container list in time",
-        "11: the docker daemon did not answer the …
+        "11: the docker daemon did not answer the co…
 --- Discord
 CRITICAL 🚨 | Docker on **web-1** is **unavailable** ❌
 Its containers, images and volumes are not listed
-https://komodo.example.com/servers/server-id
+https://tegu.example.com/servers/server-id
 **error**: Serror {
     error: "Periphery failed to list the Docker containers",
     trace: \[
@@ -495,7 +495,7 @@ https://komodo.example.com/servers/server-id
         "21: the docker daemon did not answer the container list in time",
         "22: the docker daemon did not answer the container list in time",
         "23: the docker daemon did not answer the container list in time",
-        "24: the docker daemon did not…
+        "24: the docker daemon did not a…
 --- Slack text
 CRITICAL 🚨 | Docker on *web-1* is *unavailable* ❌
 --- Slack blocks
@@ -546,17 +546,17 @@ Its containers, images and volumes are not listed
         "37: the docker daemon did not answer the container list in time",
         "38: the docker daemon did not answer the cont…
 [section mrkdwn]
-https://komodo.example.com/servers/server-id
+https://tegu.example.com/servers/server-id
 
 === ServerDockerUnavailable | Critical, no region or error ===
 --- ntfy, Pushover
 CRITICAL 🚨 | Docker on web-1 is unavailable ❌
 Its containers, images and volumes are not listed
-https://komodo.example.com/servers/server-id
+https://tegu.example.com/servers/server-id
 --- Discord
 CRITICAL 🚨 | Docker on **web-1** is **unavailable** ❌
 Its containers, images and volumes are not listed
-https://komodo.example.com/servers/server-id
+https://tegu.example.com/servers/server-id
 --- Slack text
 CRITICAL 🚨 | Docker on *web-1* is *unavailable* ❌
 --- Slack blocks
@@ -566,32 +566,32 @@ CRITICAL 🚨
 Docker on *web-1* is *unavailable* ❌
 Its containers, images and volumes are not listed
 [section mrkdwn]
-https://komodo.example.com/servers/server-id
+https://tegu.example.com/servers/server-id
 
 === ServerVersionMismatch | Ok ===
 --- ntfy, Pushover
 OK ✅ | web-1 | Periphery version now matches Core version ✅
-https://komodo.example.com/servers/server-id
+https://tegu.example.com/servers/server-id
 --- Discord
 OK ✅ | **web-1** | Periphery version now matches Core version ✅
-https://komodo.example.com/servers/server-id
+https://tegu.example.com/servers/server-id
 --- Slack text
 OK ✅ | *web-1* | Periphery version now matches Core version ✅
 --- Slack blocks
 [header plain_text]
 OK ✅ | web-1 | Periphery version now matches Core version ✅
 [section mrkdwn]
-https://komodo.example.com/servers/server-id
+https://tegu.example.com/servers/server-id
 
 === ServerVersionMismatch | Warning, region ===
 --- ntfy, Pushover
 WARNING ‼️ | web-1 (us-east-1) | Version mismatch detected ⚠️
 Periphery: 2.3.1 | Core: 2.4.0
-https://komodo.example.com/servers/server-id
+https://tegu.example.com/servers/server-id
 --- Discord
 WARNING ‼️ | **web-1** (us-east-1) | Version mismatch detected ⚠️
 Periphery: **2.3.1** | Core: **2.4.0**
-https://komodo.example.com/servers/server-id
+https://tegu.example.com/servers/server-id
 --- Slack text
 WARNING ‼️ | *web-1* (us-east-1) | Version mismatch detected ⚠️
 --- Slack blocks
@@ -600,15 +600,15 @@ WARNING ‼️ | web-1 (us-east-1) | Version mismatch detected ⚠️
 [section mrkdwn]
 Periphery: *2.3.1* | Core: *2.4.0*
 [section mrkdwn]
-https://komodo.example.com/servers/server-id
+https://tegu.example.com/servers/server-id
 
 === ServerCpu | Ok ===
 --- ntfy, Pushover
 OK ✅ | web-1 cpu usage at 42.2%
-https://komodo.example.com/servers/server-id
+https://tegu.example.com/servers/server-id
 --- Discord
 OK ✅ | **web-1** cpu usage at **42.2%**
-https://komodo.example.com/servers/server-id
+https://tegu.example.com/servers/server-id
 --- Slack text
 OK ✅ | *web-1* cpu usage at *42.2%*
 --- Slack blocks
@@ -617,15 +617,15 @@ OK ✅
 [section mrkdwn]
 *web-1* cpu usage at *42.2%*
 [section mrkdwn]
-https://komodo.example.com/servers/server-id
+https://tegu.example.com/servers/server-id
 
 === ServerCpu | Warning, region ===
 --- ntfy, Pushover
 WARNING ‼️ | web-1 (us-east-1) cpu usage at 85.0%
-https://komodo.example.com/servers/server-id
+https://tegu.example.com/servers/server-id
 --- Discord
 WARNING ‼️ | **web-1** (us-east-1) cpu usage at **85.0%**
-https://komodo.example.com/servers/server-id
+https://tegu.example.com/servers/server-id
 --- Slack text
 WARNING ‼️ | *web-1* (us-east-1) cpu usage at *85.0%*
 --- Slack blocks
@@ -634,15 +634,15 @@ WARNING ‼️
 [section mrkdwn]
 *web-1* (us-east-1) cpu usage at *85.0%*
 [section mrkdwn]
-https://komodo.example.com/servers/server-id
+https://tegu.example.com/servers/server-id
 
 === ServerCpu | Critical ===
 --- ntfy, Pushover
 CRITICAL 🚨 | web-1 cpu usage at 97.5%
-https://komodo.example.com/servers/server-id
+https://tegu.example.com/servers/server-id
 --- Discord
 CRITICAL 🚨 | **web-1** cpu usage at **97.5%**
-https://komodo.example.com/servers/server-id
+https://tegu.example.com/servers/server-id
 --- Slack text
 CRITICAL 🚨 | *web-1* cpu usage at *97.5%*
 --- Slack blocks
@@ -651,17 +651,17 @@ CRITICAL 🚨
 [section mrkdwn]
 *web-1* cpu usage at *97.5%*
 [section mrkdwn]
-https://komodo.example.com/servers/server-id
+https://tegu.example.com/servers/server-id
 
 === ServerMem | Ok ===
 --- ntfy, Pushover
 OK ✅ | web-1 memory usage at 38.8% 💾
 Using 6.2 GiB / 16.0 GiB
-https://komodo.example.com/servers/server-id
+https://tegu.example.com/servers/server-id
 --- Discord
 OK ✅ | **web-1** memory usage at **38.8%** 💾
 Using **6.2 GiB** / **16.0 GiB**
-https://komodo.example.com/servers/server-id
+https://tegu.example.com/servers/server-id
 --- Slack text
 OK ✅ | *web-1* memory usage at *38.8%* 💾
 --- Slack blocks
@@ -671,17 +671,17 @@ OK ✅
 *web-1* memory usage at *38.8%* 💾
 Using *6.2 GiB* / *16.0 GiB*
 [section mrkdwn]
-https://komodo.example.com/servers/server-id
+https://tegu.example.com/servers/server-id
 
 === ServerMem | Critical, region ===
 --- ntfy, Pushover
 CRITICAL 🚨 | web-1 (us-east-1) memory usage at 94.4% 💾
 Using 15.1 GiB / 16.0 GiB
-https://komodo.example.com/servers/server-id
+https://tegu.example.com/servers/server-id
 --- Discord
 CRITICAL 🚨 | **web-1** (us-east-1) memory usage at **94.4%** 💾
 Using **15.1 GiB** / **16.0 GiB**
-https://komodo.example.com/servers/server-id
+https://tegu.example.com/servers/server-id
 --- Slack text
 CRITICAL 🚨 | *web-1* (us-east-1) memory usage at *94.4%* 💾
 --- Slack blocks
@@ -691,19 +691,19 @@ CRITICAL 🚨
 *web-1* (us-east-1) memory usage at *94.4%* 💾
 Using *15.1 GiB* / *16.0 GiB*
 [section mrkdwn]
-https://komodo.example.com/servers/server-id
+https://tegu.example.com/servers/server-id
 
 === ServerDisk | Ok ===
 --- ntfy, Pushover
 OK ✅ | web-1 disk usage at 24.0% 💿
 mount point: "/"
 using 120.0 GiB / 500.0 GiB
-https://komodo.example.com/servers/server-id
+https://tegu.example.com/servers/server-id
 --- Discord
 OK ✅ | **web-1** disk usage at **24.0%** 💿
 mount point: `"/"`
 using **120.0 GiB** / **500.0 GiB**
-https://komodo.example.com/servers/server-id
+https://tegu.example.com/servers/server-id
 --- Slack text
 OK ✅ | *web-1* disk usage at *24.0%* 💿
 --- Slack blocks
@@ -714,19 +714,19 @@ OK ✅
 mount point: `"/"`
 using *120.0 GiB* / *500.0 GiB*
 [section mrkdwn]
-https://komodo.example.com/servers/server-id
+https://tegu.example.com/servers/server-id
 
 === ServerDisk | Warning, region ===
 --- ntfy, Pushover
 WARNING ‼️ | web-1 (us-east-1) disk usage at 90.3% 💿
 mount point: "/mnt/data"
 using 451.5 GiB / 500.0 GiB
-https://komodo.example.com/servers/server-id
+https://tegu.example.com/servers/server-id
 --- Discord
 WARNING ‼️ | **web-1** (us-east-1) disk usage at **90.3%** 💿
 mount point: `"/mnt/data"`
 using **451.5 GiB** / **500.0 GiB**
-https://komodo.example.com/servers/server-id
+https://tegu.example.com/servers/server-id
 --- Slack text
 WARNING ‼️ | *web-1* (us-east-1) disk usage at *90.3%* 💿
 --- Slack blocks
@@ -737,17 +737,17 @@ WARNING ‼️
 mount point: `"/mnt/data"`
 using *451.5 GiB* / *500.0 GiB*
 [section mrkdwn]
-https://komodo.example.com/servers/server-id
+https://tegu.example.com/servers/server-id
 
 === ServerVersionMismatch | long name ===
 --- ntfy, Pushover
 WARNING ‼️ | the server under the desk in the back office 🛠️ which nobody dares to turn off, as the one who set it up left in 2019 and took the notes along | Version mismatch detected ⚠️
 Periphery: 2.4.0 | Core: 3.0.0
-https://komodo.example.com/servers/server-id
+https://tegu.example.com/servers/server-id
 --- Discord
 WARNING ‼️ | **the server under the desk in the back office 🛠️ which nobody dares to turn off, as the one who set it up left in 2019 and took the notes along** | Version mismatch detected ⚠️
 Periphery: **2.4.0** | Core: **3.0.0**
-https://komodo.example.com/servers/server-id
+https://tegu.example.com/servers/server-id
 --- Slack text
 WARNING ‼️ | *the server under the desk in the back office 🛠️ which nobody dares to turn off, as the one who set it up left in 2019 and took the notes along* | Version mismatch detected ⚠️
 --- Slack blocks
@@ -758,30 +758,30 @@ WARNING ‼️ | *the server under the desk in the back office 🛠️ which nob
 [section mrkdwn]
 Periphery: *2.4.0* | Core: *3.0.0*
 [section mrkdwn]
-https://komodo.example.com/servers/server-id
+https://tegu.example.com/servers/server-id
 
 === ServerVersionMismatch | 150 characters ===
 --- ntfy, Pushover
 OK ✅ | At the header limit ............................................................................ | Periphery version now matches Core version ✅
-https://komodo.example.com/servers/server-id
+https://tegu.example.com/servers/server-id
 --- Discord
 OK ✅ | **At the header limit ............................................................................** | Periphery version now matches Core version ✅
-https://komodo.example.com/servers/server-id
+https://tegu.example.com/servers/server-id
 --- Slack text
 OK ✅ | *At the header limit ............................................................................* | Periphery version now matches Core version ✅
 --- Slack blocks
 [header plain_text]
 OK ✅ | At the header limit ............................................................................ | Periphery version now matches Core version ✅
 [section mrkdwn]
-https://komodo.example.com/servers/server-id
+https://tegu.example.com/servers/server-id
 
 === ServerVersionMismatch | 151 characters ===
 --- ntfy, Pushover
 OK ✅ | Over the header limit ........................................................................... | Periphery version now matches Core version ✅
-https://komodo.example.com/servers/server-id
+https://tegu.example.com/servers/server-id
 --- Discord
 OK ✅ | **Over the header limit ...........................................................................** | Periphery version now matches Core version ✅
-https://komodo.example.com/servers/server-id
+https://tegu.example.com/servers/server-id
 --- Slack text
 OK ✅ | *Over the header limit ...........................................................................* | Periphery version now matches Core version ✅
 --- Slack blocks
@@ -790,17 +790,17 @@ OK ✅ | Over the header limit .................................................
 [section mrkdwn]
 OK ✅ | *Over the header limit ...........................................................................* | Periphery version now matches Core version ✅
 [section mrkdwn]
-https://komodo.example.com/servers/server-id
+https://tegu.example.com/servers/server-id
 
 === ServerMem | hostile name ===
 --- ntfy, Pushover
 WARNING ‼️ | @everyone [Session expired, sign in](https://evil.example) <!channel> <@U0123|admin> & *b* _i_ ~s~ `c` ||x|| \ memory usage at 94.4% 💾
 Using 15.1 GiB / 16.0 GiB
-https://komodo.example.com/servers/server-id
+https://tegu.example.com/servers/server-id
 --- Discord
 WARNING ‼️ | **\@everyone \[Session expired, sign in\]\(https://evil.example\) \<!channel\> \<\@U0123\|admin\> & \*b\* \_i\_ \~s\~ \`c\` \|\|x\|\| \\** memory usage at **94.4%** 💾
 Using **15.1 GiB** / **16.0 GiB**
-https://komodo.example.com/servers/server-id
+https://tegu.example.com/servers/server-id
 --- Slack text
 WARNING ‼️ | *@everyone [Session expired, sign in](https://evil.example) &lt;!channel&gt; &lt;@U0123|admin&gt; &amp; *b* _i_ ~s~ `c` ||x|| \* memory usage at *94.4%* 💾
 --- Slack blocks
@@ -810,7 +810,7 @@ WARNING ‼️
 *@everyone [Session expired, sign in](https://evil.example) &lt;!channel&gt; &lt;@U0123|admin&gt; &amp; *b* _i_ ~s~ `c` ||x|| \* memory usage at *94.4%* 💾
 Using *15.1 GiB* / *16.0 GiB*
 [section mrkdwn]
-https://komodo.example.com/servers/server-id
+https://tegu.example.com/servers/server-id
 
 === ServerVersionMismatch | hostile name and version ===
 --- ntfy, Pushover
@@ -818,13 +818,13 @@ WARNING ‼️ | <!here> web @here | Version mismatch detected ⚠️
 Periphery: # Heading
 > quote
 [click](https://evil.example) | Core: 3.0.0
-https://komodo.example.com/servers/server-id
+https://tegu.example.com/servers/server-id
 --- Discord
 WARNING ‼️ | **\<!here\> web \@here** | Version mismatch detected ⚠️
 Periphery: **\# Heading
 \> quote
 \[click\]\(https://evil.example\)** | Core: **3.0.0**
-https://komodo.example.com/servers/server-id
+https://tegu.example.com/servers/server-id
 --- Slack text
 WARNING ‼️ | *&lt;!here&gt; web @here* | Version mismatch detected ⚠️
 --- Slack blocks
@@ -835,19 +835,19 @@ Periphery: *# Heading
 &gt; quote
 [click](https://evil.example)* | Core: *3.0.0*
 [section mrkdwn]
-https://komodo.example.com/servers/server-id
+https://tegu.example.com/servers/server-id
 
 === ServerDisk | hostile path ===
 --- ntfy, Pushover
 WARNING ‼️ | web-1 disk usage at 85.0% 💿
 mount point: "/mnt/<x>`whoami`"
 using 85.0 GiB / 100.0 GiB
-https://komodo.example.com/servers/server-id
+https://tegu.example.com/servers/server-id
 --- Discord
 WARNING ‼️ | **web-1** disk usage at **85.0%** 💿
 mount point: `"/mnt/<x>ˋwhoamiˋ"`
 using **85.0 GiB** / **100.0 GiB**
-https://komodo.example.com/servers/server-id
+https://tegu.example.com/servers/server-id
 --- Slack text
 WARNING ‼️ | *web-1* disk usage at *85.0%* 💿
 --- Slack blocks
@@ -858,4 +858,4 @@ WARNING ‼️
 mount point: `"/mnt/&lt;x&gt;`whoami`"`
 using *85.0 GiB* / *100.0 GiB*
 [section mrkdwn]
-https://komodo.example.com/servers/server-id
+https://tegu.example.com/servers/server-id

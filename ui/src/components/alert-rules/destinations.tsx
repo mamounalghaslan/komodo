@@ -48,7 +48,7 @@ export default function AlertDestinations() {
     >
       {alerters?.length === 0 && (
         <Text>
-          Alerts are only shown here in Komodo until you add a destination.
+          Alerts are only shown here in Tegu until you add a destination.
         </Text>
       )}
       <Stack gap="sm">

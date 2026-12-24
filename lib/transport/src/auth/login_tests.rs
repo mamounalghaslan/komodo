@@ -299,7 +299,7 @@ impl<'a> Side<'a> {
       keys,
       expects,
       identifiers: ConnectionIdentifiers {
-        host: b"komodo.example.com",
+        host: b"tegu.example.com",
         query: b"server=web-1",
         accept: b"accept",
       },
@@ -1117,11 +1117,11 @@ async fn binding_failures_are_told_apart_from_key_refusals() {
   assert!(is_binding_failure(&server_e), "{server_e:#}");
   assert_eq!(
     format!("{client_e:#}"),
-    "[Client] Failed to get handshake_m2: this side bound the host \"komodo.example.com\": Decoded error message over Core-Periphery communication channel: [Server] Failed to read the first handshake message: this side bound the host \"relay.example.net\": decrypt error"
+    "[Client] Failed to get handshake_m2: this side bound the host \"tegu.example.com\": Decoded error message over Core-Periphery communication channel: [Server] Failed to read the first handshake message: this side bound the host \"relay.example.net\": decrypt error"
   );
   assert_eq!(
     format!("{server_e:#}"),
-    "[Server] Failed to read the first handshake message: this side bound the host \"relay.example.net\": decrypt error | The other side answered: [Client] The handshake is bound to another connection: this side bound the host \"komodo.example.com\""
+    "[Server] Failed to read the first handshake message: this side bound the host \"relay.example.net\": decrypt error | The other side answered: [Client] The handshake is bound to another connection: this side bound the host \"tegu.example.com\""
   );
 
   // A key refused, on either side, is no binding failure.
@@ -1231,12 +1231,12 @@ async fn binding_failures_with_a_side_before_2_4_are_still_told() {
       assert!(is_binding_failure(&client_e), "{client_e:#}");
       assert_eq!(
         format!("{client_e:#}"),
-        "[Client] Failed to read handshake_m2, bound to the host \"komodo.example.com\": decrypt error"
+        "[Client] Failed to read handshake_m2, bound to the host \"tegu.example.com\": decrypt error"
       );
       // What the server before v2.4 got from it.
       assert!(
         format!("{server_e:#}")
-          .contains("bound to the host \"komodo.example.com\""),
+          .contains("bound to the host \"tegu.example.com\""),
         "{server_e:#}"
       );
     }

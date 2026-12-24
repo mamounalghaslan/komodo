@@ -136,7 +136,7 @@ fn failure_reason(update: &Update) -> String {
 }
 
 fn step_reason(log: &Log) -> String {
-  // An error of Komodo's own, as `format_serror` writes it: what it was
+  // An error of Tegu's own, as `format_serror` writes it: what it was
   // doing, then the errors behind it on lines of their own.
   match without_markup(&log.stderr).strip_prefix("ERROR: ") {
     Some(error) => short_reason(error),
@@ -209,7 +209,7 @@ mod tests {
       failed(&[("Backup Core Database", denied())]),
       "Failed to create backup folder"
     );
-    // Not formatted as an error of Komodo's own.
+    // Not formatted as an error of Tegu's own.
     assert_eq!(
       failed(&[("Spawn Error", String::from("Panic(p4ssword)"))]),
       "The step \"Spawn Error\" failed, see Updates"

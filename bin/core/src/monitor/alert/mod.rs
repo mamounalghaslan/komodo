@@ -160,7 +160,7 @@ type SendAlerts = bool;
 type OpenDiskAlerts =
   HashMap<ResourceTarget, HashMap<PathBuf, Alert>>;
 
-/// The unresolved alerts, of the kinds Komodo opens.
+/// The unresolved alerts, of the kinds Tegu opens.
 #[derive(Default)]
 struct OpenAlerts {
   disks: OpenDiskAlerts,

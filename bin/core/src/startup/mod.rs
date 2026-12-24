@@ -63,7 +63,7 @@ pub async fn on_startup() {
 const EXAMPLE_INIT_ADMIN_PASSWORD: &str = "changeme";
 
 /// Warns while the init admin user can still log in with the example
-/// password: anyone reaching Komodo could log in as super admin.
+/// password: anyone reaching Tegu could log in as super admin.
 /// Checked against the user's password hash, as the password is
 /// usually changed in the UI, not in the config.
 async fn warn_example_init_admin_password() {
@@ -94,7 +94,7 @@ async fn warn_example_init_admin_password() {
   };
   if is_example_init_admin_password(hashed_password).await {
     warn!(
-      "The init admin user ('init_admin_username') still logs in with the example password '{EXAMPLE_INIT_ADMIN_PASSWORD}'. Anyone who can reach Komodo can log in with it as super admin: change the password now."
+      "The init admin user ('init_admin_username') still logs in with the example password '{EXAMPLE_INIT_ADMIN_PASSWORD}'. Anyone who can reach Tegu can log in with it as super admin: change the password now."
     );
   }
 }
@@ -103,9 +103,9 @@ async fn in_progress_update_cleanup() {
   // The UI knows by "may have been deleted" that a cleanup's result is
   // unknown: `cleanupResult` in `ui/src/lib/disk.ts`.
   let log = Log::error(
-    "Komodo shutdown",
+    "Tegu shutdown",
     String::from(
-      "Komodo shutdown during execution. If this is a disk cleanup, items may have been deleted: a new scan shows what is left.",
+      "Tegu shutdown during execution. If this is a disk cleanup, items may have been deleted: a new scan shows what is left.",
     ),
   );
   let log = match to_document(&log)

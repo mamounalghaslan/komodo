@@ -92,7 +92,7 @@ function ServerRow({
         <ResourceLink type="Server" id={server.id} />
       </Table.Td>
       <Table.Td>
-        {server.info.address || <Text c="dimmed">Connects to Komodo</Text>}
+        {server.info.address || <Text c="dimmed">Connects to Tegu</Text>}
       </Table.Td>
       <Table.Td>{server.info.version}</Table.Td>
       <Table.Td>
@@ -177,13 +177,13 @@ function useLastRotations(
   }).data;
 }
 
-/** The key the agents know Komodo by. */
+/** The key the agents know Tegu by. */
 function CoreKey({ servers }: { servers: Types.ServerListItem[] }) {
   const key = useRead("GetCoreInfo", {}).data?.public_key;
   if (!key) return null;
   return (
     <Group gap="xs">
-      <Text c="dimmed">Komodo's own public key</Text>
+      <Text c="dimmed">Tegu's own public key</Text>
       <CopyText content={key} label="public key" ff="monospace" />
       <RotateCoreKey servers={servers} />
     </Group>
@@ -200,7 +200,7 @@ function RotateCoreKey({ servers }: { servers: Types.ServerListItem[] }) {
   return (
     <ConfirmModal
       icon={<ICONS.RotateKey size="1rem" />}
-      title="Rotate Komodo's own key"
+      title="Rotate Tegu's own key"
       // Closes once Core accepted it, and stays open when it refused.
       onConfirm={() => run({ force: offline.length > 0 })}
       disabled={!canWrite || running}
@@ -209,7 +209,7 @@ function RotateCoreKey({ servers }: { servers: Types.ServerListItem[] }) {
       topAdditonal={
         <Stack gap="xs">
           <Text>
-            Komodo makes itself a new key and hands it to every server that is
+            Tegu makes itself a new key and hands it to every server that is
             online.
           </Text>
           {offline.length > 0 && (

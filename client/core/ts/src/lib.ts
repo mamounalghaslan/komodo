@@ -108,8 +108,8 @@ export type ClientState = {
 const UPDATE_WS_PATH = "/ws/update";
 
 /**
- * Initialize a new client for Komodo. The url may end with `/`
- * (eg. `https://komodo.example.com/`): it is trimmed, the paths
+ * Initialize a new client for Tegu. The url may end with `/`
+ * (eg. `https://tegu.example.com/`): it is trimmed, the paths
  * start with one.
  */
 export function TeguClient(url: string, options: InitOptions) {

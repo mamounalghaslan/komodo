@@ -6,7 +6,7 @@
 //! as plain text and Discord as markdown ([AlertContent::render]),
 //! Slack as blocks (`slack::message`).
 //!
-//! The text which isn't Komodo's own (names, regions, images,
+//! The text which isn't Tegu's own (names, regions, images,
 //! messages, errors, ...) is escaped for the markup it is rendered
 //! in, see [Text]. Each destination limits the size of a message
 //! ([TextLimit]): a longer alert is cut to fit
@@ -34,7 +34,7 @@ pub struct AlertContent {
   pub title: Line,
   /// The lines below the title, eg. "image: **x**".
   pub details: Vec<Line>,
-  /// The alert's resource in Komodo.
+  /// The alert's resource in Tegu.
   pub link: Option<String>,
   /// The error behind the alert. It can be long (it has the trace),
   /// so the text formats show it last, after the link.
@@ -417,7 +417,7 @@ impl Span {
   }
 }
 
-/// The text of a [Span]. Komodo's own text is a `&'static str`, and
+/// The text of a [Span]. Tegu's own text is a `&'static str`, and
 /// is rendered as written. Any other text (names, regions, images,
 /// messages, errors, ...) may carry user input, and is escaped for
 /// the markup ([escape]): it must not mention or ping anyone (Slack
@@ -479,7 +479,7 @@ const MARKDOWN_SPECIAL: &[char] = &[
   '@',
 ];
 
-/// Escapes text which isn't Komodo's own for the markup.
+/// Escapes text which isn't Tegu's own for the markup.
 fn escape(text: &str, markup: Markup, in_code: bool) -> Cow<'_, str> {
   match markup {
     Markup::Plain => Cow::Borrowed(text),
@@ -746,7 +746,7 @@ mod tests {
 
   #[test]
   fn own_text_is_rendered_as_written() {
-    // Komodo's own markup characters are meant.
+    // Tegu's own markup characters are meant.
     let line = text(" | (ok) ").bold("[x]");
     assert_eq!(line.render(Markup::Markdown), " | (ok) **[x]**");
     assert_eq!(line.render(Markup::Mrkdwn), " | (ok) *[x]*");
@@ -758,7 +758,7 @@ mod tests {
       text("Server ").bold(String::from("web-1")).text(" is down"),
     )
     .detail(text("region: ").bold(String::from("us-east-1")))
-    .link(String::from("https://komodo.example.com/servers/id"))
+    .link(String::from("https://tegu.example.com/servers/id"))
     .error(Some(&_Serror {
       error: String::from("Failed to connect"),
       trace: vec![String::from("connection_refused ").repeat(400)],
@@ -780,7 +780,7 @@ mod tests {
         // The headline, details and link whole, the error cut.
         assert_eq!(lines[0], long_alert().headline(markup));
         assert_eq!(lines[1], long_alert().details[0].render(markup));
-        assert_eq!(lines[2], "https://komodo.example.com/servers/id");
+        assert_eq!(lines[2], "https://tegu.example.com/servers/id");
         assert!(text.ends_with(ELLIPSIS), "{text}");
         assert!(
           limit.len(&text) > limit.max() - 32,

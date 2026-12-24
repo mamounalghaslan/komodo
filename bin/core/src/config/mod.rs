@@ -135,7 +135,7 @@ pub fn add_core_post_quantum_key() {
 /// How a Core key which Core can't add a post-quantum key to (one
 /// given inline, a read-only key file, or a secret) gets one. It has
 /// to stay the same key: every Periphery pins its public key, and
-/// Komodo reaches none of them anymore to tell them a new one.
+/// Tegu reaches none of them anymore to tell them a new one.
 const ADD_TO_THE_SAME_KEY: &str = "put the same key in a file which persists and Core can write (private_key = \"file:<path>\"). Core adds the post-quantum key there and keeps its public key, and the file then holds the key to use from now on. Don't use a new key instead: every Periphery refuses Core with it";
 
 /// The query Core connects to Periphery with, naming the host of
@@ -154,7 +154,7 @@ pub fn core_connection_query() -> anyhow::Result<&'static str> {
     })
     .as_deref()
     .context(
-      "Failed to parse config field 'host' as URL with a host, eg. 'https://komodo.example.com'",
+      "Failed to parse config field 'host' as URL with a host, eg. 'https://tegu.example.com'",
     )
 }
 
@@ -555,7 +555,7 @@ mod tests {
       .unwrap();
     let env =
       env::core_env_source().with_vars(Vec::<(&str, &str)>::new());
-    dir.write(".default.config.toml", "title = \"Komodo\"");
+    dir.write(".default.config.toml", "title = \"Tegu\"");
     dir.write("config.toml", "# nothing set yet\n");
     let paths = [dir.0.as_path()];
     load_config_files(&paths, &["*config.*"], &loader, &env).unwrap();

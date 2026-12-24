@@ -1,6 +1,6 @@
-//! # Komodo Core API
+//! # Tegu Core API
 //!
-//! Komodo Core exposes an HTTP api using standard JSON serialization.
+//! Tegu Core exposes an HTTP api using standard JSON serialization.
 //!
 //! All calls share some common HTTP params:
 //! - Method: `POST`
@@ -31,14 +31,14 @@
 //! curl --header "Content-Type: application/json" \
 //!     --header "Authorization: your_jwt" \
 //!     --data '{ "id": "my-server", "config": { "region": "eu" } }' \
-//!     https://komodo.example.com/write/UpdateServer
+//!     https://tegu.example.com/write/UpdateServer
 //! ```
 //!
 //! ## Modules
 //!
 //! - `auth` (of `mogh_auth_client`): Logging in, and how the admin logs in.
-//! - [read]: Read only requests which retrieve data from Komodo.
-//! - [execute]: Run actions on Komodo resources, eg [execute::ScanDisk].
+//! - [read]: Read only requests which retrieve data from Tegu.
+//! - [execute]: Run actions on Tegu resources, eg [execute::ScanDisk].
 //! - [mod@write]: Requests which alter data, like create / update / delete resources.
 //!
 //! ## Errors

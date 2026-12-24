@@ -237,7 +237,7 @@ impl Default for NtfyAlerterEndpoint {
 }
 
 fn default_ntfy_url() -> String {
-  String::from("http://localhost:8080/komodo")
+  String::from("http://localhost:8080/tegu")
 }
 
 /// Configuration for a Pushover alerter.

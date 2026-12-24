@@ -1,6 +1,6 @@
-//! # Komodo
+//! # Tegu
 //!
-//! The types Komodo Core, the agent (Periphery) and the UI share:
+//! The types Tegu Core, the agent (Periphery) and the UI share:
 //! - Definitions for the application [api] and [entities].
 //! - The configuration of [Core][entities::config::core] and [Periphery][entities::config::periphery].
 

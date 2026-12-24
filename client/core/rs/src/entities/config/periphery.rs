@@ -1,4 +1,4 @@
-//! # Configuring the Komodo Periphery Agent
+//! # Configuring the Tegu Periphery Agent
 //!
 //! The periphery configuration is passed in three ways:
 //! 1. Command line args ([CliArgs])
@@ -173,7 +173,7 @@ pub struct PeripheryConfig {
   // =======================
   // = OUTBOUND CONNECTION =
   // =======================
-  /// Address of Komodo Core when connecting outbound
+  /// Address of Tegu Core when connecting outbound
   #[serde(
     default,
     alias = "core_address",
@@ -447,7 +447,7 @@ impl PeripheryConfig {
       core_public_keys: self.core_public_keys.clone(),
       // Without the credentials an address may carry in its userinfo
       // or query (eg. one through an authenticating proxy,
-      // `wss://user:token@komodo.example.com`).
+      // `wss://user:token@tegu.example.com`).
       core_addresses: self
         .core_addresses
         .iter()
@@ -585,9 +585,9 @@ mod tests {
   fn sanitized_config_redacts_core_address_credentials() {
     let config = PeripheryConfig {
       core_addresses: vec![
-        String::from("wss://ci:hunter2@komodo.example.com"),
-        String::from("https://komodo.example.com?token=hunter3"),
-        String::from("https://komodo.internal:9120"),
+        String::from("wss://ci:hunter2@tegu.example.com"),
+        String::from("https://tegu.example.com?token=hunter3"),
+        String::from("https://tegu.internal:9120"),
       ],
       ..Default::default()
     };
@@ -598,9 +598,9 @@ mod tests {
     assert_eq!(
       sanitized.core_addresses,
       [
-        "wss://##############@komodo.example.com/",
-        "https://komodo.example.com/?##############",
-        "https://komodo.internal:9120",
+        "wss://##############@tegu.example.com/",
+        "https://tegu.example.com/?##############",
+        "https://tegu.internal:9120",
       ]
     );
   }
@@ -808,7 +808,7 @@ mod tests {
     assert!(inbound.server_enabled());
     assert_eq!(inbound.core_public_keys_spec(), Some(pin.clone()));
     let outbound = PeripheryConfig {
-      core_addresses: vec![String::from("wss://komodo.example.com")],
+      core_addresses: vec![String::from("wss://tegu.example.com")],
       ..inbound.clone()
     };
     assert!(!outbound.server_enabled());

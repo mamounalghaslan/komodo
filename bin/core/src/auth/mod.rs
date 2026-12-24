@@ -961,7 +961,7 @@ impl AuthImpl for TeguAuthImpl {
 }
 
 fn not_available() -> mogh_error::Error {
-  anyhow!("Komodo only has the login with a password")
+  anyhow!("Tegu only has the login with a password")
     .status_code(StatusCode::BAD_REQUEST)
 }
 

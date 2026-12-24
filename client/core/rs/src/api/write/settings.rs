@@ -56,6 +56,6 @@ pub struct UpdateAlertSwitch {
 pub struct UpdateJob {
   pub job: JobKind,
   pub enabled: bool,
-  /// `HH:MM` (24 h), in the time zone of Komodo Core.
+  /// `HH:MM` (24 h), in the time zone of Tegu Core.
   pub time: String,
 }

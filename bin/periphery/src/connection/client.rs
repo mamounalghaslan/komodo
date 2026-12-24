@@ -187,7 +187,7 @@ fn after_offer(
     )),
     true => Ok(()),
     false => Err(anyhow!(
-      "Server '{connect_as}' can't connect to Core: no Server has this name (deleted or renamed), it is disabled, or it has an address, which Core connects to. Check the Server in Komodo and 'connect_as' (PERIPHERY_CONNECT_AS). For Periphery to create the Server, set 'onboarding_key' (PERIPHERY_ONBOARDING_KEY)."
+      "Server '{connect_as}' can't connect to Core: no Server has this name (deleted or renamed), it is disabled, or it has an address, which Core connects to. Check the Server in Tegu and 'connect_as' (PERIPHERY_CONNECT_AS). For Periphery to create the Server, set 'onboarding_key' (PERIPHERY_ONBOARDING_KEY)."
     )),
   }
 }
@@ -219,7 +219,7 @@ async fn handle_onboarding(
   // place, as in every version before v2.4.
   if socket.legacy() {
     warn!(
-      "Komodo Core {} runs a version before v2.4, which doesn't encrypt the connection with the keys of the login: the public key this Periphery sends to onboard is protected by TLS alone. Update Core to v2.4 or newer.",
+      "Tegu Core {} runs a version before v2.4, which doesn't encrypt the connection with the keys of the login: the public key this Periphery sends to onboard is protected by TLS alone. Update Core to v2.4 or newer.",
       String::from_utf8_lossy(identifiers.host)
     );
   }

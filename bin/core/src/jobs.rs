@@ -274,13 +274,12 @@ pub async fn interrupted_runs()
     let Some(update) = update else {
       continue;
     };
-    let e = anyhow!("Komodo was stopped during the run");
+    let e = anyhow!("Tegu was stopped during the run");
     let mut update = Update {
       id: update.get_object_id("_id")?.to_hex(),
       ..Default::default()
     };
-    update
-      .push_error_log("Komodo shutdown", format_serror(&e.into()));
+    update.push_error_log("Tegu shutdown", format_serror(&e.into()));
     update.finalize();
     runs.push((job, update));
   }

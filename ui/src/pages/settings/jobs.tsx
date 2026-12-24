@@ -31,7 +31,7 @@ const JOBS = {
   },
   [Types.JobKind.BackupDatabase]: {
     name: "Back up the database",
-    about: "Saves Komodo's own data to its backup folder.",
+    about: "Saves Tegu's own data to its backup folder.",
     execution: "BackupCoreDatabase",
   },
 } as const satisfies {
@@ -80,7 +80,7 @@ export default function JobSettings() {
         <Text component={Link} to="/updates" td="underline" inherit>
           Updates
         </Text>
-        . The jobs run in the time zone of Komodo's server
+        . The jobs run in the time zone of Tegu's server
         {timezone ? ` (${timezone})` : ""}, the dates are in yours.
       </Text>
     </Stack>

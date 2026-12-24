@@ -9,7 +9,7 @@ use crate::entities::{I64, MongoId};
 
 use super::{JsonValue, ResourceTargetVariant, known_resource_types};
 
-/// An account. Komodo has one admin, but a database from before v3
+/// An account. Tegu has one admin, but a database from before v3
 /// may hold more: they stay stored, and can't log in. So do the
 /// fields v3 doesn't have (the permissions on resource types, the
 /// logins through GitHub, Google or OIDC): a user is only ever

@@ -9,7 +9,7 @@ import { ReactNode } from "react";
 /**
  * What an Update or an alert is about. Only a server which still exists
  * has a page to link to. The other types are the alert destinations and
- * what older versions of Komodo managed: history keeps their names.
+ * what Komodo 2.4 managed: history keeps their names.
  */
 export default function HistoryTarget({
   target,

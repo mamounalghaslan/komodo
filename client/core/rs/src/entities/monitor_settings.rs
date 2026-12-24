@@ -153,7 +153,7 @@ pub struct JobSettings {
   /// Whether the job runs.
   pub enabled: bool,
   /// The time of day it runs at, as `HH:MM` (24 h), in the time zone
-  /// of Komodo Core.
+  /// of Tegu Core.
   pub time: String,
 }
 

@@ -17,7 +17,7 @@ use tegu_client::entities::{
 use super::content::AlertContent;
 
 /// Core's address in the links.
-const HOST: &str = "https://komodo.example.com";
+const HOST: &str = "https://tegu.example.com";
 
 /// [render_cases] as of the last regeneration.
 const EXPECTED: &str = include_str!("render_tests.txt");

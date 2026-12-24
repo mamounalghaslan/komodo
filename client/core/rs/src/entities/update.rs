@@ -9,7 +9,7 @@ use crate::entities::{
 
 use super::{ResourceTarget, Version};
 
-/// Represents an action performed by Komodo.
+/// Represents an action performed by Tegu.
 #[typeshare]
 #[derive(Serialize, Deserialize, Debug, Clone, Default)]
 #[cfg_attr(
@@ -126,7 +126,7 @@ impl Update {
   }
 }
 
-/// Minimal representation of an action performed by Komodo.
+/// Minimal representation of an action performed by Tegu.
 #[typeshare]
 #[derive(Serialize, Deserialize, Debug, Clone)]
 pub struct UpdateListItem {
@@ -155,7 +155,7 @@ pub struct UpdateListItem {
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub target_name: Option<String>,
   /// Whether the target is a Server template (before v3), which
-  /// Komodo keeps but no longer shows.
+  /// Tegu keeps but no longer shows.
   #[serde(default)]
   pub target_template: bool,
   /// The status of the update
