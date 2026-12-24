@@ -48,7 +48,7 @@ export default function ScanHistory() {
       title="Previous scans"
       titleFz="h3"
       icon={<ICONS.History size="1.2rem" />}
-      description="What could be freed at each scan, on all servers together. One that wasn't scanned counts as it was before."
+      description="What could be freed at each scan, on all servers together. A server that wasn't scanned counts as its last scan found it: cleanups since then aren't taken off."
     >
       {points && !points.length && <Text c="dimmed">Not scanned</Text>}
       {allServers && data.length > 0 && (

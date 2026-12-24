@@ -91,7 +91,14 @@ function NetworkInner({
       name={networkName}
       icon={ICONS.Network}
       intent={intention}
-      state={unused ? "Unused" : "In Use"}
+      // Docker only tells the running ones here.
+      state={
+        containers.length
+          ? "Has containers"
+          : unused
+            ? "No running containers"
+            : "System"
+      }
       info={
         <>
           <Group gap="xs">

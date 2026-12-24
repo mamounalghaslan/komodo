@@ -14,6 +14,7 @@ import {
   groupItems,
   imageText,
   isOutdated,
+  isRefusal,
   lostForGood,
   isStopped,
   mayFreeLess,
@@ -438,6 +439,7 @@ test("the result of a cleanup tells about all but the deleted", () => {
   );
   assert.deepEqual(result, {
     success: false,
+    unknown: true,
     deleted: 2,
     others: [
       "Image b:1, b:2: kept, the container x uses it",
@@ -459,24 +461,65 @@ test("what isn't deleted never reads as deleted", () => {
 });
 
 test("the title tells whether everything was deleted", () => {
-  const result = (success, deleted) => ({ success, deleted });
-  assert.equal(cleanupTitle([result(true, 2), result(true, 0)]), "Cleanup done");
-  assert.equal(cleanupTitle([result(false, 4)]), "Cleanup partly done");
-  assert.equal(
-    cleanupTitle([result(true, 1), undefined]),
-    "Cleanup partly done",
-  );
-  assert.equal(cleanupTitle([result(false, 0)]), "Cleanup failed");
-  assert.equal(cleanupTitle([undefined]), "Cleanup failed");
+  const ran = (success, deleted) => ({ result: { success, deleted } });
+  const refused = { error: "Another cleanup runs there" };
+  assert.equal(cleanupTitle([ran(true, 2), ran(true, 0)]), "Cleanup done");
+  assert.equal(cleanupTitle([ran(false, 4)]), "Cleanup partly done");
+  assert.equal(cleanupTitle([ran(true, 1), refused]), "Cleanup partly done");
+  assert.equal(cleanupTitle([ran(false, 0)]), "Cleanup failed");
+  assert.equal(cleanupTitle([refused]), "Cleanup failed");
+});
+
+test("the title says so when a result isn't known", () => {
+  const done = { result: { success: true, deleted: 1 } };
+  const refused = { error: "Another cleanup runs there" };
+  const timedOut = { error: "Timed out", unknown: true };
+  const itemsUnknown = {
+    result: cleanupResult(
+      cleanUpdate(
+        [
+          "Container a (0): deleted",
+          "Volume b (8 MB): unknown, the agent didn't report it. It may be deleted",
+        ].join("\n"),
+      ),
+    ),
+  };
+  // Core restarted meanwhile: its Update has no lines of items.
+  const interrupted = {
+    result: cleanupResult(
+      cleanUpdate("", {
+        stderr:
+          "Komodo shutdown during execution. If this is a disk cleanup, items may have been deleted: a new scan shows what is left.",
+      }),
+    ),
+  };
+  for (const unknown of [timedOut, itemsUnknown, interrupted]) {
+    assert.equal(cleanupTitle([unknown]), "Result unknown");
+    assert.equal(cleanupTitle([done, unknown]), "Result unknown");
+    assert.equal(cleanupTitle([unknown, refused]), "Result unknown");
+  }
+});
+
+test("only what Core answers is a refusal", () => {
+  for (const status of [400, 403, 404, 409, 500]) {
+    assert.equal(isRefusal({ status }), true, `${status}`);
+  }
+  // No answer, or a proxy's: Core may have got the request.
+  for (const status of [undefined, 0, 1, 502, 503, 504]) {
+    assert.equal(isRefusal({ status }), false, `${status}`);
+  }
+  assert.equal(isRefusal(new Error("x")), false);
+  assert.equal(isRefusal(undefined), false);
 });
 
 test("a cleanup which didn't start tells why", () => {
-  const { deleted, others, free, errors } = cleanupResult(
+  const { unknown, deleted, others, free, errors } = cleanupResult(
     cleanUpdate("", {
       stderr: "Update this server's agent to clean up its disk.",
     }),
   );
   assert.deepEqual([deleted, others, free], [0, [], undefined]);
+  assert.equal(unknown, false);
   assert.deepEqual(errors, [
     "Update this server's agent to clean up its disk.",
   ]);

@@ -94,7 +94,7 @@ function VolumeInner({
       name={volumeName}
       icon={ICONS.Volume}
       intent={intention}
-      state={unused ? "No containers" : "In Use"}
+      state={unused ? "No containers" : "Has containers"}
       info={
         scope && (
           <Group gap="xs">

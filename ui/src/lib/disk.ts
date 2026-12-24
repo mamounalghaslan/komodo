@@ -500,7 +500,9 @@ export function missingNote(
 export interface CleanupResult {
   /** Whether nothing of it is left. */
   success: boolean;
-  /** How many items it deleted. */
+  /** Whether it may have deleted more than it tells: the agent's answer got lost. */
+  unknown: boolean;
+  /** How many items it is known to have deleted. */
   deleted: number;
   /** What happened to each of the others, a sentence each. */
   others: string[];
@@ -520,8 +522,17 @@ export function cleanupResult({
   success,
   logs,
 }: Pick<Types.Update, "success" | "logs">): CleanupResult {
-  const result: CleanupResult = { success, deleted: 0, others: [], errors: [] };
+  const result: CleanupResult = {
+    success,
+    unknown: false,
+    deleted: 0,
+    others: [],
+    errors: [],
+  };
   for (const { stdout, stderr } of logs) {
+    // Also the only sign of it when Core restarted meanwhile: that
+    // Update has no lines of items.
+    if (stderr.includes("may have been deleted")) result.unknown = true;
     if (!stdout) {
       if (stderr) result.errors.push(errorText(stderr));
       continue;
@@ -533,6 +544,9 @@ export function cleanupResult({
       } else if (line.startsWith("Free space before: ")) {
         if (!line.includes("unknown")) result.free = line;
       } else if (line.trim()) {
+        if (/^[^(]*\((0|[\d.]+ [KMGT]B)\): unknown, /.test(line)) {
+          result.unknown = true;
+        }
         result.others.push(line.replace(/ \((0|[\d.]+ [KMGT]B)\): /, ": "));
       }
     }
@@ -540,13 +554,36 @@ export function cleanupResult({
   return result;
 }
 
+/** What became of a server's cleanup. */
+export interface CleanupOutcome {
+  update_id?: string;
+  /** Undefined when it was refused, or can't be followed. */
+  result?: CleanupResult;
+  /** Why there is no result. */
+  error?: string;
+  /** Without a result: whether it may have run, or still runs. */
+  unknown?: boolean;
+}
+
+/** Whether it isn't known what a cleanup deleted. */
+export function isUnknown({ result, unknown }: CleanupOutcome) {
+  return !!(result?.unknown || unknown);
+}
+
 /**
- * How the cleanup of all its servers went, for a title. A server without
- * a result refused it, or can't be followed.
+ * Whether Core refused a request, so that nothing ran. Without an answer,
+ * or with one of a proxy which got none, Core may have started it.
  */
-export function cleanupTitle(results: (CleanupResult | undefined)[]) {
-  if (results.every((result) => result?.success)) return "Cleanup done";
-  return results.some((result) => result?.success || result?.deleted)
+export function isRefusal(error: unknown) {
+  const status = (error as { status?: number } | undefined)?.status ?? 0;
+  return status >= 400 && ![502, 503, 504].includes(status);
+}
+
+/** How the cleanup of all its servers went, for a title: the worst of it. */
+export function cleanupTitle(outcomes: CleanupOutcome[]) {
+  if (outcomes.some(isUnknown)) return "Result unknown";
+  if (outcomes.every(({ result }) => result?.success)) return "Cleanup done";
+  return outcomes.some(({ result }) => result?.success || result?.deleted)
     ? "Cleanup partly done"
     : "Cleanup failed";
 }

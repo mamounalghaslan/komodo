@@ -15,7 +15,7 @@ Click **Scan now**. Nothing scans by itself. To scan one server only, click it i
 
 Docker has to measure every volume, which can take minutes on a large disk. A scan is given up after 30 minutes. Servers are scanned
 at the same time, so a slow one doesn't hold up the others. If a scan fails, the page keeps the numbers of the last good one and
-says so. **Previous scans** shows how the waste grew over time. A server that a scan left out counts as it was before.
+says so. **Previous scans** shows how the waste grew over time. A server that a scan left out counts as its last scan found it: cleanups since then aren't taken off.
 
 ## What counts as waste
 

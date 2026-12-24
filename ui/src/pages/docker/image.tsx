@@ -94,7 +94,7 @@ function ImageInner({
           name={imageName}
           icon={ICONS.Image}
           intent={intention}
-          state={unused ? "No containers" : "In Use"}
+          state={unused ? "No containers" : "Has containers"}
           info={
             imageId && (
               <Group gap="xs">

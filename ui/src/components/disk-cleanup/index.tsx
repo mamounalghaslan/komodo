@@ -1,11 +1,13 @@
 import {
+  CleanupOutcome,
   cleanupResult,
-  CleanupResult,
   cleanupTitle,
   DiskItemGroup,
   fmtBytes,
   groupItems,
   isOutdated,
+  isRefusal,
+  isUnknown,
   lostForGood,
   mayFreeLess,
   ServerCleanup,
@@ -64,21 +66,24 @@ export default function DiskCleanup({
   const { mutateAsync } = useExecute("CleanDisk", { inlineError: true });
   const refreshScans = useRefreshScans();
   // By server id. Undefined until it is confirmed.
-  const [outcomes, setOutcomes] = useState<Record<string, Outcome>>();
+  const [outcomes, setOutcomes] = useState<Record<string, CleanupOutcome>>();
 
   const clean = async ({ server_id, scan_id, items }: ServerCleanup) => {
-    const outcome: Outcome = {};
+    const outcome: CleanupOutcome = {};
+    let started = false;
     try {
       const update = await mutateAsync({
         server: server_id,
         scan_id,
         items: items.map(({ kind, id }) => ({ kind, id })),
       });
+      started = true;
       onStarted?.();
       outcome.update_id = update._id?.$oid;
       outcome.result = cleanupResult(await waitForUpdate(update));
     } catch (e) {
       outcome.error = requestErrorMessage(e);
+      outcome.unknown = started || !isRefusal(e);
     }
     refreshScans();
     setOutcomes((outcomes) => ({ ...outcomes, [server_id]: outcome }));
@@ -99,14 +104,6 @@ export default function DiskCleanup({
       }}
     />
   );
-}
-
-/** What became of a server's cleanup. */
-interface Outcome {
-  update_id?: string;
-  /** Undefined when it didn't run, or can't be followed. */
-  result?: CleanupResult;
-  error?: string;
 }
 
 const sum = (items: Types.DiskItem[]) =>
@@ -285,7 +282,7 @@ function Cleaning({
   close,
 }: {
   plan: ServerCleanup[];
-  outcomes: Record<string, Outcome>;
+  outcomes: Record<string, CleanupOutcome>;
   close: () => void;
 }) {
   const running = plan.some(({ server_id }) => !outcomes[server_id]);
@@ -298,9 +295,7 @@ function Cleaning({
         <Text fz="h3">
           {running
             ? "Deleting"
-            : cleanupTitle(
-                plan.map(({ server_id }) => outcomes[server_id].result),
-              )}
+            : cleanupTitle(plan.map(({ server_id }) => outcomes[server_id]))}
         </Text>
       }
     >
@@ -339,7 +334,7 @@ function ServerOutcome({
 }: {
   cleanup: ServerCleanup;
   /** Undefined while it runs. */
-  outcome: Outcome | undefined;
+  outcome: CleanupOutcome | undefined;
   close: () => void;
 }) {
   const { open: openUpdate } = useUpdateDetails();
@@ -353,7 +348,8 @@ function ServerOutcome({
         {!outcome && <Loader size="1rem" />}
         {result && (
           <Text>
-            {result.deleted} of {items.length} deleted
+            {result.deleted} of {items.length}{" "}
+            {result.unknown ? "known to be deleted" : "deleted"}
           </Text>
         )}
         {update_id && (
@@ -377,6 +373,13 @@ function ServerOutcome({
           {error}
         </Text>
       ))}
+      {outcome && isUnknown(outcome) && (
+        <Text>
+          It may still be running, or may have deleted items. Updates has{" "}
+          {result ? "what is known" : "the result"}, and a new scan shows what
+          is left.
+        </Text>
+      )}
       {!!result?.others.length && (
         <List spacing={4}>
           {result.others.map((line, i) => (

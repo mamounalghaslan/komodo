@@ -1,9 +1,10 @@
-import { requestErrorMessage } from "@/lib/hooks";
+import { requestErrorMessage, useInvalidate } from "@/lib/hooks";
 import { ICONS } from "@/lib/icons";
 import { useServer } from "@/resources/server";
 import ResourceSubPage from "@/resources/sub-page";
 import { Text } from "@mantine/core";
 import { Types } from "komodo_client";
+import { useEffect, useRef } from "react";
 import { DockerResourceType } from ".";
 
 /** The page of a Docker object which couldn't be loaded: it says why. */
@@ -26,6 +27,17 @@ export default function DockerMissing({
       : server?.info.state === Types.ServerState.Disabled
         ? "disabled"
         : undefined;
+
+  // Asks again when the server is back.
+  const inv = useInvalidate();
+  const wasOff = useRef(off);
+  useEffect(() => {
+    if (wasOff.current && !off) {
+      inv([`Inspect${type}`], ["ListImageHistory"]);
+    }
+    wasOff.current = off;
+  }, [off]);
+
   const notFound = (error as { status?: number } | undefined)?.status === 404;
   return (
     <ResourceSubPage

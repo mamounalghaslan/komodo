@@ -100,6 +100,8 @@ async fn warn_example_init_admin_password() {
 }
 
 async fn in_progress_update_cleanup() {
+  // The UI knows by "may have been deleted" that a cleanup's result is
+  // unknown: `cleanupResult` in `ui/src/lib/disk.ts`.
   let log = Log::error(
     "Komodo shutdown",
     String::from(
