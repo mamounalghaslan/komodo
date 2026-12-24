@@ -33,6 +33,8 @@ The commands on this page have your names, the other pages those of a new instal
 
 **Start it with `-p komodo` as long as `docker ps -a` shows `komodo-core-1`.** Docker ties the database to the project's name: with `-p tegu`, it would start a
 second, empty install next to yours. If that happened, your data is still there. Run the same command with `down` instead of `up -d`, then start yours again.
+If the empty one ran past 01:00, it wrote a backup of its own into your backup folder, and its statistics over yours in `Stats.gz`: run
+**Back up the database** in **Settings > Jobs** once, so that the newest backup is yours again.
 
 If you chose another project name yourself, keep that one. The install is called `tegu` only after a
 [move to another machine](backup-and-restore.md#move-to-another-machine).
@@ -374,8 +376,8 @@ What was recorded since the upgrade stays in the 3.0.0 database and doesn't come
    cat komodo-2.4/image-names
    ```
 
-   For the images the original project publishes, the line is `ghcr.io/moghtech/komodo-core:2.4.0`, and
-   `ghcr.io/moghtech/komodo-periphery:2.4.0` for the agent.
+   The lines you had are in the Compose file in `komodo-2.4`. The images are loaded under the names in `image-names`, which end in `:2` with the
+   Compose file of 2.4. With another version behind the name, such as `:2.4.0`, Docker downloads the image instead.
 
 6. Put the 2.4 agent back on every server where you upgraded it. Core 2.4 shows a server with a 3.0.0 agent as not OK.
 
