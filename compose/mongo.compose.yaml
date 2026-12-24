@@ -1,17 +1,17 @@
-################################
-# 🦎 KOMODO COMPOSE - MONGO 🦎 #
-################################
+##############################
+# 🦎 TEGU COMPOSE - MONGO 🦎 #
+##############################
 
 ## This compose file will deploy:
 ##   1. MongoDB
-##   2. Komodo Core
-##   3. Komodo Periphery
+##   2. Tegu Core
+##   3. The agent
 ##
-## Komodo's images come from scripts/build-release.sh. Load them on this host first:
-##   docker load -i komodo-core.tar && docker load -i komodo-agent.tar
+## Tegu's images come from scripts/build-release.sh. Load them on this host first:
+##   docker load -i tegu-core.tar && docker load -i tegu-agent.tar
 ##
 ## Pass both env files to compose, for the variables this file uses from them:
-##   docker compose -p komodo -f komodo/mongo.compose.yaml --env-file komodo/core.env --env-file komodo/periphery.env up -d
+##   docker compose -p tegu -f tegu/mongo.compose.yaml --env-file tegu/core.env --env-file tegu/periphery.env up -d
 ## (several --env-file options need Docker Compose v2.24 or newer)
 
 services:
@@ -32,14 +32,14 @@ services:
       - mongo-data:/data/db
       - mongo-config:/data/configdb
     environment:
-      MONGO_INITDB_ROOT_USERNAME: ${KOMODO_DATABASE_USERNAME}
-      MONGO_INITDB_ROOT_PASSWORD: ${KOMODO_DATABASE_PASSWORD}
+      MONGO_INITDB_ROOT_USERNAME: ${TEGU_DATABASE_USERNAME}
+      MONGO_INITDB_ROOT_PASSWORD: ${TEGU_DATABASE_PASSWORD}
   
   core:
     ## The image scripts/build-release.sh built, loaded on this host with 'docker load'. It is
     ## published nowhere, so it is never pulled. The tag is the version of that build, with
     ## -arm64 behind it for arm64.
-    image: komodo-core:3.0.0
+    image: tegu-core:3.0.0
     pull_policy: never
     init: true
     restart: unless-stopped
@@ -47,47 +47,47 @@ services:
       - mongo
     ports:
       - 9120:9120
-    ## Core's environment. Periphery gets periphery.env instead, so the secrets
+    ## Core's environment. The agent gets periphery.env instead, so the secrets
     ## in core.env stay out of its container.
     env_file: ./core.env
     environment:
-      KOMODO_DATABASE_ADDRESS: mongo:27017
+      TEGU_DATABASE_ADDRESS: mongo:27017
     volumes:
-      ## Attach the Core / Periphery communication keys
+      ## Attach the keys Core and the agent know each other by
       - keys:/config/keys
       ## Store dated backups of the database, see docsite/docs/backup-and-restore.md
-      - ${COMPOSE_KOMODO_BACKUPS_PATH}:/backups
+      - ${COMPOSE_TEGU_BACKUPS_PATH}:/backups
       ## Optionally mount a custom core.config.toml
       # - /path/to/core.config.toml:/config/config.toml
       ## Optionally mount custom root CA certificate to trust
       # - /path/to/root_ca.crt:/usr/local/share/ca-certificates/root_ca.crt
 
-  ## Deploy Periphery container using this block, or remove it, and
-  ## install the Periphery binary with systemd using scripts/setup-periphery.py
+  ## Deploy the agent's container using this block, or remove it, and
+  ## install the agent with systemd using scripts/setup-periphery.py
   periphery:
-    ## Built and loaded like komodo-core, see above.
-    image: komodo-agent:3.0.0
+    ## Built and loaded like tegu-core, see above.
+    image: tegu-agent:3.0.0
     pull_policy: never
     init: true
     restart: unless-stopped
     depends_on:
       - core
-    ## Periphery's environment, never core.env (see above).
-    ## Also the same file deploys Periphery on its own with periphery.compose.yaml.
+    ## The agent's environment, never core.env (see above).
+    ## Also the same file deploys the agent on its own with periphery.compose.yaml.
     env_file: ./periphery.env
     volumes:
-      ## Attach the Core / Periphery communication keys
+      ## Attach the keys Core and the agent know each other by
       - keys:/config/keys
       ## Mount external docker socket
       - /var/run/docker.sock:/var/run/docker.sock
-      ## Allow Periphery to see processes and the host's network traffic outside of container
+      ## Allow the agent to see processes and the host's network traffic outside of container
       - /proc:/proc
-      ## Specify the Periphery agent root directory.
+      ## Specify the agent's root directory.
       ## Must be the same inside and outside the container,
       ## or docker will get confused.
-      ## Default: /etc/komodo. Set PERIPHERY_ROOT_DIRECTORY in periphery.env,
+      ## Default: /etc/tegu. Set PERIPHERY_ROOT_DIRECTORY in periphery.env,
       ## which is passed with --env-file as well so it is interpolated here.
-      - ${PERIPHERY_ROOT_DIRECTORY:-/etc/komodo}:${PERIPHERY_ROOT_DIRECTORY:-/etc/komodo}
+      - ${PERIPHERY_ROOT_DIRECTORY:-/etc/tegu}:${PERIPHERY_ROOT_DIRECTORY:-/etc/tegu}
       ## Optionally mount a custom periphery.config.toml
       # - /path/to/periphery.config.toml:/config/config.toml
       ## Optionally mount custom root CA certificate to trust
@@ -97,5 +97,5 @@ volumes:
   # Mongo
   mongo-data:
   mongo-config:
-  # Core / Periphery
+  # Core / agent
   keys:

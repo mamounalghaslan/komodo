@@ -37,7 +37,7 @@
             ]
         },
         {
-            "label": "Run Periphery",
+            "label": "Run Agent",
             "command": "cargo",
             "args": [
                 "run",
@@ -56,7 +56,7 @@
             ]
         },
         {
-            "label": "Build Periphery",
+            "label": "Build Agent",
             "command": "cargo",
             "args": [
                 "build",
@@ -75,7 +75,7 @@
             "label": "Run Backend",
             "dependsOn": [
                 "Run Core",
-                "Run Periphery"
+                "Run Agent"
             ],
             "problemMatcher": [
                 "$rustc"
@@ -145,7 +145,7 @@
             "label": "Init",
             "dependsOn": [
                 "Build Core",
-                "Build Periphery",
+                "Build Agent",
                 "Init UI"
             ],
             "dependsOrder": "sequence",
@@ -155,7 +155,7 @@
             "label": "Run Tegu",
             "dependsOn": [
                 "Run Core",
-                "Run Periphery",
+                "Run Agent",
                 "Run UI"
             ],
             "problemMatcher": []

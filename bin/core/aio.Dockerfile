@@ -1,4 +1,4 @@
-## Builds the `komodo-core` image from this checkout: compile, then the image Komodo Core runs in.
+## Builds the `tegu-core` image from this checkout: compile, then the image Tegu Core runs in.
 ## Used by scripts/build-release.sh.
 
 # Compile Core, on the building machine's own architecture (see bin/compile.sh).
@@ -53,5 +53,5 @@ CMD [ "core" ]
 HEALTHCHECK --timeout=5s --start-period=30s --start-interval=1s \
   CMD healthcheck.sh
 
-LABEL org.opencontainers.image.description="Komodo Core"
+LABEL org.opencontainers.image.description="Tegu Core"
 LABEL org.opencontainers.image.licenses="GPL-3.0-or-later"

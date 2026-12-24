@@ -1,12 +1,12 @@
-####################################
-# 🦎 KOMODO COMPOSE - PERIPHERY 🦎 #
-####################################
+##############################
+# 🦎 TEGU COMPOSE - AGENT 🦎 #
+##############################
 
 ## This compose file will deploy:
-##   1. Komodo Periphery
+##   1. The Tegu agent
 ##
 ## Its image comes from scripts/build-release.sh. Load it on this host first:
-##   docker load -i komodo-agent.tar
+##   docker load -i tegu-agent.tar
 ##
 ## Its settings are in periphery.env, next to this file: the address of Core, the Server
 ## name to connect as, an onboarding key, the root directory. Pass it to compose as well,
@@ -18,7 +18,7 @@ services:
     ## The image scripts/build-release.sh built, loaded on this host with 'docker load'. It is
     ## published nowhere, so it is never pulled. The tag is the version of that build, with
     ## -arm64 behind it for arm64.
-    image: komodo-agent:3.0.0
+    image: tegu-agent:3.0.0
     pull_policy: never
     init: true
     restart: unless-stopped
@@ -30,20 +30,20 @@ services:
       - keys:/config/keys
       ## Mount external docker socket
       - /var/run/docker.sock:/var/run/docker.sock
-      ## Allow Periphery to see processes and the host's network traffic outside of container
+      ## Allow the agent to see processes and the host's network traffic outside of container
       - /proc:/proc
-      ## Specify the Periphery agent root directory.
+      ## Specify the agent's root directory.
       ## Must be the same inside and outside the container,
       ## or docker will get confused.
-      ## Default: /etc/komodo. Set PERIPHERY_ROOT_DIRECTORY in periphery.env,
+      ## Default: /etc/tegu. Set PERIPHERY_ROOT_DIRECTORY in periphery.env,
       ## which is passed with --env-file as well so it is interpolated here.
-      - ${PERIPHERY_ROOT_DIRECTORY:-/etc/komodo}:${PERIPHERY_ROOT_DIRECTORY:-/etc/komodo}
+      - ${PERIPHERY_ROOT_DIRECTORY:-/etc/tegu}:${PERIPHERY_ROOT_DIRECTORY:-/etc/tegu}
       ## Optionally mount a custom periphery.config.toml
       # - /path/to/periphery.config.toml:/config/config.toml
       ## Optionally mount custom root CA certificate to trust
       # - /path/to/root_ca.crt:/usr/local/share/ca-certificates/root_ca.crt
-    ## Optionally give Periphery the host's NVIDIA GPUs, to include them in the Server stats.
-    ## Requires the NVIDIA Container Toolkit on the host. Periphery only reads their usage.
+    ## Optionally give the agent the host's NVIDIA GPUs, to include them in the Server stats.
+    ## Requires the NVIDIA Container Toolkit on the host. The agent only reads their usage.
     # deploy:
     #   resources:
     #     reservations:

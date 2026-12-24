@@ -1,6 +1,6 @@
 #!/bin/sh
 
-## Komodo Core container healthcheck.
+## Tegu Core container healthcheck.
 ## Checks the Core `/version` route on the local server.
 ##
 ## Uses the TEGU_PORT and TEGU_SSL_ENABLED environment variables, else their

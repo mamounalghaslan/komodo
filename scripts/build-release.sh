@@ -9,13 +9,13 @@
 ##
 ## Writes release/<version>/ (release/<version>-<arch> for another architecture than amd64),
 ## once everything is built. It takes the place of an earlier build of the same version:
-##   komodo-core.tar                       the image of Core, for 'podman load -i' / 'docker load -i'
-##   komodo-agent.tar                      the image of the agent, the same way
+##   tegu-core.tar                         the image of Core, for 'podman load -i' / 'docker load -i'
+##   tegu-agent.tar                        the image of the agent, the same way
 ##   periphery                             the agent as a program, to install with systemd
 ##   setup-periphery.py, periphery.config.toml   what installs that program (see scripts/readme.md)
 ##   SHA256SUMS                            check the copied files with 'sha256sum -c SHA256SUMS'
 ##
-## The images are named komodo-core:<version> and komodo-agent:<version>, as the compose files
+## The images are named tegu-core:<version> and tegu-agent:<version>, as the compose files
 ## name them, with -<arch> behind the version for another architecture than amd64. The last
 ## built ones also stay in the podman / docker of this machine.
 
@@ -98,22 +98,22 @@ mkdir "${new}"
 
 # build <image> <Dockerfile>
 build() {
-  # The full name is what docker shortens to komodo-core. Podman would name
-  # it localhost/komodo-core otherwise, which docker doesn't find after a load.
+  # The full name is what docker shortens to tegu-core. Podman would name
+  # it localhost/tegu-core otherwise, which docker doesn't find after a load.
   local image="docker.io/library/$1:${tag}"
   echo "== Building $1:${tag} for ${arch} with ${engine}"
   "${build[@]}" --platform "linux/${arch}" -f "$2" -t "${image}" .
   "${engine}" save -o "${new}/$1.tar" "${image}"
 }
-build komodo-core bin/core/aio.Dockerfile
-build komodo-agent bin/periphery/aio.Dockerfile
+build tegu-core bin/core/aio.Dockerfile
+build tegu-agent bin/periphery/aio.Dockerfile
 
 # The program is the one in the agent image. The container is only created, never started.
-container="$("${engine}" create --platform "linux/${arch}" "docker.io/library/komodo-agent:${tag}")"
+container="$("${engine}" create --platform "linux/${arch}" "docker.io/library/tegu-agent:${tag}")"
 "${engine}" cp "${container}:/usr/local/bin/periphery" "${new}/periphery"
 
 cp scripts/setup-periphery.py config/periphery.config.toml "${new}/"
-(cd "${new}" && sha256sum komodo-core.tar komodo-agent.tar periphery setup-periphery.py periphery.config.toml >SHA256SUMS)
+(cd "${new}" && sha256sum tegu-core.tar tegu-agent.tar periphery setup-periphery.py periphery.config.toml >SHA256SUMS)
 
 if [ -e "${out}" ]; then
   mv "${out}" "${work}/earlier"

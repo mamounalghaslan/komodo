@@ -16,7 +16,7 @@ case "${TARGETARCH}" in
   amd64) arch=x86_64 gcc=x86-64-linux-gnu ;;
   arm64) arch=aarch64 gcc=aarch64-linux-gnu ;;
   *)
-    echo "Komodo isn't built for the architecture '${TARGETARCH}', only for amd64 and arm64" >&2
+    echo "Tegu isn't built for the architecture '${TARGETARCH}', only for amd64 and arm64" >&2
     exit 1
     ;;
 esac

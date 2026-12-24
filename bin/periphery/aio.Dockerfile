@@ -1,4 +1,4 @@
-## Builds the `komodo-agent` image from this checkout: compile, then the image Komodo Periphery runs in.
+## Builds the `tegu-agent` image from this checkout: compile, then the image the agent runs in.
 ## Used by scripts/build-release.sh.
 
 # Compile the agent, on the building machine's own architecture (see bin/compile.sh).
@@ -38,17 +38,17 @@ ENV PERIPHERY_CONFIG_PATHS="/config"
 # The environment overrides `private_key` in a config file: to change
 # the key, set PERIPHERY_PRIVATE_KEY (or PERIPHERY_PRIVATE_KEY_FILE) on the container.
 ENV PERIPHERY_PRIVATE_KEY="file:/config/keys/periphery.key"
-# Periphery creates this file while connected to Core, and removes it on disconnect.
+# The agent creates this file while connected to Core, and removes it on disconnect.
 # Also overrides `health_file` in a config file, set PERIPHERY_HEALTH_FILE on the container instead.
 ENV PERIPHERY_HEALTH_FILE="/tmp/periphery-healthy"
 
 ENTRYPOINT [ "entrypoint.sh" ]
 CMD [ "periphery" ]
 
-# Healthy while Periphery has an active connection to Core (either direction).
+# Healthy while the agent has an active connection to Core (either direction).
 # Can be disabled with `healthcheck: disable: true` in compose.
 HEALTHCHECK --timeout=5s --start-period=30s --start-interval=1s \
   CMD test -f "$PERIPHERY_HEALTH_FILE"
 
-LABEL org.opencontainers.image.description="Komodo Periphery"
+LABEL org.opencontainers.image.description="Tegu agent"
 LABEL org.opencontainers.image.licenses="GPL-3.0-or-later"

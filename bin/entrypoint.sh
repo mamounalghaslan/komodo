@@ -2,7 +2,7 @@
 
 ## Add the root CAs mounted to /usr/local/share/ca-certificates to the
 ## system store, for whatever else runs in the container (eg. curl).
-## Core and Periphery themselves read the directory as mounted
+## Core and the agent themselves read the directory as mounted
 ## (SSL_CERT_DIR), so this is skipped where the store can't be
 ## written: as another user than root, or on a read-only root
 ## filesystem.

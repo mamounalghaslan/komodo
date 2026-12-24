@@ -1,17 +1,17 @@
-###########################
-# 🦎 KOMODO CORE CONFIG 🦎 #
-###########################
+#########################
+# 🦎 TEGU CORE CONFIG 🦎 #
+#########################
 
-## This is the official "Default" config file for Komodo Core.
+## This is the official "Default" config file for Tegu Core.
 ## It serves as documentation for the meaning of the fields.
 ## It is located at `config/core.config.toml` in the repo.
 
 ## All fields with a "Default" provided are optional. If they are
 ## left out of the file, the "Default" value will be used.
 
-## This file is bundled into the image, `komodo-core`,
+## This file is bundled into the image, `tegu-core`,
 ## as the default config at `/config/.default.config.toml`.
-## Komodo Core can start with no external config file mounted.
+## Tegu Core can start with no external config file mounted.
 ## A config file mounted to `/config/config.toml` is merged over it.
 ## (Fields with an older name, like `[mongo]` for `[database]`, are left commented
 ## out here, so a mounted file can use either name. A field given by both of its
@@ -19,24 +19,26 @@
 
 ## Most fields can also be configured using environment variables, named on the field's
 ## `Env:` line. Environment variables will override values set in this file.
+## The names Komodo 2.4 had for them, KOMODO_TITLE for TEGU_TITLE, still work.
+## With both set, the TEGU_ one counts.
 ## Every variable can also be given as a file holding its value (eg. a docker secret):
-## KOMODO_TITLE_FILE=/run/secrets/title for KOMODO_TITLE. The file wins over the variable.
-## Except the key files: KOMODO_PRIVATE_KEY_FILE, KOMODO_ENCRYPTION_KEY_FILE and
-## KOMODO_LAST_ENCRYPTION_KEY_FILE name the key file itself (`file:<path>`). Core creates
-## the first two when missing. It only rotates the file of KOMODO_PRIVATE_KEY_FILE,
+## TEGU_TITLE_FILE=/run/secrets/title for TEGU_TITLE. The file wins over the variable.
+## Except the key files: TEGU_PRIVATE_KEY_FILE, TEGU_ENCRYPTION_KEY_FILE and
+## TEGU_LAST_ENCRYPTION_KEY_FILE name the key file itself (`file:<path>`). Core creates
+## the first two when missing. It only rotates the file of TEGU_PRIVATE_KEY_FILE,
 ## unless that is under /run/secrets/.
 ## A blank variable (empty, or only spaces or commas) counts as not set: the value of
-## the config file stays. Only the security header variables (KOMODO_X_FRAME_OPTIONS, ...)
+## the config file stays. Only the security header variables (TEGU_X_FRAME_OPTIONS, ...)
 ## can be set empty, which leaves the header out.
-## Lists are comma separated, eg. KOMODO_CORS_ALLOWED_ORIGINS="https://a.example.com, https://b.example.com".
+## Lists are comma separated, eg. TEGU_CORS_ALLOWED_ORIGINS="https://a.example.com, https://b.example.com".
 ## Spaces around the entries are trimmed, and empty entries dropped.
 ## A value which doesn't parse stops Core, with an error naming the variable (never the value).
 
 ## Values in config files can read environment variables with `${VARIABLE}`.
 
-## Core reads the config files at KOMODO_CONFIG_PATHS (default: /config),
+## Core reads the config files at TEGU_CONFIG_PATHS (default: /config),
 ## files or directories. In a directory, it loads the files whose whole name matches
-## one of KOMODO_CONFIG_KEYWORDS (default: `*config.*`), in name order,
+## one of TEGU_CONFIG_KEYWORDS (default: `*config.*`), in name order,
 ## later ones overriding earlier ones. A config file which can't be read,
 ## or doesn't parse, stops Core from starting.
 ## A path can also be a `cicada://` source, to load the file from Cicada.
@@ -47,28 +49,28 @@
 ##   - JSON: https://it-tools.tech/toml-to-json
 
 ## This will be the document title on the web page.
-## Env: KOMODO_TITLE
-## Default: 'Komodo'
-title = "Komodo"
+## Env: TEGU_TITLE
+## Default: 'Tegu'
+title = "Tegu"
 
-## This should be the url used to access Komodo in browser, potentially behind DNS.
-## Eg https://komodo.example.com or http://12.34.56.78:9120.
+## This should be the url used to access Tegu in browser, potentially behind DNS.
+## Eg https://tegu.example.com or http://12.34.56.78:9120.
 ## The scheme must match too: with an https host, the login session cookie is 'Secure',
 ## which browsers drop over plain http, so logins with 2FA or passkeys
-## fail when you open Komodo at an http url.
-## Env: KOMODO_HOST
-## Default: https://komodo.example.com, a placeholder: set your own.
+## fail when you open Tegu at an http url.
+## Env: TEGU_HOST
+## Default: https://tegu.example.com, a placeholder: set your own.
 ## Core logs a warning at startup while it is the placeholder.
-host = "https://komodo.example.com"
+host = "https://tegu.example.com"
 
 ## The port the core system will run on.
-## Env: KOMODO_PORT
+## Env: TEGU_PORT
 ## Default: 9120
 port = 9120
 
 ## The IP address the core server will bind to.
 ## The default will allow it to accept external IPv4 and IPv6 connections.
-## Env: KOMODO_BIND_IP
+## Env: TEGU_BIND_IP
 ## Default: [::]
 bind_ip = "[::]"
 
@@ -76,7 +78,7 @@ bind_ip = "[::]"
 ## the `X-Forwarded-For` / `X-Real-IP` headers, ie the reverse proxies in front of Core.
 ## The client ip is used for auth rate limiting, and shown with the logins.
 ## A trusted proxy's `X-Forwarded-Host` / `X-Forwarded-Proto` also name the host which
-## Periphery logins (Periphery -> Core) bind their handshake to; from any other peer
+## agent logins (agent -> Core) bind their handshake to; from any other peer
 ## Core binds the `Host` header. A proxy which isn't trusted must pass `Host` through.
 ## Every trusted proxy must append to (or overwrite) X-Forwarded-For, not only set
 ## X-Real-IP (only read without X-Forwarded-For): otherwise clients can choose their ip.
@@ -90,28 +92,28 @@ bind_ip = "[::]"
 ##  - ["all"]: trust the headers from any peer. Only safe when Core is unreachable except through the proxy.
 ##  - ["none"]: never trust the headers, always use the socket peer ip.
 ## Example: trusted_proxies = ["private", "203.0.113.10"]
-## Env: KOMODO_TRUSTED_PROXIES (comma separated)
+## Env: TEGU_TRUSTED_PROXIES (comma separated)
 ## Default: empty
 trusted_proxies = []
 
-## Default private key to use with Noise handshake to authenticate with Periphery agents.
+## Default private key to use with Noise handshake to authenticate with agents.
 ## If using `file:/path/to/file` and the file doesn't exist yet,
 ## Core will generate and write new key to the path.
-## KOMODO_PRIVATE_KEY_FILE=/path/to/file is the same as KOMODO_PRIVATE_KEY=file:/path/to/file.
+## TEGU_PRIVATE_KEY_FILE=/path/to/file is the same as TEGU_PRIVATE_KEY=file:/path/to/file.
 ## RotateCoreKeys writes beside the file (`.next`, `.old`), so its directory must be
 ## writable for a rotation (a read-only mounted secret loads, but can't be rotated).
 ## A key given inline must be PKCS#8, PEM or base64 DER as `periphery key gen` /
 ## `openssl genpkey -algorithm X25519` write it, or exactly 32 raw bytes: a shorter value
 ## would make a guessable key, and stops Core. A key file holds PEM or base64 DER, or
-## exactly 32 raw bytes (one trailing line break allowed). A KOMODO_PRIVATE_KEY_FILE
+## exactly 32 raw bytes (one trailing line break allowed). A TEGU_PRIVATE_KEY_FILE
 ## holding a shorter raw value (before v2.4 it was trimmed and zero padded) stops Core.
 ## At startup, Core adds a post-quantum key to a key file which has none (the public key stays).
 ## Docs: docsite/docs/connect-servers.md#post-quantum-keys
-## Env: KOMODO_PRIVATE_KEY or KOMODO_PRIVATE_KEY_FILE
+## Env: TEGU_PRIVATE_KEY or TEGU_PRIVATE_KEY_FILE
 ## Default: file:/config/keys/core.key
 private_key = "file:/config/keys/core.key"
 
-## The key used to encrypt the secrets Komodo stores on the database:
+## The key used to encrypt the secrets Tegu stores on the database:
 ## 2FA credentials, alerter endpoints, and the texts of Updates.
 ## A 32 byte key, base64 encoded. Generate one with
 ## `openssl rand -base64 32`.
@@ -125,7 +127,7 @@ private_key = "file:/config/keys/core.key"
 ## Back it up separately from the database backups.
 ## Docs: docsite/docs/backup-and-restore.md#change-the-encryption-key
 ##
-## Env: KOMODO_ENCRYPTION_KEY or KOMODO_ENCRYPTION_KEY_FILE
+## Env: TEGU_ENCRYPTION_KEY or TEGU_ENCRYPTION_KEY_FILE
 ## Default: file:/config/keys/encryption.key
 encryption_key = "file:/config/keys/encryption.key"
 
@@ -133,62 +135,62 @@ encryption_key = "file:/config/keys/encryption.key"
 ## the new one in `encryption_key`. For a key file, move the file (eg. to
 ## `encryption.old.key`) and name its new path here: Core generates a new key
 ## at the old path. When Core starts, it encrypts everything it still uses again
-## with the new key, and logs when that is done. Nothing Komodo still uses
+## with the new key, and logs when that is done. Nothing Tegu still uses
 ## needs the old key then, and this can be removed.
 ##
 ## Keep a copy of the old key somewhere safe all the same: going back to Komodo 2.4,
 ## or restoring a database backup from before the change, needs it.
-## Env: KOMODO_LAST_ENCRYPTION_KEY or KOMODO_LAST_ENCRYPTION_KEY_FILE
+## Env: TEGU_LAST_ENCRYPTION_KEY or TEGU_LAST_ENCRYPTION_KEY_FILE
 ## Default: None
 # last_encryption_key = "file:/config/keys/encryption.old.key"
 
-## Default accepted public keys to allow Periphery to connect.
-## If not provided, Periphery -> Core connected Servers must
+## Default accepted public keys to allow agents to connect.
+## If not provided, agent -> Core connected Servers must
 ## configure accepted public keys individually.
 ##
 ## Accepts public keys files using `file:/path/to/periphery.pub`
 ##
 ## Note: If used, the public key can still be overridden on individual Servers
 ##
-## A key followed by `.<fingerprint>` (as Periphery logs it from v2.4) also requires its post-quantum key.
+## A key followed by `.<fingerprint>` (as an agent logs it from v2.4) also requires its post-quantum key.
 ## Docs: docsite/docs/connect-servers.md#post-quantum-keys
-## Env: KOMODO_PERIPHERY_PUBLIC_KEYS (comma separated; the older KOMODO_PERIPHERY_PUBLIC_KEY works too)
+## Env: TEGU_PERIPHERY_PUBLIC_KEYS (comma separated; the older KOMODO_PERIPHERY_PUBLIC_KEY works too)
 ## Default: None
 # periphery_public_keys = ["file:/config/keys/periphery.pub"]
 
 ## Give the first server a custom name.
 ## If this is set but 'first_server_address' is not,
-## will assume Periphery -> Core connection.
-## Env: KOMODO_FIRST_SERVER_NAME
+## will assume agent -> Core connection.
+## Env: TEGU_FIRST_SERVER_NAME
 ## Default: None
 # first_server_name = "${HOSTNAME}"
 
 ## Ensure a server with this address exists on Core
 ## upon first startup. Example: `https://periphery:8120`
-## Env: KOMODO_FIRST_SERVER_ADDRESS
+## Env: TEGU_FIRST_SERVER_ADDRESS
 ## Optional, no default.
 # first_server_address = ""
 
 ## Set the default pagination limit for the API and UI to use.
-## Env: KOMODO_DEFAULT_PAGINATION_LIMIT
+## Env: TEGU_DEFAULT_PAGINATION_LIMIT
 ## Default: 50
 default_pagination_limit = 50
 
 ## Disables write support on resources in the UI.
 ## The API still takes the changes.
-## Env: KOMODO_UI_WRITE_DISABLED
+## Env: TEGU_UI_WRITE_DISABLED
 ## Default: false
 ui_write_disabled = false
 
 ## Disables UI websocket automatic reconnection.
 ## You can still trigger a reconnect by clicking the connection indicator.
-## Env: KOMODO_DISABLE_WEBSOCKET_RECONNECT
+## Env: TEGU_DISABLE_WEBSOCKET_RECONNECT
 ## Default: false
 disable_websocket_reconnect = false
 
 ## The directory of the built UI which Core serves (inside the container).
 ## There shouldn't be a need to change this.
-## Env: KOMODO_UI_PATH
+## Env: TEGU_UI_PATH
 ## Default: /app/ui
 ui_path = "/app/ui"
 
@@ -196,12 +198,12 @@ ui_path = "/app/ui"
 ## revalidate it, with its content hash (computed on startup) as ETag.
 ## Enable this to serve it without the ETag, eg. when the files at `ui_path`
 ## change without a Core restart.
-## Env: KOMODO_UI_INDEX_FORCE_NO_CACHE
+## Env: TEGU_UI_INDEX_FORCE_NO_CACHE
 ## Default: false
 ui_index_force_no_cache = false
 
 ## Interface to use as default route in multi-NIC environments.
-## Env: KOMODO_INTERNET_INTERFACE
+## Env: TEGU_INTERNET_INTERFACE
 ## Example: "eth1"
 ## Optional, no default.
 internet_interface = ""
@@ -209,7 +211,7 @@ internet_interface = ""
 ## The time zone (TZ identifier) of the daily jobs, and of maintenance
 ## windows which don't set their own, eg. "America/New_York".
 ## https://en.wikipedia.org/wiki/List_of_tz_database_time_zones
-## Env: KOMODO_TIMEZONE, else TZ. Either one overrides this field
+## Env: TEGU_TIMEZONE, else TZ. Either one overrides this field
 ## (the bundled core.env sets TZ).
 ## Default: empty, the local time zone of Core's host / container.
 # timezone = "America/New_York"
@@ -225,7 +227,7 @@ internet_interface = ""
 ## but can't log in.
 ##
 ## NOTE:
-## To recover a login, run Core's program on its server (eg. `docker exec -it komodo-core-1 core ...`):
+## To recover a login, run Core's program on its server (eg. `docker exec -it tegu-core-1 core ...`):
 ## `core set-password <username>` sets a new password (asked for twice, hidden; `--stdin` reads it from a pipe),
 ## `core clear-2fa <username>` switches off the two-factor login, and `core disable-user <username>` stops an account
 ## from logging in.
@@ -233,20 +235,20 @@ internet_interface = ""
 
 ## Configure a minimum password length, for new passwords
 ## (existing ones still log in). Also applies to `init_admin_password`.
-## Env: KOMODO_MIN_PASSWORD_LENGTH
+## Env: TEGU_MIN_PASSWORD_LENGTH
 ## Default: 8
 min_password_length = 8
 
-## Initialize the first admin user when starting up Komodo for the first time.
+## Initialize the first admin user when starting up Tegu for the first time.
 ## Without it, whoever opens the page first signs up as the admin. With it, nobody can sign up.
-## Env: KOMODO_INIT_ADMIN_USERNAME or KOMODO_INIT_ADMIN_USERNAME_FILE
+## Env: TEGU_INIT_ADMIN_USERNAME or TEGU_INIT_ADMIN_USERNAME_FILE
 ## Default: None
 # init_admin_username = "admin"
 
 ## Set password for first admin user.
 ## Change it, here before the first start, or in Settings / Account after logging in:
 ## Core logs a warning at startup while the init admin still logs in with `changeme`.
-## Env: KOMODO_INIT_ADMIN_PASSWORD or KOMODO_INIT_ADMIN_PASSWORD_FILE
+## Env: TEGU_INIT_ADMIN_PASSWORD or TEGU_INIT_ADMIN_PASSWORD_FILE
 ## Default: changeme
 init_admin_password = "changeme"
 
@@ -254,23 +256,23 @@ init_admin_password = "changeme"
 ## in the UI. This stops it for the usernames listed here, or for every account
 ## with "__ALL__".
 ## Example: lock_login_credentials_for = ["demo"]
-## Env: KOMODO_LOCK_LOGIN_CREDENTIALS_FOR
+## Env: TEGU_LOCK_LOGIN_CREDENTIALS_FOR
 ## Default: empty list
 lock_login_credentials_for = []
 
 ## Optionally provide a specific jwt secret.
 ## Passing nothing or an empty string will cause one to be generated on every startup.
-## This means you have to log in again if Komodo restarts.
+## This means you have to log in again if Tegu restarts.
 ## Use a random secret of at least 32 bytes, eg. `openssl rand -hex 32`:
 ## anyone who knows it can issue tokens for the admin. Core refuses to start
 ## with a shorter one.
-## Env: KOMODO_JWT_SECRET or KOMODO_JWT_SECRET_FILE
+## Env: TEGU_JWT_SECRET or TEGU_JWT_SECRET_FILE
 ## Default: empty string, meaning a random secret will be generated at startup.
 jwt_secret = ""
 
 ## Specify how long a login lasts.
 ## All jwts are invalidated on application restart unless `jwt_secret` is set.
-## Env: KOMODO_JWT_TTL
+## Env: TEGU_JWT_TTL
 ## Options: 1, 2, 3, 5, 10, 15 or 30-sec; 1, 2, 3, 5, 10, 15 or 30-min; 1, 2, 3, 6, 8 or 12-hr; 1, 2, 3 or 30-day; 1 or 2-wk
 ## Default: 1-day.
 jwt_ttl = "1-day"
@@ -279,13 +281,13 @@ jwt_ttl = "1-day"
 ## creating an onboarding key need a login at most this many seconds old.
 ## Older sessions have to log in again, so a leaked session token
 ## is not enough to take over the account. 0 disables the check.
-## Env: KOMODO_REAUTHENTICATION_WINDOW_SECONDS
+## Env: TEGU_REAUTHENTICATION_WINDOW_SECONDS
 ## Default: 900 (15 minutes)
 reauthentication_window_seconds = 900
 
 ## Every login is recorded (time and ip), viewable in Settings / Account.
 ## The number of days to keep login records around, or 0 to disable pruning.
-## Env: KOMODO_KEEP_LOGIN_RECORDS_FOR_DAYS
+## Env: TEGU_KEEP_LOGIN_RECORDS_FOR_DAYS
 ## Default: 90
 keep_login_records_for_days = 90
 
@@ -306,17 +308,17 @@ keep_login_records_for_days = 90
 ## the account's 2FA login is refused (429) for the rest of that time.
 
 ## Disable the auth rate limiting.
-## Env: KOMODO_AUTH_RATE_LIMIT_DISABLED
+## Env: TEGU_AUTH_RATE_LIMIT_DISABLED
 ## Default: false
 auth_rate_limit_disabled = false
 
 ## Configure the max attempts allowed within the given 'window_seconds'.
-## Env: KOMODO_AUTH_RATE_LIMIT_MAX_ATTEMPTS
+## Env: TEGU_AUTH_RATE_LIMIT_MAX_ATTEMPTS
 ## Default: 5
 auth_rate_limit_max_attempts = 5
 
 ## Set the rate limiting window in seconds.
-## Env: KOMODO_AUTH_RATE_LIMIT_WINDOW_SECONDS
+## Env: TEGU_AUTH_RATE_LIMIT_WINDOW_SECONDS
 ## Default: 15
 auth_rate_limit_window_seconds = 15
 
@@ -328,13 +330,13 @@ auth_rate_limit_window_seconds = 15
 ## If empty, no other origin is allowed (the UI Core serves itself
 ## needs none). ["*"] allows any origin, never combine it with
 ## cors_allow_credentials.
-## Env: KOMODO_CORS_ALLOWED_ORIGINS
+## Env: TEGU_CORS_ALLOWED_ORIGINS
 ## Default: empty
 cors_allowed_origins = []
 
 ## Tell CORS to allow credentials in requests.
 ## Set true only if needed for authentication proxy.
-## Env: KOMODO_CORS_ALLOW_CREDENTIALS
+## Env: TEGU_CORS_ALLOW_CREDENTIALS
 ## Default: false
 cors_allow_credentials = false
 
@@ -343,7 +345,7 @@ cors_allow_credentials = false
 ## Browsers only accept this cookie with 'Secure', so it needs an https `host`
 ## (or localhost). Another port of the same host (eg. the UI dev server) is the
 ## same site, and doesn't need it. The session cookie is host-only either way.
-## Env: KOMODO_SESSION_ALLOW_CROSS_SITE
+## Env: TEGU_SESSION_ALLOW_CROSS_SITE
 ## Default: false
 session_allow_cross_site = false
 
@@ -352,7 +354,7 @@ session_allow_cross_site = false
 ## state in a session for a few minutes. When full, the sessions closest to
 ## expiry are dropped, and their logins have to start over.
 ## Keep it well above the number of logins in progress at once. At least 1.
-## Env: KOMODO_MAX_SESSIONS
+## Env: TEGU_MAX_SESSIONS
 ## Default: 10000
 max_sessions = 10000
 
@@ -363,20 +365,20 @@ max_sessions = 10000
 ## after this long. Websockets, once connected, are not affected.
 ## Set it above your reverse proxy's upstream keep-alive timeout
 ## (eg. Caddy 120, Traefik 90) to avoid rare 502s, or 0 to wait without a limit.
-## Env: KOMODO_HTTP_HEADER_READ_TIMEOUT_SECONDS
+## Env: TEGU_HTTP_HEADER_READ_TIMEOUT_SECONDS
 ## Default: 30
 http_header_read_timeout_seconds = 30
 
 ## `X-Content-Type-Options` header value.
 ## Set as empty string to omit the header.
-## Env: KOMODO_X_CONTENT_TYPE_OPTIONS
+## Env: TEGU_X_CONTENT_TYPE_OPTIONS
 ## Default: "nosniff"
 x_content_type_options = "nosniff"
 
 ## `X-Frame-Options` header value.
 ## Set as empty string to omit the header.
 ## Use "SAMEORIGIN" to allow same-origin embedding only.
-## Env: KOMODO_X_FRAME_OPTIONS
+## Env: TEGU_X_FRAME_OPTIONS
 ## Default: "DENY"
 x_frame_options = "DENY"
 
@@ -384,19 +386,19 @@ x_frame_options = "DENY"
 ## browsers which have one (current browsers have none): "1; mode=block", the
 ## default before v2.4, let other sites probe pages by what got blocked. Use
 ## content_security_policy against XSS. Set as empty string to omit the header.
-## Env: KOMODO_X_XSS_PROTECTION
+## Env: TEGU_X_XSS_PROTECTION
 ## Default: "0"
 x_xss_protection = "0"
 
 ## Apply Referrer Policy directives.
 ## If empty string, no header is applied.
-## Env: KOMODO_REFERRER_POLICY
+## Env: TEGU_REFERRER_POLICY
 ## Default: "strict-origin-when-cross-origin"
 referrer_policy = "strict-origin-when-cross-origin"
 
 ## Apply Content Security Policy directives.
 ## If empty string, no header is applied.
-## Env: KOMODO_CONTENT_SECURITY_POLICY
+## Env: TEGU_CONTENT_SECURITY_POLICY
 ## Default: ""
 content_security_policy = ""
 
@@ -406,7 +408,7 @@ content_security_policy = ""
 
 ## Controls the rate at which servers are polled for health, system stats, and container status.
 ## This affects network usage, and the size of the stats stored in mongo.
-## Env: KOMODO_MONITORING_INTERVAL
+## Env: TEGU_MONITORING_INTERVAL
 ## Options: 1, 2, 3, 5, 10, 15 or 30-sec; 1, 2, 3, 5, 10, 15 or 30-min; 1, 2, 3, 6, 8 or 12-hr; 1, 2, 3 or 30-day; 1 or 2-wk
 ## Default: 15-sec
 monitoring_interval = "15-sec"
@@ -416,19 +418,19 @@ monitoring_interval = "15-sec"
 ############
 
 ## Enable HTTPS server using the given key and cert.
-## Env: KOMODO_SSL_ENABLED
+## Env: TEGU_SSL_ENABLED
 ## Default: false
 ssl_enabled = false
 
 ## Path to the ssl key.
-## Env: KOMODO_SSL_KEY_FILE
+## Env: TEGU_SSL_KEY_FILE
 ## Default: /config/ssl/key.pem
 ssl_key_file = "/config/ssl/key.pem"
 
 ## Path to the ssl cert.
 ## A renewed key / cert written to these paths is served within a minute, no
 ## restart needed (open connections keep the one they started with).
-## Env: KOMODO_SSL_CERT_FILE
+## Env: TEGU_SSL_CERT_FILE
 ## Default: /config/ssl/cert.pem
 ssl_cert_file = "/config/ssl/cert.pem"
 
@@ -437,17 +439,17 @@ ssl_cert_file = "/config/ssl/cert.pem"
 ############
 
 ## Configure the database connection in one of the following ways.
-## The bundled compose files set it with the KOMODO_DATABASE_* variables.
+## The bundled compose files set it with the TEGU_DATABASE_* variables.
 ##
 ## Older configs name this section `[mongo]` (and the variables KOMODO_MONGO_*),
 ## which still works. Don't combine `[mongo]` with `database.*` keys: the merged
 ## config would give the field twice, which fails to parse. The keys are left
 ## commented out here for that reason. (With both a KOMODO_MONGO_* and its
-## KOMODO_DATABASE_* variable set, the KOMODO_MONGO_* one is ignored with a warning.)
+## TEGU_DATABASE_* variable set, the KOMODO_MONGO_* one is ignored with a warning.)
 
 ## Pass a full Mongo URI to the database.
 ## Example: mongodb://username:password@localhost:27017
-## Env: KOMODO_DATABASE_URI or KOMODO_DATABASE_URI_FILE
+## Env: TEGU_DATABASE_URI or TEGU_DATABASE_URI_FILE
 ## Optional, can usually use `address`, `username`, `password` instead.
 # database.uri = ""
 
@@ -456,57 +458,58 @@ ssl_cert_file = "/config/ssl/cert.pem"
 ## Construct the address as mongodb://{username}:{password}@{address}.
 ## The credentials are only used with both `username` and `password` set:
 ## with one of them missing, Core connects without authentication.
-## Env: KOMODO_DATABASE_ADDRESS
+## Env: TEGU_DATABASE_ADDRESS
 ## Default: localhost:27017
 # database.address = "localhost:27017"
-## Env: KOMODO_DATABASE_USERNAME or KOMODO_DATABASE_USERNAME_FILE
+## Env: TEGU_DATABASE_USERNAME or TEGU_DATABASE_USERNAME_FILE
 # database.username = ""
-## Env: KOMODO_DATABASE_PASSWORD or KOMODO_DATABASE_PASSWORD_FILE
+## Env: TEGU_DATABASE_PASSWORD or TEGU_DATABASE_PASSWORD_FILE
 # database.password = ""
 
 ## ==== other ====
 
-## Komodo will create its collections under this database name.
-## The only reason to change this is if multiple Komodo Cores share the same db.
-## Env: KOMODO_DATABASE_DB_NAME
-## Default: komodo.
+## Tegu will create its collections under this database name.
+## The only reason to change this is if multiple Tegu Cores share the same db.
+## Env: TEGU_DATABASE_DB_NAME
+## Default: komodo. That is the name from before Tegu had its own: with another
+## default, a Core which upgrades would open an empty database.
 # database.db_name = "komodo"
 
 ## This is the assigned app_name of the mongo client.
-## The only reason to change this is if multiple Komodo Cores share the same db.
-## Env: KOMODO_DATABASE_APP_NAME
-## Default: komodo_core.
-# database.app_name = "komodo_core"
+## The only reason to change this is if multiple Tegu Cores share the same db.
+## Env: TEGU_DATABASE_APP_NAME
+## Default: tegu_core.
+# database.app_name = "tegu_core"
 
 ###########
 # LOGGING #
 ###########
 
 ## Specify the logging verbosity
-## Env: KOMODO_LOGGING_LEVEL
+## Env: TEGU_LOGGING_LEVEL
 ## Options: error, warn, info, debug, trace
 ## Default: info
 logging.level = "info"
 
 ## Specify the logging format.
 ## `none` turns off logging to stdout / stderr.
-## Env: KOMODO_LOGGING_STDIO
+## Env: TEGU_LOGGING_STDIO
 ## Options: standard, json, none
 ## Default: standard
 logging.stdio = "standard"
 
 ## Include the location of each log (the module which logged it).
-## Env: KOMODO_LOGGING_LOCATION
+## Env: TEGU_LOGGING_LOCATION
 ## Default: false
 logging.location = false
 
 ## Color the logs with ANSI codes.
-## Env: KOMODO_LOGGING_ANSI
+## Env: TEGU_LOGGING_ANSI
 ## Default: true
 logging.ansi = true
 
 ## Start each log with a timestamp.
-## Env: KOMODO_LOGGING_TIMESTAMPS
+## Env: TEGU_LOGGING_TIMESTAMPS
 ## Default: true
 logging.timestamps = true
 
@@ -514,37 +517,37 @@ logging.timestamps = true
 ## This is OTLP over HTTP (protobuf), gRPC (port 4317) is not supported.
 ## A url without a path gets the standard `/v1/traces` appended.
 ## Example: http://localhost:4318/v1/traces
-## Env: KOMODO_LOGGING_OTLP_ENDPOINT
+## Env: TEGU_LOGGING_OTLP_ENDPOINT
 logging.otlp_endpoint = ""
 
 ## Set the opentelemetry service name.
-## This will be attached to the telemetry Komodo will send.
-## Env: KOMODO_LOGGING_OPENTELEMETRY_SERVICE_NAME
-## Default: "Komodo"
-logging.opentelemetry_service_name = "Komodo"
+## This will be attached to the telemetry Tegu will send.
+## Env: TEGU_LOGGING_OPENTELEMETRY_SERVICE_NAME
+## Default: "Tegu"
+logging.opentelemetry_service_name = "Tegu"
 
 ## Set the opentelemetry scope name.
-## This will be attached to the telemetry Komodo will send.
-## Env: KOMODO_LOGGING_OPENTELEMETRY_SCOPE_NAME
-## Default: "Komodo"
-logging.opentelemetry_scope_name = "Komodo"
+## This will be attached to the telemetry Tegu will send.
+## Env: TEGU_LOGGING_OPENTELEMETRY_SCOPE_NAME
+## Default: "Tegu"
+logging.opentelemetry_scope_name = "Tegu"
 
 ## Specify whether logging is more human readable.
 ## Note. Single logs will span multiple lines.
-## Env: KOMODO_LOGGING_PRETTY
+## Env: TEGU_LOGGING_PRETTY
 ## Default: false
 logging.pretty = false
 
 ## Specify whether startup config log
 ## is more human readable (multi-line)
-## Env: KOMODO_PRETTY_STARTUP_CONFIG
+## Env: TEGU_PRETTY_STARTUP_CONFIG
 ## Default: false
 pretty_startup_config = false
 
 ## 🚨 Logs the startup config without redacting the secrets in it (jwt secret,
 ## database password, ...), to check what Core received.
 ## Only turn it on briefly: the secrets end up wherever the logs go.
-## Env: KOMODO_UNSAFE_UNSANITIZED_STARTUP_CONFIG
+## Env: TEGU_UNSAFE_UNSANITIZED_STARTUP_CONFIG
 ## Default: false
 unsafe_unsanitized_startup_config = false
 
@@ -554,20 +557,20 @@ unsafe_unsanitized_startup_config = false
 
 ## The number of days to keep historical system stats around, or 0 to disable pruning. 
 ## Stats older than this number of days are deleted on a daily cycle.
-## Env: KOMODO_KEEP_STATS_FOR_DAYS
+## Env: TEGU_KEEP_STATS_FOR_DAYS
 ## Default: 14
 keep_stats_for_days = 14
 
 ## The number of days to keep alerts around once resolved, or 0 to disable pruning.
 ## Alerts resolved longer ago than this number of days are deleted on a daily cycle.
-## Env: KOMODO_KEEP_ALERTS_FOR_DAYS
+## Env: TEGU_KEEP_ALERTS_FOR_DAYS
 ## Default: 14
 keep_alerts_for_days = 14
 
 ## The number of days to keep Updates (and their logs) around, or 0 to disable pruning.
 ## Finished Updates older than this number of days are deleted on a daily cycle
 ## and when Core starts.
-## Env: KOMODO_KEEP_UPDATES_FOR_DAYS
+## Env: TEGU_KEEP_UPDATES_FOR_DAYS
 ## Default: 0
 keep_updates_for_days = 0
 
@@ -578,7 +581,7 @@ keep_updates_for_days = 0
 ## The folder the daily backup job writes the database
 ## backups to (inside the container), one dated folder per backup,
 ## and `Stats.gz` beside them. Mount a volume here.
-## Env: KOMODO_BACKUPS_FOLDER (or the older KOMODO_CLI_BACKUPS_FOLDER)
+## Env: TEGU_BACKUPS_FOLDER (or the older KOMODO_CLI_BACKUPS_FOLDER)
 ## Default: /backups
 ## Left commented out: set here, the bundled default config would win
 ## over a `komodo.cli.*` file which an older install keeps these in.
@@ -587,6 +590,6 @@ keep_updates_for_days = 0
 ## How many backups to keep, or 0 to disable pruning. After a backup, the newest
 ## `max_backups` complete ones are kept, and the newest `max_backups` failed ones
 ## (which never push a complete one out).
-## Env: KOMODO_MAX_BACKUPS (or the older KOMODO_CLI_MAX_BACKUPS)
+## Env: TEGU_MAX_BACKUPS (or the older KOMODO_CLI_MAX_BACKUPS)
 ## Default: 14
 # max_backups = 14

@@ -1,17 +1,18 @@
-################################
-# 🦎 KOMODO PERIPHERY CONFIG 🦎 #
-################################
+##########################
+# 🦎 TEGU AGENT CONFIG 🦎 #
+##########################
 
-## This is the official "Default" config file for Komodo Periphery.
+## This is the official "Default" config file for the Tegu agent.
 ## It serves as documentation for the meaning of the fields.
 ## It is located at `config/periphery.config.toml` in the repo.
 
 ## All fields with a "Default" provided are optional. If they are
 ## left out of the file, the "Default" value will be used.
 
-## If Periphery was installed on the host (systemd install script), this
-## file will be located either in `/etc/komodo/periphery.config.toml`,
-## or for user installs, `$HOME/.config/komodo/periphery.config.toml`.
+## If the agent was installed on the host (systemd install script), this
+## file will be located either in `/etc/tegu/periphery.config.toml`,
+## or for user installs, `$HOME/.config/tegu/periphery.config.toml`.
+## (With `komodo` in place of `tegu` where Komodo 2.4 installed it.)
 
 ## Most fields can also be configured using environment variables, named on the field's
 ## `Env:` line. Environment variables will override values set in this file,
@@ -19,23 +20,23 @@
 ## Every variable can also be given as a file holding its value (eg. a docker secret):
 ## PERIPHERY_ONBOARDING_KEY_FILE=/run/secrets/onboarding_key for PERIPHERY_ONBOARDING_KEY. The file wins.
 ## Except PERIPHERY_PRIVATE_KEY_FILE, which names the key file itself (`file:<path>`), which
-## Periphery reads, creates when missing, and rotates.
+## the agent reads, creates when missing, and rotates.
 ## A blank variable (empty, or only spaces or commas) counts as not set: the value of
 ## the config file stays. PERIPHERY_HEALTH_FILE set empty disables the health file,
-## and PERIPHERY_CORE_PUBLIC_KEYS set blank stops Periphery (see `core_public_keys`).
+## and PERIPHERY_CORE_PUBLIC_KEYS set blank stops the agent (see `core_public_keys`).
 ## Lists are comma separated, eg. PERIPHERY_ALLOWED_IPS="10.0.0.1, 10.0.10.0/24".
 ## Spaces around the entries are trimmed, and empty entries dropped.
-## A value which doesn't parse stops Periphery, with an error naming the variable (never the value).
-## The Periphery image sets PERIPHERY_PRIVATE_KEY and PERIPHERY_HEALTH_FILE,
+## A value which doesn't parse stops the agent, with an error naming the variable (never the value).
+## The agent's image sets PERIPHERY_PRIVATE_KEY and PERIPHERY_HEALTH_FILE,
 ## so `private_key` and `health_file` in a config file don't apply in the container.
 
 ## Values in config files can read environment variables with `${VARIABLE}`.
 
-## Periphery reads the config files given with `--config-path` (or PERIPHERY_CONFIG_PATHS,
+## The agent reads the config files given with `--config-path` (or PERIPHERY_CONFIG_PATHS,
 ## which the image sets to `/config`), files or directories. In a directory, it loads the files
 ## whose whole name matches one of the config keywords (default: `*config.*`), in name order,
 ## later ones overriding earlier ones. A config file which can't be read,
-## or doesn't parse, stops Periphery from starting.
+## or doesn't parse, stops the agent from starting.
 ## A path can also be a `cicada://` source, to load the file from Cicada.
 ## Docs: docsite/docs/configuration.md
 
@@ -47,25 +48,26 @@
 # GENERAL #
 ###########
 
-## Specify the root directory used by Periphery agent.
+## Specify the root directory used by the agent.
 ## Its keys, and the self signed ssl certificate, are kept inside this directory.
 ## Env: PERIPHERY_ROOT_DIRECTORY
-## Default: /etc/komodo
-root_directory = "/etc/komodo"
+## Default: /etc/tegu, or /etc/komodo where only that folder exists or only that one holds
+## a `keys` folder: an agent installed by Komodo 2.4 keeps its folder, and with it its keys.
+# root_directory = "/etc/tegu"
 
-## How often Periphery polls the host for system stats, like CPU / memory usage.
+## How often the agent polls the host for system stats, like CPU / memory usage.
 ## Network ingress / egress count the host's physical interfaces only (not loopback,
 ## bridges, container / VM links, tunnels, bonds or VLANs, told apart by name), read from
-## the network namespace of the host's init: in the Periphery container, this needs the
+## the network namespace of the host's init: in the agent's container, this needs the
 ## host's /proc mounted (`/proc:/proc`, as in the bundled compose file), without it the
-## numbers are the Periphery container's own traffic.
+## numbers are the container's own traffic.
 ## To effectively disable polling, set this to something like 1-hr.
 ## Env: PERIPHERY_STATS_POLLING_RATE
 ## Options: 1, 2, 3, 5, 10, 15 or 30-sec; 1, 2, 3, 5, 10, 15 or 30-min; 1, 2, 3, 6, 8 or 12-hr; 1, 2, 3 or 30-day; 1 or 2-wk
 ## Default: 5-sec
 stats_polling_rate = "5-sec"
 
-## How often Periphery polls the host for container stats.
+## How often the agent polls the host for container stats.
 ## Env: PERIPHERY_CONTAINER_STATS_POLLING_RATE
 ## Options: 1, 2, 3, 5, 10, 15 or 30-sec; 1, 2, 3, 5, 10, 15 or 30-min; 1, 2, 3, 6, 8 or 12-hr; 1, 2, 3 or 30-day; 1 or 2-wk
 ## Default: 30-sec
@@ -83,13 +85,13 @@ include_disk_mounts = []
 ## Default: empty, which won't exclude any disks.
 exclude_disk_mounts = []
 
-## Optional. Path to a file Periphery maintains to reflect its connection status.
+## Optional. Path to a file the agent maintains to reflect its connection status.
 ## The file is created (containing the connected Core hosts) once a Core connection
 ## is logged in, in either connection direction, and removed when the last connection drops.
-## Any stale file is removed on startup. The Periphery Docker image uses this for its HEALTHCHECK.
+## Any stale file is removed on startup. The agent's image uses this for its HEALTHCHECK.
 ## Env: PERIPHERY_HEALTH_FILE
 ## Default: none, no file is written.
-## The Periphery image sets PERIPHERY_HEALTH_FILE=/tmp/periphery-healthy, which overrides
+## The agent's image sets PERIPHERY_HEALTH_FILE=/tmp/periphery-healthy, which overrides
 ## this field: change it (or disable it with an empty value) in the container environment.
 ## If you disable it, also disable the healthcheck of the container (`healthcheck: disable: true`).
 # health_file = "/tmp/periphery-healthy"
@@ -100,45 +102,45 @@ exclude_disk_mounts = []
 
 ## The private key used with the Noise handshake.
 ## If using `file:/path/to/file` and the file doesn't exist yet,
-## Periphery will generate and write new key to the path.
+## the agent will generate and write new key to the path.
 ## PERIPHERY_PRIVATE_KEY_FILE=/path/to/file is the same as PERIPHERY_PRIVATE_KEY=file:/path/to/file.
 ## A key rotation (RotateServerKeys) writes beside the file (`.next`, `.old`), so its directory
 ## must be writable for a rotation. A key file which can't be rotated where it is (one under
-## /run/secrets/, a read-only mount, or a single file mount Periphery can't write) loads, and is
+## /run/secrets/, a read-only mount, or a single file mount the agent can't write) loads, and is
 ## not rotated: the daily rotation of all Servers skips it, and rotating that Server alone says why.
 ## A key given inline must be PKCS#8, PEM or base64 DER as `periphery key gen` /
 ## `openssl genpkey -algorithm X25519` write it, or exactly 32 raw bytes: a shorter value
-## would make a guessable key, and stops Periphery. A key file holds PEM or base64 DER, or
+## would make a guessable key, and stops the agent. A key file holds PEM or base64 DER, or
 ## exactly 32 raw bytes (one trailing line break allowed). A PERIPHERY_PRIVATE_KEY_FILE
 ## holding a shorter raw value (before v2.4 it was trimmed and zero padded) stops
-## Periphery. An inline key is never rotated.
-## At startup, Periphery adds a post-quantum key to a key file which has none (the public key stays).
+## the agent. An inline key is never rotated.
+## At startup, the agent adds a post-quantum key to a key file which has none (the public key stays).
 ## Docs: docsite/docs/connect-servers.md#post-quantum-keys
 ## Env: PERIPHERY_PRIVATE_KEY or PERIPHERY_PRIVATE_KEY_FILE
 ## Default: "file:${root_directory}/keys/periphery.key"
-## The Periphery image sets PERIPHERY_PRIVATE_KEY="file:/config/keys/periphery.key" (matching
+## The agent's image sets PERIPHERY_PRIVATE_KEY="file:/config/keys/periphery.key" (matching
 ## the Core image), which overrides this field: change it in the container environment,
 ## with PERIPHERY_PRIVATE_KEY or PERIPHERY_PRIVATE_KEY_FILE.
 # private_key = "file:/path/to/file"
 
 ## The public keys Core may have. They are checked on every Core connection,
-## in both directions (Core -> Periphery and Periphery -> Core).
+## in both directions (Core -> agent and agent -> Core).
 ## Accepts Spki base64 DER directly and PEM file. Use `file:/path/to/core.pub` to load from file.
-## Core's public key is in the Core logs on startup, and in the Komodo UI on the Settings page.
+## Core's public key is in the Core logs on startup, and in Tegu under Settings > Servers.
 ## Env: PERIPHERY_CORE_PUBLIC_KEYS
 ## Default: "file:${root_directory}/keys/core.pub". While that file doesn't exist, the first
 ## Core to log in (in either direction) is trusted, and its public key is written there.
 ## Cores with another key are refused from then on. To trust another Core,
-## put its public key there (or set this field), and restart Periphery.
+## put its public key there (or set this field), and restart the agent.
 ## With the inbound server on, whoever reaches it first is trusted as that first Core:
 ## set Core's key here, or let only Core reach the port until it has connected.
-## (With the inbound server on, a `file:` key set here must exist, or Periphery doesn't start.)
+## (With the inbound server on, a `file:` key set here must exist, or the agent doesn't start.)
 ## Set but empty (`core_public_keys = ""`, or `PERIPHERY_CORE_PUBLIC_KEYS=` from an undefined
-## compose variable) stops Periphery at startup: remove it to use the default.
+## compose variable) stops the agent at startup: remove it to use the default.
 ## Core key rotation (RotateCoreKeys) writes Core's next key beside the `file:` pin of that Core
 ## (`<file>.next`, accepted too until Core switches), then into the pin: a Core key given inline
 ## here can't be rotated (the rotation is aborted): use a `file:` pin for it, or disable this
-## Server in Komodo for the rotation, then add Core's new key here and enable it again.
+## Server in Tegu for the rotation, then add Core's new key here and enable it again.
 ## A key followed by `.<fingerprint>` (as Core shows it from v2.4) also requires Core's post-quantum key.
 ## Docs: docsite/docs/connect-servers.md#when-the-agent-refuses-core
 # core_public_keys = "MCowBQYDK2VuAyEATZgrjGHeF0KJUe0+n77+qAWOg3YzEzXOmQWaRgO3OGQ=, file:/path/to/key2.pub"
@@ -147,11 +149,11 @@ exclude_disk_mounts = []
 # OUTBOUND MODE #
 #################
 
-## The address of Komodo Core. Must be reachable from this host.
-## If provided, Periphery will operate in outbound mode.
+## The address of Tegu Core. Must be reachable from this host.
+## If provided, the agent will operate in outbound mode.
 ## Env: PERIPHERY_CORE_ADDRESS (or PERIPHERY_CORE_ADDRESSES)
 ## Default: None
-# core_address = "komodo.example.com"
+# core_address = "tegu.example.com"
 
 ## Connect to Core over `wss://` without verifying its TLS certificate,
 ## eg. a self signed one. Core is still checked against `core_public_keys`.
@@ -159,7 +161,7 @@ exclude_disk_mounts = []
 ## Default: false
 # core_tls_insecure_skip_verify = false
 
-## The Server this Periphery agent should connect as.
+## The Server the agent should connect as.
 ## Must match an existing Server name or id.
 ## Env: PERIPHERY_CONNECT_AS
 ## Default: None
@@ -177,7 +179,7 @@ exclude_disk_mounts = []
 ################
 
 ## Enable the inbound connection server for
-## Core -> Periphery connection.
+## Core -> agent connection.
 ## Env: PERIPHERY_SERVER_ENABLED
 ## Default: If 'core_addresses' are defined, false, otherwise true.
 # server_enabled = true
@@ -193,12 +195,12 @@ port = 8120
 ## Default: [::]
 bind_ip = "[::]"
 
-## Optional. Limit the ip addresses which can connect to Periphery.
+## Optional. Limit the ip addresses which can connect to the agent.
 ## Each entry is an IPv4 / IPv6 address, or a subnet in CIDR notation,
 ## eg. "12.34.56.78", "10.0.10.0/24", "fd00::/8". An IPv4 client matches its
 ## address in either form, "12.34.56.78" or "::ffff:12.34.56.78".
 ## Hostnames, wildcards (10.0.0.*) and ranges aren't supported: an entry which isn't
-## an address or subnet stops Periphery from starting, with an error naming it.
+## an address or subnet stops the agent from starting, with an error naming it.
 ## Examples: allowed_ips = ["::ffff:12.34.56.78", "10.0.10.0/24"]
 ## Env: PERIPHERY_ALLOWED_IPS
 ## Default: empty, which will not block any request by ip.
@@ -214,14 +216,14 @@ ssl_enabled = true
 ## Path to the ssl key.
 ## Env: PERIPHERY_SSL_KEY_FILE
 ## Default: ${root_directory}/ssl/key.pem
-# ssl_key_file = "/etc/komodo/ssl/key.pem"
+# ssl_key_file = "/etc/tegu/ssl/key.pem"
 
 ## Path to the ssl cert.
 ## A renewed key / cert written to these paths is served within a minute, no
 ## restart needed (open connections keep the one they started with).
 ## Env: PERIPHERY_SSL_CERT_FILE
 ## Default: ${root_directory}/ssl/cert.pem
-# ssl_cert_file = "/etc/komodo/ssl/cert.pem"
+# ssl_cert_file = "/etc/tegu/ssl/cert.pem"
 
 ## How long a client has to send the headers of a request, in seconds,
 ## from connecting (after the TLS handshake) or, on a kept alive HTTP/1
@@ -273,16 +275,16 @@ logging.timestamps = true
 ## Optional, no default
 logging.otlp_endpoint = ""
 
-## Set the opentelemetry service name attached to the telemetry Periphery will send.
+## Set the opentelemetry service name attached to the telemetry the agent will send.
 ## Env: PERIPHERY_LOGGING_OPENTELEMETRY_SERVICE_NAME
-## Default: "Periphery", to tell it apart from Core ("Komodo").
+## Default: "Periphery", to tell it apart from Core ("Tegu").
 logging.opentelemetry_service_name = "Periphery"
 
 ## Set the opentelemetry scope name.
-## This will be attached to the telemetry Komodo will send.
+## This will be attached to the telemetry Tegu will send.
 ## Env: PERIPHERY_LOGGING_OPENTELEMETRY_SCOPE_NAME
-## Default: "Komodo"
-logging.opentelemetry_scope_name = "Komodo"
+## Default: "Tegu"
+logging.opentelemetry_scope_name = "Tegu"
 
 ## Specify whether logging is more human readable.
 ## Note. Single logs will span multiple lines.
