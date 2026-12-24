@@ -66,7 +66,7 @@ pub struct CliArgs {
   #[arg(long, short = 'c')]
   pub config_path: Option<Vec<PathBuf>>,
 
-  /// Sets the keywords to match the agent's config file names in a directory on:
+  /// Which files of a config directory are read:
   /// wildcard patterns matching the whole file name
   /// (`*` matches any sequence, `?` one character).
   /// Can use multiple times to match multiple patterns independently.

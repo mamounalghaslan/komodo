@@ -57,7 +57,8 @@ const INSTALL_WAYS: Record<
     keyLine: (
       <>
         <Named>onboarding_key</Named> out of{" "}
-        <Named>/etc/tegu/periphery.config.toml</Named>
+        <Named>/etc/tegu/periphery.config.toml</Named> (the installer names the
+        folder)
       </>
     ),
   },

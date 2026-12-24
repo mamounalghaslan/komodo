@@ -529,12 +529,12 @@ impl LoginKeyStore for ServerKeys {
       > 0;
     if pinned && outbound {
       info!(
-        "Server {id} logged in for the first time, pinned the key of the agent at its address as its agent public key: {}",
+        "Server {id} logged in for the first time, saved the key of the agent at its address as the Server's agent public key: {}",
         key.shown()
       )
     } else if pinned {
       info!(
-        "Server {id} logged in with a key of 'periphery_public_keys', pinned it as its agent public key: {}",
+        "Server {id} logged in with a key of 'periphery_public_keys', saved it as the Server's agent public key: {}",
         key.shown()
       )
     }
