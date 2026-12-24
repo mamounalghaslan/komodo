@@ -258,7 +258,8 @@ pub struct PeripheryConfig {
   ///
   /// Default: `/etc/tegu`, or `/etc/komodo` (an install which came from
   /// Komodo 2.4) where only that one exists, or only that one of the
-  /// two holds a `keys` folder.
+  /// two holds the agent's own key (`keys/periphery.key`). Where both
+  /// or neither do, the one with a `keys` folder.
   #[serde(default = "default_root_directory")]
   pub root_directory: PathBuf,
 
@@ -336,31 +337,44 @@ pub fn cannot_look_at(path: &Path) -> Option<std::io::Error> {
 }
 
 /// `new`, unless only `old` exists, or both do and only `old` holds
-/// a `keys` folder. `old` is the folder of an agent which came from 2.4
-/// and never named it, as it was the default. In another one it would
-/// make itself a new key, which Core doesn't know, and trust the first
-/// Core which connects. A new folder without keys is none it used: it
-/// may be there for something else, eg. the backups of Core.
+/// the agent's own key (`keys/periphery.key`). Where both or neither
+/// do, unless only `old` holds a `keys` folder. `old` is the folder of
+/// an agent which came from 2.4 and never named it, as it was the
+/// default. In another one it would make itself a new key, which Core
+/// doesn't know, and trust the first Core which connects. A new folder
+/// without its key is none it used: it may be there for something else,
+/// eg. the backups of Core, or hold only the key of Core (`core.pq`)
+/// which an agent in a container left. But an agent whose key is set
+/// elsewhere has only the keys of Core in its folder.
 ///
 /// What can't be looked at (no permission, a link to a disk which isn't
-/// mounted) counts as existing, a folder as well as the keys in it: the
-/// agent then stops with an error about them, instead of starting with
-/// other keys.
+/// mounted) counts as existing, a folder as well as the keys in it and
+/// the agent's own one: the agent then stops with an error about them,
+/// instead of starting with other keys.
 ///
 /// What can't be told: a folder which is the empty mount point of a
 /// disk which isn't mounted. It looks like any other empty folder, so
 /// with both there and no keys in either, `new` counts.
 ///
-/// The installer has the same rule: `pick_directory` and `has_keys`
+/// The installer has the same rule: `pick_directory` and `held_keys`
 /// in scripts/setup-periphery.py.
 fn pick_root(new: &Path, old: &Path) -> PathBuf {
   let exists =
     |path: &Path| path.is_dir() || cannot_look_at(path).is_some();
-  let has_keys = |root: &Path| {
-    cannot_look_at(root).is_some() || exists(&root.join("keys"))
+  // Whether it holds the agent's own key, then whether it holds a
+  // `keys` folder.
+  let held_keys = |root: &Path| {
+    let unknown = |path: &Path| cannot_look_at(path).is_some();
+    let keys = root.join("keys");
+    let key = keys.join("periphery.key");
+    if unknown(root) || unknown(&keys) {
+      return (true, true);
+    }
+    let has_keys = keys.is_dir();
+    (has_keys && (key.exists() || unknown(&key)), has_keys)
   };
-  let use_old = exists(old)
-    && (!exists(new) || (has_keys(old) && !has_keys(new)));
+  let use_old =
+    exists(old) && (!exists(new) || held_keys(old) > held_keys(new));
   if use_old { old } else { new }.to_path_buf()
 }
 
@@ -714,28 +728,50 @@ mod tests {
     assert_eq!(pick_root(&new, &old), new, "new only");
   }
 
-  /// With both folders there, the keys decide: somebody may have made
-  /// an empty new one, eg. for the backups of Core.
+  /// With both folders there, the agent's own key decides, then the
+  /// folder `keys`: somebody may have made an empty new one, eg. for
+  /// the backups of Core, and an agent in a container leaves only the
+  /// key of Core there (`core.pq`). The installer's tests have the same
+  /// cases.
   #[test]
   fn the_root_directory_is_the_one_with_the_keys() {
     let dir = TestDir::new("pick_root_keys");
-    for (in_new, in_old) in
-      [(false, false), (true, false), (false, true), (true, true)]
+    // What is in the new and in the old one, and which one counts.
+    // Without a file, "keys/" is only the folder.
+    for (index, (in_new, in_old, new_counts)) in [
+      ("", "", true),
+      ("keys/", "", true),
+      ("", "keys/", false),
+      ("keys/", "keys/", true),
+      ("keys/core.pq", "keys/periphery.key", false),
+      ("keys/periphery.key", "keys/core.pq", true),
+      ("keys/periphery.key", "keys/periphery.key", true),
+      ("", "keys/periphery.key", false),
+      ("keys/periphery.key", "", true),
+      // The key of an agent may be set elsewhere.
+      ("", "keys/core.pub", false),
+      ("keys/core.pq", "keys/core.pub", true),
+    ]
+    .into_iter()
+    .enumerate()
     {
-      let case = dir.0.join(format!("{in_new}_{in_old}"));
+      let case = dir.0.join(index.to_string());
       let new = case.join("tegu");
       let old = case.join("komodo");
-      for (root, keys) in [(&new, in_new), (&old, in_old)] {
+      for (root, holds) in [(&new, in_new), (&old, in_old)] {
         std::fs::create_dir_all(root).unwrap();
-        if keys {
+        if !holds.is_empty() {
           std::fs::create_dir(root.join("keys")).unwrap();
         }
+        if !holds.ends_with('/') && !holds.is_empty() {
+          std::fs::write(root.join(holds), "").unwrap();
+        }
       }
-      let expected = if in_old && !in_new { &old } else { &new };
+      let expected = if new_counts { &new } else { &old };
       assert_eq!(
         pick_root(&new, &old),
         *expected,
-        "keys in the new one: {in_new}, in the old one: {in_old}"
+        "in the new one: {in_new:?}, in the old one: {in_old:?}"
       );
     }
   }
@@ -747,6 +783,7 @@ mod tests {
     let dir = TestDir::new("pick_root_unknown_keys");
     let with_keys = dir.0.join("with_keys");
     std::fs::create_dir_all(with_keys.join("keys")).unwrap();
+    std::fs::write(with_keys.join("keys/periphery.key"), "").unwrap();
     let empty = dir.0.join("empty");
     std::fs::create_dir(&empty).unwrap();
     // A link to itself can't be followed, by root neither.
@@ -756,11 +793,19 @@ mod tests {
     std::fs::create_dir(&unreadable_keys).unwrap();
     let link = unreadable_keys.join("keys");
     std::os::unix::fs::symlink(&link, &link).unwrap();
-    for unknown in [&unreadable, &unreadable_keys] {
+    let unreadable_key = dir.0.join("unreadable_key");
+    std::fs::create_dir_all(unreadable_key.join("keys")).unwrap();
+    let link = unreadable_key.join("keys/periphery.key");
+    std::os::unix::fs::symlink(&link, &link).unwrap();
+    let only_pins = dir.0.join("only_pins");
+    std::fs::create_dir_all(only_pins.join("keys")).unwrap();
+    std::fs::write(only_pins.join("keys/core.pq"), "").unwrap();
+    for unknown in [&unreadable, &unreadable_keys, &unreadable_key] {
       // The new one can't be read, the keys are in the old one.
       assert_eq!(pick_root(unknown, &with_keys), *unknown);
       // The old one can't be read, the new one is empty.
       assert_eq!(pick_root(&empty, unknown), *unknown);
+      assert_eq!(pick_root(&only_pins, unknown), *unknown);
       assert_eq!(pick_root(&with_keys, unknown), with_keys);
     }
   }
@@ -789,6 +834,7 @@ mod tests {
     assert_eq!(pick_root(&empty, &link), link);
     let with_keys = dir.0.join("with-keys");
     std::fs::create_dir_all(with_keys.join("keys")).unwrap();
+    std::fs::write(with_keys.join("keys/periphery.key"), "").unwrap();
     assert_eq!(pick_root(&link, &with_keys), link);
     assert_eq!(pick_root(&with_keys, &link), with_keys);
     // Mounted, its own keys tell.

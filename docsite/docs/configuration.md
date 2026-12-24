@@ -97,4 +97,5 @@ In `periphery.env` these are `PERIPHERY_CORE_ADDRESS`, `PERIPHERY_CONNECT_AS` an
 ### The agent's folder
 
 Unless `root_directory` is set, the agent uses `/etc/tegu`. It uses `/etc/komodo`, the folder of Komodo 2.4, if only that one exists, or if only
-that one has the folder `keys` in it. Its log names the folder at each start, after `Folder of the agent`.
+that one holds the agent's own key, `keys/periphery.key`. If both or neither hold one, the one with a folder `keys` counts, and `/etc/tegu` if that
+is the same too. Its log names the folder at each start, after `Folder of the agent`, and warns of an unused key in the other one.

@@ -14,8 +14,8 @@ options:
   --user, -u            Install systemd '--user' service (default: False)
   --root-directory, -r ROOT_DIRECTORY
                         Specify the agent's root directory. (default: /etc/tegu, or ~/tegu with --user. Where only the
-                        folder of Komodo 2.4 exists, or only that one holds keys, that one: /etc/komodo, or ~/komodo)
-                        (default: None)
+                        folder of Komodo 2.4 exists, or only that one holds the agent's own key, that one:
+                        /etc/komodo, or ~/komodo) (default: None)
   --core-address, -c CORE_ADDRESS
                         Specify the Tegu Core address for outbound connection. Leave blank to enable inbound connection
                         server. (default: None)

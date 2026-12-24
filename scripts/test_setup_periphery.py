@@ -52,9 +52,38 @@ class Folders(unittest.TestCase):
 		os.rmdir(f"{self.home}/komodo/keys")
 		self.assertEqual(self.folders(), [".config/tegu", "tegu"])
 
+	def test_the_folder_with_the_private_key_counts(self):
+		"""The cases of the agent. Without a file, "keys/" is only the folder."""
+		for index, (in_new, in_old, expected) in enumerate([
+			("", "", "tegu"),
+			("keys/", "", "tegu"),
+			("", "keys/", "komodo"),
+			("keys/", "keys/", "tegu"),
+			# An agent in a container leaves only the key of Core there.
+			("keys/core.pq", "keys/periphery.key", "komodo"),
+			("keys/periphery.key", "keys/core.pq", "tegu"),
+			("keys/periphery.key", "keys/periphery.key", "tegu"),
+			("", "keys/periphery.key", "komodo"),
+			("keys/periphery.key", "", "tegu"),
+			# The key of an agent may be set elsewhere.
+			("", "keys/core.pub", "komodo"),
+			("keys/core.pq", "keys/core.pub", "tegu"),
+		]):
+			case = f"{self.home}/{index}"
+			for name, holds in [("tegu", in_new), ("komodo", in_old)]:
+				os.makedirs(f"{case}/{name}/{os.path.dirname(holds)}")
+				if os.path.basename(holds):
+					open(f"{case}/{name}/{holds}", "w").close()
+			with self.subTest(in_new=in_new, in_old=in_old):
+				self.assertEqual(setup.pick_directory(f"{case}/tegu", f"{case}/komodo"), f"{case}/{expected}")
+
+	def make_key(self, name):
+		self.make(f"{name}/keys")
+		open(f"{self.home}/{name}/keys/periphery.key", "w").close()
+
 	def test_a_folder_which_cannot_be_read_counts(self):
 		# A link to itself can't be followed, by root neither.
-		self.make("komodo/keys")
+		self.make_key("komodo")
 		os.symlink(f"{self.home}/tegu", f"{self.home}/tegu")
 		self.assertEqual(self.folders()[1], "tegu")
 		os.remove(f"{self.home}/tegu")
@@ -62,6 +91,18 @@ class Folders(unittest.TestCase):
 		os.symlink(f"{self.home}/tegu/keys", f"{self.home}/tegu/keys")
 		self.assertEqual(self.folders()[1], "tegu")
 		os.remove(f"{self.home}/tegu/keys")
+		self.make("tegu/keys")
+		key = f"{self.home}/tegu/keys/periphery.key"
+		os.symlink(key, key)
+		self.assertEqual(self.folders()[1], "tegu")
+		# The new folder holds only the key of Core.
+		os.remove(key)
+		open(f"{self.home}/tegu/keys/core.pq", "w").close()
+		key = f"{self.home}/komodo/keys/periphery.key"
+		os.remove(key)
+		os.symlink(key, key)
+		self.assertEqual(self.folders()[1], "komodo")
+		os.remove(key)
 		os.rmdir(f"{self.home}/komodo/keys")
 		os.symlink(f"{self.home}/komodo/keys", f"{self.home}/komodo/keys")
 		self.assertEqual(self.folders()[1], "komodo")
@@ -73,7 +114,7 @@ class Folders(unittest.TestCase):
 		os.rename(f"{self.home}/komodo", f"{self.home}/link")
 		os.rmdir(f"{self.home}/tegu")
 		os.rename(f"{self.home}/link", f"{self.home}/tegu")
-		self.make("komodo/keys")
+		self.make_key("komodo")
 		self.assertEqual(self.folders()[1], "tegu")
 
 	def test_the_other_cases_of_the_agent(self):
@@ -93,7 +134,7 @@ class Folders(unittest.TestCase):
 		os.mkdir(new)
 		picks(new, old, new)
 		# The old folder, or its keys, can't be looked at.
-		os.makedirs(f"{keys}/keys")
+		self.make_key("with-keys")
 		os.symlink(old, old)
 		picks(new, old, old)
 		picks(keys, old, keys)

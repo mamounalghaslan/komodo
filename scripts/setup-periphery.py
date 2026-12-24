@@ -34,7 +34,7 @@ def parse_args():
 
 	p.add_argument(
 		"--root-directory", "-r",
-		help="Specify the agent's root directory. (default: /etc/tegu, or ~/tegu with --user. Where only the folder of Komodo 2.4 exists, or only that one holds keys, that one: /etc/komodo, or ~/komodo)"
+		help="Specify the agent's root directory. (default: /etc/tegu, or ~/tegu with --user. Where only the folder of Komodo 2.4 exists, or only that one holds the agent's own key, that one: /etc/komodo, or ~/komodo)"
 	)
 
 	p.add_argument(
@@ -190,20 +190,37 @@ def directory_exists(path):
 
 # The agent has the same rule: `pick_root` in client/core/rs/src/entities/config/periphery.rs.
 def pick_directory(new, old):
-	"""`new`, unless only `old` exists, or both do and only `old` holds a 'keys'
-	directory: an agent installed by Komodo 2.4 keeps its folder, with the keys
-	in it. The agent picks its root directory by the same rule when its config
-	names none."""
+	"""`new`, unless only `old` exists, or both do and only `old` holds the
+	agent's own key ('keys/periphery.key'). Where both or neither do, unless only
+	`old` holds a 'keys' directory. An agent installed by Komodo 2.4 keeps its
+	folder, with the keys in it. The agent picks its root directory by the same
+	rule when its config names none."""
 	if not directory_exists(old):
 		return new
 	if not directory_exists(new):
 		return old
-	return old if has_keys(old) and not has_keys(new) else new
+	return old if held_keys(old) > held_keys(new) else new
 
-def has_keys(directory):
-	"""Whether an existing `directory` (directory_exists) holds the keys of an
-	agent. It counts as holding them when it can't be looked at."""
-	return not os.path.exists(directory) or directory_exists(f"{directory}/keys")
+def held_keys(directory):
+	"""Whether an existing `directory` (directory_exists) holds an agent's own
+	key, then whether it holds a 'keys' directory. What can't be looked at counts
+	as held."""
+	keys = f"{directory}/keys"
+	if not os.path.exists(directory):
+		return (True, True)
+	if not directory_exists(keys):
+		return (False, False)
+	return (not os.path.exists(keys) or file_exists(f"{keys}/periphery.key"), True)
+
+def file_exists(path):
+	"""Whether there is something at `path`, or it can't be looked at."""
+	try:
+		os.stat(path)
+	except FileNotFoundError:
+		return os.path.islink(path)
+	except OSError:
+		pass
+	return True
 
 def check_directories(directories):
 	"""Stops (ValueError) before anything is installed when a directory to use

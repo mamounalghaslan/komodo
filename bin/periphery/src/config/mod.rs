@@ -20,6 +20,7 @@ use tegu_client::entities::{
   },
   logger::LogLevel,
 };
+use tracing::Level;
 
 mod env;
 
@@ -85,19 +86,23 @@ pub fn log_removed_variables() {
 pub fn log_root_directory() {
   let root = &periphery_config().root_directory;
   info!("Folder of the agent: {root:?}");
-  if let Some(note) = other_root_note(
+  match other_root_note(
     root,
     [Path::new(ROOT_DIRECTORY), Path::new(OLD_ROOT_DIRECTORY)],
   ) {
-    info!("{note}");
+    Some((Level::WARN, note)) => warn!("{note}"),
+    Some((_, note)) => info!("{note}"),
+    None => {}
   }
 }
 
 /// What to say about the one of the two `defaults` which `root` isn't.
+/// A warning when it holds the private key of an agent: it may be the
+/// one Core knows.
 fn other_root_note(
   root: &Path,
   defaults: [&Path; 2],
-) -> Option<String> {
+) -> Option<(Level, String)> {
   let other = match defaults {
     [new, old] if root == new => old,
     [new, old] if root == old => new,
@@ -106,16 +111,30 @@ fn other_root_note(
   if let Some(e) = cannot_look_at(other)
     .or_else(|| cannot_look_at(&other.join("keys")))
   {
-    Some(format!(
-      "There may be keys in {other:?} too, which are not used. The agent can't look at them | {e}"
+    Some((
+      Level::INFO,
+      format!(
+        "There may be keys in {other:?} too, which are not used. The agent can't look at them | {e}"
+      ),
     ))
   } else if other.join("keys").is_dir() {
-    Some(format!(
-      "There are keys in {other:?} too, which are not used. To use them, set 'root_directory' (PERIPHERY_ROOT_DIRECTORY) to {other:?}"
+    let level = if other.join("keys/periphery.key").exists() {
+      Level::WARN
+    } else {
+      Level::INFO
+    };
+    Some((
+      level,
+      format!(
+        "There are keys in {other:?} too, which are not used. To use them, set 'root_directory' (PERIPHERY_ROOT_DIRECTORY) to {other:?}"
+      ),
     ))
   } else if other.is_dir() {
-    Some(format!(
-      "{other:?} exists too. It holds no keys and is not used"
+    Some((
+      Level::INFO,
+      format!(
+        "{other:?} exists too. It holds no keys and is not used"
+      ),
     ))
   } else {
     None
@@ -349,7 +368,7 @@ mod tests {
     check_root_directory(&new).unwrap();
 
     std::os::unix::fs::symlink(dir.join("disk"), &old).unwrap();
-    let told = note(&new).unwrap();
+    let (_, told) = note(&new).unwrap();
     assert!(told.contains("komodo"), "{told}");
     assert!(told.contains("may be keys"), "{told}");
     let e = check_root_directory(&old).unwrap_err().to_string();
@@ -358,9 +377,14 @@ mod tests {
 
     std::fs::create_dir(dir.join("disk")).unwrap();
     check_root_directory(&old).unwrap();
-    assert!(note(&new).unwrap().contains("holds no keys"));
+    assert!(note(&new).unwrap().1.contains("holds no keys"));
     std::fs::create_dir(old.join("keys")).unwrap();
-    assert!(note(&new).unwrap().contains("There are keys"));
+    let (level, told) = note(&new).unwrap();
+    assert!(told.contains("There are keys"), "{told}");
+    // Only the keys of Core: no other agent's identity.
+    assert_eq!(level, Level::INFO);
+    std::fs::write(old.join("keys/periphery.key"), "").unwrap();
+    assert_eq!(note(&new).unwrap(), (Level::WARN, told));
     assert_eq!(note(&dir.join("another")), None);
   }
 

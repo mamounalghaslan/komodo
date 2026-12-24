@@ -52,7 +52,8 @@
 ## Its keys, and the self signed ssl certificate, are kept inside this directory.
 ## Env: PERIPHERY_ROOT_DIRECTORY
 ## Default: /etc/tegu, or /etc/komodo where only that folder exists or only that one holds
-## a `keys` folder: an agent installed by Komodo 2.4 keeps its folder, and with it its keys.
+## the agent's own key, `keys/periphery.key`: an agent installed by Komodo 2.4 keeps its folder,
+## and with it its keys. If both or neither hold one, the folder with `keys` in it counts.
 # root_directory = "/etc/tegu"
 
 ## How often the agent polls the host for system stats, like CPU / memory usage.
