@@ -141,6 +141,10 @@ jobs:
           docker run --rm -v "$PWD/scripts:/scripts:ro" python:3.9-slim python3 -B /scripts/setup-periphery.py --help
           docker run --rm -v "$PWD/scripts:/scripts:ro" python:3.9-slim python3 -B /scripts/test_setup_periphery.py
 
+      # The script lists where the old name may stay, and why.
+      - name: Check for the old name of the program
+        run: sh scripts/check-old-name.sh
+
       # Only read, not run, each by the shell its first line names.
       - name: Check shell scripts
         run: |

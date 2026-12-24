@@ -101,7 +101,10 @@ cargo test --workspace
 (cd client/core/ts && npm test)
 (cd ui && npm test && npm run build)
 (cd ui && npm run lint:install && npm run lint)
+sh scripts/check-old-name.sh
 ```
+
+The last one refuses the old name, Komodo, in new places. The script lists where it may stay, and why.
 
 Some Rust tests need a database or a Docker, and are left out unless you ask. Run those one at a time, by name.
 **They write and delete there, so only give them ones to throw away**:
