@@ -238,7 +238,7 @@ export default function ServerConfig({
               send_unreachable_alerts: {
                 label: "Server offline",
                 description:
-                  "Send an alert when this server didn't answer for 3 minutes, unless this is off for all servers on the Alerts page.",
+                  "Send an alert when this server hasn't answered for 3 minutes, unless this is off for all servers on the Alerts page.",
               },
             },
           },

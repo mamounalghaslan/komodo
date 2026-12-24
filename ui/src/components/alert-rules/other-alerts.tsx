@@ -19,7 +19,7 @@ export default function OtherAlerts() {
           <AlertSwitch
             alert={Types.AlertSwitch.ServerOffline}
             label="Server offline"
-            description="When a server didn't answer for 3 minutes. A server can be left out in its config."
+            description="When a server hasn't answered for 3 minutes. A server can be left out in its config."
             saved={settings.alert_server_offline}
           />
           <AlertSwitch
