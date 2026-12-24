@@ -437,6 +437,10 @@ function HistoricalStats({
     color: SERIES_COLORS[colors.get(server.id) ?? 0],
     stats: historicalQueries[i].data?.stats ?? [],
   }));
+  const now = Math.max(
+    0,
+    ...historicalQueries.map(({ dataUpdatedAt }) => dataUpdatedAt),
+  );
   const isPending = historicalQueries.some((query) => query.isPending);
   // The GPU charts only when a charted Server has GPU stats.
   const withGpu = series.some(({ stats }) => stats.some(hasGpuStats));
@@ -467,6 +471,7 @@ function HistoricalStats({
               icon={icon}
               series={series}
               isPending={isPending}
+              now={now}
             />
           ))}
         </SimpleGrid>
@@ -483,6 +488,7 @@ function MultiServerStatChart({
   icon,
   series: allSeries,
   isPending,
+  now,
 }: {
   type: StatType;
   icon: ReactNode;
@@ -493,6 +499,8 @@ function MultiServerStatChart({
     stats: Types.SystemStatsRecord[];
   }[];
   isPending: boolean;
+  /** When the records were last fetched. */
+  now: number;
 }) {
   const [granularity] = useStatsGranularity();
   // The GPU charts plot the Servers with GPU stats (the others would
@@ -523,8 +531,8 @@ function MultiServerStatChart({
     }
     const rows = [...byTs.values()].sort((a, b) => a.date - b.date);
     // Also ends the chart now, when no server has records up to it.
-    return withGaps(rows, granularity);
-  }, [series, type, granularity]);
+    return withGaps(rows, granularity, now);
+  }, [series, type, granularity, now]);
 
   // A line for each stretch a Server has records in: none is drawn
   // through an outage, while a single missed poll is bridged.
@@ -577,7 +585,7 @@ function MultiServerStatChart({
         </Text>
         {isDeviceStat(type) && (
           <Box ml="auto">
-            <ExpandDeviceCharts type={type} groups={deviceGroups} />
+            <ExpandDeviceCharts type={type} groups={deviceGroups} now={now} />
           </Box>
         )}
       </Group>

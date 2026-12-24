@@ -20,6 +20,18 @@ export function alertDisk(alert: Types.AlertData): string | undefined {
   return `${alert.data.path} at ${diskPercent(alert.data)}`;
 }
 
+/** What comes after an alert is closed by hand. */
+export function closeNote(type: Types.AlertData["type"]) {
+  switch (type) {
+    case "JobFailed":
+      return "A new one opens when the job fails again.";
+    case "ServerUnreachable":
+      return "No other one opens for this outage, only after the server has answered and goes offline again.";
+    default:
+      return "A new one opens if its cause is still there.";
+  }
+}
+
 export type AlertFact = { label: string; value: string };
 
 /** Shown elsewhere (the name, by the target), or of no use to read. */

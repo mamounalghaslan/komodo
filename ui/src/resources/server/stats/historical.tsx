@@ -41,6 +41,7 @@ import {
   fmtStatTick,
   fmtStatValue,
   GranularitySelect,
+  loneDot,
   isGpuStat,
   isNetworkStat,
   SERIES_COLORS,
@@ -100,7 +101,7 @@ function StatChart({
 }) {
   const [granularity] = useStatsGranularity();
 
-  const { data, isPending } = useRead(
+  const { data, isPending, dataUpdatedAt } = useRead(
     "GetHistoricalServerStats",
     {
       server: serverId,
@@ -212,8 +213,8 @@ function StatChart({
       });
       return record;
     });
-    return withGaps(rows, granularity);
-  }, [seriesData, granularity]);
+    return withGaps(rows, granularity, dataUpdatedAt);
+  }, [seriesData, granularity, dataUpdatedAt]);
 
   const minTime = chartData[0]?.date ?? 0;
   const maxTime = chartData[chartData.length - 1]?.date ?? 0;
@@ -251,7 +252,11 @@ function StatChart({
         </Text>
         {isDeviceStat(type) && (
           <Box ml="auto">
-            <ExpandDeviceCharts type={type} groups={deviceGroups} />
+            <ExpandDeviceCharts
+              type={type}
+              groups={deviceGroups}
+              now={dataUpdatedAt}
+            />
           </Box>
         )}
       </Group>
@@ -387,7 +392,7 @@ function StatChart({
                 }
                 fillOpacity={isMemory ? 0.45 : undefined}
                 strokeWidth={2}
-                dot={false}
+                dot={loneDot}
                 activeDot={{ r: 3 }}
                 isAnimationActive={false}
               />

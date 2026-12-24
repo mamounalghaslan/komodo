@@ -41,9 +41,18 @@ export function plainTitle(title: string) {
   return TITLES[request] ?? `${requestWords(request)} failed`;
 }
 
+/**
+ * The browser made or gave no passkey. It doesn't tell whether that
+ * was a cancelled dialog, or an address it allows none on.
+ */
+const NO_PASSKEY =
+  "Try again. If that doesn't help, the browser may not allow passkeys here: they need https, and the address set as KOMODO_HOST.";
+
 /** Any other text stays as it is. */
-export function plainMessage(message: string) {
-  if (message === "See console for details") return "Try again.";
+export function plainMessage(message: string, title?: string) {
+  if (message === "See console for details") {
+    return title?.endsWith("passkey") ? NO_PASSKEY : "Try again.";
+  }
   return message
     .replace(/ \| See console for details$/, "")
     .replace(/ Please try BeginTotpEnrollment flow again\./g, "");
@@ -63,7 +72,10 @@ export function withPlainErrors<
           title: plainTitle(data.title),
         }),
         ...(typeof data.message === "string" && {
-          message: plainMessage(data.message),
+          message: plainMessage(
+            data.message,
+            typeof data.title === "string" ? data.title : undefined,
+          ),
         }),
       },
       ...rest,

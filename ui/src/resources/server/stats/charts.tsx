@@ -4,13 +4,19 @@
 // lib/stat-charts.ts.
 
 import { ICONS } from "@/lib/icons";
-import { isGpuStat, StatType, statTypeOrder } from "@/lib/stat-charts";
+import {
+  isGpuStat,
+  isLonePoint,
+  StatType,
+  statTypeOrder,
+} from "@/lib/stat-charts";
 import { useStatsGranularity } from "@/resources/server/hooks";
 import { Select } from "@mantine/core";
 import { Types } from "komodo_client";
 import { Download, Upload } from "lucide-react";
 import { fmtSizeBytes } from "mogh_ui";
 import { ReactNode } from "react";
+import type { DotItemDotProps } from "recharts";
 
 const STAT_ICONS: Record<StatType, ReactNode> = {
   "Load Average": <ICONS.LoadAvg size="1.1rem" />,
@@ -46,6 +52,12 @@ export const SERIES_COLORS = [
   "#7950f2", // violet.6
   "#d6336c", // pink.7
 ];
+
+/** The `dot` of a line: only for a record between two outages. */
+export function loneDot({ cx, cy, index, points, stroke }: DotItemDotProps) {
+  if (!isLonePoint(points, index)) return null;
+  return <circle cx={cx} cy={cy} r={2.5} fill={stroke} />;
+}
 
 const GRANULARITIES = [
   Types.Timelength.FiveSeconds,

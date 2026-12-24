@@ -20,6 +20,8 @@ use crate::{
   state::db_client,
 };
 
+use super::secrets::open_config;
+
 impl super::KomodoResource for Alerter {
   type Config = AlerterConfig;
   type PartialConfig = PartialAlerterConfig;
@@ -108,7 +110,7 @@ impl super::KomodoResource for Alerter {
   ) -> anyhow::Result<()> {
     let stored = super::get::<Alerter>(id).await?;
     refuse_unknown_names(config, Some(&stored.config))?;
-    refuse_bad_address(config, Some(&stored.config))?;
+    refuse_bad_address(config, Some(&stored))?;
     validate_config(config).await
   }
 
@@ -166,31 +168,39 @@ fn endpoint_url(endpoint: &mut AlerterEndpoint) -> &mut String {
 
 /// Refuses an endpoint url which can't be sent to, rather than have
 /// the first alert fail. Never names it: it may carry credentials.
-/// What is stored as it is can stay: a url which can't be decrypted
-/// comes back as that.
+/// The stored one can stay as it is, eg. from before this check.
 fn refuse_bad_address(
   config: &mut PartialAlerterConfig,
-  stored: Option<&AlerterConfig>,
+  stored: Option<&Alerter>,
 ) -> anyhow::Result<()> {
   let Some(endpoint) = &mut config.endpoint else {
     return Ok(());
   };
   let given = endpoint_url(endpoint);
-  if stored.is_some_and(|stored| {
-    endpoint_url(&mut stored.endpoint.clone()) == given
-  }) {
-    return Ok(());
-  }
   let usable = url::Url::parse(given).is_ok_and(|url| {
     matches!(url.scheme(), "http" | "https") && url.has_host()
   });
   if usable {
-    Ok(())
-  } else {
-    Err(bad_request(
-      "This is not a web address: it has to start with http:// or https://",
-    ))
+    return Ok(());
   }
+  if let Some(stored) = stored {
+    // Stored encrypted. One which can't be decrypted is given as it
+    // is stored, see [secrets::restore_redacted_partial].
+    let mut current = stored.config.clone();
+    open_config::<Alerter>(&stored.id, &mut current);
+    if endpoint_url(&mut current.endpoint) == given {
+      return Ok(());
+    }
+  }
+  let given = given.trim_start().to_ascii_lowercase();
+  let message = if given.starts_with("http://")
+    || given.starts_with("https://")
+  {
+    "This web address has no valid host: a name or an IP address, with a port if needed, has to follow http:// or https://"
+  } else {
+    "This is not a web address: it has to start with http:// or https://"
+  };
+  Err(bad_request(message))
 }
 
 /// Refuses a resource type or alert kind Core doesn't have (eg. a
@@ -281,7 +291,7 @@ async fn resolve_targets(
 
 #[cfg(test)]
 mod tests {
-  use super::*;
+  use super::{super::secrets::seal_config, *};
 
   #[test]
   fn an_address_which_is_no_url_is_refused() {
@@ -298,31 +308,63 @@ mod tests {
     ] {
       refuse_bad_address(&mut config(url), None).unwrap();
     }
-    for url in [
-      "",
-      "SECRET",
-      "hooks.example.com/SECRET",
-      "ftp://a/SECRET",
-      "http://",
-    ] {
+    let refused = |url: &str| {
       let error = refuse_bad_address(&mut config(url), None)
         .unwrap_err()
         .to_string();
-      assert!(error.contains("not a web address"), "{error}");
       assert!(!error.contains("SECRET"), "{error}");
+      error
+    };
+    for url in
+      ["", "SECRET", "hooks.example.com/SECRET", "ftp://a/SECRET"]
+    {
+      let error = refused(url);
+      assert!(error.contains("not a web address"), "{error}");
+    }
+    for url in [
+      "http://",
+      "https:///",
+      "HTTPS://a b/SECRET",
+      "http://host:99999/SECRET",
+    ] {
+      let error = refused(url);
+      assert!(error.contains("no valid host"), "{error}");
     }
     // Nothing about the endpoint is saved.
     refuse_bad_address(&mut Default::default(), None).unwrap();
-    // The stored one stays, eg. sealed with a key which was lost.
-    let stored = AlerterConfig {
-      endpoint: config("sealed").endpoint.unwrap(),
+  }
+
+  /// Eg. one from before addresses were checked, which the UI sends
+  /// back when something else about the endpoint changes.
+  #[test]
+  fn the_stored_address_can_stay() {
+    crate::encryption::init_test_keys();
+    let config = |url: &str| AlerterConfig {
+      endpoint: AlerterEndpoint::Slack(SlackAlerterEndpoint {
+        url: url.to_string(),
+      }),
       ..Default::default()
     };
-    refuse_bad_address(&mut config("sealed"), Some(&stored)).unwrap();
-    assert!(
-      refuse_bad_address(&mut config("other"), Some(&stored))
-        .is_err()
-    );
+    let mut stored = Alerter {
+      id: String::from("65f0c0ffee65f0c0ffee65f0"),
+      config: config("hooks.example.com/SECRET"),
+      ..Default::default()
+    };
+    seal_config::<Alerter>(&stored.id, &mut stored.config).unwrap();
+    let sealed = endpoint_url(&mut stored.config.endpoint).clone();
+    assert!(database::encryption::is_sealed(&sealed));
+
+    let check = |url: &str, stored: &Alerter| {
+      refuse_bad_address(&mut config(url).into(), Some(stored))
+    };
+    check("hooks.example.com/SECRET", &stored).unwrap();
+    let error = check("other/SECRET", &stored).unwrap_err();
+    assert!(!error.to_string().contains("SECRET"), "{error}");
+    // One which can't be decrypted (another id here, as with a lost
+    // key) is restored as it is stored.
+    stored.id = String::from("65f0c0ffee65f0c0ffee65f1");
+    check(&sealed, &stored).unwrap();
+    assert!(check("hooks.example.com/SECRET", &stored).is_err());
   }
 
   #[test]

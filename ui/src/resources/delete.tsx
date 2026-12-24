@@ -39,7 +39,9 @@ export default function DeleteResource({ id }: { id: string }) {
           <Text>
             <b>This stays:</b> everything on the server itself, its containers,
             images, volumes and the agent, which keeps running until you stop it
-            there. The past alerts and updates stay in their lists.
+            there. The past alerts and updates stay in their lists. Its
+            statistics and disk scans stay in the database, but can no longer be
+            seen here.
           </Text>
         </Stack>
       }

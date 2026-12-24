@@ -35,6 +35,24 @@ test("a text doesn't point to the console, or name requests", () => {
   assert.equal(plainMessage("Saved."), "Saved.");
 });
 
+test("a passkey the browser refuses: what can be done", () => {
+  const shown = [];
+  const show = withPlainErrors((data) => shown.push(data.message));
+  // As mogh_ui has them.
+  for (const title of [
+    "Failed to create passkey",
+    "Failed to select passkey",
+  ]) {
+    show({ title, message: "See console for details" });
+  }
+  assert.equal(shown.length, 2);
+  for (const message of shown) {
+    assert.match(message, /^Try again\./);
+    assert.match(message, /https/);
+    assert.match(message, /KOMODO_HOST/);
+  }
+});
+
 test("what isn't text is shown as it is", () => {
   const shown = [];
   const node = { type: "b" };

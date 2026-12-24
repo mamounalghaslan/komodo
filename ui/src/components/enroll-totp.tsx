@@ -156,7 +156,12 @@ export default function EnrollTotp({
               }}
             >
               {renewed && (
-                <Alert color="yellow" title={renewed}>
+                <Alert
+                  color="yellow"
+                  title={renewed}
+                  // Yellow on light yellow is hard to read.
+                  styles={{ title: { color: "var(--mantine-color-text)" } }}
+                >
                   Each QR code can be tried once, so here is a new one. Delete
                   the entry of the old one in your authenticator app, and scan
                   this one.

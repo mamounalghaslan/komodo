@@ -9,7 +9,7 @@ import { LoadingScreen } from "mogh_ui";
 import { atom, useAtom } from "jotai";
 import AlertTarget from "./target";
 import { fmtAlertKind } from "@/lib/formatting";
-import { alertFacts } from "@/lib/alert-facts";
+import { alertFacts, closeNote } from "@/lib/alert-facts";
 import { notifications } from "@mantine/notifications";
 import { ConfirmButton } from "mogh_ui";
 import { Link, To, useLocation, useNavigate } from "react-router-dom";
@@ -175,9 +175,7 @@ export function AlertDetailsContent({
               Close Alert
             </ConfirmButton>
             <Text c="dimmed" size="sm">
-              {alert.data.type === "JobFailed"
-                ? "A new one opens when the job fails again."
-                : "A new one opens if its cause is still there."}
+              {closeNote(alert.data.type)}
             </Text>
           </Group>
         )}

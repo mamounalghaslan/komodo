@@ -23,6 +23,7 @@ import {
   fmtStatTick,
   fmtStatValue,
   GranularitySelect,
+  loneDot,
 } from "./charts";
 import { DeviceGroups, ExpandDevices } from "./devices";
 
@@ -42,9 +43,12 @@ export type DeviceChartGroup = {
 export function ExpandDeviceCharts({
   type,
   groups,
+  now,
 }: {
   type: DeviceStatType;
   groups: DeviceChartGroup[];
+  /** When the records were last fetched. */
+  now: number;
 }) {
   const series = useMemo(
     () =>
@@ -75,6 +79,7 @@ export function ExpandDeviceCharts({
                 type={type}
                 device={device}
                 color={color}
+                now={now}
               />
             )),
           }))}
@@ -88,15 +93,17 @@ function DeviceChart({
   type,
   device: { label, name, data: records },
   color,
+  now,
 }: {
   type: DeviceStatType;
   device: DeviceSeries;
   color: string;
+  now: number;
 }) {
   const [granularity] = useStatsGranularity();
   const data = useMemo(
-    () => withGaps(records, granularity),
-    [records, granularity],
+    () => withGaps(records, granularity, now),
+    [records, granularity, now],
   );
   const timeDiff = (data[data.length - 1]?.date ?? 0) - (data[0]?.date ?? 0);
   return (
@@ -148,7 +155,7 @@ function DeviceChart({
             dataKey="value"
             stroke={color}
             strokeWidth={2}
-            dot={false}
+            dot={loneDot}
             activeDot={{ r: 3 }}
             isAnimationActive={false}
           />

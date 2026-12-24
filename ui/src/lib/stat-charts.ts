@@ -198,17 +198,29 @@ export function statValue(stat: Types.SystemStatsRecord, type: StatType) {
 /**
  * The time between two records of a chart (`dates`: oldest first): the
  * granularity, or how far apart they really are when the Server is
- * polled less often than that.
+ * polled less often than that. Two records alone don't tell: there may
+ * be an outage between them.
  */
 function recordStep(dates: number[], granularity: string) {
+  const step = timelengthMs(granularity) ?? 0;
+  if (dates.length < 3) return step;
   const spacing = dates
     .slice(1)
     .map((date, i) => date - dates[i])
     .sort((a, b) => a - b);
-  return Math.max(
-    timelengthMs(granularity) ?? 0,
-    spacing[Math.floor((spacing.length - 1) / 2)] ?? 0,
-  );
+  return Math.max(step, spacing[Math.floor((spacing.length - 1) / 2)]);
+}
+
+/**
+ * Whether a point of a line has no neighbour to draw it to (a record
+ * between two outages): without a dot it would not be seen.
+ */
+export function isLonePoint(
+  points: readonly { y?: number | null }[],
+  index: number,
+) {
+  const drawn = (i: number) => typeof points[i]?.y === "number";
+  return drawn(index) && !drawn(index - 1) && !drawn(index + 1);
 }
 
 /** One or two missed polls are no outage: the line goes on. */
@@ -236,12 +248,13 @@ export function dataRuns(
 /**
  * The rows of a chart (oldest first) with one without values after each
  * stretch of data: it breaks the line there. When the records stop
- * before `now`, the chart still goes up to it.
+ * before `now` (when they were last fetched), the chart still goes up
+ * to it.
  */
 export function withGaps<Row extends { date: number }>(
   rows: Row[],
   granularity: string,
-  now = Date.now(),
+  now: number,
 ): (Row | { date: number })[] {
   if (rows.length === 0) return rows;
   const dates = rows.map(({ date }) => date);

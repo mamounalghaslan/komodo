@@ -2,7 +2,7 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { alertDisk, alertFacts } from "./alert-facts.ts";
+import { alertDisk, alertFacts, closeNote } from "./alert-facts.ts";
 
 const server = { id: "s1", name: "web-1", region: "" };
 
@@ -64,4 +64,11 @@ test("the kinds of older versions are readable too", () => {
     { label: "From", value: "Running" },
     { label: "Nested", value: '{\n  "a": 1\n}' },
   ]);
+});
+
+test("closing says when a new one opens", () => {
+  assert.match(closeNote("ServerDisk"), /if its cause is still there/);
+  assert.match(closeNote("JobFailed"), /when the job fails again/);
+  // Not while the same outage goes on, see Core's offline.rs.
+  assert.match(closeNote("ServerUnreachable"), /answered and goes offline/);
 });

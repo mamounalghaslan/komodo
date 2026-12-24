@@ -224,7 +224,7 @@ export const SERVER_INFO: { [info: string]: React.FC<{ id: string }> } = {
     return (
       <Group gap="xs" wrap="nowrap">
         <Wrench size="1rem" />
-        <Text c="yellow">Maintenance window: its alerts are held back</Text>
+        <Text>Maintenance window: its alerts are held back</Text>
       </Group>
     );
   },

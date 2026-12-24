@@ -8,6 +8,7 @@ import {
   fmtChartTime,
   hasGpuStats,
   historicalRefetchMs,
+  isLonePoint,
   serverColorIndexes,
   statDevices,
   statTypeName,
@@ -171,6 +172,19 @@ test("an outage splits the records", () => {
   // Nor does a Server polled less often than the chart's granularity.
   assert.deepEqual(dataRuns(minutes(0, 1, 2, 3), "5-sec"), [minutes(0, 3)]);
   assert.deepEqual(dataRuns([], "1-min"), []);
+  // Two records alone don't say how often the Server is polled.
+  assert.deepEqual(dataRuns(minutes(0, 30), "1-min"), [
+    minutes(0, 0),
+    minutes(30, 30),
+  ]);
+});
+
+test("a record without a neighbour is drawn as a dot", () => {
+  const points = [5, null, 4, null, 3, 2].map((y) => ({ y }));
+  assert.deepEqual(
+    points.map((_, i) => isLonePoint(points, i)),
+    [true, false, true, false, false, false],
+  );
 });
 
 test("a row without values breaks the line at an outage", () => {
