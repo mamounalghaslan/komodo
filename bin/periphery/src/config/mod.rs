@@ -6,14 +6,21 @@ use std::{
 
 use clap::Parser;
 use colored::Colorize;
-use komodo_client::entities::{
-  config::periphery::{CliArgs, PeripheryConfig},
-  logger::LogLevel,
-};
 use mogh_config::{
   ConfigLoader, EnvSource, Loaded, LoaderDebug, LoaderEnv,
   LoaderSettings, UnknownKey,
 };
+use tegu_client::entities::{
+  config::{
+    periphery::{
+      CliArgs, OLD_ROOT_DIRECTORY, PeripheryConfig, ROOT_DIRECTORY,
+      cannot_look_at,
+    },
+    removed,
+  },
+  logger::LogLevel,
+};
+use tracing::Level;
 
 mod env;
 
@@ -21,7 +28,7 @@ pub fn periphery_args() -> &'static CliArgs {
   static PERIPHERY_ARGS: OnceLock<CliArgs> = OnceLock::new();
   PERIPHERY_ARGS.get_or_init(|| {
     // The test binary's own arguments (test filters) aren't
-    // Periphery's: tests run with the default config.
+    // the agent's: tests run with the default config.
     if cfg!(test) {
       CliArgs::parse_from(["periphery"])
     } else {
@@ -39,7 +46,7 @@ pub fn periphery_config() -> &'static PeripheryConfig {
       std::env::vars_os().collect(),
     )
     .unwrap_or_else(|e| {
-      panic!("Failed to load the Periphery config | {e:#}")
+      panic!("Failed to load the agent's config | {e:#}")
     });
     let _ = UNKNOWN_CONFIG_KEYS.set(unknown_keys);
     config
@@ -62,7 +69,92 @@ pub fn log_unknown_config_keys() {
   }
 }
 
-/// Periphery's config: the config files of `--config-path` (else
+/// Warns about the variables of the environment which did something up
+/// to 2.4, by name ([removed]). Called once logging is set up.
+pub fn log_removed_variables() {
+  if let Some(warning) =
+    removed::warning(removed::PERIPHERY, std::env::vars_os())
+  {
+    warn!("{warning}");
+  }
+}
+
+/// Logs the folder the agent keeps its keys in, which depends on what
+/// exists when nothing sets it. Says so when the other one of the two
+/// defaults is there as well: with keys in it, they may be the ones
+/// Core knows.
+pub fn log_root_directory() {
+  let root = &periphery_config().root_directory;
+  info!("Folder of the agent: {root:?}");
+  match other_root_note(
+    root,
+    [Path::new(ROOT_DIRECTORY), Path::new(OLD_ROOT_DIRECTORY)],
+  ) {
+    Some((Level::WARN, note)) => warn!("{note}"),
+    Some((_, note)) => info!("{note}"),
+    None => {}
+  }
+}
+
+/// What to say about the one of the two `defaults` which `root` isn't.
+/// A warning when it holds the private key of an agent, or may hold one
+/// as it can't be looked at: it may be the one Core knows.
+fn other_root_note(
+  root: &Path,
+  defaults: [&Path; 2],
+) -> Option<(Level, String)> {
+  let other = match defaults {
+    [new, old] if root == new => old,
+    [new, old] if root == old => new,
+    _ => return None,
+  };
+  if let Some(e) = cannot_look_at(other)
+    .or_else(|| cannot_look_at(&other.join("keys")))
+  {
+    Some((
+      Level::WARN,
+      format!(
+        "There may be keys in {other:?} too, which are not used. The agent can't look at them | {e}"
+      ),
+    ))
+  } else if other.join("keys").is_dir() {
+    let key = other.join("keys/periphery.key");
+    let level = if key.exists() || cannot_look_at(&key).is_some() {
+      Level::WARN
+    } else {
+      Level::INFO
+    };
+    Some((
+      level,
+      format!(
+        "There are keys in {other:?} too, which are not used. To use them, set 'root_directory' (PERIPHERY_ROOT_DIRECTORY) to {other:?}"
+      ),
+    ))
+  } else if other.is_dir() {
+    Some((
+      Level::INFO,
+      format!(
+        "{other:?} exists too. It holds no keys and is not used"
+      ),
+    ))
+  } else {
+    None
+  }
+}
+
+/// An error, which stops the agent, when its folder is a link which
+/// leads nowhere. Only its own key would stop it otherwise, which can be
+/// in another place: it would then trust the first Core which connects.
+pub fn check_root_directory(root: &Path) -> anyhow::Result<()> {
+  if root.is_symlink() && matches!(root.try_exists(), Ok(false)) {
+    return Err(anyhow::anyhow!(
+      "The folder of the agent, {root:?}, is a link which leads nowhere. Is its disk mounted? The agent doesn't start without the keys in it. If they are in another folder, set 'root_directory' (PERIPHERY_ROOT_DIRECTORY) to that one"
+    ));
+  }
+  Ok(())
+}
+
+/// The agent's config: the config files of `--config-path` (else
 /// PERIPHERY_CONFIG_PATHS), with the variables of `vars` (the process
 /// environment) over them, see [env::periphery_env_source], and
 /// `--log-level` over both; and the keys of the config files no
@@ -127,8 +219,8 @@ fn load_periphery_config(
   config.health_file = config
     .health_file
     .filter(|path| !path.as_os_str().is_empty());
-  // Without a service name of its own, Periphery's traces would export
-  // under the app's name, "Komodo", like Core's: eg. the Periphery of
+  // Without a service name of its own, the agent's traces would export
+  // under the app's name, "Tegu", like Core's: eg. the agent of
   // the bundled compose files, which has no config file.
   if config.logging.opentelemetry_service_name.trim().is_empty() {
     config.logging.opentelemetry_service_name =
@@ -137,7 +229,7 @@ fn load_periphery_config(
   Ok((config, unknown_keys))
 }
 
-/// The OpenTelemetry service name Periphery's traces export under
+/// The OpenTelemetry service name the agent's traces export under
 /// when the config sets none.
 const DEFAULT_OPENTELEMETRY_SERVICE_NAME: &str = "Periphery";
 
@@ -171,11 +263,11 @@ const INCLUDE_FILE_NAME: &str = ".peripheryinclude";
 /// variables over them. A file which exists but doesn't load
 /// (doesn't parse, can't be read) is an error naming it, and a
 /// variable which doesn't is an error naming it, never a value in
-/// them (mogh_config): without its settings this would be a
-/// Periphery with an inbound server for any client.
+/// them (mogh_config): without its settings this would be an
+/// agent with an inbound server for any client.
 ///
 /// A key of a config file no config field takes (a typo, a renamed
-/// or removed field) is returned beside the config, for Periphery to
+/// or removed field) is returned beside the config, for the agent to
 /// log once its logger is up ([log_unknown_config_keys]).
 fn load_config_files(
   paths: &[&Path],
@@ -211,8 +303,8 @@ mod tests {
   use crate::test_dir::test_dir;
 
   /// The config template (config/periphery.config.toml, copied to
-  /// eg. /config/periphery.config.toml) holds no key Periphery
-  /// doesn't take, loaded as Periphery loads it (D-L9); a typo in a
+  /// eg. /config/periphery.config.toml) holds no key the agent
+  /// doesn't take, loaded as the agent loads it (D-L9); a typo in a
   /// config file is reported, naming the file and the key, never the
   /// value.
   #[test]
@@ -264,15 +356,54 @@ mod tests {
     );
   }
 
+  /// The agent tells about the other default folder, also when it can't
+  /// look into it, and doesn't start on a link to nowhere: its keys,
+  /// and Core's, are on a disk which isn't mounted.
+  #[test]
+  fn a_root_directory_which_leads_nowhere_is_told() {
+    let dir = test_dir("config_root_directory");
+    let new = dir.join("tegu");
+    let old = dir.join("komodo");
+    let note = |root: &Path| other_root_note(root, [&new, &old]);
+    assert_eq!(note(&new), None);
+    check_root_directory(&new).unwrap();
+
+    std::os::unix::fs::symlink(dir.join("disk"), &old).unwrap();
+    let (level, told) = note(&new).unwrap();
+    assert_eq!(level, Level::WARN);
+    assert!(told.contains("komodo"), "{told}");
+    assert!(told.contains("may be keys"), "{told}");
+    let e = check_root_directory(&old).unwrap_err().to_string();
+    assert!(e.contains("komodo"), "{e}");
+    assert!(e.contains("mounted"), "{e}");
+
+    std::fs::create_dir(dir.join("disk")).unwrap();
+    check_root_directory(&old).unwrap();
+    assert!(note(&new).unwrap().1.contains("holds no keys"));
+    std::fs::create_dir(old.join("keys")).unwrap();
+    let (level, told) = note(&new).unwrap();
+    assert!(told.contains("There are keys"), "{told}");
+    // Only the keys of Core: no other agent's identity.
+    assert_eq!(level, Level::INFO);
+    let key = old.join("keys/periphery.key");
+    std::fs::write(&key, "").unwrap();
+    assert_eq!(note(&new).unwrap(), (Level::WARN, told.clone()));
+    // A link to itself can't be looked at, by root neither.
+    std::fs::remove_file(&key).unwrap();
+    std::os::unix::fs::symlink(&key, &key).unwrap();
+    assert_eq!(note(&new).unwrap(), (Level::WARN, told));
+    assert_eq!(note(&dir.join("another")), None);
+  }
+
   /// mogh_pki's key subcommands say nothing of what the keys are
-  /// for: `periphery key` says they are Core - Periphery keys.
+  /// for: `periphery key` says they are Core - agent keys.
   #[test]
   fn key_help_names_core_periphery_keys() {
     use clap::CommandFactory as _;
     let cli = CliArgs::command();
     let key = cli.find_subcommand("key").unwrap();
     let about = key.get_about().unwrap().to_string();
-    assert!(about.contains("Core - Periphery"), "{about}");
+    assert!(about.contains("Core - agent"), "{about}");
   }
 
   /// `periphery key compute` reads the private key from stdin (`-`,
@@ -283,7 +414,7 @@ mod tests {
   #[tokio::test]
   async fn key_compute_refuses_the_key_on_the_command_line() {
     use clap::CommandFactory as _;
-    use komodo_client::entities::config::periphery::Command;
+    use tegu_client::entities::config::periphery::Command;
     let cli = CliArgs::command();
     let compute = cli
       .find_subcommand("key")
@@ -347,7 +478,7 @@ mod tests {
     assert_eq!(config.allowed_ips.networks().len(), 2);
   }
 
-  /// KD1-12: Periphery's traces export as "Periphery" when the config
+  /// KD1-12: the agent's traces export as "Periphery" when the config
   /// sets no service name (eg. no config file), and as the name set
   /// otherwise. The scope name keeps the app's default.
   #[test]
@@ -362,7 +493,7 @@ mod tests {
       let (config, _) = load_periphery_config(&args, vars).unwrap();
       let logging = config
         .logging
-        .with_app(komodo_client::entities::logger::LOG_APP);
+        .with_app(tegu_client::entities::logger::LOG_APP);
       (
         logging.opentelemetry_service_name(),
         logging.opentelemetry_scope_name(),
@@ -370,7 +501,7 @@ mod tests {
     };
     assert_eq!(
       service_name(Vec::new()),
-      (String::from("Periphery"), String::from("Komodo"))
+      (String::from("Periphery"), String::from("Tegu"))
     );
     assert_eq!(
       service_name(vec![(
@@ -390,9 +521,9 @@ mod tests {
     );
   }
 
-  /// A config file which doesn't load keeps Periphery from starting
+  /// A config file which doesn't load keeps the agent from starting
   /// (a duplicated key after uncommenting the example), rather than
-  /// Periphery starting without its settings. The error names the
+  /// the agent starting without its settings. The error names the
   /// file, never a value in it.
   #[test]
   fn a_periphery_config_file_which_does_not_parse_fails_the_load() {
@@ -406,7 +537,7 @@ mod tests {
       .with_vars(Vec::<(&str, &str)>::new());
     std::fs::write(
       &file,
-      "core_address = \"wss://komodo.example.com\"\nallowed_ips = [\"10.0.0.1\"]",
+      "core_address = \"wss://tegu.example.com\"\nallowed_ips = [\"10.0.0.1\"]",
     )
     .unwrap();
     let config =

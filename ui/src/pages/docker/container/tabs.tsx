@@ -1,15 +1,11 @@
-import { usePermissions } from "@/lib/hooks";
-import { useContainerTerminalsDisabled } from "@/resources/server/hooks";
 import { ColorIntention } from "mogh_ui";
 import TabsView, { ViewTab } from "@/components/tabs-view";
-import { Types } from "komodo_client";
-import { useMemo } from "react";
+import { Types } from "tegu_client";
 import { ICONS } from "@/lib/icons";
-import TerminalSection from "@/components/terminal/section";
 import LogSection from "@/components/log-section";
 import InspectSection from "@/components/inspect-section";
 
-export type ContainerTabsView = "Log" | "Inspect" | "Terminals";
+export type ContainerTabsView = "Log" | "Inspect";
 
 export interface ContainerTabsProps {
   server: string;
@@ -17,6 +13,8 @@ export interface ContainerTabsProps {
   state: Types.ContainerStateStatusEnum;
   intent: ColorIntention;
   inspect: Types.Container | undefined;
+  inspectPending: boolean;
+  inspectError: boolean;
 }
 
 export default function ContainerTabs({
@@ -25,62 +23,35 @@ export default function ContainerTabs({
   state,
   intent,
   inspect,
+  inspectPending,
+  inspectError,
 }: ContainerTabsProps) {
-  const { specificLogs, specificInspect, specificTerminal } = usePermissions({
-    type: "Server",
-    id: server,
-  });
-  const containerTerminalsDisabled = useContainerTerminalsDisabled(server);
-  const logDisabled =
-    !specificLogs || state === Types.ContainerStateStatusEnum.Empty;
-  const inspectDisabled =
-    !specificInspect || state === Types.ContainerStateStatusEnum.Empty;
-  const terminalDisabled =
-    !specificTerminal ||
-    containerTerminalsDisabled ||
-    state !== Types.ContainerStateStatusEnum.Running;
-
-  const target: Types.TerminalTarget = useMemo(
-    () => ({
-      type: "Container",
-      params: {
-        server,
-        container,
-      },
-    }),
-    [server, container],
-  );
+  const disabled = state === Types.ContainerStateStatusEnum.Empty;
 
   const tabs: ViewTab<ContainerTabsView>[] = [
     {
       value: "Log",
-      hidden: !specificLogs,
-      disabled: logDisabled,
+      disabled,
       icon: ICONS.Log,
       render: (selector) => (
         <LogSection
-          target={{ type: "Container", serverId: server, container }}
+          target={{ serverId: server, container }}
           titleOther={selector}
-          disabled={logDisabled}
+          disabled={disabled}
         />
       ),
     },
     {
       value: "Inspect",
-      hidden: !specificInspect,
-      disabled: inspectDisabled,
+      disabled,
       icon: ICONS.Inspect,
       render: (selector) => (
-        <InspectSection json={inspect} titleOther={selector} />
-      ),
-    },
-    {
-      value: "Terminals",
-      hidden: !specificTerminal,
-      disabled: terminalDisabled,
-      icon: ICONS.Terminal,
-      render: (selector) => (
-        <TerminalSection target={target} titleOther={selector} />
+        <InspectSection
+          json={inspect}
+          isPending={inspectPending}
+          isError={inspectError}
+          titleOther={selector}
+        />
       ),
     },
   ];

@@ -1,19 +1,15 @@
 [dev-docsite]
 alias = "dd"
-description = "starts the documentation site (https://komo.do) in dev mode"
+description = "starts the documentation site in dev mode"
 cmd = "npm install && npm start"
 
 [build-docsite]
 alias = "bd"
-description = "builds the documentation site (https://komo.do)"
+description = "builds the documentation site"
 cmd = "npm install && npm run build"
 
 [serve-docsite]
 alias = "sd"
-description = "builds and serves the built documentation site (https://komo.do)"
+description = "builds and serves the built documentation site"
 after = ["build-docsite"]
 cmd = "npm run serve"
-
-[publish-docsite]
-description = "publishes the documentation site (https://komo.do) to github pages"
-cmd = "npm install && npm run deploy"

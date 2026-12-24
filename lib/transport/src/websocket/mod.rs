@@ -10,7 +10,7 @@ use encoding::{
 };
 use periphery_client::transport::{
   EncodedTransportMessage, RequestMessage, ResponseMessage,
-  TerminalMessage, TransportMessage,
+  TransportMessage,
 };
 use serde::Serialize;
 use tokio_util::sync::CancellationToken;
@@ -28,7 +28,7 @@ pub mod tungstenite;
 pub enum WebsocketMessage {
   /// Standard message
   Message(EncodedTransportMessage),
-  /// Core / Periphery must receive every 10s
+  /// Core / agent must receive every 10s
   /// or reconnect triggered.
   Ping,
   /// Graceful close message
@@ -38,7 +38,7 @@ pub enum WebsocketMessage {
 }
 
 /// Standard traits for websocket: the raw socket, which takes and
-/// gives bytes. Core and Periphery send and receive their messages
+/// gives bytes. Core and the agent send and receive their messages
 /// through the [session::SessionWebsocket] around it, which is what
 /// puts them in the session of the login.
 pub trait Websocket: Send {
@@ -122,14 +122,6 @@ pub trait WebsocketSenderExt: WebsocketSender {
   ) -> impl Future<Output = anyhow::Result<()>> + Send {
     self.send_message(ResponseMessage::new(channel, response))
   }
-
-  fn send_terminal(
-    &mut self,
-    channel: Uuid,
-    data: anyhow::Result<Vec<u8>>,
-  ) -> impl Future<Output = anyhow::Result<()>> + Send {
-    self.send_message(TerminalMessage::new(channel, data))
-  }
 }
 
 impl<S: WebsocketSender> WebsocketSenderExt for S {}
@@ -165,6 +157,12 @@ pub trait WebsocketReceiverExt: WebsocketReceiver {
         .await
         .context("Timed out waiting for Ping")??
         {
+          // Not an error, which would end the connection.
+          WebsocketMessage::Message(message)
+            if message.is_terminal_data() =>
+          {
+            continue;
+          }
           WebsocketMessage::Message(message) => {
             return message.decode();
           }

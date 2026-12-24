@@ -6,15 +6,11 @@ use typeshare::typeshare;
 
 use crate::entities::{I64, MongoId};
 
-use super::{
-  _Serror, ResourceTarget, ResourceTargetVariant, Version,
-  deployment::DeploymentState, stack::StackState,
-};
+use super::{_Serror, ResourceTarget, monitor_settings::JobKind};
 
 /// Representation of an alert in the system.
 #[typeshare]
 #[derive(Serialize, Deserialize, Debug, Clone, Default)]
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 #[cfg_attr(
   feature = "mongo",
   derive(mongo_indexed::derive::MongoIndexed)
@@ -59,24 +55,7 @@ pub struct Alert {
 #[typeshare]
 #[derive(Serialize, Deserialize, Debug, Clone, EnumDiscriminants)]
 #[strum_discriminants(name(AlertDataVariant))]
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
-#[cfg_attr(
-  not(feature = "utoipa"),
-  strum_discriminants(derive(Serialize, Deserialize, Hash))
-)]
-#[cfg_attr(
-  feature = "utoipa",
-  strum_discriminants(derive(
-    Serialize,
-    Deserialize,
-    Hash,
-    utoipa::ToSchema
-  ))
-)]
-#[cfg_attr(
-  feature = "schemars",
-  strum_discriminants(derive(schemars::JsonSchema))
-)]
+#[strum_discriminants(derive(Serialize, Deserialize, Hash))]
 #[serde(tag = "type", content = "data")]
 pub enum AlertData {
   /// A null alert
@@ -91,18 +70,6 @@ pub enum AlertData {
     name: String,
   },
 
-  /// A swarm is not healthy: some of its nodes / tasks don't match
-  /// their desired state, all are down, or no manager could be
-  /// reached.
-  SwarmUnhealthy {
-    /// The id of the swarm
-    id: String,
-    /// The name of the swarm
-    name: String,
-    /// The error data
-    err: Option<_Serror>,
-  },
-
   /// A server could not be reached.
   ServerUnreachable {
     /// The id of the server
@@ -113,13 +80,15 @@ pub enum AlertData {
     region: Option<String>,
     /// The error data
     err: Option<_Serror>,
+    /// Only in the message which closes the alert: the server didn't
+    /// answer again, it was deleted or is no longer monitored.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    unwatched: bool,
   },
 
-  /// A server's Periphery answers, but Docker on it doesn't list the
+  /// A server's agent answers, but Docker on it doesn't list the
   /// containers (the daemon is stopped or hangs, its socket can't be
-  /// reached, or Periphery has no Docker client), so the states of
-  /// the Stacks and Deployments on it are unknown. Only for a server
-  /// with at least one of them.
+  /// reached, or the agent has no Docker client).
   ServerDockerUnavailable {
     /// The id of the server
     id: String,
@@ -166,7 +135,6 @@ pub enum AlertData {
     /// The region of the server
     region: Option<String>,
     /// The mount path of the disk
-    #[cfg_attr(feature = "utoipa", schema(value_type = String))]
     path: PathBuf,
     /// The used portion of the disk in GB
     used_gb: f64,
@@ -188,230 +156,44 @@ pub enum AlertData {
     core_version: String,
   },
 
-  /// A container's state has changed unexpectedly.
-  /// For swarms, this refers to swarm service.
-  ContainerStateChange {
-    /// The id of the deployment
-    id: String,
-    /// The name of the deployment
-    name: String,
-    /// The server id of server that the deployment is on
-    server_id: Option<String>,
-    /// The server name
-    server_name: Option<String>,
-    /// The swarm id of swarm that the deployment is on
-    swarm_id: Option<String>,
-    /// The swarm name
-    swarm_name: Option<String>,
-    /// The previous container state
-    from: DeploymentState,
-    /// The current container state
-    to: DeploymentState,
+  /// A run of a daily job failed, whether the schedule or an admin
+  /// started it.
+  JobFailed {
+    /// The job
+    job: JobKind,
+    /// The Update with the logs of the run, unless the run failed
+    /// before it had one.
+    update_id: Option<String>,
+    /// Why, in short. Empty in the message which closes the alert.
+    reason: String,
   },
 
-  /// A Deployment's container is running, but its Docker healthcheck reports unhealthy.
-  /// In Swarm mode, the service's tasks don't match their desired state.
-  /// Opened once the deployment has been continuously unhealthy for `unhealthy_alert_dwell`,
-  /// and resolved once it is healthy again.
-  ContainerUnhealthy {
-    /// The id of the deployment
-    id: String,
-    /// The name of the deployment
-    name: String,
-    /// The server id of server that the deployment is on
-    server_id: Option<String>,
-    /// The server name
-    server_name: Option<String>,
-    /// The swarm id of swarm that the deployment is on
-    swarm_id: Option<String>,
-    /// The swarm name
-    swarm_name: Option<String>,
+  /// An alert of a kind this version doesn't have, kept as it was
+  /// recorded. Must stay the last variant.
+  #[typeshare(skip)]
+  #[serde(untagged)]
+  Removed {
+    r#type: String,
+    data: serde_json::Value,
   },
+}
 
-  /// A Deployment has an image update available
-  DeploymentImageUpdateAvailable {
-    /// The id of the deployment
-    id: String,
-    /// The name of the deployment
-    name: String,
-    /// The server id of server that the deployment is on
-    server_id: Option<String>,
-    /// The server name
-    server_name: Option<String>,
-    /// The swarm id of swarm that the deployment is on
-    swarm_id: Option<String>,
-    /// The swarm name
-    swarm_name: Option<String>,
-    /// The image with update
-    image: String,
-  },
+/// An alert kind as an Alerter lists it in
+/// [alert_types][super::alerter::AlerterConfig::alert_types]. A kind
+/// this version doesn't have keeps its name, so the Alerter loads, is
+/// saved back unchanged, and stays filtered: dropped, a list of only
+/// such kinds would be empty, which means every kind.
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
+#[serde(untagged)]
+pub enum ListedAlertType {
+  Kind(AlertDataVariant),
+  Removed(String),
+}
 
-  /// A Deployment has an image update available
-  DeploymentAutoUpdated {
-    /// The id of the deployment
-    id: String,
-    /// The name of the deployment
-    name: String,
-    /// The server id of server that the deployment is on
-    server_id: Option<String>,
-    /// The server name
-    server_name: Option<String>,
-    /// The swarm id of swarm that the deployment is on
-    swarm_id: Option<String>,
-    /// The swarm name
-    swarm_name: Option<String>,
-    /// The updated image
-    image: String,
-  },
-
-  /// A stack's state has changed unexpectedly.
-  StackStateChange {
-    /// The id of the stack
-    id: String,
-    /// The name of the stack
-    name: String,
-    /// The server id of server that the stack is on
-    server_id: Option<String>,
-    /// The server name
-    server_name: Option<String>,
-    /// The swarm id of swarm that the stack is on
-    swarm_id: Option<String>,
-    /// The swarm name
-    swarm_name: Option<String>,
-    /// The previous stack state
-    from: StackState,
-    /// The current stack state
-    to: StackState,
-  },
-
-  /// One or more of a Stack's containers are running, but their Docker healthcheck reports unhealthy.
-  /// In Swarm mode, some services' tasks don't match their desired state.
-  /// Opened once a service has been continuously unhealthy for `unhealthy_alert_dwell`,
-  /// and resolved once all services are healthy again.
-  StackUnhealthy {
-    /// The id of the stack
-    id: String,
-    /// The name of the stack
-    name: String,
-    /// The server id of server that the stack is on
-    server_id: Option<String>,
-    /// The server name
-    server_name: Option<String>,
-    /// The swarm id of swarm that the stack is on
-    swarm_id: Option<String>,
-    /// The swarm name
-    swarm_name: Option<String>,
-    /// The unhealthy services
-    services: Vec<String>,
-  },
-
-  /// A Stack has an image update available
-  StackImageUpdateAvailable {
-    /// The id of the stack
-    id: String,
-    /// The name of the stack
-    name: String,
-    /// The server id of server that the stack is on
-    server_id: Option<String>,
-    /// The server name
-    server_name: Option<String>,
-    /// The swarm id of swarm that the stack is on
-    swarm_id: Option<String>,
-    /// The swarm name
-    swarm_name: Option<String>,
-    /// The service name to update
-    service: String,
-    /// The image with update
-    image: String,
-  },
-
-  /// A Stack was auto updated
-  StackAutoUpdated {
-    /// The id of the stack
-    id: String,
-    /// The name of the stack
-    name: String,
-    /// The server id of server that the stack is on
-    server_id: Option<String>,
-    /// The server name
-    server_name: Option<String>,
-    /// The swarm id of swarm that the stack is on
-    swarm_id: Option<String>,
-    /// The swarm name
-    swarm_name: Option<String>,
-    /// One or more images that were updated
-    images: Vec<String>,
-  },
-
-  /// An AWS builder failed to terminate.
-  AwsBuilderTerminationFailed {
-    /// The id of the aws instance which failed to terminate
-    instance_id: String,
-    /// A reason for the failure
-    message: String,
-  },
-
-  /// A resource sync has pending updates
-  ResourceSyncPendingUpdates {
-    /// The id of the resource sync
-    id: String,
-    /// The name of the resource sync
-    name: String,
-  },
-
-  /// A build has failed
-  BuildFailed {
-    /// The id of the build
-    id: String,
-    /// The name of the build
-    name: String,
-    /// The version that failed to build
-    version: Version,
-  },
-
-  /// A repo has failed
-  RepoBuildFailed {
-    /// The id of the repo
-    id: String,
-    /// The name of the repo
-    name: String,
-  },
-
-  /// A procedure has failed
-  ProcedureFailed {
-    /// The id of the procedure
-    id: String,
-    /// The name of the procedure
-    name: String,
-  },
-
-  /// An action has failed
-  ActionFailed {
-    /// The id of the action
-    id: String,
-    /// The name of the action
-    name: String,
-  },
-
-  /// A schedule was run
-  ScheduleRun {
-    /// Procedure or Action
-    resource_type: ResourceTargetVariant,
-    /// The resource id
-    id: String,
-    /// The resource name
-    name: String,
-  },
-
-  /// Custom header / body.
-  /// Produced using `/execute/SendAlert`
-  Custom {
-    /// The alert message.
-    message: String,
-    /// Message details. May be empty string.
-    #[serde(default)]
-    details: String,
-  },
+impl From<AlertDataVariant> for ListedAlertType {
+  fn from(kind: AlertDataVariant) -> Self {
+    ListedAlertType::Kind(kind)
+  }
 }
 
 impl Default for AlertData {
@@ -442,8 +224,6 @@ impl Default for AlertDataVariant {
   Display,
   EnumString,
 )]
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
-#[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
 #[serde(rename_all = "UPPERCASE")]
 #[strum(serialize_all = "UPPERCASE")]
 pub enum SeverityLevel {

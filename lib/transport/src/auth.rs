@@ -1,4 +1,4 @@
-//! The login of a connection between Core and Periphery: both sides
+//! The login of a connection between Core and the agent: both sides
 //! of a Noise handshake using asymmetric private-public key
 //! authentication, bound to the identifiers of the connection
 //! ([ConnectionIdentifiers]).
@@ -25,7 +25,7 @@
 //!
 //! Those versions do a handshake without a session (`legacy`), and a
 //! side from v2.4 on still logs in with them that way, so Core and
-//! Periphery can be updated one after the other. Such a connection is
+//! the agent can be updated one after the other. Such a connection is
 //! what it was before v2.4 ([SessionWebsocket::legacy]).
 //!
 //! Two sides from v2.4 on can't be made to log in that way. The
@@ -114,10 +114,6 @@ pub struct LoginFlowArgs<'a, 's, V, W> {
   pub identifiers: ConnectionIdentifiers<'a>,
   pub private_key: &'a str,
   pub public_key_validator: V,
-  /// Whether a failed login closes the socket. Otherwise the server
-  /// leaves it ready for another login: it takes the client's answer
-  /// to the refused login off the socket.
-  pub should_close: bool,
   pub socket: &'s mut SessionWebsocket<W>,
 }
 
@@ -148,14 +144,13 @@ impl ServerLoginFlow {
   /// The login, with a last check on a client whose key was
   /// accepted (`admit`), before the outcome is sent. An error of
   /// `admit` refuses the login as a refused key does: the client
-  /// gets it as the login error, the socket is closed (unless
-  /// `should_close` is false), and it is returned as it is. What
-  /// `admit` gives is returned with the validation result, or
+  /// gets it as the login error, the socket is closed, and it is
+  /// returned as it is. What `admit` gives is returned with the validation result, or
   /// dropped when the outcome can't be sent.
   ///
   /// For a refusal which only the holder of an accepted key may
   /// see: a client which proves no such key gets the refusal of its
-  /// key, and `admit` doesn't run. Eg. Periphery refuses a Core
+  /// key, and `admit` doesn't run. Eg. the agent refuses a Core
   /// which has a connection already this way, so that whoever lacks
   /// the key of a Core can't tell whether it is connected. Where a
   /// refusal depends on what a client holds, `admit` takes it (eg.
@@ -170,7 +165,6 @@ impl ServerLoginFlow {
       identifiers,
       private_key,
       public_key_validator,
-      should_close,
       socket,
     }: LoginFlowArgs<'a, 's, V, W>,
     admit: impl FnOnce(&V::ValidationResult) -> F,
@@ -220,29 +214,23 @@ impl ServerLoginFlow {
           // Log additional error
           .inspect_err(|e| debug!("{e:#}"))
           .is_ok();
-        // The client's answer: read off a socket which stays open
-        // for another login, and for the host the client bound.
-        // There is none to an error which wasn't sent.
-        let bound_differently = is_binding_failure(&e);
-        let answer = if sent
-          && client_waits
-          && (bound_differently || !should_close)
+        // The client's answer names the host it bound. There is
+        // none to an error which wasn't sent.
+        let answer = if sent && client_waits && is_binding_failure(&e)
         {
           socket.recv_login_error().await
         } else {
           None
         };
-        if should_close {
-          // Close socket
-          let _ = socket.close().await;
-        }
+        // Close socket
+        let _ = socket.close().await;
         match answer {
-          Some(answer) if bound_differently => Err(anyhow!(
+          Some(answer) => Err(anyhow!(
             "{e:#} | The other side answered: {}",
             as_sent(&answer)
           )),
           // Return the original error
-          _ => Err(e),
+          None => Err(e),
         }
       }
     }
@@ -398,10 +386,39 @@ impl LoginFlow for ClientLoginFlow {
       identifiers,
       private_key,
       public_key_validator,
-      should_close,
       socket,
     }: LoginFlowArgs<'a, 's, V, W>,
   ) -> anyhow::Result<V::ValidationResult> {
+    let res = ClientLoginFlow::login_leaving_open(LoginFlowArgs {
+      identifiers,
+      private_key,
+      public_key_validator,
+      socket: &mut *socket,
+    })
+    .await;
+    if res.is_err() {
+      // Close socket
+      let _ = socket.close().await;
+    }
+    res
+  }
+}
+
+impl ClientLoginFlow {
+  /// The login, which leaves the socket open when it fails. Only for
+  /// tests: an agent of 2.4 tries its onboarding key on it next.
+  pub async fn login_leaving_open<V, W>(
+    LoginFlowArgs {
+      identifiers,
+      private_key,
+      public_key_validator,
+      socket,
+    }: LoginFlowArgs<'_, '_, V, W>,
+  ) -> anyhow::Result<V::ValidationResult>
+  where
+    V: PublicKeyValidator,
+    W: Websocket,
+  {
     // What to answer a server which refused the login with, when it
     // isn't the error itself.
     let mut answer = None;
@@ -425,10 +442,6 @@ impl LoginFlow for ClientLoginFlow {
         {
           // Log additional error
           debug!("{e:#}");
-        }
-        if should_close {
-          // Close socket
-          let _ = socket.close().await;
         }
         // Return the original error
         Err(e)
@@ -914,9 +927,9 @@ fn forwarded_tls(headers: &HeaderMap) -> Option<bool> {
 /// The client binds the handshake to the host of the address it
 /// connects to, as the url crate normalizes it ([url_host]). The
 /// `Host` header carries the host as written in that address, so
-/// eg. `https://NAS.lan:8120` or `https://komodo.example.com:443`
-/// arrive as `NAS.lan:8120` / `komodo.example.com:443`, while the
-/// client bound `nas.lan:8120` / `komodo.example.com`. The header is
+/// eg. `https://NAS.lan:8120` or `https://tegu.example.com:443`
+/// arrive as `NAS.lan:8120` / `tegu.example.com:443`, while the
+/// client bound `nas.lan:8120` / `tegu.example.com`. The header is
 /// normalized the same way, the default port being the one of the
 /// scheme the client used (`tls`). The first entry of a list (a
 /// proxy chain's `X-Forwarded-Host`) is the client facing host.
@@ -971,9 +984,9 @@ mod tests {
   #[test]
   fn server_and_client_bind_the_same_host() {
     for address in [
-      "wss://komodo.example.com",
-      "wss://komodo.example.com:443",
-      "wss://Komodo.Example.com:443",
+      "wss://tegu.example.com",
+      "wss://tegu.example.com:443",
+      "wss://Tegu.Example.com:443",
       "wss://NAS.lan:8120",
       "ws://NAS.lan:80",
       "ws://192.168.1.10:9120",
@@ -981,7 +994,7 @@ mod tests {
       "wss://192.168.1.10:80",
       "wss://[::1]:8120",
       "wss://[0:0:0:0:0:0:0:1]:8120",
-      "wss://user@komodo.example.com",
+      "wss://user@tegu.example.com",
     ] {
       let client = AddressConnectionIdentifiers::extract(address)
         .unwrap()
@@ -1031,7 +1044,7 @@ mod tests {
   #[test]
   fn a_host_header_above_the_limit_is_refused() {
     let extract = |name: &'static str, len: usize, trusted: bool| {
-      let mut headers = header_map(&[("host", "komodo.example.com")]);
+      let mut headers = header_map(&[("host", "tegu.example.com")]);
       headers.insert(name, "h".repeat(len).parse().unwrap());
       HeaderConnectionIdentifiers::extract(
         &mut headers,
@@ -1050,7 +1063,7 @@ mod tests {
           if bound {
             MAX_HOST_HEADER_LEN
           } else {
-            "komodo.example.com".len()
+            "tegu.example.com".len()
           },
           "{name} {trusted}"
         );
@@ -1084,12 +1097,12 @@ mod tests {
     assert_eq!(
       extract(
         &[
-          ("host", "komodo.example.com:443"),
+          ("host", "tegu.example.com:443"),
           ("x-forwarded-proto", "https")
         ],
         false
       ),
-      "komodo.example.com"
+      "tegu.example.com"
     );
     // The forwarded host wins over the host, the first entry being
     // the one the client connected to.
@@ -1097,12 +1110,12 @@ mod tests {
       extract(
         &[
           ("host", "core:9120"),
-          ("x-forwarded-host", "Komodo.Example.com, proxy.internal"),
+          ("x-forwarded-host", "Tegu.Example.com, proxy.internal"),
           ("x-forwarded-proto", "https, http"),
         ],
         false
       ),
-      "komodo.example.com"
+      "tegu.example.com"
     );
     // Without a proxy, the server's own TLS tells the scheme.
     assert_eq!(
@@ -1131,7 +1144,7 @@ mod tests {
   #[test]
   fn forwarded_headers_count_only_from_a_trusted_proxy() {
     let headers = [
-      ("host", "komodo.example.com"),
+      ("host", "tegu.example.com"),
       ("x-forwarded-host", "relay.example.net"),
       ("x-forwarded-proto", "http"),
     ];
@@ -1144,41 +1157,41 @@ mod tests {
       .unwrap()
     };
     let untrusted = extract(false);
-    assert_eq!(untrusted.host(), "komodo.example.com");
+    assert_eq!(untrusted.host(), "tegu.example.com");
     assert_eq!(
       untrusted.binding_hint(),
-      "this side bound the host \"komodo.example.com\" from the Host header, and ignored X-Forwarded-Host \"relay.example.net\": the peer isn't a trusted proxy"
+      "this side bound the host \"tegu.example.com\" from the Host header, and ignored X-Forwarded-Host \"relay.example.net\": the peer isn't a trusted proxy"
     );
     // Its proto tells the default port only (K-C-2, it was ignored):
     // `:443` dialled over http is no default, as from a trusted proxy.
     let untrusted = HeaderConnectionIdentifiers::extract(
       &mut header_map(&[
-        ("host", "komodo.example.com:443"),
+        ("host", "tegu.example.com:443"),
         ("x-forwarded-proto", "http"),
       ]),
       true,
       false,
     )
     .unwrap();
-    assert_eq!(untrusted.host(), "komodo.example.com:443");
+    assert_eq!(untrusted.host(), "tegu.example.com:443");
 
     // From a trusted proxy both count: plain http, so `:443` stays.
     let trusted = extract(true);
     assert_eq!(trusted.host(), "relay.example.net");
     assert_eq!(
       trusted.binding_hint(),
-      "this side bound the host \"relay.example.net\" from X-Forwarded-Host \"relay.example.net\" (Host: \"komodo.example.com\")"
+      "this side bound the host \"relay.example.net\" from X-Forwarded-Host \"relay.example.net\" (Host: \"tegu.example.com\")"
     );
     let trusted = HeaderConnectionIdentifiers::extract(
       &mut header_map(&[
-        ("host", "komodo.example.com:443"),
+        ("host", "tegu.example.com:443"),
         ("x-forwarded-proto", "http"),
       ]),
       true,
       true,
     )
     .unwrap();
-    assert_eq!(trusted.host(), "komodo.example.com:443");
+    assert_eq!(trusted.host(), "tegu.example.com:443");
 
     // No Host header: no host, whatever is forwarded.
     assert!(
@@ -1194,7 +1207,7 @@ mod tests {
   /// K-C-2: a client dialling `wss://p.example.com:443` binds
   /// `p.example.com` and sends `Host: p.example.com:443`. Behind a
   /// proxy which terminates TLS in front of a plain http server, and
-  /// which the server doesn't trust (Periphery trusts none), the
+  /// which the server doesn't trust (the agent trusts none), the
   /// proxy's X-Forwarded-Proto tells the server the port is the
   /// default: both bind the same host. Without it the port is kept,
   /// as for a client which dialled `ws://p.example.com:443` (which

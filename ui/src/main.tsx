@@ -3,9 +3,9 @@ import ReactDOM from "react-dom/client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { WebsocketProvider } from "@/lib/socket";
 import { Router } from "@/router";
-import { setAuthUrl, setSupporterUrl, ThemeProvider } from "mogh_ui";
-import { themeAdditionalColors } from "@/lib/color";
-import { Notifications } from "@mantine/notifications";
+import { setAuthUrl, ThemeProvider } from "mogh_ui";
+import { Notifications, notifications } from "@mantine/notifications";
+import { withPlainErrors } from "@/lib/plain-errors";
 import { clearLocalDrafts } from "@/lib/utils";
 import { clearStaleViewKeys } from "@/lib/tabs";
 
@@ -14,13 +14,10 @@ import "@mantine/core/styles.css";
 import "@mantine/notifications/styles.css";
 import "@mantine/spotlight/styles.css";
 // Import local css after to avoid mantine default body color flash.
+import "./fonts.scss";
 import "./index.scss";
 // Import mogh_ui scss
 import "mogh_ui/index.scss";
-
-// Monaco is configured for Komodo (`@/monaco`) when the first editor
-// mounts (components/monaco-editor.tsx), not here: every session
-// downloaded Monaco and the Action editor's declarations.
 
 // Drafts are stored under their user (`useLocalDraft`). The ones stored
 // before that don't tell whose they are: drop them rather than show them
@@ -28,27 +25,29 @@ import "mogh_ui/index.scss";
 clearLocalDrafts({ unscopedOnly: true });
 
 // Tab views are remembered per page kind now: drop the per entity keys
-// earlier versions left (one per container, swarm task, Stack, ...).
+// earlier versions left (one for each container ever opened).
 try {
   clearStaleViewKeys(localStorage);
 } catch {
   // storage unavailable
 }
 
-export const KOMODO_BASE_URL =
-  import.meta.env.VITE_KOMODO_HOST || location.origin;
+export const TEGU_BASE_URL =
+  import.meta.env.VITE_TEGU_HOST || location.origin;
 const client = new QueryClient({
   defaultOptions: { queries: { retry: false } },
 });
 
-setAuthUrl(KOMODO_BASE_URL + "/auth");
-setSupporterUrl(KOMODO_BASE_URL + "/supporter");
+// Also the ones mogh_ui shows, about the login and the account.
+Object.assign(notifications, { show: withPlainErrors(notifications.show) });
+
+setAuthUrl(TEGU_BASE_URL + "/auth");
 
 ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
   <React.StrictMode>
     <QueryClientProvider client={client}>
       <WebsocketProvider>
-        <ThemeProvider additionalColors={themeAdditionalColors()}>
+        <ThemeProvider>
           <Router />
           <Notifications />
         </ThemeProvider>

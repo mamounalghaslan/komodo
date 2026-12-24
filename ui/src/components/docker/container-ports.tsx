@@ -8,7 +8,7 @@ import {
   Stack,
   Text,
 } from "@mantine/core";
-import { Types } from "komodo_client";
+import { Types } from "tegu_client";
 import { DividedChildren, hexColorByIntention } from "mogh_ui";
 import { EthernetPort } from "lucide-react";
 import { ICONS } from "@/lib/icons";

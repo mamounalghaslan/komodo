@@ -1,12 +1,24 @@
-import { linksGroup } from "@/components/config/links";
-import { useWrite, useLocalDraft, useConfigCanWrite } from "@/lib/hooks";
+import {
+  useWrite,
+  useLocalDraft,
+  useCanWrite,
+  useRead,
+  requestErrorMessage,
+} from "@/lib/hooks";
+import {
+  DiskRuleModeControl,
+  draftLimits,
+  LimitsDraft,
+  Percent,
+  ruleOfMode,
+} from "@/components/disk-rule";
 import { useFullServer } from ".";
 import { ReactNode, useEffect, useState } from "react";
-import { Types } from "komodo_client";
-import { Config, ConfigInput, ConfigList } from "mogh_ui";
+import { Types } from "tegu_client";
+import { Config, ConfigInput, ConfigItem, ConfigList } from "mogh_ui";
 import { ConfirmButton } from "mogh_ui";
 import { ICONS } from "@/lib/icons";
-import { Group } from "@mantine/core";
+import { Group, Text } from "@mantine/core";
 import { useIsServerAvailable } from "./hooks";
 import ConfigMaintenanceWindows from "@/components/maintenance-windows";
 import { PostQuantumEnrollment } from "@/components/post-quantum-enrollment";
@@ -24,7 +36,7 @@ export default function ServerConfig({
   id: string;
   titleOther: ReactNode;
 }) {
-  const canWrite = useConfigCanWrite({ type: "Server", id });
+  const canWrite = useCanWrite();
   const isAvailable = useIsServerAvailable(id);
 
   const server = useFullServer(id);
@@ -44,7 +56,12 @@ export default function ServerConfig({
     readOnly: !canWrite,
   });
 
-  const { mutateAsync } = useWrite("UpdateServer");
+  // Also shown at the disk rule, which is what Core may refuse.
+  const [error, setError] = useState<string>();
+  const { mutateAsync } = useWrite("UpdateServer", {
+    onSuccess: () => setError(undefined),
+    onError: (e) => setError(requestErrorMessage(e)),
+  });
   const { mutate: updatePublicKey, isPending: updatePublicPending } = useWrite(
     "UpdateServerPublicKey",
   );
@@ -53,7 +70,6 @@ export default function ServerConfig({
 
   if (!config) return null;
 
-  // `canWrite` includes `ui_write_disabled` (also for admins).
   const disabled = !canWrite;
   const address = update.address ?? config.address;
   const tlsAddress = !!address && !address.startsWith("ws://");
@@ -74,7 +90,7 @@ export default function ServerConfig({
             fields: {
               enabled: {
                 description:
-                  "Whether to attempt to connect to this host / send alerts if offline. Disabling will also convert all attached resource's state to 'Unknown'.",
+                  "Whether Tegu connects to this server, and watches it.",
               },
             },
           },
@@ -84,7 +100,7 @@ export default function ServerConfig({
             fields: {
               enabled: () => (
                 <ConfigInput
-                  label="Periphery Public Key"
+                  label="Agent Public Key"
                   description={PERIPHERY_PUBLIC_KEY_DESCRIPTION}
                   placeholder="custom-public-key"
                   value={publicKey}
@@ -139,8 +155,7 @@ export default function ServerConfig({
                 />
               ),
               auto_rotate_keys: {
-                description:
-                  "Include in key rotation with 'RotateAllServerKeys'.",
+                description: "Include this server in the daily key rotation.",
               },
             },
           },
@@ -150,12 +165,13 @@ export default function ServerConfig({
             fields: {
               address: {
                 description:
-                  "For Core -> Periphery connection mode, specify address of periphery in your network.",
+                  "Where the agent answers in your network. Empty when the agent connects to Core.",
                 placeholder: "12.34.56.78:8120",
               },
               insecure_tls: {
                 hidden: !tlsAddress,
-                description: "Skip Periphery TLS certificate validation.",
+                label: "Insecure TLS",
+                description: "Don't check the agent's TLS certificate.",
               },
               external_address: {
                 description:
@@ -167,6 +183,24 @@ export default function ServerConfig({
                   "Optional. Attach a region to the server for visual grouping.",
                 placeholder: "Configure Region",
               },
+            },
+          },
+          {
+            label: "Links",
+            labelHidden: true,
+            fields: {
+              links: (values, set) => (
+                <ConfigList
+                  label="Links"
+                  addLabel="Add Link"
+                  description="Add quick links in the resource header"
+                  field="links"
+                  values={values ?? []}
+                  set={set}
+                  disabled={disabled}
+                  placeholder="https://my.server.int"
+                />
+              ),
             },
           },
           {
@@ -197,97 +231,33 @@ export default function ServerConfig({
               },
             },
           },
-          {
-            label: "Pruning",
-            labelHidden: true,
-            fields: {
-              auto_prune: {
-                label: "Auto Prune Images",
-                description:
-                  "Whether to prune unused images every day at UTC 00:00",
-              },
-            },
-          },
-          // Its header shows them, but the config had no editor.
-          linksGroup<Types.ServerConfig>(disabled),
         ],
         alerts: [
-          {
-            label: "Unreachable",
-            labelHidden: true,
-            fields: {
-              send_unreachable_alerts: {
-                description:
-                  "Send an alert if the Periphery agent cannot be reached, or Docker on it doesn't list the containers of its Stacks and Deployments.",
-              },
-            },
-          },
-          {
-            label: "Version",
-            labelHidden: true,
-            fields: {
-              send_version_mismatch_alerts: {
-                label: "Send Version Mismatch Alerts",
-                description:
-                  "Send an alert if the Periphery version differs from the Core version.",
-              },
-            },
-          },
-          {
-            label: "CPU",
-            labelHidden: true,
-            fields: {
-              send_cpu_alerts: {
-                label: "Send CPU Alerts",
-                description:
-                  "Send an alert if the CPU usage is above the configured thresholds.",
-              },
-              cpu_warning: {
-                description:
-                  "Send a 'Warning' alert if the CPU usage in % is above these thresholds",
-              },
-              cpu_critical: {
-                description:
-                  "Send a 'Critical' alert if the CPU usage in % is above these thresholds",
-              },
-            },
-          },
-          {
-            label: "Memory",
-            labelHidden: true,
-            fields: {
-              send_mem_alerts: {
-                label: "Send Memory Alerts",
-                description:
-                  "Send an alert if the memory usage is above the configured thresholds.",
-              },
-              mem_warning: {
-                label: "Memory Warning",
-                description:
-                  "Send a 'Warning' alert if the memory usage in % is above these thresholds",
-              },
-              mem_critical: {
-                label: "Memory Critical",
-                description:
-                  "Send a 'Critical' alert if the memory usage in % is above these thresholds",
-              },
-            },
-          },
           {
             label: "Disk",
             labelHidden: true,
             fields: {
-              send_disk_alerts: {
+              disk_alerts: (rule, set) => (
+                <DiskRule
+                  rule={rule ?? { type: "Global" }}
+                  onChange={(disk_alerts) => {
+                    setError(undefined);
+                    set({ disk_alerts });
+                  }}
+                  disabled={disabled}
+                  error={update.disk_alerts && error}
+                />
+              ),
+            },
+          },
+          {
+            label: "Offline",
+            labelHidden: true,
+            fields: {
+              send_unreachable_alerts: {
+                label: "Server offline",
                 description:
-                  "Send an alert if the Disk Usage (for any mounted disk) is above the configured thresholds.",
-              },
-              disk_warning: {
-                description:
-                  "Send a 'Warning' alert if the disk usage in % is above these thresholds",
-              },
-              disk_critical: {
-                description:
-                  "Send a 'Critical' alert if the disk usage in % is above these thresholds",
+                  "Send an alert when this server hasn't answered for 3 minutes, unless this is off for all servers on the Alerts page.",
               },
             },
           },
@@ -317,5 +287,75 @@ export default function ServerConfig({
         ],
       }}
     />
+  );
+}
+
+/** Which disk limits the server follows. */
+function DiskRule({
+  rule,
+  onChange,
+  disabled,
+  error,
+}: {
+  rule: Types.DiskAlertRule;
+  onChange: (rule: Types.DiskAlertRule) => void;
+  disabled: boolean;
+  error: string | undefined;
+}) {
+  const global = useRead("GetMonitorSettings", {}).data?.disk;
+  const limits = rule.type === "Custom" ? rule.params : global;
+  // Own limits as they are typed: an emptied input stays empty. Only
+  // while they are what the config has, which "Reset" changes too.
+  const [draft, setDraft] = useState<LimitsDraft>();
+  const typed = draft && draftLimits(draft);
+  const own =
+    draft &&
+    rule.type === "Custom" &&
+    typed?.warning === rule.params.warning &&
+    typed.critical === rule.params.critical
+      ? draft
+      : limits;
+  const edit = (change: Partial<LimitsDraft>) => {
+    if (!own) return;
+    const draft = { ...own, ...change };
+    setDraft(draft);
+    onChange({ type: "Custom", params: draftLimits(draft) });
+  };
+  return (
+    <ConfigItem
+      label="Disk rule"
+      description="This server follows the global rule on the Alerts page until you change it here."
+    >
+      {limits && own && (
+        <Group align="end">
+          <DiskRuleModeControl
+            value={rule.type}
+            onChange={(mode) => onChange(ruleOfMode(mode, limits))}
+            disabled={disabled}
+          />
+          {rule.type !== "Off" && (
+            <>
+              <Percent
+                label="Warn above"
+                value={own.warning}
+                onChange={(warning) => edit({ warning })}
+                disabled={disabled || rule.type === "Global"}
+              />
+              <Percent
+                label="Critical above"
+                value={own.critical}
+                onChange={(critical) => edit({ critical })}
+                disabled={disabled || rule.type === "Global"}
+              />
+            </>
+          )}
+        </Group>
+      )}
+      {error && (
+        <Text c="red" role="alert">
+          {error}
+        </Text>
+      )}
+    </ConfigItem>
   );
 }

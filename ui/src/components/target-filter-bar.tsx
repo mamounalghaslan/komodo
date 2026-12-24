@@ -1,9 +1,8 @@
-import ResourceTypeSelector from "@/components/resource-type-selector";
 import { ICONS } from "@/lib/icons";
 import { resourceTypeParam } from "@/lib/targets";
 import ResourceSelector from "@/resources/selector";
 import { ActionIcon, Group, Pagination, Select } from "@mantine/core";
-import { fmtUpperCamelcase } from "mogh_ui";
+import { fmtOperation } from "@/lib/formatting";
 import { ReactNode } from "react";
 import { SetURLSearchParams } from "react-router-dom";
 
@@ -14,7 +13,7 @@ export interface TargetFilterBarProps {
   /** The url key of the third filter (eg. `operation`). */
   valueKey: string;
   valuePlaceholder: string;
-  /** Its values for the picked resource type (all without one). */
+  /** Its values for the picked server (all without one). */
   values: string[];
   /** More filters, before the reset button. */
   children?: ReactNode;
@@ -24,9 +23,9 @@ export interface TargetFilterBarProps {
 }
 
 /**
- * The filters of the Updates and Alerts pages: resource type, resource,
- * a value whose choices follow the type (operation / alert type), reset
- * and pagination, all kept in the url.
+ * The filters of the Updates page: a server, a value whose choices
+ * follow it (the operation) and reset, all kept in the url, and the
+ * pagination. Only servers have a page of their own to filter by.
  */
 export default function TargetFilterBar({
   params,
@@ -49,36 +48,27 @@ export default function TargetFilterBar({
   };
   return (
     <Group>
-      {/* RESOURCE TYPE */}
-      <ResourceTypeSelector
-        value={type}
-        onChange={(type) =>
+      {/* SERVER */}
+      <ResourceSelector
+        type="Server"
+        selected={id ?? undefined}
+        onSelect={(id) =>
           update((p) => {
-            if (type) {
-              p.set("type", type);
+            if (id) {
+              p.set("type", "Server");
+              p.set("id", id);
             } else {
               p.delete("type");
+              p.delete("id");
             }
-            p.delete("id");
-            // Its choices depend on the type.
-            p.delete(valueKey);
+            // Its choices depend on whether there is a server.
+            if (!type || !id) p.delete(valueKey);
           })
         }
+        targetProps={{ w: { base: "100%", xs: 250 } }}
       />
 
-      {/* RESOURCE ID */}
-      {type && (
-        <ResourceSelector
-          type={type}
-          selected={id ?? undefined}
-          onSelect={(id) =>
-            update((p) => (id === "" ? p.delete("id") : p.set("id", id)))
-          }
-          targetProps={{ w: { base: "100%", xs: 250 } }}
-        />
-      )}
-
-      {/* OPERATION / ALERT TYPE */}
+      {/* VALUE */}
       <Select
         value={value}
         placeholder={valuePlaceholder}
@@ -87,7 +77,7 @@ export default function TargetFilterBar({
         }
         data={values.map((value) => ({
           value,
-          label: fmtUpperCamelcase(value),
+          label: fmtOperation(value),
         }))}
         w={{ base: "100%", xs: 250 }}
         searchable

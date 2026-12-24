@@ -1,0 +1,48 @@
+@use "sass:math";
+
+// The canvas of logo-animation.svg, whose viewBox is `-43 -3 288 85`.
+$width: 288;
+$height: 85;
+// The width of "Play again".
+$again: 1.75rem;
+
+.stage {
+  position: relative;
+  width: min(26rem, 95vw);
+  aspect-ratio: math.div($width, $height);
+  margin-inline: auto;
+}
+
+.animation {
+  display: block;
+  width: 100%;
+  height: 100%;
+  // The lizard and the letters come in from the sides: they fade in
+  // rather than being cut off in the middle of the page. The name ends
+  // at 84.4%; on the right it all happens left of the button, which
+  // keeps its size on a phone.
+  mask-image: linear-gradient(
+    to right,
+    transparent,
+    black 12%,
+    black 85%,
+    transparent calc(100% - #{$again} - 0.5rem)
+  );
+}
+
+// Where the animation ends: logo-with-name.svg is 204 wide, and starts
+// at 0, 43 from the left.
+.still {
+  position: absolute;
+  top: 0;
+  left: math.percentage(math.div(43, $width));
+  width: math.percentage(math.div(204, $width));
+}
+
+// Beside the name, in the middle of the letters.
+.again {
+  position: absolute;
+  right: 0;
+  top: 38%;
+  transform: translateY(-50%);
+}

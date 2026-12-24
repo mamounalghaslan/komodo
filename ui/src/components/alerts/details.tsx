@@ -1,18 +1,18 @@
-import { fmtDateWithMinutes, fmtDuration, fmtUpperCamelcase } from "mogh_ui";
-import { useInvalidate, useRead, useUser, useWrite } from "@/lib/hooks";
-import { ResourceComponents, UsableResource } from "@/resources";
+import { fmtDateWithMinutes, fmtDuration } from "mogh_ui";
+import { useInvalidate, useRead, useWrite } from "@/lib/hooks";
 import { ActionIcon, Button, Drawer, Group, Stack, Text } from "@mantine/core";
 import ErrorBoundary from "@/components/error-boundary";
 import { ICONS } from "@/lib/icons";
 import { Clock, Link2 } from "lucide-react";
 import { CopyButton } from "mogh_ui";
-import { MonacoEditor } from "@/components/monaco-editor";
 import { LoadingScreen } from "mogh_ui";
 import { atom, useAtom } from "jotai";
-import ResourceLink from "@/resources/link";
+import AlertTarget from "./target";
+import { fmtAlertKind } from "@/lib/formatting";
+import { alertFacts, closeNote } from "@/lib/alert-facts";
 import { notifications } from "@mantine/notifications";
 import { ConfirmButton } from "mogh_ui";
-import { To, useLocation, useNavigate } from "react-router-dom";
+import { Link, To, useLocation, useNavigate } from "react-router-dom";
 
 const alertDetailsAtom = atom<string>();
 
@@ -91,7 +91,6 @@ export function AlertDetailsContent({
     { refetchInterval: 10_000 },
   );
 
-  const isAdmin = useUser().data?.admin ?? false;
   const inv = useInvalidate();
   const { mutate: closeAlert, isPending: closePending } = useWrite(
     "CloseAlert",
@@ -108,17 +107,18 @@ export function AlertDetailsContent({
     return <LoadingScreen mt="0" h="50vh" />;
   }
 
-  const RC =
-    alert.target.type === "System"
-      ? null
-      : ResourceComponents[alert.target.type];
-
   return (
     <Stack gap="xl" m="md">
       {/** HEADER */}
-      <Group justify="space-between">
-        <Text fz="h1">{fmtUpperCamelcase(alert.data.type)}</Text>
-        <ActionIcon size="lg" variant="filled" color="red" onClick={close}>
+      <Group justify="space-between" align="start" wrap="nowrap">
+        <Text fz="h1">{fmtAlertKind(alert.data.type)}</Text>
+        <ActionIcon
+          size="lg"
+          variant="filled"
+          color="red"
+          onClick={close}
+          aria-label="Close"
+        >
           <ICONS.Clear size="1.3rem" />
         </ActionIcon>
       </Group>
@@ -127,19 +127,7 @@ export function AlertDetailsContent({
       <Stack gap="sm">
         {/** RESOURCE / VERSION */}
         <Group gap="xs">
-          {RC ? (
-            <ResourceLink
-              type={alert.target.type as UsableResource}
-              id={alert.target.id}
-              onClick={onNavigate}
-              fz="md"
-            />
-          ) : (
-            <Group gap="xs" wrap="nowrap">
-              <ICONS.Settings size="1rem" />
-              System
-            </Group>
-          )}
+          <AlertTarget alert={alert} onClick={onNavigate} />
         </Group>
 
         {/** DATE / DURATION / COPY LINK */}
@@ -161,27 +149,51 @@ export function AlertDetailsContent({
           />
         </Group>
 
-        {isAdmin && !alert.resolved && (
-          <ConfirmButton
-            icon={<ICONS.Delete size="1rem" />}
-            onClick={() => {
-              const alertId = alert._id?.$oid;
-              if (alertId) closeAlert({ id: alertId });
-            }}
-            loading={closePending}
-            confirmProps={{ variant: "filled", color: "red" }}
+        {alert.data.type === "JobFailed" && alert.data.data.update_id && (
+          <Button
+            component={Link}
+            to={`/updates/${alert.data.data.update_id}`}
+            onClick={onNavigate}
+            leftSection={<ICONS.Update size="1rem" />}
+            w="fit-content"
           >
-            Close Alert
-          </ConfirmButton>
+            Show the log
+          </Button>
+        )}
+
+        {!alert.resolved && (
+          <Group>
+            <ConfirmButton
+              icon={<ICONS.Delete size="1rem" />}
+              onClick={() => {
+                const alertId = alert._id?.$oid;
+                if (alertId) closeAlert({ id: alertId });
+              }}
+              loading={closePending}
+              confirmProps={{ variant: "filled", color: "red" }}
+            >
+              Close Alert
+            </ConfirmButton>
+            <Text c="dimmed" size="sm">
+              {closeNote(alert.data.type)}
+            </Text>
+          </Group>
         )}
       </Stack>
 
       {/** Alert data */}
-      <MonacoEditor
-        value={JSON.stringify(alert.data.data, undefined, 2)}
-        language="json"
-        readOnly
-      />
+      <Stack gap="sm">
+        {alertFacts(alert.data).map(({ label, value }) => (
+          <Stack key={label} gap="0">
+            <Text c="dimmed" size="sm">
+              {label}
+            </Text>
+            <Text style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>
+              {value}
+            </Text>
+          </Stack>
+        ))}
+      </Stack>
     </Stack>
   );
 }

@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
-import { KomodoClient } from "../dist/lib.js";
+import { TeguClient } from "../dist/lib.js";
 
 /** A local http server answering with `handle`, and its url. */
 async function server(handle) {
@@ -20,11 +20,8 @@ async function server(handle) {
   return { url: `http://127.0.0.1:${port}`, requests, http };
 }
 
-const apiKey = (url) =>
-  KomodoClient(url, {
-    type: "api-key",
-    params: { key: "K-key", secret: "S-secret" },
-  });
+const tegu_at = (url) =>
+  TeguClient(url, { type: "jwt", params: { jwt: "J-jwt" } });
 
 /**
  * `globalThis.fetch` replaced while `run` runs: every call is recorded
@@ -46,83 +43,47 @@ async function recordingFetch(answer, run) {
 }
 
 /**
- * The api requests and the terminal executions go out the same way (one
- * helper of mogh_auth_client): the credential's headers, cookies
- * included (`credentials: "include"`, which the terminal stream once
- * left out), and no redirect followed, whatever the credential (a
- * 307 / 308 would send the body again).
+ * A request goes out with the login token, cookies included
+ * (`credentials: "include"`), and no redirect followed: a 307 / 308
+ * would send the body again.
  */
-test("the terminal stream is sent like the api requests", async () => {
-  const answer = (url) =>
-    url.endsWith("/terminal/execute")
-      ? new Response("line 1\n__KOMODO_EXIT_CODE:0\n")
-      : Response.json({ version: "2.4.0" });
-  for (const [client, credential, redirect] of [
-    [
-      KomodoClient("http://komodo.test", {
-        type: "jwt",
-        params: { jwt: "J-jwt" },
-      }),
-      { authorization: "J-jwt" },
-      "error",
-    ],
-    [
-      apiKey("http://komodo.test"),
-      { "x-api-key": "K-key", "x-api-secret": "S-secret" },
-      "error",
-    ],
-  ]) {
-    const lines = [];
-    const calls = await recordingFetch(answer, async () => {
-      assert.equal(await client.core_version(), "2.4.0");
-      await client.execute_server_terminal(
-        { server: "srv", command: "echo 1" },
-        { onLine: (line) => lines.push(line) },
-      );
+test("a request carries its credential and follows no redirect", async () => {
+  const answer = () => Response.json({ version: "3.0.0" });
+  const calls = await recordingFetch(answer, async () => {
+    const client = tegu_at("http://tegu.test");
+    assert.deepEqual(await client.read("GetVersion", {}), {
+      version: "3.0.0",
     });
-    assert.deepEqual(lines, ["line 1"]);
-    assert.deepEqual(
-      calls.map((call) => call.url),
-      [
-        "http://komodo.test/read/GetVersion",
-        "http://komodo.test/terminal/execute",
-      ],
-    );
-    for (const { url, init } of calls) {
-      assert.equal(init.method, "POST", url);
-      assert.equal(init.credentials, "include", url);
-      assert.equal(init.redirect, redirect, url);
-      assert.deepEqual(
-        Object.fromEntries(new Headers(init.headers)),
-        { ...credential, "content-type": "application/json" },
-        url,
-      );
-    }
-  }
+  });
+  assert.equal(calls.length, 1);
+  const [{ url, init }] = calls;
+  assert.equal(url, "http://tegu.test/read/GetVersion");
+  assert.equal(init.method, "POST");
+  assert.equal(init.credentials, "include");
+  assert.equal(init.redirect, "error");
+  assert.deepEqual(Object.fromEntries(new Headers(init.headers)), {
+    authorization: "J-jwt",
+    "content-type": "application/json",
+  });
 });
 
-/**
- * A request with an api key follows no redirect: the key would go
- * along to wherever it points (fetch outside a browser keeps every
- * header but `Authorization` on a redirect to another origin).
- */
-test("api key requests follow no redirect", async () => {
+test("a redirect is refused, not followed", async () => {
   const target = await server((_req, res) => res.end("{}"));
-  const komodo = await server((_req, res) => {
+  const tegu = await server((_req, res) => {
     res.writeHead(307, { location: `${target.url}/read/GetVersion` });
     res.end();
   });
   try {
-    await assert.rejects(apiKey(komodo.url).core_version(), (e) => {
+    await assert.rejects(tegu_at(tegu.url).read("GetVersion", {}), (e) => {
       assert.equal(e.status, 1);
       return true;
     });
-    assert.equal(komodo.requests.length, 1);
-    assert.equal(komodo.requests[0].headers["x-api-key"], "K-key");
+    assert.equal(tegu.requests.length, 1);
+    assert.equal(tegu.requests[0].headers.authorization, "J-jwt");
     assert.equal(target.requests.length, 0);
   } finally {
     target.http.close();
-    komodo.http.close();
+    tegu.http.close();
   }
 });
 
@@ -132,13 +93,13 @@ test("api key requests follow no redirect", async () => {
  */
 test("core's errors are told from a proxy's", async () => {
   let answer;
-  const komodo = await server((_req, res) => answer(res));
+  const tegu = await server((_req, res) => answer(res));
   try {
     answer = (res) => {
       res.writeHead(401, { "content-type": "application/json" });
       res.end(JSON.stringify({ error: "Invalid user credentials", trace: [] }));
     };
-    await assert.rejects(apiKey(komodo.url).core_version(), (e) => {
+    await assert.rejects(tegu_at(tegu.url).read("GetVersion", {}), (e) => {
       assert.equal(e.status, 401);
       assert.equal(e.server, true);
       assert.equal(e.result.error, "Invalid user credentials");
@@ -148,12 +109,12 @@ test("core's errors are told from a proxy's", async () => {
       res.writeHead(401, { "content-type": "text/html" });
       res.end("<html>Sign in to the gateway</html>");
     };
-    await assert.rejects(apiKey(komodo.url).core_version(), (e) => {
+    await assert.rejects(tegu_at(tegu.url).read("GetVersion", {}), (e) => {
       assert.equal(e.status, 401);
       assert.equal(e.server, undefined);
       return true;
     });
   } finally {
-    komodo.http.close();
+    tegu.http.close();
   }
 });

@@ -1,10 +1,11 @@
 target
 node_modules
+__pycache__/
 dist
-deno.lock
 .env
 .env.development
 .DS_Store
 .idea
 .dev
 *.tsbuildinfo
+/release

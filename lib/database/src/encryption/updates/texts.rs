@@ -39,8 +39,7 @@
 //! much the texts repeat, besides how long they are. That tells
 //! something only to who can both choose a part of the texts and read
 //! the stored length back, again and again: Core returns the length to
-//! no one (a non admin's ListUpdates query can't name `sealed`), and
-//! the database's own compression of the plaintext stored before 2.4
+//! no one, and the database's own compression of the plaintext stored before 2.4
 //! told the same.
 
 use std::{
@@ -899,7 +898,7 @@ mod tests {
     let one_by_one = [&texts.prev_toml, &texts.current_toml]
       .into_iter()
       .chain(texts.logs.iter().flatten())
-      .map(|text| keys.seal_any(text, "aad").unwrap().len())
+      .map(|text| keys.seal(text, "aad").unwrap().len())
       .sum::<usize>();
     let sealed = seal_texts(&keys, &texts, &id).unwrap();
     let together =
@@ -1100,7 +1099,7 @@ mod tests {
       open_texts(&keys, &stored, &id.to_hex()).unwrap(),
       texts
     );
-    // The same through the document itself (`km database copy` moves
+    // The same through the document itself (a backup writes
     // documents as they are; other tools may print them).
     let line = serde_json::to_string(&update).unwrap();
     let restored = serde_json::from_str::<Document>(&line).unwrap();

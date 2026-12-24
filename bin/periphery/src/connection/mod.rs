@@ -35,8 +35,8 @@ pub mod server;
 impl PublicKeyValidator for &CorePublicKeys {
   type ValidationResult = ();
 
-  /// A Core whose key this Periphery doesn't pin is refused before
-  /// Periphery sends its own key (a login to Core). Pins nothing.
+  /// A Core whose key this agent doesn't pin is refused before
+  /// the agent sends its own key (a login to Core). Pins nothing.
   #[instrument(
     "LookAtCorePublicKey",
     skip_all,
@@ -79,19 +79,19 @@ impl PublicKeyValidator for &CorePublicKeys {
   }
 }
 
-/// The login error for a Core key this Periphery doesn't pin.
+/// The login error for a Core key this agent doesn't pin.
 fn unknown_core_key(
   public_key: impl std::fmt::Display,
 ) -> anyhow::Error {
   anyhow!("{public_key} is invalid")
-    .context("Ensure public key matches one of the 'core_public_keys' in periphery config (PERIPHERY_CORE_PUBLIC_KEYS)")
-    .context("Periphery failed to validate Core public key")
+    .context("Ensure public key matches one of the 'core_public_keys' in the agent's config (PERIPHERY_CORE_PUBLIC_KEYS)")
+    .context("The agent failed to validate Core public key")
 }
 
 /// The login error for a Core which proved a pinned public key
 /// without the post-quantum key pinned with it (`pinned`): it says
 /// which one is pinned, what Core proved, and how to accept this
-/// Core when it is the right one (`pins`: the file Periphery
+/// Core when it is the right one (`pins`: the file the agent
 /// records the post-quantum keys in).
 fn post_quantum_key_not_proved(
   proved: &HybridPublicKey,
@@ -106,23 +106,23 @@ fn post_quantum_key_not_proved(
   };
   let fix = match &pinned.given {
     Some(given_in) => format!(
-      "If this is your Core, set the fingerprint behind its public key in {given_in} to the one Core shows (Komodo Settings page), or remove the fingerprint, and restart Periphery"
+      "If this is your Core, set the fingerprint behind its public key in {given_in} to the one Tegu shows in Settings > Servers, or remove the fingerprint, and restart the agent"
     ),
     None => format!(
-      "If this is your Core, remove the line of its public key from {pins:?} on the Periphery host and restart Periphery: it pins the post-quantum key Core proves next"
+      "If this is your Core, remove the line of its public key from {pins:?} on the agent's host and restart the agent: it pins the post-quantum key Core proves next"
     ),
   };
   anyhow!(
-    "Core proved the public key {}, which this Periphery trusts, but not the post-quantum key pinned with it ({}): {got}",
+    "Core proved the public key {}, which this agent trusts, but not the post-quantum key pinned with it ({}): {got}",
     proved.public_key,
     pinned.fingerprint
   )
   .context(fix)
-  .context("Periphery failed to validate Core public key")
+  .context("The agent failed to validate Core public key")
 }
 
 /// The login error for a Core which proved a pinned public key
-/// this Periphery knows no post-quantum key for, while the file
+/// this agent knows no post-quantum key for, while the file
 /// these are recorded in can't be read (`error`, which names the
 /// file and what to do).
 fn post_quantum_pins_unreadable(
@@ -131,24 +131,22 @@ fn post_quantum_pins_unreadable(
 ) -> anyhow::Error {
   anyhow!(error)
     .context(format!(
-      "Core proved the public key {}, which this Periphery trusts, but Periphery can't read which post-quantum key is pinned with it",
+      "Core proved the public key {}, which this agent trusts, but it can't read which post-quantum key is pinned with it",
       proved.public_key
     ))
-    .context("Periphery failed to validate Core public key")
+    .context("The agent failed to validate Core public key")
 }
 
 #[instrument("StandardCoreLoginFlow", skip(socket, identifiers))]
 async fn handle_login<W: Websocket, L: LoginFlow>(
   socket: &mut SessionWebsocket<W>,
   identifiers: ConnectionIdentifiers<'_>,
-  should_close: bool,
 ) -> anyhow::Result<()> {
   L::login(LoginFlowArgs {
     socket,
     identifiers,
     private_key: periphery_keys().load().private.as_str(),
     public_key_validator: core_public_keys(),
-    should_close,
   })
   .await
 }
@@ -165,19 +163,19 @@ async fn handle_socket<W: Websocket>(
   let (mut ws_write, mut ws_read) = match socket.into_connection() {
     Ok(halves) => halves,
     Err(e) => {
-      warn!("No connection with Komodo Core {core} | {e:#}");
+      warn!("No connection with Tegu Core {core} | {e:#}");
       return;
     }
   };
   if legacy {
     warn!(
-      "Komodo Core {core} runs a version before v2.4, which doesn't encrypt the connection with the keys of the login: it is protected by TLS alone. Update Core to v2.4 or newer."
+      "Core {core} runs a version before v2.4, which doesn't encrypt the connection with the keys of the login: it is protected by TLS alone. Update Core to v2.4 or newer."
     );
   }
 
   let config = periphery_config();
   info!(
-    "Logged in to Komodo Core {core} websocket{}",
+    "Logged in to Tegu Core {core} websocket{}",
     if !config.core_addresses.is_empty()
       && !config.connect_as.is_empty()
     {
@@ -241,10 +239,7 @@ async fn handle_socket<W: Websocket>(
         TransportMessage::Request(message) => {
           handle_request(core.to_string(), sender.clone(), message)
         }
-        TransportMessage::Terminal(message) => {
-          crate::terminal::handle_message(message).await
-        }
-        // Rest shouldn't be received by Periphery
+        // Rest shouldn't be received by the agent
         _ => {}
       }
     }
@@ -279,8 +274,9 @@ fn answer_undelivered(
   }
 }
 
-/// Why this Periphery can't read a request: the request type, and
-/// whether this version doesn't know it, or can't read its params.
+/// Why this agent can't read a request: the request type, and
+/// whether this version doesn't know it (it came later, or a Core of
+/// 2.4 asks for what 3.0 no longer does), or can't read its params.
 /// Never the parse error's text when it quotes a value ("invalid type:
 /// string \"...\""): requests carry tokens and secrets.
 fn unreadable_request(
@@ -295,13 +291,13 @@ fn unreadable_request(
   let version = env!("CARGO_PKG_VERSION");
   let Ok(RequestType { kind }) = serde_json::from_slice(json) else {
     return anyhow!(
-      "Periphery v{version} can't read the request: it isn't a Periphery request"
+      "This agent (v{version}) can't read the request: it isn't one for an agent"
     );
   };
   let error = e.to_string();
   if error.starts_with(&format!("unknown variant `{kind}`")) {
     return anyhow!(
-      "Periphery v{version} doesn't know the {kind} request: upgrade Periphery to the version of Core"
+      "This agent (v{version}) doesn't know the {kind} request. Either Core is older and this agent no longer does this (from 3.0 on it only monitors and cleans up), or Core is newer: run the same version of both"
     );
   }
   let detail = if error.starts_with("invalid type")
@@ -316,7 +312,7 @@ fn unreadable_request(
     error
   };
   anyhow!(
-    "Periphery v{version} can't read the {kind} request ({detail}): Core and Periphery versions may differ, upgrade Periphery to the version of Core"
+    "This agent (v{version}) can't read the {kind} request ({detail}): the versions of Core and the agent may differ, upgrade the agent to the version of Core"
   )
 }
 
@@ -335,8 +331,8 @@ fn handle_request(
       }
     };
     // Answered on its channel when it doesn't parse (eg. a request
-    // type added after this Periphery's version), rather than left for
-    // Core to time out on.
+    // type of another version), rather than left for Core to time out
+    // on.
     let request =
       match serde_json::from_slice::<PeripheryRequest>(&json) {
         Ok(request) => request,
@@ -402,11 +398,32 @@ mod tests {
     );
     // A known request whose params changed type: never quoted.
     let e = error(
-      r#"{"type":"CloneRepo","params":{"args":"hunter2-token","git_token":5}}"#,
+      r#"{"type":"InspectImage","params":{"image":"hunter2-token","name":5}}"#,
     );
-    assert!(e.contains("can't read the CloneRepo request"), "{e}");
+    assert!(e.contains("can't read the InspectImage request"), "{e}");
     assert!(!e.contains("hunter2"), "{e}");
-    assert!(error("[1, 2]").contains("isn't a Periphery request"));
+    assert!(error("[1, 2]").contains("isn't one for an agent"));
+  }
+
+  /// What a Core of 2.4 may ask for and is no longer done.
+  #[test]
+  fn requests_of_an_older_core_are_answered_with_the_reason() {
+    for (kind, params) in [
+      ("StartContainer", r#"{"name":"web"}"#),
+      (
+        "RemoveContainer",
+        r#"{"name":"web","signal":null,"time":null}"#,
+      ),
+      ("PruneSystem", "{}"),
+      ("DeleteVolume", r#"{"name":"data"}"#),
+      ("CreateServerTerminal", r#"{"name":"t","command":null}"#),
+      ("ComposeUp", "{}"),
+    ] {
+      let e =
+        error(&format!(r#"{{"type":"{kind}","params":{params}}}"#));
+      assert!(e.contains(&format!("doesn't know the {kind}")), "{e}");
+      assert!(e.contains("it only monitors and cleans up"), "{e}");
+    }
   }
 
   /// The channel of a request which doesn't parse gets the error, so
@@ -451,11 +468,11 @@ mod tests {
   /// pinned with it is refused with the place that one is pinned in,
   /// where the operator can change it: the Core public key file (also
   /// the default one, with 'core_public_keys' unset), the config, or
-  /// the file Periphery records these keys in.
+  /// the file the agent records these keys in.
   #[tokio::test]
   async fn a_refused_post_quantum_key_names_where_it_is_pinned() {
-    use komodo_client::entities::config::periphery::PeripheryConfig;
     use mogh_pki::{EncodedKeyPair, PkiKind};
+    use tegu_client::entities::config::periphery::PeripheryConfig;
 
     let root = test_dir("connection_pinned_in");
     let core = EncodedKeyPair::generate(PkiKind::Mutual).unwrap();
@@ -482,7 +499,7 @@ mod tests {
         Box::leak(Box::new(PeripheryConfig {
           root_directory: root.to_path_buf(),
           core_addresses: vec![String::from(
-            "wss://komodo.example.com",
+            "wss://tegu.example.com",
           )],
           core_public_keys: core_public_keys.map(|key| vec![key]),
           ..Default::default()
@@ -509,8 +526,8 @@ mod tests {
   #[tokio::test]
   async fn a_core_is_refused_while_the_recorded_keys_are_unreadable()
   {
-    use komodo_client::entities::config::periphery::PeripheryConfig;
     use mogh_pki::{EncodedKeyPair, PkiKind};
+    use tegu_client::entities::config::periphery::PeripheryConfig;
 
     let root = test_dir("connection_unreadable");
     std::fs::create_dir_all(root.join("keys")).unwrap();
@@ -519,9 +536,7 @@ mod tests {
     let config: &'static PeripheryConfig =
       Box::leak(Box::new(PeripheryConfig {
         root_directory: root.to_path_buf(),
-        core_addresses: vec![String::from(
-          "wss://komodo.example.com",
-        )],
+        core_addresses: vec![String::from("wss://tegu.example.com")],
         core_public_keys: Some(vec![core.public.to_string()]),
         ..Default::default()
       }));
@@ -533,7 +548,7 @@ mod tests {
     let e = format!("{e:#}");
     assert!(
       e.starts_with(&format!(
-        "Periphery failed to validate Core public key: Core proved the public key {}, which this Periphery trusts, but Periphery can't read which post-quantum key is pinned with it: Failed to read the post-quantum keys pinned for Core at {path:?}.",
+        "The agent failed to validate Core public key: Core proved the public key {}, which this agent trusts, but it can't read which post-quantum key is pinned with it: Failed to read the post-quantum keys pinned for Core at {path:?}.",
         core.public
       )),
       "{e}"

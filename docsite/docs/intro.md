@@ -1,57 +1,44 @@
 ---
-slug: /intro
+title: What this is
+slug: /
+description: One page for every GPU server, and a way to free the disk space Docker wastes.
 ---
 
-# What is Komodo?
+Tegu shows one administrator a whole fleet of servers at once: how busy they are, which disks are
+filling up, and what Docker keeps on them that nobody uses. It can delete that waste, after you
+have looked at it and clicked.
 
-Komodo is a web application for managing servers, builds, deployments, and automated procedures.
+![The dashboard: processor, memory, disk and GPU use of each server](../static/img/dashboard-light.webp#gh-light-mode-only)
+![The dashboard: processor, memory, disk and GPU use of each server](../static/img/dashboard-dark.webp#gh-dark-mode-only)
 
-- [**Connect servers**](./setup/connect-servers.mdx). Monitor CPU, memory, and disk usage with alerts. Connect to shell sessions.
-- [**Deploy compose stacks**](./deploy/compose.md). Define compose files in the UI, on the host, or in a git repo with auto-deploy on push.
-- [**Deploy containers**](./deploy/containers.md). Create, start, stop, and redeploy Docker containers. View status, logs, and exec into shells.
-- [**Manage Docker Swarms**](./swarm.md). Connect swarm managers and deploy services and stacks across your cluster.
-- [**Build images**](./build.md). Define the dockerfile in UI or clone a git repo. Deploy [single-use AWS EC2 instances](./build.md#aws-ec2-builder) on demand.
-- [**Run automation**](./automate/procedures.md). Multi-step workflows with Procedures and Actions. [Schedule automations](./automate/schedules.md) to run regularly.
-- [**Manage configuration**](./configuration/variables.md). Shared secrets with interpolation across all resources. Secrets are [encrypted at rest](./configuration/encryption.md).
-- [**Multi-user permissioning**](./configuration/permissioning.md). Give users access only to intended Resources. Supports [OIDC group mapping](./setup/authentication.mdx#oidc-group-mapping).
+## What it does
 
-It works well alongside [Cicada](https://docs.mogh.tech/cicada/docs/intro) for delivering secrets and configuration files securely. Komodo can also [load its own configuration](./setup/advanced.mdx#config-files) directly from Cicada.
+- Shows processor, memory, disk, network and NVIDIA GPU use of every server, now and over time.
+- Lists the containers, images and volumes of every server in one place, with each container's log.
+- Finds stopped containers, unused images, unattached volumes and build cache, and deletes the ones you choose.
+- Sends an alert when a disk fills up, a server is offline, or a backup fails.
+- Gives the servers new keys and backs up its own database every day.
 
-There is no limit to the number of servers you can connect, and there never will be.
+## What it doesn't do
 
-## Architecture
+It never starts, stops, builds or deploys anything, and it can't open a terminal or run a command on a server.
+It deletes nothing on a server by itself. Of its own data, it deletes old statistics, alerts and backups, after the time
+you [set](configuration.md#history).
 
-Komodo is composed of two components: **Core** and **Periphery**.
+## The parts
 
-| Component     | Role                                                                                                                                          |
-| ------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Core**      | Web server hosting the API and browser UI. All user interaction flows through Core.                                                           |
-| **Periphery** | Small, stateless agent running on each connected server. Called by Core to perform actions, report system usage, and retrieve container logs. |
+| Part | Where it runs | What it does |
+|---|---|---|
+| **Core** | one machine, in a container | the web page, the history, the alerts |
+| **MongoDB** | beside Core, in a container | stores everything |
+| **The agent** | every server | reads the statistics, asks Docker, deletes what you chose |
 
-```mermaid
-flowchart LR
-  Core["Komodo Core"] <-->|HTTPS| Clients["Browser / CLI / API clients"]
-  Core <-->|Websocket| P1["Periphery (Server 1)"]
-  P1 -->|manages| A1["Containers, compose stacks"]
-  Core <-->|Websocket| P2["Periphery (Server 2)"]
-  P2 -->|manages| A2["Image builds, swarm services"]
-```
+The agent's program, service, files and settings are called `periphery`. It usually connects to Core, so
+the servers need no open port. Core and each agent prove who they are with a key.
 
-## API
+Start with [Install](install.md), or with [Upgrade from Komodo 2.4](upgrade-from-2.4.md) if you have Komodo running already.
 
-Core exposes a REST and WebSocket API for programmatic access. Client libraries are available:
+## Where it comes from
 
-- [**Komodo CLI**](./ecosystem/cli.mdx)
-- [**Rust crate**](https://crates.io/crates/komodo_client)
-- [**NPM package**](https://www.npmjs.com/package/komodo_client)
-- [**curl examples**](https://docs.rs/komodo_client/latest/komodo_client/api/index.html#curl-example)
-
-## Permissioning
-
-Komodo has a granular, role-based permissioning system so teams of developers, operators, and administrators can collaborate safely. See [Permissioning](/docs/configuration/permissioning) for details.
-
-User sign-on supports **username/password**, **OAuth (GitHub, Google, and generic OIDC)**, and **2FA (Passkey and TOTP)**. See [Authentication](./setup/authentication.mdx).
-
-## Container engine
-
-Komodo targets [Docker](https://docs.docker.com/) as the container engine. [Podman](https://podman.io/) is only supported through the `podman` → `docker` alias.
+Tegu is a fork of [Komodo](https://github.com/moghtech/komodo) by Mogh Technologies, which builds and deploys software on many servers. A tegu is a lizard
+too, smaller than a Komodo dragon, as this is a smaller Komodo. The G stands for GPUs. Both programs are under the GPL-3.0 licence.

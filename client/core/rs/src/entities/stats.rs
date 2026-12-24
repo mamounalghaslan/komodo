@@ -8,7 +8,6 @@ use crate::entities::{I64, Timelength};
 /// System information of a server
 #[typeshare]
 #[derive(Serialize, Deserialize, Debug, Clone, Default)]
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 pub struct SystemInformation {
   /// The system name
   pub name: Option<String>,
@@ -33,7 +32,6 @@ pub struct SystemInformation {
 /// System stats stored on the database.
 #[typeshare]
 #[derive(Serialize, Deserialize, Debug, Clone, Default)]
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 #[cfg_attr(
   feature = "mongo",
   derive(mongo_indexed::derive::MongoIndexed)
@@ -86,9 +84,6 @@ pub struct SystemStatsRecord {
   /// Total network egress in bytes
   #[serde(default)]
   pub network_egress_bytes: f64,
-  // /// Network usage by interface name (ingress, egress in bytes)
-  // #[serde(default)]
-  // pub network_usage_interface: Vec<SingleNetworkInterfaceUsage>, // interface -> (ingress, egress)
   /// GPU usage percentage, averaged over the GPUs. 0 without a GPU.
   #[serde(default)]
   pub gpu_perc: f32,
@@ -106,7 +101,6 @@ pub struct SystemStatsRecord {
 /// Realtime system stats data.
 #[typeshare]
 #[derive(Serialize, Deserialize, Debug, Default, Clone)]
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 pub struct SystemStats {
   /// Cpu usage percentage
   pub cpu_perc: f32,
@@ -148,9 +142,6 @@ pub struct SystemStats {
   /// Network egress usage in MB
   #[serde(default)]
   pub network_egress_bytes: f64,
-  // /// Network usage by interface name (ingress, egress in bytes)
-  // #[serde(default)]
-  // pub network_usage_interface: Vec<SingleNetworkInterfaceUsage>, // interface -> (ingress, egress)
   /// Breakdown of individual GPUs, ie their usage, memory,
   /// temperature and power draw. Empty without a (supported) GPU.
   /// Currently NVIDIA only.
@@ -168,7 +159,6 @@ pub struct SystemStats {
 /// Realtime minimal system stats data
 #[typeshare]
 #[derive(Serialize, Deserialize, Debug, Default, Clone)]
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 pub struct MinimalSystemStats {
   /// Cpu usage percentage
   pub cpu_perc: f32,
@@ -258,10 +248,8 @@ impl From<&SystemStats> for MinimalSystemStats {
 /// Info for a single disk mounted on the system.
 #[typeshare]
 #[derive(Serialize, Deserialize, Debug, Clone)]
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 pub struct SingleDiskUsage {
   /// The mount point of the disk
-  #[cfg_attr(feature = "utoipa", schema(value_type = String))]
   pub mount: PathBuf,
   /// Detected file system
   pub file_system: String,
@@ -269,19 +257,6 @@ pub struct SingleDiskUsage {
   pub used_gb: f64,
   /// Total size of the disk in GB
   pub total_gb: f64,
-}
-
-/// Info for network interface usage.
-#[typeshare]
-#[derive(Serialize, Deserialize, Debug, Clone)]
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
-pub struct SingleNetworkInterfaceUsage {
-  /// The network interface name
-  pub name: String,
-  /// The ingress in bytes
-  pub ingress_bytes: f64,
-  /// The egress in bytes
-  pub egress_bytes: f64,
 }
 
 pub fn sum_disk_usage(disks: &[SingleDiskUsage]) -> TotalDiskUsage {
@@ -297,7 +272,6 @@ pub fn sum_disk_usage(disks: &[SingleDiskUsage]) -> TotalDiskUsage {
 /// Info for the all system disks combined.
 #[typeshare]
 #[derive(Serialize, Deserialize, Debug, Default, Clone)]
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 pub struct TotalDiskUsage {
   /// Used portion in GB
   pub used_gb: f64,
@@ -308,7 +282,6 @@ pub struct TotalDiskUsage {
 /// Info for a single GPU on the system.
 #[typeshare]
 #[derive(Serialize, Deserialize, Debug, Clone, Default)]
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 pub struct SingleGpuUsage {
   /// The index of the GPU, as its driver numbers it.
   pub index: u32,
@@ -347,7 +320,6 @@ pub fn sum_gpu_usage(gpus: &[SingleGpuUsage]) -> TotalGpuUsage {
 /// Info for all the system GPUs combined.
 #[typeshare]
 #[derive(Serialize, Deserialize, Debug, Default, Clone)]
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 pub struct TotalGpuUsage {
   /// The number of GPUs
   pub count: u32,
@@ -362,7 +334,6 @@ pub struct TotalGpuUsage {
 /// Information about a process on the system.
 #[typeshare]
 #[derive(Serialize, Deserialize, Debug, Clone)]
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 pub struct SystemProcess {
   /// The process PID
   pub pid: u32,
@@ -390,7 +361,6 @@ pub struct SystemProcess {
 
 #[typeshare]
 #[derive(Serialize, Deserialize, Debug, Default, Clone, Copy)]
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 pub struct SystemLoadAverage {
   /// 1m load average
   pub one: f64,
@@ -462,7 +432,7 @@ mod tests {
     assert_eq!(minimal.gpu_mem_total_gb, 0.0);
   }
 
-  /// Stats from a Periphery / records from before GPU stats
+  /// Stats from an agent / records from before GPU stats
   /// have none of the GPU fields.
   #[test]
   fn stats_without_gpu_fields_deserialize() {

@@ -1,34 +1,47 @@
-import { clearLocalDrafts, userAvatar } from "@/lib/utils";
-import { AccountInfo, AccountsMenu } from "mogh_ui";
-import { useRead, useUser } from "@/lib/hooks";
+import { clearLocalDrafts } from "@/lib/utils";
+import { useUser } from "@/lib/hooks";
+import { ICONS } from "@/lib/icons";
+import { Button, Menu, Text } from "@mantine/core";
+import { MoghAuth } from "tegu_client";
+import { LogOut } from "lucide-react";
+import { Link } from "react-router-dom";
 
-/**
- * The account menu (mogh_ui's `AccountsMenu`): switch between the
- * signed in users, add one, sign them out. The drafts of the users
- * signed out here are cleared, the other users keep theirs.
- */
+/** The account's page, and logging out. */
 export default function UserDropdown() {
   const user = useUser().data;
-  const id = user?._id?.$oid;
+  const logOut = () => {
+    MoghAuth.LOGIN_TOKENS.remove_all();
+    clearLocalDrafts();
+    location.reload();
+  };
   return (
-    <AccountsMenu
-      user={
-        user && id
-          ? { id, username: user.username, avatar: userAvatar(user) }
-          : undefined
-      }
-      useAccountInfo={useAccountInfo}
-      onSignOut={(userIds) => clearLocalDrafts({ userIds })}
-    />
+    <Menu offset={13} position="bottom-end">
+      <Menu.Target>
+        <Button
+          variant="subtle"
+          size="lg"
+          leftSection={<ICONS.User size="1.3rem" />}
+          pl="0.7rem"
+          pr={{ base: "-20", lg: "0.7rem" }}
+          aria-label={user ? `Account: ${user.username}` : "Account"}
+        >
+          <Text maw={140} truncate visibleFrom="lg">
+            {user?.username}
+          </Text>
+        </Button>
+      </Menu.Target>
+      <Menu.Dropdown miw={180}>
+        <Menu.Item
+          component={Link}
+          to="/settings?tab=Account"
+          leftSection={<ICONS.Settings size="1rem" />}
+        >
+          Account
+        </Menu.Item>
+        <Menu.Item leftSection={<LogOut size="1rem" />} onClick={logOut}>
+          Log Out
+        </Menu.Item>
+      </Menu.Dropdown>
+    </Menu>
   );
-}
-
-/** How the menu shows another signed in user. */
-function useAccountInfo(userId: string): AccountInfo | undefined {
-  const { data } = useRead(
-    "GetUsername",
-    { user_id: userId },
-    { enabled: !!userId },
-  );
-  return data && { username: data.username, avatar: data.avatar };
 }

@@ -31,7 +31,7 @@ function withStorage(keys, run) {
 const A = (key) => userDraftKey("a", key);
 const B = (key) => userDraftKey("b", key);
 
-test("the custom terminal commands are cleared with their user's drafts", () => {
+test("the custom terminal commands are cleared with the drafts", () => {
   const left = withStorage(
     [
       A("server-commands-v2"),
@@ -41,12 +41,9 @@ test("the custom terminal commands are cleared with their user's drafts", () => 
       B("container-commands-v2"),
       "tags-v0",
     ],
-    () => clearLocalDrafts({ userIds: ["a"] }),
+    () => clearLocalDrafts(),
   );
-  assert.deepEqual(
-    left,
-    [B("container-commands-v2"), B("server-commands-v2"), "tags-v0"].sort(),
-  );
+  assert.deepEqual(left, ["tags-v0"]);
 });
 
 test("the custom commands an earlier version kept for every user go", () => {
@@ -64,14 +61,17 @@ test("the custom commands an earlier version kept for every user go", () => {
   );
   assert.deepEqual(
     left,
-    [A("server-commands-v2"), "log-timestamps-v1", "server-info-view-v1"].sort(),
+    [
+      A("server-commands-v2"),
+      "log-timestamps-v1",
+      "server-info-view-v1",
+    ].sort(),
   );
 });
 
 test("a read only page shows no draft, which stays stored", () => {
-  // A config draft kept from a session with Write: shown while the
-  // page can be saved, else the config as Core sends it (masked
-  // without Write), not the draft under "Unsaved changes".
+  // Shown while the page can be saved, else the config as Core sends
+  // it, not the draft under "Unsaved changes".
   const draft = { environment: "DB_PASSWORD=hunter2" };
   assert.equal(shownDraft(draft, false, {}), draft);
   assert.deepEqual(shownDraft(draft, true, {}), {});

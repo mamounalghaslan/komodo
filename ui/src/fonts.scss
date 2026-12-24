@@ -1,0 +1,44 @@
+// The whole app is set in JetBrainsMono Nerd Font, shipped with it
+// (public/fonts, see the README there): it looks the same on every
+// computer, and nothing is asked from another host.
+//
+// The letters and the icons are files of their own, and a browser only
+// loads a file for a character of its range.
+$letters: U+0-23FA, U+23FF-2B57, U+2B59-DFFF, U+F900-1FFFF;
+$icons: U+23FB-23FE, U+2B58, U+E000-F8FF, U+F0000-10FFFF;
+
+@mixin face($file, $weight, $range) {
+  @font-face {
+    font-family: "JetBrainsMono Nerd Font";
+    font-style: normal;
+    font-weight: $weight;
+    // Text never waits for the font.
+    font-display: swap;
+    src: url("/fonts/JetBrainsMonoNerdFont-#{$file}.woff2") format("woff2");
+    unicode-range: $range;
+  }
+}
+
+@each $file,
+  $weight in (Regular: 400, Medium: 500, SemiBold: 600, Bold: 700)
+{
+  @include face($file, $weight, $letters);
+  // One file: the icons are the same in every weight.
+  @include face(Icons, $weight, $icons);
+}
+
+// Mantine's `fontFamily`, `fontFamilyMonospace` and `headings.fontFamily`.
+// mogh_ui's ThemeProvider takes no theme of ours, so they are set where
+// the theme puts them. Twice `:root` counts more than Mantine's own once,
+// in whatever order the styles load.
+:root:root {
+  --mantine-font-family: "JetBrainsMono Nerd Font", ui-monospace, monospace;
+  --mantine-font-family-monospace: var(--mantine-font-family);
+  --mantine-font-family-headings: var(--mantine-font-family);
+}
+
+// The fields with keys and codes of mogh_ui (`RevealOnce`) name the
+// computer's own font.
+[style*="font-family: monospace"] {
+  font-family: var(--mantine-font-family-monospace) !important;
+}

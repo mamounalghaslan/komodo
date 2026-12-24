@@ -1,11 +1,11 @@
 import { atom, useAtom } from "jotai";
 import { ReactNode, useCallback, useEffect, useMemo, useRef } from "react";
 import { QueryKey, useQueryClient } from "@tanstack/react-query";
-import { Types } from "komodo_client";
+import { Types } from "tegu_client";
 import {
   useInvalidate,
   useIsAuthenticated,
-  komodo_client,
+  tegu_client,
   useRead,
   useUser,
   useUserRecheck,
@@ -14,15 +14,12 @@ import {
   coalescedInvalidator,
   updateListItemChanged,
 } from "@/lib/socket-batching";
-import {
-  changesServerResourceCounts,
-  SERVER_RESOURCE_COUNTS_KEY,
-} from "@/lib/server-resource-counts";
+import { rememberDeletedId } from "@/lib/deleted-resources";
 import { ResourceComponents, UsableResource } from "@/resources";
 import { notifications } from "@mantine/notifications";
 import { Badge, Group, Text } from "@mantine/core";
 import ResourceName from "@/resources/name";
-import { fmtUpperCamelcase } from "mogh_ui";
+import { fmtOperation } from "@/lib/formatting";
 
 const wsAtom = atom<{
   ws: WebSocket | undefined;
@@ -67,15 +64,14 @@ export function useWebsocketReconnect() {
 }
 
 export const WebsocketProvider = ({ children }: { children: ReactNode }) => {
-  // Only connect while the token is good and the user enabled: Core
-  // refuses the socket's login otherwise, and each refusal (one per
-  // reconnect, every 5s) counts against its per IP auth rate limit,
-  // which logging in shares. The user Core loaded stays cached after
-  // it refuses the token (`useIsAuthenticated`), and a disabled user
-  // is polled for (`useUser`) until enabled again.
+  // Only connect while the token is good: Core refuses the socket's
+  // login otherwise, and each refusal (one per reconnect, every 5s)
+  // counts against its per IP auth rate limit, which logging in shares.
+  // The user Core loaded stays cached after it refuses the token
+  // (`useIsAuthenticated`).
   const authenticated = useIsAuthenticated();
   const { data: cachedUser, failureCount } = useUser();
-  const user = authenticated && cachedUser?.enabled ? cachedUser : undefined;
+  const user = authenticated ? cachedUser : undefined;
   // While `GetUser` is retrying (Core not answering, or failing to
   // authenticate, eg. its database unreachable), no new socket is
   // opened: its login would fail and count against the auth rate
@@ -90,7 +86,6 @@ export const WebsocketProvider = ({ children }: { children: ReactNode }) => {
   const [ws, setWs] = useAtom(wsAtom);
   const countRef = useRef<number>(ws.count);
   const reconnect = useWebsocketReconnect();
-  // Core refuses a disabled user's reads too.
   const disable_reconnect = useRead("GetCoreInfo", {}, { enabled: !!user }).data
     ?.disable_websocket_reconnect;
 
@@ -142,7 +137,7 @@ export const WebsocketProvider = ({ children }: { children: ReactNode }) => {
       // make a copy of the count to not change.
       const count = ws.count;
       let timeout = -1;
-      const socket = komodo_client().get_update_websocket({
+      const socket = tegu_client().get_update_websocket({
         on_login: () => {
           console.info(count, "| Logged into Update websocket");
           setWs((ws) => ({ ...ws, connected: true }));
@@ -157,10 +152,10 @@ export const WebsocketProvider = ({ children }: { children: ReactNode }) => {
         on_update: on_update_fn,
         on_invalid_user: (msg) => {
           console.warn(count, "| Update websocket user invalid", msg);
-          // Requery the user so the UI can show the disabled / login
-          // state. Also for a login which failed otherwise (eg. `[500
-          // ...]`), which `GetUser` then retries: without restarting a
-          // retry in progress, which would lose its backoff.
+          // Requery the user so the UI can show the login page. Also for
+          // a login which failed otherwise (eg. `[500 ...]`), which
+          // `GetUser` then retries: without restarting a retry in
+          // progress, which would lose its backoff.
           userRecheck();
         },
         on_close: () => {
@@ -280,20 +275,6 @@ const IN_PROGRESS_UPDATES: Set<string> = new Set();
 // What the lists last showed of the Updates in progress.
 const LISTED_UPDATES = new Map<string, string>();
 
-/**
- * The Swarm reads a Stack / Deployment Update changes, when it targets
- * a Swarm: a deploy replaces services and their tasks. Only the reads
- * on screen refetch.
- */
-const SWARM_WORKLOAD_READS: Array<[Types.ReadRequest["type"]]> = [
-  ["ListSwarmStacks"],
-  ["InspectSwarmStack"],
-  ["ListSwarmServices"],
-  ["InspectSwarmService"],
-  ["ListSwarmTasks"],
-  ["InspectSwarmTask"],
-];
-
 function onUpdate(
   update: Types.UpdateListItem,
   invalidateKeys: (...keys: QueryKey[]) => void,
@@ -301,6 +282,14 @@ function onUpdate(
   // The reads, type checked.
   const invalidate: Invalidate = invalidateKeys;
   if (!update?.target) return;
+  // Before the reads below: none is sent for a deleted server.
+  if (
+    update.operation === Types.Operation.DeleteServer &&
+    update.status === Types.UpdateStatus.Complete &&
+    update.success
+  ) {
+    rememberDeletedId(update.target.id);
+  }
   const RC = ResourceComponents[update.target.type as UsableResource];
   const [state, color] =
     update.status !== Types.UpdateStatus.Complete
@@ -309,11 +298,12 @@ function onUpdate(
         ? (["Complete", "green"] as const)
         : (["Failed", "red"] as const);
 
-  function notify() {
+  function notify(id?: string) {
     notifications.show({
+      id,
       title: (
         <Group gap="sm">
-          <Text>{fmtUpperCamelcase(update.operation)}</Text>
+          <Text>{fmtOperation(update.operation)}</Text>
           <Badge color={color}>{state}</Badge>
         </Group>
       ),
@@ -329,81 +319,64 @@ function onUpdate(
     });
   }
 
-  if (update.no_op) {
-    // The run found nothing to do (eg. a Deploy If Changed which
-    // detected no changes): nothing happened to tell about.
-    IN_PROGRESS_UPDATES.delete(update.id);
+  if (update.operation === Types.Operation.ScanDisk && state !== "Failed") {
+    // One click scans every server, and the Cleanup page shows how far
+    // it is: two notifications per server would hide all others.
   } else if (state === "In Progress") {
     if (!IN_PROGRESS_UPDATES.has(update.id)) {
       IN_PROGRESS_UPDATES.add(update.id);
-      notify();
+      notify(update.id);
     }
   } else {
     IN_PROGRESS_UPDATES.delete(update.id);
+    // The one which says "In Progress".
+    notifications.hide(update.id);
     notify();
   }
 
-  // The open Update (its logs) and the resource's busy state
+  // The open Update (its logs) and the server's busy state
   invalidate(["GetUpdate", { id: update.id }]);
-  if (update.target.type === "Swarm") {
-    invalidate(["GetSwarmActionState", { swarm: update.target.id }]);
-  } else if (update.target.type === "Server") {
+  if (update.target.type === "Server") {
     invalidate(["GetServerActionState", { server: update.target.id }]);
-  } else if (update.target.type === "Stack") {
-    invalidate(["GetStackActionState", { stack: update.target.id }]);
-  } else if (update.target.type === "Deployment") {
-    invalidate(["GetDeploymentActionState", { deployment: update.target.id }]);
-  } else if (update.target.type === "Build") {
-    invalidate(["GetBuildActionState", { build: update.target.id }]);
-  } else if (update.target.type === "Repo") {
-    invalidate(["GetRepoActionState", { repo: update.target.id }]);
-  } else if (update.target.type === "Procedure") {
-    invalidate(["GetProcedureActionState", { procedure: update.target.id }]);
-  } else if (update.target.type === "Action") {
-    invalidate(["GetActionActionState", { action: update.target.id }]);
-  } else if (update.target.type === "ResourceSync") {
-    invalidate(["GetResourceSyncActionState", { sync: update.target.id }]);
   }
 
-  // The lists show an Update's status and its resource's state (eg.
-  // building), which change when it starts, fails or completes, not
-  // with each log message in between.
+  // The lists show an Update's status, which changes when it starts,
+  // fails or completes, not with each log message in between.
   if (updateListItemChanged(LISTED_UPDATES, update)) {
-    invalidate(["ListUpdates"], ["ListActiveResources"]);
-    if (update.operation === Types.Operation.RunBuild) {
-      invalidate(["ListBuilds"]);
-    } else if (
-      [
-        Types.Operation.CloneRepo,
-        Types.Operation.PullRepo,
-        Types.Operation.BuildRepo,
-      ].includes(update.operation)
-    ) {
-      invalidate(["ListRepos"]);
-    } else if (update.operation === Types.Operation.RunProcedure) {
-      invalidate(["ListProcedures"]);
-    } else if (update.operation === Types.Operation.RunAction) {
-      invalidate(["ListActions"]);
-    } else if (update.operation === Types.Operation.Deploy) {
-      invalidate(["ListDeployments"]);
-    } else if (update.operation === Types.Operation.DeployStack) {
-      invalidate(["ListStacks"]);
-    }
+    invalidate(["ListUpdates"]);
   }
 
   // Do invalidations of these only if update is completed
   if (update.status === Types.UpdateStatus.Complete) {
     invalidate(["ListAlerts"]);
 
-    if (changesServerResourceCounts(update.operation)) {
-      invalidateKeys(SERVER_RESOURCE_COUNTS_KEY);
+    // The monitor's own Updates, by what they change.
+    switch (update.operation) {
+      // The scans of a deleted server no longer count.
+      case Types.Operation.DeleteServer:
+      case Types.Operation.ScanDisk:
+      case Types.Operation.CleanDisk:
+        invalidate(
+          ["ListLatestDiskScans"],
+          ["ListDiskScanSummaries"],
+          ["ListDiskScanHistory"],
+        );
+        break;
+      case Types.Operation.UpdateMonitorSettings:
+        invalidate(["GetMonitorSettings"], ["ListJobs"]);
+        break;
+      case Types.Operation.RotateAllServerKeys:
+        invalidate(["ListJobs"], ["ListServers"], ["GetServer"]);
+        break;
+      case Types.Operation.BackupCoreDatabase:
+        invalidate(["ListJobs"]);
+        break;
+      case Types.Operation.RotateCoreKeys:
+        invalidate(["GetCoreInfo"]);
+        break;
     }
 
-    // Invalidate docker infos (a no-op changed nothing on the host)
-    if (
-      !update.no_op &&
-      ["Server", "Deployment", "Stack"].includes(update.target.type)
-    ) {
+    if (update.target.type === "Server") {
       invalidate(
         ["ListContainers"],
         ["ListAllContainers"],
@@ -411,156 +384,19 @@ function onUpdate(
         ["ListNetworks"],
         ["InspectNetwork"],
         ["ListImages"],
+        ["ListAllImages"],
         ["InspectImage"],
         ["ListVolumes"],
+        ["ListAllVolumes"],
         ["InspectVolume"],
-        ["GetResourceMatchingContainer"],
-      );
-    }
-
-    if (update.target.type === "Swarm") {
-      invalidate(
-        ["ListSwarms"],
-        ["ListFullSwarms"],
-        ["GetSwarmsSummary"],
-        ["GetSwarm"],
-        ["ListSwarmNodes"],
-        ["InspectSwarmNode"],
-        ["ListSwarmStacks"],
-        ["InspectSwarmStack"],
-        ["ListSwarmServices"],
-        ["InspectSwarmService"],
-        ["ListSwarmTasks"],
-        ["InspectSwarmTask"],
-        ["ListSwarmConfigs"],
-        ["InspectSwarmConfig"],
-        ["ListSwarmSecrets"],
-        ["InspectSwarmSecret"],
-      );
-    }
-
-    if (update.target.type === "Server") {
-      invalidate(
         ["ListServers"],
-        ["ListFullServers"],
-        ["GetServersSummary"],
         ["GetServer"],
-        ["GetServerState"],
         ["GetHistoricalServerStats"],
       );
     }
 
-    if (update.target.type === "Stack") {
-      invalidate(
-        ["ListStacks"],
-        ["ListFullStacks"],
-        ["GetStacksSummary"],
-        ["ListCommonStackExtraArgs"],
-        ["ListComposeProjects"],
-        ["ListContainers"],
-        ["ListNetworks"],
-        ["ListImages"],
-        ["GetStackLog", { stack: update.target.id }],
-        ["SearchStackLog", { stack: update.target.id }],
-        ["GetStack"],
-        ["ListStackServices"],
-        ["GetResourceMatchingContainer"],
-        ["InspectStackSwarmService"],
-        ["InspectStackSwarmInfo"],
-        ...SWARM_WORKLOAD_READS,
-      );
-    }
-
-    if (update.target.type === "Deployment") {
-      invalidate(
-        ["ListDeployments"],
-        ["ListFullDeployments"],
-        ["GetDeploymentsSummary"],
-        ["ListContainers"],
-        ["ListNetworks"],
-        ["ListImages"],
-        ["GetDeployment"],
-        ["GetDeploymentLog", { deployment: update.target.id }],
-        ["SearchDeploymentLog", { deployment: update.target.id }],
-        ["GetDeploymentContainer"],
-        ["GetResourceMatchingContainer"],
-        ["InspectDeploymentSwarmService"],
-        ...SWARM_WORKLOAD_READS,
-      );
-    }
-
-    if (update.target.type === "Build") {
-      invalidate(
-        ["ListBuilds"],
-        ["ListFullBuilds"],
-        ["GetBuildsSummary"],
-        ["GetBuildMonthlyStats"],
-        ["GetBuild"],
-        ["ListBuildVersions"],
-      );
-    }
-
-    if (update.target.type === "Repo") {
-      invalidate(
-        ["ListRepos"],
-        ["ListFullRepos"],
-        ["GetReposSummary"],
-        ["GetRepo"],
-      );
-    }
-
-    if (update.target.type === "Procedure") {
-      invalidate(
-        ["ListSchedules"],
-        ["ListProcedures"],
-        ["ListFullProcedures"],
-        ["GetProceduresSummary"],
-        ["GetProcedure"],
-      );
-    }
-
-    if (update.target.type === "Action") {
-      invalidate(
-        ["ListSchedules"],
-        ["ListActions"],
-        ["ListFullActions"],
-        ["GetActionsSummary"],
-        ["GetAction"],
-      );
-    }
-
-    if (update.target.type === "ResourceSync") {
-      invalidate(
-        ["ListResourceSyncs"],
-        ["ListFullResourceSyncs"],
-        ["GetResourceSyncsSummary"],
-        ["GetResourceSync"],
-      );
-    }
-
-    if (update.target.type === "Builder") {
-      invalidate(
-        ["ListBuilders"],
-        ["ListFullBuilders"],
-        ["GetBuildersSummary"],
-        ["GetBuilder"],
-      );
-    }
-
     if (update.target.type === "Alerter") {
-      invalidate(
-        ["ListAlerters"],
-        ["ListFullAlerters"],
-        ["GetAlertersSummary"],
-        ["GetAlerter"],
-      );
-    }
-
-    if (
-      update.target.type === "System" &&
-      update.operation.includes("Variable")
-    ) {
-      invalidate(["ListVariables"], ["GetVariable"]);
+      invalidate(["ListAlerters"], ["ListFullAlerters"]);
     }
   }
 }

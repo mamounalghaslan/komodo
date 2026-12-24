@@ -1,59 +1,39 @@
 use axum::{Extension, Router, routing::get};
-use komodo_client::{entities::user::User, openapi::KomodoApi};
 use mogh_error::{
   HideServerErrorDetailsLayer, Json, ServerErrorDetail,
   hide_server_error_details,
 };
 use mogh_server::{
-  cors::cors_layer, openapi::serve_docs,
-  session::memory_session_layer, ui::serve_static_ui,
+  cors::cors_layer, session::memory_session_layer,
+  ui::serve_static_ui,
 };
-use utoipa::OpenApi as _;
+use tegu_client::entities::user::User;
 
 use crate::{
-  auth::{self, KomodoAuthImpl},
+  auth::{self, TeguAuthImpl},
   config::core_config,
-  ts_client,
 };
 
-pub mod action_listener;
 pub mod execute;
 pub mod read;
 pub mod write;
 
-mod listener;
-mod terminal;
 pub(crate) mod ws;
 
 pub fn app() -> Router {
   let config = core_config();
   Router::new()
-    .merge(serve_docs("Komodo API Docs", &KomodoApi::openapi()))
     .route("/version", get(|| async { env!("CARGO_PKG_VERSION") }))
     .nest(
       "/auth",
-      mogh_auth_server::api::router::<KomodoAuthImpl>()
+      mogh_auth_server::api::router::<TeguAuthImpl>()
         .layer(hide_auth_server_errors()),
-    )
-    // The supporter key (mogh_supporter): the badge's signed key for
-    // every user, and its management for super admins.
-    .nest(
-      "/supporter",
-      mogh_supporter::server::router::<KomodoAuthImpl>(),
     )
     .nest("/user", user_router())
     .nest("/read", read::router())
     .nest("/write", write::router())
     .nest("/execute", execute::router())
-    .nest("/terminal", terminal::router())
-    // Webhooks are unauthenticated: no details for any 5xx.
-    .nest(
-      "/listener",
-      listener::router()
-        .layer(hide_server_error_details(ServerErrorDetail::Generic)),
-    )
     .nest("/ws", ws::router())
-    .nest("/client", ts_client::router())
     .layer(memory_session_layer(config))
     .fallback_service(serve_static_ui(
       &config.ui_path,
@@ -63,28 +43,27 @@ pub fn app() -> Router {
 }
 
 fn user_router() -> Router {
-  auth::authenticated::<false>(Router::new().route(
+  auth::authenticated(Router::new().route(
     "/",
     get(|Extension(user): Extension<User>| async { Json(user) }),
   ))
 }
 
 /// How the routes of `/auth` reachable without authentication (the
-/// logins, sign ups and external login flows) answer a server error
+/// login and the first sign up) answer a server error
 /// (5xx): with its top-level message alone, the chain of causes only
 /// in Core's log (target `mogh_error`). The causes of a database
 /// error name internals (the database host, the query), while the
 /// top-level message is Core's own: every database call of the auth
 /// hooks ([crate::auth]) adds one ("Failed to query database for
-/// user"), and some are meant for the user, eg. "An admin can reset
-/// the users 2fa if this persists" when a user's 2fa credentials
-/// can't be decrypted, which the status' reason alone would lose
-/// (X1a-4, as Cicada's auth router). The webhook `/listener` answers
-/// only the status' reason.
+/// user"), and some are meant for the user, eg. "Core's log says why,
+/// and what to do" when the admin's 2fa credentials can't be
+/// decrypted, which the status' reason alone would lose (X1a-4, as
+/// Cicada's auth router).
 ///
 /// `/auth/manage` is authenticated, and like the other authenticated
 /// apis keeps the details (mogh_error's default, not changed process
-/// wide), which the UI and `km` show. Authenticating a request
+/// wide), which the UI and the clients show. Authenticating a request
 /// carries none itself ([crate::auth::authentication_failed]).
 ///
 /// `/auth/token` (token exchange) answers with RFC 6749 errors,
@@ -136,27 +115,29 @@ mod tests {
           Topology: { Servers: [ { Address: mongo:27017 } ] }",
         ),
       );
-      crate::auth::login_user(Err(unreachable)).await.map(|_| ())
+      crate::auth::login_user(Err(unreachable.into()))
+        .await
+        .map(|_| ())
     };
-    // ... and finding a user whose 2fa credentials can't be read.
+    // ... and the second factor of a user whose 2fa can't be read.
     let undecryptable = || async {
       let user = User {
         id: String::from("6566c4fbc3e5d8a7a6a9f0e1"),
         username: String::from("locked-out"),
-        passkey: komodo_client::entities::user::UserPasskeyConfig {
+        passkey: tegu_client::entities::user::UserPasskeyConfig {
           passkey: Some(serde_json::json!(1)),
           created_at: 1,
         },
         ..Default::default()
       };
-      crate::auth::login_user(Ok(Some(user))).await.map(|_| ())
+      crate::auth::load_auth_user(user).await.map(|_| ())
     };
     Router::new().nest(
       "/auth",
       Router::new()
         .route("/login/LoginLocalUser", post(failing))
         .route("/login/DatabaseDown", post(database_down))
-        .route("/login/Undecryptable", post(undecryptable))
+        .route("/login/CompleteTotpLogin", post(undecryptable))
         .route("/login/Refused", post(refused))
         .route("/manage/GetUserId", post(failing))
         .route("/token", post(unavailable))
@@ -181,67 +162,10 @@ mod tests {
     (status, serde_json::from_str(&body).unwrap(), body)
   }
 
-  /// Core's app under a configured Content-Security-Policy, as
-  /// mogh_server serves it: the API docs page (`/docs`) is answered
-  /// with the sources it loads added (mogh_server 4.0's
-  /// `docs_content_security_policy`: before, every page had the
-  /// policy as configured, a blank `/docs` unless the operator added
-  /// the sources for every page), every other page with the policy
-  /// as configured.
-  #[tokio::test]
-  async fn the_docs_page_gets_the_sources_it_loads() {
-    let policy = "default-src 'self'; object-src 'none'";
-    let config = komodo_client::entities::config::core::CoreConfig {
-      content_security_policy: policy.to_string(),
-      ..Default::default()
-    };
-    let app = mogh_server::configure_app(super::app(), &&config)
-      .unwrap()
-      .into_make_service_with_connect_info::<std::net::SocketAddr>();
-    let listener =
-      tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let addr = listener.local_addr().unwrap();
-    let server =
-      tokio::spawn(async move { axum::serve(listener, app).await });
-    let policy_of = async |path: &str| {
-      let res = reqwest::Client::builder()
-        .no_proxy()
-        .build()
-        .unwrap()
-        .get(format!("http://{addr}{path}"))
-        .send()
-        .await
-        .unwrap();
-      assert!(res.status().is_success(), "{path}: {}", res.status());
-      res.headers()["content-security-policy"]
-        .to_str()
-        .unwrap()
-        .to_string()
-    };
-    let docs = policy_of("/docs").await;
-    assert_eq!(
-      docs,
-      mogh_server::docs_content_security_policy(policy)
-    );
-    assert!(docs.starts_with(policy), "{docs}");
-    assert!(
-      docs.contains(
-        "script-src 'self' https://cdn.jsdelivr.net/npm/@scalar/"
-      ),
-      "{docs}"
-    );
-    assert!(
-      docs.contains("font-src 'self' https://fonts.scalar.com"),
-      "{docs}"
-    );
-    assert_eq!(policy_of("/version").await, policy);
-    server.abort();
-  }
-
   /// The login routes answer a server error with its top-level
   /// message only (X1a-4): Core's own context of a database error,
   /// never the driver's message naming the database host, and the
-  /// hint Komodo writes for a user whose 2fa can't be read (both
+  /// hint Tegu writes for a user whose 2fa can't be read (both
   /// were "Internal Server Error"). The authenticated manage api
   /// keeps the whole error, token exchange its OAuth error.
   #[tokio::test]
@@ -265,12 +189,12 @@ mod tests {
     assert!(error.trace.is_empty());
     assert!(!body.contains("mongo:27017"), "{body}");
     assert!(!body.contains("Server selection"), "{body}");
-    let (status, error, _) = call("/auth/login/Undecryptable").await;
+    let (status, error, _) =
+      call("/auth/login/CompleteTotpLogin").await;
     assert_eq!(status, StatusCode::INTERNAL_SERVER_ERROR);
     assert_eq!(
       error.error,
-      "Failed to load the users credentials. \
-      An admin can reset the users 2fa if this persists."
+      "Failed to read the two-factor login. Core's log says why, and what to do."
     );
     assert!(error.trace.is_empty());
     // Client errors keep their message, it is meant for the caller.
@@ -296,6 +220,41 @@ mod tests {
     let error = res.json::<serde_json::Value>().await.unwrap();
     assert_eq!(error["error"], "temporarily_unavailable");
     assert_eq!(error["error_description"], "Try again later");
+    server.abort();
+  }
+
+  /// Core's app as `main` serves it: the configured
+  /// Content-Security-Policy is on the api and on the UI alike.
+  #[tokio::test]
+  async fn the_security_headers_are_on_every_answer() {
+    let policy = "default-src 'self'; object-src 'none'";
+    let config = tegu_client::entities::config::core::CoreConfig {
+      content_security_policy: policy.to_string(),
+      ..Default::default()
+    };
+    let app = mogh_server::configure_app(super::app(), &&config)
+      .unwrap()
+      .into_make_service_with_connect_info::<std::net::SocketAddr>();
+    let listener =
+      tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    let server =
+      tokio::spawn(async move { axum::serve(listener, app).await });
+    let client =
+      reqwest::Client::builder().no_proxy().build().unwrap();
+    for path in ["/version", "/servers"] {
+      let res = client
+        .get(format!("http://{addr}{path}"))
+        .send()
+        .await
+        .unwrap();
+      let headers = res.headers();
+      assert_eq!(
+        headers["content-security-policy"], policy,
+        "{path}"
+      );
+      assert_eq!(headers["x-frame-options"], "DENY", "{path}");
+    }
     server.abort();
   }
 }

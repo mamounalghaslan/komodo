@@ -1,5 +1,6 @@
 import {
   ActionIcon,
+  Box,
   Button,
   Group,
   Modal,
@@ -10,7 +11,7 @@ import {
   Text,
   TextInput,
 } from "@mantine/core";
-import { Types } from "komodo_client";
+import { Types } from "tegu_client";
 import { useState } from "react";
 import { DataTable, SortableHeader } from "mogh_ui";
 import { Calendar, CalendarDays, Clock } from "lucide-react";
@@ -69,88 +70,89 @@ export default function ConfigMaintenanceWindows({
         )}
 
         {windows.length ? (
-          <DataTable
-            tableKey="maintenance-windows"
-            data={windows}
-            columns={[
-              {
-                accessorKey: "name",
-                header: ({ column }) => (
-                  <SortableHeader column={column} title="Name" />
-                ),
-                cell: ({ row }) => (
-                  <Group>
-                    <ScheduleIcon
-                      scheduleType={
-                        row.original.schedule_type ??
-                        Types.MaintenanceScheduleType.Daily
-                      }
-                    />
-                    <Text>{row.original.name}</Text>
-                  </Group>
-                ),
-              },
-              {
-                accessorKey: "schedule_type",
-                header: ({ column }) => (
-                  <SortableHeader column={column} title="Schedule" />
-                ),
-                cell: ({ row }) => (
-                  <ScheduleDescription window={row.original} />
-                ),
-              },
-              {
-                accessorKey: "start_time",
-                header: ({ column }) => (
-                  <SortableHeader column={column} title="Start Time" />
-                ),
-                cell: ({ row }) => fmtMaintenanceWindowTime(row.original),
-              },
-              {
-                accessorKey: "duration_minutes",
-                header: ({ column }) => (
-                  <SortableHeader column={column} title="Duration" />
-                ),
-                accessorFn: (row) => `${row.duration_minutes} min`,
-              },
-              {
-                accessorKey: "enabled",
-                header: ({ column }) => (
-                  <SortableHeader column={column} title="Enabled" />
-                ),
-                cell: ({ row }) => (
-                  <Switch
-                    checked={row.original.enabled}
-                    onChange={(e) => toggleWindow(row.index, e.target.checked)}
-                    disabled={disabled}
-                  />
-                ),
-              },
-              {
-                id: "actions",
-                header: "Actions",
-                cell: ({ row }) =>
-                  !disabled && (
-                    <Group gap="xs">
-                      <ActionIcon
-                        onClick={() =>
-                          setEditingWindow([row.index, row.original])
+          // As wide as the page leaves it, scrolling inside if it has to:
+          // the config around it otherwise grows to the table's width.
+          <Box style={{ contain: "inline-size" }}>
+            <DataTable
+              tableKey="maintenance-windows"
+              data={windows}
+              columns={[
+                {
+                  accessorKey: "name",
+                  header: ({ column }) => (
+                    <SortableHeader column={column} title="Name" />
+                  ),
+                  cell: ({ row }) => (
+                    <Group wrap="nowrap">
+                      <ScheduleIcon
+                        scheduleType={
+                          row.original.schedule_type ??
+                          Types.MaintenanceScheduleType.Daily
                         }
-                      >
-                        <ICONS.Edit size="1rem" />
-                      </ActionIcon>
-                      <ActionIcon
-                        variant="filled"
-                        color="red"
-                        onClick={() => deleteWindow(row.index)}
-                      >
-                        <ICONS.Delete size="1rem" />
-                      </ActionIcon>
+                      />
+                      <Text>{row.original.name}</Text>
                     </Group>
                   ),
-              },
-            ]}
-          />
+                },
+                {
+                  accessorKey: "schedule_type",
+                  header: "Schedule",
+                  cell: ({ row }) => (
+                    <ScheduleDescription window={row.original} />
+                  ),
+                },
+                {
+                  accessorKey: "start_time",
+                  header: "Start Time",
+                  cell: ({ row }) => fmtMaintenanceWindowTime(row.original),
+                },
+                {
+                  accessorKey: "duration_minutes",
+                  header: "Duration",
+                  accessorFn: (row) => `${row.duration_minutes} min`,
+                },
+                {
+                  accessorKey: "enabled",
+                  header: "Enabled",
+                  cell: ({ row }) => (
+                    <Switch
+                      aria-label={`Use ${row.original.name}`}
+                      checked={row.original.enabled}
+                      onChange={(e) =>
+                        toggleWindow(row.index, e.target.checked)
+                      }
+                      disabled={disabled}
+                    />
+                  ),
+                },
+                {
+                  id: "actions",
+                  header: "Actions",
+                  cell: ({ row }) =>
+                    !disabled && (
+                      <Group gap="xs" wrap="nowrap">
+                        <ActionIcon
+                          aria-label={`Edit ${row.original.name}`}
+                          onClick={() =>
+                            setEditingWindow([row.index, row.original])
+                          }
+                        >
+                          <ICONS.Edit size="1rem" />
+                        </ActionIcon>
+                        <ActionIcon
+                          variant="filled"
+                          color="red"
+                          aria-label={`Delete ${row.original.name}`}
+                          onClick={() => deleteWindow(row.index)}
+                        >
+                          <ICONS.Delete size="1rem" />
+                        </ActionIcon>
+                      </Group>
+                    ),
+                },
+              ]}
+            />
+          </Box>
         ) : undefined}
       </Stack>
 
@@ -314,7 +316,11 @@ function MaintenanceWindowForm({
           value && updateScheduleType(value as Types.MaintenanceScheduleType)
         }
         label="Schedule Type"
-        data={Object.values(Types.MaintenanceScheduleType)}
+        data={[
+          { value: Types.MaintenanceScheduleType.Daily, label: "Daily" },
+          { value: Types.MaintenanceScheduleType.Weekly, label: "Weekly" },
+          { value: Types.MaintenanceScheduleType.OneTime, label: "One-time" },
+        ]}
       />
 
       {formData.schedule_type === "Weekly" && (

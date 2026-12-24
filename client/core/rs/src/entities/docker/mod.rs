@@ -3,55 +3,28 @@ use std::collections::HashMap;
 use serde::{Deserialize, Serialize};
 use typeshare::typeshare;
 
-use crate::entities::{
-  docker::{
-    config::SwarmConfigListItem, container::ContainerListItem,
-    image::ImageListItem, network::NetworkListItem,
-    node::SwarmNodeListItem, secret::SwarmSecretListItem,
-    service::SwarmServiceListItem, stack::SwarmStackListItem,
-    task::SwarmTaskListItem, volume::VolumeListItem,
-  },
-  stack::ComposeProject,
+use crate::entities::docker::{
+  container::ContainerListItem, image::ImageListItem,
+  network::NetworkListItem, volume::VolumeListItem,
 };
 
 use super::{I64, U64};
 
-pub mod config;
 pub mod container;
 pub mod image;
 pub mod network;
-pub mod node;
-pub mod secret;
-pub mod service;
-pub mod stack;
-pub mod stats;
-pub mod swarm;
-pub mod task;
 pub mod volume;
-
-/// Swarm lists available from a manager node.
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct SwarmLists {
-  pub nodes: Vec<SwarmNodeListItem>,
-  pub stacks: Vec<SwarmStackListItem>,
-  pub services: Vec<SwarmServiceListItem>,
-  pub tasks: Vec<SwarmTaskListItem>,
-  pub configs: Vec<SwarmConfigListItem>,
-  pub secrets: Vec<SwarmSecretListItem>,
-}
 
 /// Standard docker lists available from a Server.
 #[typeshare]
 #[derive(
   Debug, Clone, Default, PartialEq, Serialize, Deserialize,
 )]
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 pub struct DockerLists {
   pub containers: Vec<ContainerListItem>,
   pub networks: Vec<NetworkListItem>,
   pub images: Vec<ImageListItem>,
   pub volumes: Vec<VolumeListItem>,
-  pub projects: Vec<ComposeProject>,
 }
 
 /// PortBinding represents a binding between a host IP address and a host port.
@@ -59,7 +32,6 @@ pub struct DockerLists {
 #[derive(
   Debug, Clone, Default, PartialEq, Serialize, Deserialize,
 )]
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 pub struct PortBinding {
   /// Host IP address that the container's port is mapped to.
   #[serde(rename = "HostIp")]
@@ -75,7 +47,6 @@ pub struct PortBinding {
 #[derive(
   Debug, Clone, Default, PartialEq, Serialize, Deserialize,
 )]
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 pub struct GraphDriverData {
   /// Name of the storage driver.
   #[serde(default, rename = "Name")]
@@ -90,7 +61,6 @@ pub struct GraphDriverData {
 #[derive(
   Debug, Clone, Default, PartialEq, Serialize, Deserialize,
 )]
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 pub struct ContainerConfig {
   /// The hostname to use for the container, as a valid RFC 1123 hostname.
   #[serde(rename = "Hostname")]
@@ -193,7 +163,6 @@ pub struct ContainerConfig {
 #[derive(
   Debug, Clone, Default, PartialEq, Serialize, Deserialize,
 )]
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 pub struct HealthConfig {
   /// The test to perform. Possible values are:  - `[]` inherit healthcheck from image or parent image - `[\"NONE\"]` disable healthcheck - `[\"CMD\", args...]` exec arguments directly - `[\"CMD-SHELL\", command]` run command with system's default shell
   #[serde(default, rename = "Test")]
@@ -225,33 +194,15 @@ pub struct HealthConfig {
 #[derive(
   Debug, Clone, Default, PartialEq, Serialize, Deserialize,
 )]
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 pub struct ObjectVersion {
   #[serde(rename = "Index")]
   pub index: Option<U64>,
 }
 
-/// Driver represents a driver (network, logging, secrets).
 #[typeshare]
 #[derive(
   Debug, Clone, Default, PartialEq, Serialize, Deserialize,
 )]
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
-pub struct Driver {
-  /// Name of the driver.
-  #[serde(rename = "Name")]
-  pub name: String,
-
-  /// Key/value map of driver-specific options.
-  #[serde(rename = "Options")]
-  pub options: Option<HashMap<String, String>>,
-}
-
-#[typeshare]
-#[derive(
-  Debug, Clone, Default, PartialEq, Serialize, Deserialize,
-)]
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 pub struct Mount {
   /// Container path.
   #[serde(rename = "Target")]
@@ -300,7 +251,6 @@ pub struct Mount {
   Ord,
   Default,
 )]
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 pub enum MountType {
   #[default]
   #[serde(rename = "bind")]
@@ -322,7 +272,6 @@ pub enum MountType {
 #[derive(
   Debug, Clone, Default, PartialEq, Serialize, Deserialize,
 )]
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 pub struct MountBindOptions {
   /// A propagation mode with the value `[r]private`, `[r]shared`, or `[r]slave`.
   #[serde(default, rename = "Propagation")]
@@ -358,7 +307,6 @@ pub struct MountBindOptions {
   Ord,
   Default,
 )]
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 pub enum MountBindOptionsPropagationEnum {
   #[default]
   #[serde(rename = "")]
@@ -382,7 +330,6 @@ pub enum MountBindOptionsPropagationEnum {
 #[derive(
   Debug, Clone, Default, PartialEq, Serialize, Deserialize,
 )]
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 pub struct MountVolumeOptions {
   /// Populate volume with data from the target.
   #[serde(rename = "NoCopy")]
@@ -405,7 +352,6 @@ pub struct MountVolumeOptions {
 #[derive(
   Debug, Clone, Default, PartialEq, Serialize, Deserialize,
 )]
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 pub struct MountVolumeOptionsDriverConfig {
   /// Name of the driver to use to create the volume.
   #[serde(rename = "Name")]
@@ -421,7 +367,6 @@ pub struct MountVolumeOptionsDriverConfig {
 #[derive(
   Debug, Clone, Default, PartialEq, Serialize, Deserialize,
 )]
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 pub struct MountTmpfsOptions {
   /// The size for the tmpfs mount in bytes.
   #[serde(rename = "SizeBytes")]
@@ -436,7 +381,6 @@ pub struct MountTmpfsOptions {
 #[derive(
   Debug, Clone, Default, PartialEq, Serialize, Deserialize,
 )]
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 pub struct ResourcesUlimits {
   /// Name of ulimit
   #[serde(rename = "Name")]
@@ -451,203 +395,11 @@ pub struct ResourcesUlimits {
   pub hard: Option<I64>,
 }
 
-#[typeshare]
-#[derive(
-  Debug, Clone, Default, PartialEq, Serialize, Deserialize,
-)]
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
-pub struct ResourceObject {
-  #[serde(rename = "NanoCPUs")]
-  pub nano_cpus: Option<I64>,
-
-  #[serde(rename = "MemoryBytes")]
-  pub memory_bytes: Option<I64>,
-
-  #[serde(rename = "GenericResources")]
-  pub generic_resources: Option<GenericResources>,
-}
-
-/// User-defined resources can be either Integer resources (e.g, `SSD=3`) or String resources (e.g, `GPU=UUID1`).
-#[typeshare]
-pub type GenericResources = Vec<GenericResourcesInner>;
-
-#[typeshare]
-#[derive(
-  Debug, Clone, Default, PartialEq, Serialize, Deserialize,
-)]
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
-pub struct GenericResourcesInner {
-  #[serde(rename = "NamedResourceSpec")]
-  pub named_resource_spec:
-    Option<GenericResourcesInnerNamedResourceSpec>,
-
-  #[serde(rename = "DiscreteResourceSpec")]
-  pub discrete_resource_spec:
-    Option<GenericResourcesInnerDiscreteResourceSpec>,
-}
-
-#[typeshare]
-#[derive(
-  Debug, Clone, Default, PartialEq, Serialize, Deserialize,
-)]
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
-pub struct GenericResourcesInnerDiscreteResourceSpec {
-  #[serde(rename = "Kind")]
-  pub kind: Option<String>,
-
-  #[serde(rename = "Value")]
-  pub value: Option<I64>,
-}
-
-#[typeshare]
-#[derive(
-  Debug, Clone, Default, PartialEq, Serialize, Deserialize,
-)]
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
-pub struct GenericResourcesInnerNamedResourceSpec {
-  #[serde(rename = "Kind")]
-  pub kind: Option<String>,
-
-  #[serde(rename = "Value")]
-  pub value: Option<String>,
-}
-
-#[typeshare]
-#[derive(
-  Debug, Clone, Default, PartialEq, Serialize, Deserialize,
-)]
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
-pub struct Platform {
-  /// Architecture represents the hardware architecture (for example, `x86_64`).
-  #[serde(rename = "Architecture")]
-  pub architecture: Option<String>,
-
-  /// OS represents the Operating System (for example, `linux` or `windows`).
-  #[serde(rename = "OS")]
-  pub os: Option<String>,
-}
-
-/// Specifies how a service should be attached to a particular network.
-#[typeshare]
-#[derive(
-  Debug, Clone, Default, PartialEq, Serialize, Deserialize,
-)]
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
-pub struct NetworkAttachmentConfig {
-  /// The target network for attachment. Must be a network name or ID.
-  #[serde(rename = "Target")]
-  pub target: Option<String>,
-
-  /// Discoverable alternate names for the service on this network.
-  #[serde(rename = "Aliases")]
-  pub aliases: Option<Vec<String>>,
-
-  /// Driver attachment options for the network target.
-  #[serde(rename = "DriverOpts")]
-  pub driver_opts: Option<HashMap<String, String>>,
-}
-
-#[typeshare]
-#[derive(
-  Debug, Clone, Default, PartialEq, Serialize, Deserialize,
-)]
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
-pub struct EndpointPortConfig {
-  #[serde(rename = "Name")]
-  pub name: Option<String>,
-
-  #[serde(rename = "Protocol")]
-  pub protocol: Option<EndpointPortConfigProtocolEnum>,
-
-  /// The port inside the container.
-  #[serde(rename = "TargetPort")]
-  pub target_port: Option<I64>,
-
-  /// The port on the swarm hosts.
-  #[serde(rename = "PublishedPort")]
-  pub published_port: Option<I64>,
-
-  /// The mode in which port is published.  <p><br /></p>  - \"ingress\" makes the target port accessible on every node,   regardless of whether there is a task for the service running on   that node or not. - \"host\" bypasses the routing mesh and publish the port directly on   the swarm node where that service is running.
-  #[serde(rename = "PublishMode")]
-  pub publish_mode: Option<EndpointPortConfigPublishModeEnum>,
-}
-
-#[typeshare]
-#[derive(
-  Debug,
-  Clone,
-  Copy,
-  PartialEq,
-  Eq,
-  PartialOrd,
-  Ord,
-  Default,
-  Serialize,
-  Deserialize,
-)]
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
-pub enum EndpointPortConfigProtocolEnum {
-  #[default]
-  #[serde(rename = "")]
-  EMPTY,
-  #[serde(rename = "tcp")]
-  TCP,
-  #[serde(rename = "udp")]
-  UDP,
-  #[serde(rename = "sctp")]
-  SCTP,
-}
-
-#[typeshare]
-#[derive(
-  Debug,
-  Clone,
-  Copy,
-  PartialEq,
-  Eq,
-  PartialOrd,
-  Ord,
-  Default,
-  Serialize,
-  Deserialize,
-)]
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
-pub enum EndpointPortConfigPublishModeEnum {
-  #[default]
-  #[serde(rename = "")]
-  EMPTY,
-  #[serde(rename = "ingress")]
-  INGRESS,
-  #[serde(rename = "host")]
-  HOST,
-}
-
-/// Information about the issuer of leaf TLS certificates and the trusted root CA certificate.
-#[typeshare]
-#[derive(
-  Debug, Clone, Default, PartialEq, Serialize, Deserialize,
-)]
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
-pub struct TlsInfo {
-  /// The root CA certificate(s) that are used to validate leaf TLS certificates.
-  #[serde(rename = "TrustRoot")]
-  pub trust_root: Option<String>,
-
-  /// The base64-url-safe-encoded raw subject bytes of the issuer.
-  #[serde(rename = "CertIssuerSubject")]
-  pub cert_issuer_subject: Option<String>,
-
-  /// The base64-url-safe-encoded raw public key bytes of the issuer.
-  #[serde(rename = "CertIssuerPublicKey")]
-  pub cert_issuer_public_key: Option<String>,
-}
-
 /// A map of topological domains to topological segments. For in depth details, see documentation for the Topology object in the CSI specification.
 #[typeshare]
 #[derive(
   Debug, Clone, Default, PartialEq, Serialize, Deserialize,
 )]
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 pub struct Topology {
   #[serde(rename = "Segments")]
   #[serde(skip_serializing_if = "Option::is_none")]

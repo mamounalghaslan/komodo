@@ -1,10 +1,10 @@
-use komodo_client::entities::{
+use mogh_resolver::Resolve;
+use serde::{Deserialize, Serialize};
+use tegu_client::entities::{
   docker::DockerLists,
   server::PeripheryInformation,
   stats::{SystemInformation, SystemStats},
 };
-use mogh_resolver::Resolve;
-use serde::{Deserialize, Serialize};
 
 /// This is the data Core uses to update all Server-related status caches.
 #[derive(Debug, Clone, Serialize, Deserialize, Resolve)]
@@ -27,12 +27,11 @@ pub struct PollStatusResponse {
   /// Docker lists. None without a Docker client, or when the
   /// containers couldn't be listed (see `docker_error`).
   pub docker: Option<DockerLists>,
-  /// Why the Docker lists are missing although Periphery has a Docker
+  /// Why the Docker lists are missing although the agent has a Docker
   /// client: listing the containers failed (eg. the daemon restarts,
-  /// or hangs past the request timeout). The containers are what Core
-  /// reads the Stack / Deployment states from, so it marks them
-  /// unknown then, rather than taking "no containers" for the truth.
-  /// Never set by a Periphery before v2.4, and ignored by a Core
+  /// or hangs past the request timeout). Core shows it on the Server,
+  /// rather than taking "no containers" for the truth.
+  /// Never set by an agent before v2.4, and ignored by a Core
   /// before it.
   #[serde(default)]
   pub docker_error: Option<String>,

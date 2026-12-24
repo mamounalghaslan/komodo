@@ -4,43 +4,39 @@
 //! 1. Prepare: Core makes its next key pair beside its key file
 //!    (`<key file>.next`, mogh_pki's [RotatableKeyPair::begin_rotation])
 //!    without switching to it, and tells every reachable Server
-//!    (`PrepareCorePublicKeyRotation`). Each Periphery accepts the next
+//!    (`PrepareCorePublicKeyRotation`). Each agent accepts the next
 //!    key as well as the current one from then on.
 //! 2. Commit: once every reachable Server prepared, Core switches to
-//!    its next key, then tells each prepared Periphery
-//!    (`CommitCorePublicKeyRotation`), which drops the previous key. A
-//!    Periphery that commit doesn't reach does it at Core's first
+//!    its next key, then tells each prepared agent
+//!    (`CommitCorePublicKeyRotation`), which drops the previous key. An
+//!    agent that commit doesn't reach does it at Core's first
 //!    login with the new key, as Core makes a Server's pending key its
-//!    key at Periphery's first login with it.
+//!    key at the agent's first login with it.
 //!
-//! A reachable Server which can't prepare (an error, or a Periphery
+//! A reachable Server which can't prepare (an error, or an agent
 //! older than Core which doesn't know the request) aborts the
-//! rotation: Core keeps its key, and the prepared Peripheries are told
+//! rotation: Core keeps its key, and the prepared agents are told
 //! to forget the next one (best effort: one left there is harmless,
 //! and replaced by the next rotation).
 //!
-//! So a restart of Core at any point leaves every Periphery able to log
+//! So a restart of Core at any point leaves every agent able to log
 //! in: before the commit Core is on its current key, which every
-//! Periphery still accepts; after it, on the new key, which every
-//! prepared Periphery accepts. A rotation a restart interrupted is
+//! agent still accepts; after it, on the new key, which every
+//! prepared agent accepts. A rotation a restart interrupted is
 //! resolved at startup ([resolve_interrupted_rotation]).
+
+use std::path::Path;
 
 use anyhow::{Context as _, anyhow};
 use futures_util::future::join_all;
-use komodo_client::entities::server::{Server, ServerState};
 use mogh_pki::RotatableKeyPair;
 use periphery_client::api::keys::{
   AbortCorePublicKeyRotation, CommitCorePublicKeyRotation,
   PrepareCorePublicKeyRotation,
 };
+use tegu_client::entities::server::{Server, ServerState};
 
-use crate::{
-  config::pinned_public_key,
-  helpers::{
-    docker_secrets::{DOCKER_SECRETS, under_docker_secrets},
-    periphery_client,
-  },
-};
+use crate::{config::pinned_public_key, helpers::periphery_client};
 
 /// Which Servers a Core key rotation asks to prepare, from their
 /// states.
@@ -53,7 +49,7 @@ pub struct CoreKeyRotationPlan<'a> {
   /// commit.
   pub disabled: Vec<&'a Server>,
   /// Not reachable (`NotOk`), only with `force`: not asked. Their
-  /// Peripheries keep pinning Core's previous key, and refuse the new
+  /// agents keep pinning Core's previous key, and refuse the new
   /// one: they need it added by hand.
   pub unreachable: Vec<&'a Server>,
 }
@@ -79,9 +75,9 @@ impl<'a> CoreKeyRotationPlan<'a> {
   }
 }
 
-/// The steps of a Core key rotation on one Server's Periphery.
+/// The steps of a Core key rotation on one Server's agent.
 pub trait CoreKeyRotationSteps {
-  /// Phase 1: Periphery accepts `next` too, beside `previous`.
+  /// Phase 1: the agent accepts `next` too, beside `previous`.
   /// `next` as Core tells its key ([crate::config::hybrid_public_key]),
   /// here and in the other steps.
   fn prepare(
@@ -90,13 +86,13 @@ pub trait CoreKeyRotationSteps {
     next: &str,
     previous: &str,
   ) -> impl Future<Output = anyhow::Result<()>> + Send;
-  /// Phase 2: Core switched, Periphery drops the previous key.
+  /// Phase 2: Core switched, the agent drops the previous key.
   fn commit(
     &self,
     server: &Server,
     next: &str,
   ) -> impl Future<Output = anyhow::Result<()>> + Send;
-  /// The rotation was aborted: Periphery forgets `next`.
+  /// The rotation was aborted: the agent forgets `next`.
   fn abort(
     &self,
     server: &Server,
@@ -104,7 +100,7 @@ pub trait CoreKeyRotationSteps {
   ) -> impl Future<Output = anyhow::Result<()>> + Send;
 }
 
-/// The steps over each Server's Periphery connection.
+/// The steps over each Server's agent connection.
 pub struct PeripherySteps;
 
 impl CoreKeyRotationSteps for PeripherySteps {
@@ -208,18 +204,48 @@ pub enum CoreKeyRotation<'a> {
   },
 }
 
+/// Where Docker puts the secrets of a container: Docker Compose (the
+/// default `target` of a secret).
+const DOCKER_SECRETS: &str = "/run/secrets";
+
+/// Whether the key file at `path`, resolved, is under
+/// [DOCKER_SECRETS], whatever its mode and whatever mount it is on.
+/// Core doesn't rotate such a key file: it may be a copy of a secret.
+/// Docker Compose writes a secret given by `environment:` into the
+/// container's own files at each start of the container, with the
+/// compose file's `mode` (writable too), and root writes it either
+/// way. A rotation would go through, and the next start would bring
+/// back the previous key, which the agents no longer accept.
+///
+/// This is mogh_pki's rule from 4.2.1 (`under_docker_secrets`: the
+/// resolved path, by its components, so `/run/secrets2` is another
+/// directory), where its rotations refuse such a key file. mogh_pki
+/// 4.2.0 rotates it, so Core checks the rule itself.
+fn under_docker_secrets(path: &Path) -> bool {
+  resolves_under(path, Path::new(DOCKER_SECRETS))
+}
+
+/// Whether `path` resolved (absolute, every symlink followed) is
+/// under `dir`, by components. A path which doesn't resolve (eg. no
+/// file is there) is taken as it is.
+fn resolves_under(path: &Path, dir: &Path) -> bool {
+  std::fs::canonicalize(path)
+    .unwrap_or_else(|_| path.to_path_buf())
+    .starts_with(dir)
+}
+
 /// Refuses a rotation of Core's key file when it is under
 /// /run/secrets/ ([under_docker_secrets]), before anything is written
-/// or any Periphery is asked: it may be a copy of a secret, which the
+/// or any agent is asked: it may be a copy of a secret, which the
 /// next start of the container writes again, with the previous key.
-/// The Peripheries no longer accept that key after the rotation, and
+/// The agents no longer accept that key after the rotation, and
 /// Core couldn't reach any of them anymore.
 pub fn check_key_file_outside_docker_secrets(
   keys: &RotatableKeyPair,
 ) -> anyhow::Result<()> {
   match keys.path() {
     Some(path) if under_docker_secrets(path) => Err(anyhow!(
-      "Core's key file {path:?} is under {DOCKER_SECRETS}/, where Docker puts secrets, so it isn't rotated (nothing changed, no Periphery was asked): it may be a copy of a secret, which Docker Compose writes again at each start of the container, and that copy would bring back the previous key, which the Peripheries no longer accept after the rotation. Rotate the secret itself (put a new private key in it, and give each Periphery its public key in place of the previous one), or move the key file to a directory which persists, outside {DOCKER_SECRETS}/ (private_key = \"file:<path>\"), to rotate it"
+      "Core's key file {path:?} is under {DOCKER_SECRETS}/, where Docker puts secrets, so it isn't rotated (nothing changed, no agent was asked): it may be a copy of a secret, which Docker Compose writes again at each start of the container, and that copy would bring back the previous key, which the agents no longer accept after the rotation. Rotate the secret itself (put a new private key in it, and give each agent its public key in place of the previous one), or move the key file to a directory which persists, outside {DOCKER_SECRETS}/ (private_key = \"file:<path>\"), to rotate it"
     )),
     _ => Ok(()),
   }
@@ -240,16 +266,16 @@ pub async fn rotate_core_keys<'a>(
   if keys.retired()?.is_some() {
     keys.finish_rotation()?;
   }
-  // Resumes a candidate an interrupted rotation left (Peripheries
+  // Resumes a candidate an interrupted rotation left (agents
   // prepared with it accept it already: preparing is idempotent).
   let rotation = keys
     .begin_rotation()
     .context("Failed to begin the Core key rotation")?;
   let previous = rotation.previous().public.to_string();
-  // With the fingerprint of its post-quantum key: each Periphery
+  // With the fingerprint of its post-quantum key: each agent
   // pins both, so Core's first login with the key has to prove both.
   // A next key whose post-quantum key doesn't load is told to no
-  // Periphery, and removed: the next rotation makes a new one.
+  // agent, and removed: the next rotation makes a new one.
   let next = match pinned_public_key(rotation.candidate()) {
     Ok(next) => next,
     Err(e) => {
@@ -307,7 +333,7 @@ pub async fn rotate_core_keys<'a>(
     .filter_map(|(server, res)| res.err().map(|e| (server, e)))
     .collect();
 
-  // The retired key needs revoking nowhere: every prepared Periphery
+  // The retired key needs revoking nowhere: every prepared agent
   // drops it on the commit, or at Core's next login.
   if let Err(e) = keys.finish_rotation() {
     warn!(
@@ -344,11 +370,11 @@ pub enum InterruptedRotation {
   /// No rotation was interrupted.
   None,
   /// A rotation was committed (Core runs on the new key), its retired
-  /// key is removed: every prepared Periphery accepts the new key,
+  /// key is removed: every prepared agent accepts the new key,
   /// and pins it at Core's first login with it.
   Committed,
   /// A rotation wasn't committed (Core runs on its current key, which
-  /// every Periphery accepts): its next key is removed. Peripheries
+  /// every agent accepts): its next key is removed. Agents
   /// which prepared it keep it as a next key nobody holds, harmless,
   /// and replaced by the next rotation.
   Aborted,
@@ -396,13 +422,13 @@ pub fn interrupted_rotation_warning(
   let warning = match (found, secret) {
     (Ok(InterruptedRotation::None), _) => return None,
     (Ok(InterruptedRotation::Committed), _) => String::from(
-      "A Core key rotation was interrupted after Core switched to its new key: removed the previous key. The Peripheries which prepared the rotation accept the new key, and drop the previous one at Core's first login",
+      "A Core key rotation was interrupted after Core switched to its new key: removed the previous key. The agents which prepared the rotation accept the new key, and drop the previous one at Core's first login",
     ),
     (Ok(InterruptedRotation::Aborted), None) => String::from(
-      "A Core key rotation was interrupted before Core switched keys: aborted it, Core keeps its key, which every Periphery accepts. Run RotateCoreKeys again to rotate it",
+      "A Core key rotation was interrupted before Core switched keys: aborted it, Core keeps its key, which every agent accepts. Run RotateCoreKeys again to rotate it",
     ),
     (Ok(InterruptedRotation::Aborted), Some(path)) => format!(
-      "A Core key rotation was interrupted before Core switched keys: aborted it, Core keeps its key, which every Periphery accepts. RotateCoreKeys doesn't rotate it again: Core's key file {path:?} is under {DOCKER_SECRETS}/, where Docker puts secrets. Move the key file to a directory which persists, outside {DOCKER_SECRETS}/ (private_key = \"file:<path>\"), to rotate it"
+      "A Core key rotation was interrupted before Core switched keys: aborted it, Core keeps its key, which every agent accepts. RotateCoreKeys doesn't rotate it again: Core's key file {path:?} is under {DOCKER_SECRETS}/, where Docker puts secrets. Move the key file to a directory which persists, outside {DOCKER_SECRETS}/ (private_key = \"file:<path>\"), to rotate it"
     ),
     (Err(e), None) => format!(
       "Failed to resolve an interrupted Core key rotation (RotateCoreKeys finishes it) | {e:#}"
@@ -428,18 +454,13 @@ pub fn interrupted_rotation_warning(
 
 #[cfg(test)]
 mod tests {
-  use std::{path::Path, sync::Mutex};
+  use std::{path::PathBuf, sync::Mutex};
 
   use anyhow::anyhow;
   use mogh_pki::PkiKind;
 
   use super::*;
-  use crate::{
-    config::hybrid_public_key,
-    helpers::docker_secrets::tests::{
-      TestDir, run_in_namespace, tmpfs_over_run,
-    },
-  };
+  use crate::config::hybrid_public_key;
 
   fn server(name: &str) -> Server {
     Server {
@@ -447,6 +468,97 @@ mod tests {
       name: name.to_string(),
       ..Default::default()
     }
+  }
+
+  /// A directory of its own for a test, removed when it is dropped
+  /// (also when the test fails).
+  struct TestDir(PathBuf);
+
+  impl TestDir {
+    fn new(name: &str) -> TestDir {
+      use std::sync::atomic::{AtomicUsize, Ordering};
+      static NEXT: AtomicUsize = AtomicUsize::new(0);
+      let path = std::env::temp_dir().join(format!(
+        "tegu_core_secrets_test_{}_{}_{name}",
+        std::process::id(),
+        NEXT.fetch_add(1, Ordering::Relaxed)
+      ));
+      let _ = std::fs::remove_dir_all(&path);
+      std::fs::create_dir_all(&path).unwrap();
+      TestDir(path)
+    }
+  }
+
+  impl Drop for TestDir {
+    fn drop(&mut self) {
+      let _ = std::fs::remove_dir_all(&self.0);
+    }
+  }
+
+  /// The env var which names the directory of a test that
+  /// [run_in_namespace] runs, outside `/run`.
+  const NAMESPACE_TEST_DIR: &str = "TEGU_CORE_RUN_SECRETS_TEST_DIR";
+
+  /// Runs the ignored test `test` (its full name) as root of a new
+  /// user and mount namespace, where [tmpfs_over_run] mounts a tmpfs
+  /// over `/run`: real files at the real `/run/secrets/` path, which
+  /// no other process sees. Skipped where unshare or user namespaces
+  /// aren't available.
+  fn run_in_namespace(test: &str) {
+    let dir = TestDir::new("namespace");
+    let output = std::process::Command::new("unshare")
+      .args(["--user", "--map-root-user", "--mount", "--"])
+      .arg(std::env::current_exe().unwrap())
+      .args([
+        "--exact",
+        test,
+        "--ignored",
+        "--nocapture",
+        "--test-threads=1",
+      ])
+      .env(NAMESPACE_TEST_DIR, &dir.0)
+      .output();
+    let output = match output {
+      Ok(output) => output,
+      Err(e) => {
+        eprintln!("Can't run unshare, skipping: {e}");
+        return;
+      }
+    };
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    if !output.status.success() && stdout.is_empty() {
+      eprintln!("No user namespaces, skipping: {stderr}");
+      return;
+    }
+    assert!(
+      output.status.success()
+        && stdout.contains("1 passed")
+        && !stdout.contains("skipping")
+        && !stderr.contains("skipping"),
+      "{stdout}\n{stderr}"
+    );
+  }
+
+  /// In the namespace of [run_in_namespace]: mounts a tmpfs over
+  /// `/run`, as a container has its own, and makes [DOCKER_SECRETS]
+  /// there, owned by root. The test's directory outside `/run`, or
+  /// `None` (skipping) when not run there.
+  fn tmpfs_over_run() -> Option<PathBuf> {
+    use std::os::unix::fs::MetadataExt as _;
+    let Some(dir) = std::env::var_os(NAMESPACE_TEST_DIR) else {
+      eprintln!("Not in a mount namespace, skipping");
+      return None;
+    };
+    let status = std::process::Command::new("mount")
+      .args(["-t", "tmpfs", "tmpfs", "/run"])
+      .status()
+      .unwrap();
+    assert!(status.success());
+    std::fs::create_dir(DOCKER_SECRETS).unwrap();
+    // Root, which writes each file there whatever its mode.
+    assert_eq!(std::fs::metadata(DOCKER_SECRETS).unwrap().uid(), 0);
+    Some(dir.into())
   }
 
   /// A directory of its own for a test's key file, and the spec of
@@ -463,7 +575,7 @@ mod tests {
       .unwrap()
   }
 
-  /// Peripheries: the Core keys each accepts, by Server name, and
+  /// Agents: the Core keys each accepts, by Server name, and
   /// which of them fail which step.
   #[derive(Default)]
   struct Peripheries {
@@ -572,7 +684,7 @@ mod tests {
   }
 
   /// D-K12: Core commits only when every asked Server prepared (also
-  /// when none was asked): one error, or a Periphery which doesn't
+  /// when none was asked): one error, or an agent which doesn't
   /// know the request, aborts.
   #[test]
   fn core_commits_only_when_every_asked_server_prepared() {
@@ -600,7 +712,7 @@ mod tests {
   }
 
   /// D-K12: every reachable Server prepared: Core switches, and each
-  /// Periphery ends up accepting only the new key (one the commit
+  /// agent ends up accepting only the new key (one the commit
   /// didn't reach still accepts it, and drops the previous one at
   /// Core's next login).
   #[tokio::test]
@@ -645,7 +757,7 @@ mod tests {
 
   /// D-K12: a reachable Server which can't prepare aborts the
   /// rotation: Core keeps its key (also after a restart), and the
-  /// prepared Peripheries forget the next one.
+  /// prepared agents forget the next one.
   #[tokio::test]
   async fn a_server_which_cannot_prepare_aborts_the_rotation() {
     let (_dir, spec) = key_dir("abort");
@@ -682,7 +794,7 @@ mod tests {
   /// D-K12: a restart in the middle of a rotation. Before the commit,
   /// Core comes back on its current key and drops the next one; after
   /// it, on the new key, the retired one removed. Either way every
-  /// Periphery which prepared accepts the key Core is on.
+  /// agent which prepared accepts the key Core is on.
   #[test]
   fn a_restart_resolves_an_interrupted_rotation() {
     let (_dir, spec) = key_dir("restart");
@@ -705,7 +817,7 @@ mod tests {
     );
     assert_eq!(restarted.load().public, current);
     assert!(!restarted.rotation_pending());
-    // A prepared Periphery accepts both `current` and `next`: Core is
+    // A prepared agent accepts both `current` and `next`: Core is
     // on `current`.
     assert_ne!(next, current);
 
@@ -765,8 +877,8 @@ mod tests {
   /// O-K-15: Core's key file under /run/secrets/ isn't rotated,
   /// whatever its mode: it may be a copy of a secret, which Docker
   /// Compose writes again at each start of the container, and that
-  /// copy would bring back the previous key, which the Peripheries no
-  /// longer accept after the rotation. Refused at once: no Periphery
+  /// copy would bring back the previous key, which the agents no
+  /// longer accept after the rotation. Refused at once: no agent
   /// is asked, and nothing is written. Before, the rotation went
   /// through. The startup warnings of a rotation an earlier version
   /// began there don't send the operator to RotateCoreKeys. Runs
@@ -840,8 +952,8 @@ mod tests {
           e.contains(&format!("{key_file:?} is under /run/secrets/")),
           "{e}"
         );
-        assert!(e.contains("no Periphery was asked"), "{e}");
-        // No Periphery was asked to prepare.
+        assert!(e.contains("no agent was asked"), "{e}");
+        // No agent was asked to prepare.
         assert_eq!(
           peripheries.accepted("a"),
           std::slice::from_ref(&current)
@@ -920,5 +1032,47 @@ mod tests {
       )),
       "{failed}"
     );
+  }
+
+  /// mogh_pki's rule (4.2.1): by the components of the path, which
+  /// is resolved first. Real files in a directory standing in for
+  /// `/run/secrets`.
+  #[test]
+  fn key_files_are_told_by_their_resolved_path() {
+    let dir = TestDir::new("resolves_under");
+    // Resolved too: the temporary directory may be behind a symlink.
+    let root = std::fs::canonicalize(&dir.0).unwrap();
+    let secrets = root.join("secrets");
+    let beside = root.join("secrets2");
+    for dir in [&secrets, &beside] {
+      std::fs::create_dir(dir).unwrap();
+      std::fs::write(dir.join("key"), "").unwrap();
+    }
+    let link = root.join("link");
+    std::os::unix::fs::symlink(secrets.join("key"), &link).unwrap();
+    let dir_link = root.join("dir-link");
+    std::os::unix::fs::symlink(&secrets, &dir_link).unwrap();
+    let to_beside = secrets.join("to-beside");
+    std::os::unix::fs::symlink(beside.join("key"), &to_beside)
+      .unwrap();
+
+    for path in [
+      secrets.join("key"),
+      // Followed into it.
+      link,
+      dir_link.join("key"),
+      // No file there (yet): taken as it is.
+      secrets.join("missing"),
+    ] {
+      assert!(resolves_under(&path, &secrets), "{path:?}");
+    }
+    for path in [
+      beside.join("key"),
+      root.join("secretsx"),
+      // Followed out of it.
+      to_beside,
+    ] {
+      assert!(!resolves_under(&path, &secrets), "{path:?}");
+    }
   }
 }

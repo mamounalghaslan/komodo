@@ -1,6 +1,6 @@
 use std::collections::HashSet;
 
-use komodo_client::entities::stats::{
+use tegu_client::entities::stats::{
   SystemStatsRecord, TotalDiskUsage, TotalGpuUsage, sum_disk_usage,
   sum_gpu_usage,
 };

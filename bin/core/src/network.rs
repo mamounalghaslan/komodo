@@ -1,7 +1,7 @@
 //! # Network Configuration Module
 //!
 //! This module provides manual network interface configuration for multi-NIC Docker environments.
-//! It allows Komodo Core to specify which network interface should be used as the default route
+//! It allows Tegu Core to specify which network interface should be used as the default route
 //! for internet traffic, which is particularly useful in complex networking setups with multiple
 //! network interfaces.
 //!

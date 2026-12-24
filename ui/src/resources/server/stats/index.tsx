@@ -1,6 +1,5 @@
 import { lazy, ReactNode, Suspense } from "react";
-import { usePermissions, useRead } from "@/lib/hooks";
-import { Types } from "komodo_client";
+import { useRead } from "@/lib/hooks";
 import { Section } from "mogh_ui";
 import ServerProcesses from "./processes";
 import ServerContainerStats from "./containers";
@@ -20,7 +19,6 @@ export default function ServerStats({
   id: string;
   titleOther?: ReactNode;
 }) {
-  const { specific } = usePermissions({ type: "Server", id });
   const isServerAvailable = useIsServerAvailable(id);
 
   const stats = useRead(
@@ -48,9 +46,7 @@ export default function ServerStats({
 
       <ServerDisks stats={stats} />
 
-      {specific.includes(Types.SpecificPermission.Processes) && (
-        <ServerProcesses id={id} />
-      )}
+      <ServerProcesses id={id} />
     </Section>
   );
 }

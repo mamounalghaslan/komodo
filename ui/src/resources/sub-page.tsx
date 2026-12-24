@@ -1,4 +1,4 @@
-import { ResourceComponents, UsableResource } from ".";
+import { useServer } from "./server";
 import {
   EntityHeader,
   EntityHeaderProps,
@@ -7,65 +7,41 @@ import {
   PageBreadcrumbs,
 } from "mogh_ui";
 import { ReactNode } from "react";
-import { Group, Stack, Text } from "@mantine/core";
+import { Box, Stack, Text } from "@mantine/core";
 import { DividedChildren } from "mogh_ui";
 import ResourceLink from "./link";
-import ResourceDescription from "./description";
-import { resourceTypeCrumb, usableResourcePath } from "@/lib/utils";
-import ResourceUpdates from "@/components/updates/resource";
-import { usePermissions } from "@/lib/hooks";
-import { Section } from "mogh_ui";
-import { ICONS } from "@/lib/icons";
+import { resourceTypeCrumb } from "@/lib/utils";
 
 export interface ResourceSubPageProps extends EntityHeaderProps {
-  parentType: UsableResource;
-  parentId: string;
+  /** The server the page belongs to. */
+  serverId: string;
   pageProps?: EntityPageProps;
   entityTypeName?: string;
   info?: ReactNode;
-  executions?: ReactNode;
   children?: ReactNode;
 }
 
 export default function ResourceSubPage({
-  parentType,
-  parentId,
+  serverId,
   pageProps,
   entityTypeName,
   info,
-  executions,
   children,
   ...headerProps
 }: ResourceSubPageProps) {
-  const { canExecute } = usePermissions({ type: parentType, id: parentId });
-  const parent = ResourceComponents[parentType].useListItem(parentId);
-  const Header = (
-    <Stack justify="space-between">
-      <Stack gap="md" pb="md" className="bordered-light" bdrs="md">
-        <EntityHeader {...headerProps} />
-        <DividedChildren px="md">
-          {entityTypeName && <Text>{entityTypeName}</Text>}
-          <ResourceLink type={parentType} id={parentId} />
-          {info}
-        </DividedChildren>
-      </Stack>
-      <ResourceDescription type={parentType} id={parentId} />
-    </Stack>
-  );
+  const server = useServer(serverId);
   return (
     <EntityPage
       {...pageProps}
-      backTo={
-        pageProps?.backTo ?? `/${usableResourcePath(parentType)}/${parentId}`
-      }
+      backTo={pageProps?.backTo ?? `/servers/${serverId}`}
       breadcrumbs={
         pageProps?.breadcrumbs ?? (
           <PageBreadcrumbs
             items={[
-              resourceTypeCrumb(parentType),
+              resourceTypeCrumb("Server"),
               {
-                label: parent?.name ?? "Unknown",
-                to: `/${usableResourcePath(parentType)}/${parentId}`,
+                label: server?.name ?? "Unknown",
+                to: `/servers/${serverId}`,
               },
               { label: headerProps.name },
             ]}
@@ -73,35 +49,18 @@ export default function ResourceSubPage({
         )
       }
     >
-      <Stack hiddenFrom="lg" w="100%">
-        {Header}
-        <ResourceUpdates type={parentType} id={parentId} />
+      <Stack gap="md" pb="md" className="bordered-light" bdrs="md">
+        <Box className="long-names">
+          <EntityHeader {...headerProps} />
+        </Box>
+        <DividedChildren px="md">
+          {entityTypeName && <Text>{entityTypeName}</Text>}
+          <ResourceLink type="Server" id={serverId} />
+          {info}
+        </DividedChildren>
       </Stack>
-      <Group
-        visibleFrom="lg"
-        gap="xl"
-        w="100%"
-        align="stretch"
-        grow
-        preventGrowOverflow={false}
-      >
-        {Header}
-        <ResourceUpdates type={parentType} id={parentId} />
-      </Group>
 
-      <Stack gap="xl">
-        {canExecute && executions && (
-          <Section
-            title="Execute"
-            icon={<ICONS.Execution size="1.3rem" />}
-            my="md"
-          >
-            <Group>{executions}</Group>
-          </Section>
-        )}
-
-        {children}
-      </Stack>
+      <Stack gap="xl">{children}</Stack>
     </EntityPage>
   );
 }

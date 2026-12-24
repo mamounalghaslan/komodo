@@ -1,35 +1,6 @@
 use std::str::FromStr;
 
 use anyhow::{Context, anyhow};
-use komodo_client::entities::{
-  action::Action,
-  alert::Alert,
-  alerter::Alerter,
-  api_key::ApiKey,
-  build::Build,
-  builder::Builder,
-  config::DatabaseConfig,
-  deployment::Deployment,
-  login_provider::LoginProvider,
-  login_record::LoginRecord,
-  onboarding_key::OnboardingKey,
-  permission::Permission,
-  procedure::Procedure,
-  provider::{GitProviderAccount, ImageRegistryAccount},
-  repo::Repo,
-  server::Server,
-  signing_key::SigningKey,
-  stack::Stack,
-  stats::SystemStatsRecord,
-  swarm::Swarm,
-  sync::ResourceSync,
-  tag::Tag,
-  trusted_issuer::TrustedIssuerRecord,
-  update::Update,
-  user::{User, UserConfig, UserConfigVariant},
-  user_group::UserGroup,
-  variable::Variable,
-};
 use mongo_indexed::{Document, Indexed};
 use mungos::{
   by_id::update_one_by_id,
@@ -41,6 +12,19 @@ use mungos::{
     options::IndexOptions,
   },
 };
+use tegu_client::entities::{
+  alert::Alert,
+  alerter::Alerter,
+  config::DatabaseConfig,
+  disk_scan::DiskScan,
+  login_record::LoginRecord,
+  monitor_settings::MonitorSettings,
+  onboarding_key::OnboardingKey,
+  server::Server,
+  stats::SystemStatsRecord,
+  update::Update,
+  user::{User, UserConfig, UserConfigVariant},
+};
 use tracing::{info, warn};
 
 pub use mongo_indexed;
@@ -50,36 +34,25 @@ pub use mungos::mongodb::bson;
 pub mod encryption;
 pub mod utils;
 
+/// The `_id` of the one document of [Client::settings].
+pub const MONITOR_SETTINGS_ID: &str = "settings";
+
 #[derive(Debug)]
 pub struct Client {
   pub users: Collection<User>,
-  pub user_groups: Collection<UserGroup>,
-  pub permissions: Collection<Permission>,
-  pub api_keys: Collection<ApiKey>,
-  pub signing_keys: Collection<SigningKey>,
   pub onboarding_keys: Collection<OnboardingKey>,
-  pub tags: Collection<Tag>,
-  pub variables: Collection<Variable>,
-  pub git_accounts: Collection<GitProviderAccount>,
-  pub registry_accounts: Collection<ImageRegistryAccount>,
   pub updates: Collection<Update>,
   pub alerts: Collection<Alert>,
   pub stats: Collection<SystemStatsRecord>,
-  pub login_providers: Collection<LoginProvider>,
-  pub trusted_issuers: Collection<TrustedIssuerRecord>,
+  pub disk_scans: Collection<DiskScan>,
   pub login_records: Collection<LoginRecord>,
+  /// Holds one document, with the `_id` [MONITOR_SETTINGS_ID].
+  pub settings: Collection<MonitorSettings>,
+  /// One document per finished step of an upgrade of the database.
+  pub upgrades: Collection<Document>,
   // RESOURCES
-  pub swarms: Collection<Swarm>,
   pub servers: Collection<Server>,
-  pub deployments: Collection<Deployment>,
-  pub builds: Collection<Build>,
-  pub builders: Collection<Builder>,
-  pub repos: Collection<Repo>,
-  pub procedures: Collection<Procedure>,
-  pub actions: Collection<Action>,
   pub alerters: Collection<Alerter>,
-  pub resource_syncs: Collection<ResourceSync>,
-  pub stacks: Collection<Stack>,
   //
   pub db: Database,
 }
@@ -100,32 +73,14 @@ impl Client {
     // take minutes instead of seconds.
     let (
       users,
-      user_groups,
-      permissions,
-      api_keys,
-      signing_keys,
       onboarding_keys,
-      tags,
-      variables,
-      git_accounts,
-      registry_accounts,
       updates,
       alerts,
       stats,
-      login_providers,
-      trusted_issuers,
+      disk_scans,
       login_records,
-      swarms,
       servers,
-      deployments,
-      builds,
-      builders,
-      repos,
       alerters,
-      procedures,
-      actions,
-      resource_syncs,
-      stacks,
     ) = tokio::try_join!(
       indexed_collection(&db),
       indexed_collection(&db),
@@ -134,78 +89,24 @@ impl Client {
       indexed_collection(&db),
       indexed_collection(&db),
       indexed_collection(&db),
-      indexed_collection(&db),
-      indexed_collection(&db),
-      registry_accounts_collection(&db),
-      indexed_collection(&db),
-      indexed_collection(&db),
-      indexed_collection(&db),
-      indexed_collection(&db),
-      indexed_collection(&db),
-      indexed_collection(&db),
-      resource_collection(&db, "Swarm"),
       resource_collection(&db, "Server"),
-      resource_collection(&db, "Deployment"),
-      resource_collection(&db, "Build"),
-      resource_collection(&db, "Builder"),
-      resource_collection(&db, "Repo"),
       resource_collection(&db, "Alerter"),
-      resource_collection(&db, "Procedure"),
-      resource_collection(&db, "Action"),
-      resource_collection(&db, "ResourceSync"),
-      resource_collection(&db, "Stack"),
     )?;
     Ok(Client {
       users,
-      user_groups,
-      permissions,
-      api_keys,
-      signing_keys,
       onboarding_keys,
-      tags,
-      variables,
-      git_accounts,
-      registry_accounts,
       updates,
       alerts,
       stats,
-      login_providers,
-      trusted_issuers,
+      disk_scans,
       login_records,
-      swarms,
       servers,
-      deployments,
-      builds,
-      builders,
-      repos,
       alerters,
-      procedures,
-      actions,
-      resource_syncs,
-      stacks,
+      // Read by their `_id` only, so they need no index of their own.
+      settings: db.collection("MonitorSettings"),
+      upgrades: db.collection("Upgrade"),
       db,
     })
-  }
-
-  /// Updates a user's password using a DB call,
-  /// ending all of the user's login sessions.
-  pub async fn set_user_password(
-    &self,
-    user: &User,
-    password: &str,
-  ) -> anyhow::Result<()> {
-    if password.is_empty() {
-      return Err(anyhow!("Password cannot be empty."));
-    }
-    let hashed_password =
-      hash_password(password).context("Failed to hash password")?;
-    self
-      .set_user_hashed_password(
-        user,
-        hashed_password,
-        Some(end_sessions_set(None)),
-      )
-      .await
   }
 
   /// Updates a user's password using a DB call. `end_sessions`
@@ -253,7 +154,7 @@ impl Client {
 
   /// The id and `config.type` of the user with the username,
   /// read untyped so it works on databases Core hasn't migrated yet.
-  pub async fn find_user_raw(
+  async fn find_user_raw(
     &self,
     username: &str,
   ) -> anyhow::Result<(String, String)> {
@@ -367,7 +268,7 @@ impl Client {
 }
 
 /// The `$set` fields which end a user's login sessions issued until
-/// now (see [UserSessions][komodo_client::entities::user::UserSessions]),
+/// now (see [UserSessions][tegu_client::entities::user::UserSessions]),
 /// except the one whose login token has the SHA-256 (hex) `keep`:
 /// the session which changed the password or 2FA.
 ///
@@ -438,7 +339,7 @@ pub async fn init(
   Ok(client.database(db_name))
 }
 
-/// km prints and Core logs the whole chain of an error, and the
+/// Core prints and logs the whole chain of an error, and the
 /// mongodb driver's message for a connection string which doesn't
 /// parse quotes parts of it: a password with an unencoded `?` ends up
 /// in the "invalid server address" or "invalid option" it makes of
@@ -483,24 +384,16 @@ fn redact_uri_parse_error(
   )
 }
 
-/// Creates the collection along with all indexes declared
-/// on the type using `#[derive(MongoIndexed)]`.
-async fn indexed_collection<T: Indexed>(
-  db: &Database,
-) -> anyhow::Result<Collection<T>> {
-  indexed_collection_with_name(db, T::default_collection_name()).await
-}
-
 /// Creates the collection with the indexes declared on `T`
 /// ([declared_indexes]), and drops the ones it no longer declares
 /// ([dropped_indexes]).
-async fn indexed_collection_with_name<T: Indexed>(
+async fn indexed_collection<T: Indexed>(
   db: &Database,
-  collection_name: &str,
 ) -> anyhow::Result<Collection<T>> {
-  let coll = db.collection::<T>(collection_name);
+  let name = T::default_collection_name();
+  let coll = db.collection::<T>(name);
   create_indexes(&coll, declared_indexes::<T>()).await?;
-  drop_indexes(&coll, dropped_indexes(collection_name)).await;
+  drop_indexes(&coll, dropped_indexes(name)).await;
   Ok(coll)
 }
 
@@ -546,26 +439,19 @@ fn declared_indexes<T: Indexed>() -> Vec<IndexModel> {
 /// - Update: `target.type` and `target.id` alone are served by the
 ///   prefix of the `{target.type, target.id, ..}` compounds, and no
 ///   query filters by `success` or `operator` first.
-/// - Stats `sid`, Permission `{user_target.type, user_target.id}` and
-///   the accounts' `domain`: prefixes of a compound index.
+/// - Stats `sid`: the prefix of a compound index.
 /// - Alert `level`, LoginRecord `kind.type`, User `enabled`,
-///   OnboardingKey `enabled` / `expires` and Tag `owner`: queried by
-///   nothing.
+///   OnboardingKey `enabled` / `expires`: queried by nothing.
 fn dropped_indexes(collection: &str) -> &'static [&'static str] {
   match collection {
     "Update" => {
       &["target.type_1", "target.id_1", "success_1", "operator_1"]
     }
     "Stats" => &["sid_1"],
-    "Permission" => &["user_target.type_1_user_target.id_1"],
-    "GitProviderAccount"
-    | "ImageRegistryAccount"
-    | "DockerRegistryAccount" => &["domain_1"],
     "Alert" => &["level_1"],
     "LoginRecord" => &["kind.type_1"],
     "User" => &["enabled_1"],
     "OnboardingKey" => &["enabled_1", "expires_1"],
-    "Tag" => &["owner_1"],
     _ => &[],
   }
 }
@@ -628,15 +514,7 @@ async fn resource_collection<T: Send + Sync>(
 
 /// The indexes of every resource collection.
 fn resource_indexes() -> Vec<IndexModel> {
-  vec![
-    index_model(doc! { "name": 1 }, true, false),
-    index_model(doc! { "tags": 1 }, false, false),
-    // The status refresh of one Server / Swarm (eg. forced after a
-    // deploy) reads its Stacks / Deployments / Repos by these.
-    // Harmless for resource types without these fields.
-    index_model(doc! { "config.server_id": 1 }, false, false),
-    index_model(doc! { "config.swarm_id": 1 }, false, false),
-  ]
+  vec![index_model(doc! { "name": 1 }, true, false)]
 }
 
 /// Creates all the indexes in a single `createIndexes` command,
@@ -672,57 +550,12 @@ fn index_model(
 
 const BCRYPT_COST: u32 = 10;
 
-/// The random characters of an api key and of its secret
-/// (`K_<random>_K`, `S_<random>_S`). Core's auth server makes the keys
-/// of its api with this length (KomodoAuthImpl's
-/// `api_key_secret_length`), and `km create api-key` the ones it
-/// writes to the database directly.
-pub const API_KEY_SECRET_LENGTH: usize = 40;
-
-/// The bcrypt cost of the stored hash of an api key's secret, see
-/// [API_KEY_SECRET_LENGTH] (KomodoAuthImpl's `api_secret_bcrypt_cost`).
-pub const API_KEY_BCRYPT_COST: u32 = 10;
-
 pub fn hash_password<P>(password: P) -> anyhow::Result<String>
 where
   P: AsRef<[u8]>,
 {
   bcrypt::hash(password, BCRYPT_COST)
     .context("failed to hash password")
-}
-
-/// Prior to v2.3.0, the image registry accounts were stored in
-/// DockerRegistryAccount collection instead of default ImageRegistryAccount.
-/// This method selects the correct name to use for any Komodo database,
-/// including legacy installations, where the old name continues
-/// to be used.
-async fn registry_accounts_collection(
-  db: &Database,
-) -> anyhow::Result<Collection<ImageRegistryAccount>> {
-  let name = if db
-    .collection::<Document>("ImageRegistryAccount")
-    .count_documents(Document::new())
-    .await
-    .unwrap_or_default()
-    > 0
-  {
-    // If ImageRegistryAccount collection is non-empty in any case, prefer it.
-    "ImageRegistryAccount"
-  } else if db
-    .collection::<Document>("DockerRegistryAccount")
-    .count_documents(Document::new())
-    .await
-    .unwrap_or_default()
-    > 0
-  {
-    // If already using DockerRegistryAccount collection, prefer it instead.
-    "DockerRegistryAccount"
-  } else {
-    // If using neither, prefer the new convention
-    "ImageRegistryAccount"
-  };
-
-  indexed_collection_with_name(db, name).await
 }
 
 #[cfg(test)]
@@ -761,60 +594,16 @@ mod tests {
   /// the Core tests on index use).
   #[test]
   fn declared_indexes_are_stable() {
-    let expected: [(&str, Vec<String>, &[&str]); 17] = [
+    let expected: [(&str, Vec<String>, &[&str]); 8] = [
       (
         "User",
         specs(declared_indexes::<User>()),
-        &[
-          "username_1 unique",
-          "config.type_1",
-          "external_logins.provider_id_1_external_logins.external_id_1",
-          "config.data.issuer_id_1_config.data.rule_id_1 sparse",
-        ],
-      ),
-      (
-        "UserGroup",
-        specs(declared_indexes::<UserGroup>()),
-        &["everyone_1", "users_1", "name_1 unique"],
-      ),
-      (
-        "Permission",
-        specs(declared_indexes::<Permission>()),
-        &[
-          "resource_target.type_1_resource_target.id_1",
-          "user_target.type_1_user_target.id_1_resource_target.type_1_resource_target.id_1 unique",
-        ],
-      ),
-      (
-        "ApiKey",
-        specs(declared_indexes::<ApiKey>()),
-        &["user_id_1", "key_1 unique"],
-      ),
-      (
-        "SigningKey",
-        specs(declared_indexes::<SigningKey>()),
-        &["user_id_1", "public_key_1 unique"],
+        &["username_1 unique"],
       ),
       (
         "OnboardingKey",
         specs(declared_indexes::<OnboardingKey>()),
         &["public_key_1 unique"],
-      ),
-      ("Tag", specs(declared_indexes::<Tag>()), &["name_1 unique"]),
-      (
-        "Variable",
-        specs(declared_indexes::<Variable>()),
-        &["name_1 unique"],
-      ),
-      (
-        "GitProviderAccount",
-        specs(declared_indexes::<GitProviderAccount>()),
-        &["username_1", "domain_1_username_1 unique"],
-      ),
-      (
-        "ImageRegistryAccount",
-        specs(declared_indexes::<ImageRegistryAccount>()),
-        &["username_1", "domain_1_username_1 unique"],
       ),
       (
         "Update",
@@ -845,34 +634,21 @@ mod tests {
         &["ts_1", "sid_1_ts_-1"],
       ),
       (
-        "LoginProvider",
-        specs(declared_indexes::<LoginProvider>()),
-        &["provider_id_1 unique", "slug_1 unique"],
-      ),
-      (
-        "TrustedIssuerRecord",
-        specs(declared_indexes::<TrustedIssuerRecord>()),
-        &["issuer_id_1 unique"],
+        "DiskScan",
+        specs(declared_indexes::<DiskScan>()),
+        &[
+          "server_id_1_started_at_-1_run_id_1_totals.bytes_1_error_1",
+        ],
       ),
       (
         "LoginRecord",
         specs(declared_indexes::<LoginRecord>()),
-        &[
-          "user_id_1",
-          "ts_1",
-          "kind.data.provider_id_1 sparse",
-          "kind.data.issuer_id_1 sparse",
-        ],
+        &["user_id_1", "ts_1"],
       ),
       (
-        "Swarm, Server, Stack, ... (every resource)",
+        "Server, Alerter (every resource)",
         specs(resource_indexes()),
-        &[
-          "name_1 unique",
-          "tags_1",
-          "config.server_id_1",
-          "config.swarm_id_1",
-        ],
+        &["name_1 unique"],
       ),
     ];
     for (collection, declared, expected) in expected {
@@ -886,21 +662,7 @@ mod tests {
   fn dropped_indexes_are_not_declared() {
     let declared = [
       ("User", specs(declared_indexes::<User>())),
-      ("Permission", specs(declared_indexes::<Permission>())),
       ("OnboardingKey", specs(declared_indexes::<OnboardingKey>())),
-      ("Tag", specs(declared_indexes::<Tag>())),
-      (
-        "GitProviderAccount",
-        specs(declared_indexes::<GitProviderAccount>()),
-      ),
-      (
-        "ImageRegistryAccount",
-        specs(declared_indexes::<ImageRegistryAccount>()),
-      ),
-      (
-        "DockerRegistryAccount",
-        specs(declared_indexes::<ImageRegistryAccount>()),
-      ),
       ("Update", specs(declared_indexes::<Update>())),
       ("Alert", specs(declared_indexes::<Alert>())),
       ("Stats", specs(declared_indexes::<SystemStatsRecord>())),
@@ -919,24 +681,24 @@ mod tests {
       }
     }
     // Each collection named in dropped_indexes is checked above.
-    assert_eq!(dropping, 15);
-    assert!(dropped_indexes("Build").is_empty());
+    assert_eq!(dropping, 10);
+    assert!(dropped_indexes("Server").is_empty());
   }
 
-  /// On a real MongoDB (a throwaway one at `KOMODO_TEST_MONGO_URI`):
+  /// On a real MongoDB (a throwaway one at `TEGU_TEST_MONGO_URI`):
   /// the startup drops the indexes an older Komodo created and no
   /// longer declares, keeps the declared ones, and starts again with
   /// nothing left to drop.
   #[tokio::test]
-  #[ignore = "needs a throwaway MongoDB at KOMODO_TEST_MONGO_URI"]
+  #[ignore = "needs a throwaway MongoDB at TEGU_TEST_MONGO_URI"]
   async fn startup_drops_the_removed_indexes_on_mongodb() {
-    let uri = std::env::var("KOMODO_TEST_MONGO_URI").expect(
-      "KOMODO_TEST_MONGO_URI: the throwaway MongoDB the ignored tests run against",
+    let uri = std::env::var("TEGU_TEST_MONGO_URI").expect(
+      "TEGU_TEST_MONGO_URI: the throwaway MongoDB the ignored tests run against",
     );
     let db = mungos::mongodb::Client::with_uri_str(&uri)
       .await
       .unwrap()
-      .database("komodo_test_startup_indexes");
+      .database("tegu_test_startup_indexes");
     db.drop().await.unwrap();
     // As an older Komodo left them.
     for (collection, keys, sparse) in [
@@ -945,19 +707,11 @@ mod tests {
       ("Update", doc! { "success": 1 }, false),
       ("Update", doc! { "operator": 1 }, false),
       ("Stats", doc! { "sid": 1 }, false),
-      (
-        "Permission",
-        doc! { "user_target.type": 1, "user_target.id": 1 },
-        false,
-      ),
-      ("GitProviderAccount", doc! { "domain": 1 }, false),
-      ("ImageRegistryAccount", doc! { "domain": 1 }, false),
       ("Alert", doc! { "level": 1 }, false),
       ("LoginRecord", doc! { "kind.type": 1 }, false),
       ("User", doc! { "enabled": 1 }, false),
       ("OnboardingKey", doc! { "enabled": 1 }, false),
       ("OnboardingKey", doc! { "expires": 1 }, false),
-      ("Tag", doc! { "owner": 1 }, false),
     ] {
       db.collection::<Document>(collection)
         .create_index(index_model(keys, false, sparse))
@@ -969,20 +723,10 @@ mod tests {
       for (collection, declared) in [
         ("Update", specs(declared_indexes::<Update>())),
         ("Stats", specs(declared_indexes::<SystemStatsRecord>())),
-        ("Permission", specs(declared_indexes::<Permission>())),
-        (
-          "GitProviderAccount",
-          specs(declared_indexes::<GitProviderAccount>()),
-        ),
-        (
-          "ImageRegistryAccount",
-          specs(declared_indexes::<ImageRegistryAccount>()),
-        ),
         ("Alert", specs(declared_indexes::<Alert>())),
         ("LoginRecord", specs(declared_indexes::<LoginRecord>())),
         ("User", specs(declared_indexes::<User>())),
         ("OnboardingKey", specs(declared_indexes::<OnboardingKey>())),
-        ("Tag", specs(declared_indexes::<Tag>())),
       ] {
         let mut names = db
           .collection::<Document>(collection)
@@ -1021,7 +765,7 @@ mod tests {
   }
 
   /// A uri which doesn't parse (a password with an unencoded `?`)
-  /// fails without any part of it in the error km prints and Core
+  /// fails without any part of it in the error Core prints and
   /// logs. The driver's own message quoted them up to mongodb
   /// 3.10.1; 3.10.2 follows the driver spec on credential
   /// disclosure and leaves them out, so this holds whatever the
@@ -1071,7 +815,7 @@ mod tests {
   }
 
   /// A connection to MongoDB over TLS offers the post-quantum key
-  /// exchange first, like the other TLS connections of Core and km:
+  /// exchange first, like the other TLS connections of Core:
   /// traffic recorded today stays closed to a quantum computer.
   /// The driver picks its TLS provider by its own crate features,
   /// whatever the process installs as the default one, so this reads

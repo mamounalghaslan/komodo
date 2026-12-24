@@ -65,7 +65,7 @@ pub async fn run()
   Ok(handle)
 }
 
-/// The keys of a Core login: this Periphery's private key, and the
+/// The keys of a Core login: this agent's private key, and the
 /// Core keys it accepts. Those of the config ([periphery_keys],
 /// [core_public_keys]), and others in tests, which must not touch
 /// the keys of the config's root directory.
@@ -116,7 +116,7 @@ async fn check_login_budget(peer: &IpAddr) -> mogh_error::Result<()> {
 /// (mogh_rate_limit 3), which the login's own errors would be. The
 /// refusal of a Core which is connected already ([AlreadyConnected])
 /// is the one failure which doesn't count: that Core proved its key,
-/// and tries again every few seconds until Periphery sees the other
+/// and tries again every few seconds until the agent sees the other
 /// connection end.
 async fn limited_login<T>(
   peer: &IpAddr,
@@ -152,7 +152,7 @@ async fn handler(
 
   // Whether a connection with the Core is active is checked in its
   // login, once it proved its key ([take_connection]), and not here:
-  // whoever reaches Periphery could tell it for any name.
+  // whoever reaches the agent could tell it for any name.
   Ok(ws.on_upgrade(move |socket| {
     serve_core(socket, core, peer, identifiers, keys)
   }))
@@ -200,7 +200,7 @@ async fn serve_core(
     Err(e) => {
       if is_binding_failure(&e.error) {
         warn!(
-          "Core login from {peer} failed on the host the handshake binds: {} | {:#} | Periphery reads the host from the Host header only: if Core connects through a reverse proxy, have it pass the Host header through unchanged (eg. nginx 'proxy_set_header Host $host;')",
+          "Core login from {peer} failed on the host the handshake binds: {} | {:#} | The agent reads the host from the Host header only: if Core connects through a reverse proxy, have it pass the Host header through unchanged (eg. nginx 'proxy_set_header Host $host;')",
           identifiers.binding_hint(),
           e.error
         );
@@ -231,7 +231,7 @@ type Connection = (
 /// ([AlreadyConnected]), like any login while a connection with the
 /// Core is active. The refusal is logged ([log_already_active]).
 ///
-/// Not before the login went through: whoever reaches Periphery can
+/// Not before the login went through: whoever reaches the agent can
 /// name any Core, and would keep that Core out for as long as its
 /// own login takes to fail (K-A-5), or learn which Cores are
 /// connected from the refusals (O-K-13).
@@ -246,7 +246,7 @@ async fn take_connection(
     return Err(e);
   };
   // A refusal while this connection is active is a warning again:
-  // Core may lose it without Periphery seeing it go, and then tries
+  // Core may lose it without the agent seeing it go, and then tries
   // again every few seconds.
   already_active_refusals().forget(core);
   Ok((channel, receiver))
@@ -263,7 +263,7 @@ impl std::fmt::Display for AlreadyConnected {
   fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
     write!(
       f,
-      "Connection for {} is already active: Periphery accepts a login of this Core again once that connection ends. If this lasts, another Core with the same host (KOMODO_HOST) and an accepted key may be connected, or this Periphery connects to the Core itself (core_addresses)",
+      "Connection for {} is already active: the agent accepts a login of this Core again once that connection ends. If this lasts, another Core with the same host (TEGU_HOST) and an accepted key may be connected, or this agent connects to the Core itself (core_addresses)",
       self.0
     )
   }
@@ -280,7 +280,7 @@ const ALREADY_ACTIVE_LOG_INTERVAL: Duration =
 /// connection with the Core is active: as a warning the first time,
 /// then at debug level for [ALREADY_ACTIVE_LOG_INTERVAL], or until
 /// the Core connects again. Core tries again every few seconds while
-/// Periphery still holds a connection which is gone (or another Core
+/// the agent still holds a connection which is gone (or another Core
 /// with its host and key is connected): each refusal was a warning,
 /// without a limit.
 fn log_already_active(core: &str, peer: &IpAddr, e: &anyhow::Error) {
@@ -297,7 +297,7 @@ fn log_already_active(core: &str, peer: &IpAddr, e: &anyhow::Error) {
 
 /// When a refusal for each Core with an active connection was last
 /// logged as a warning ([log_already_active]), by the Core's name.
-/// Only a Core which logged in, or which Periphery connects to, has a
+/// Only a Core which logged in, or which the agent connects to, has a
 /// connection: this holds no more names than there are such Cores.
 #[derive(Default)]
 struct AlreadyActiveRefusals(Mutex<HashMap<String, Instant>>);
@@ -334,12 +334,12 @@ fn already_active_refusals() -> &'static AlreadyActiveRefusals {
 }
 
 /// The connection identifiers of a Core login: the host bound is the
-/// `Host` header, never `X-Forwarded-Host`. Periphery has no trusted
+/// `Host` header, never `X-Forwarded-Host`. The agent has no trusted
 /// proxies setting, so whoever sent it could choose the host: a
 /// server Core connects to by mistake could relay Core's handshake on
-/// to this Periphery. `X-Forwarded-Proto` only tells which default
+/// to this agent. `X-Forwarded-Proto` only tells which default
 /// port Core left out of the host it bound (a proxy terminating TLS
-/// in front of Periphery, with `:443` in the Server address), see
+/// in front of the agent, with `:443` in the Server address), see
 /// [HeaderConnectionIdentifiers::extract] for why that is safe.
 fn login_identifiers(
   headers: &mut HeaderMap,
@@ -348,7 +348,7 @@ fn login_identifiers(
   HeaderConnectionIdentifiers::extract(headers, tls, false)
 }
 
-/// The Core -> Periphery side only login wrapper: the login of
+/// The Core -> agent side only login wrapper: the login of
 /// `core` (from `peer`) with `keys`, which takes the connection with
 /// the Core once its key is accepted ([take_connection]).
 ///
@@ -378,14 +378,10 @@ async fn handle_login(
       identifiers,
       private_key: keys.periphery.load().private.as_str(),
       public_key_validator: keys.core,
-      should_close: true,
     },
     |()| take_connection(core, peer),
   )
-  .instrument(info_span!(
-    "StandardCoreLoginFlow",
-    should_close = true
-  ))
+  .instrument(info_span!("StandardCoreLoginFlow"))
   .await?;
   Ok(connection)
 }
@@ -419,10 +415,10 @@ async fn guard_request_by_ip(
 mod tests {
   use std::sync::atomic::{self, AtomicBool};
 
-  use komodo_client::entities::config::periphery::PeripheryConfig;
   use mogh_pki::{
     EncodedKeyPair, PkiKind, SpkiPublicKey, pq::HybridPublicKey,
   };
+  use tegu_client::entities::config::periphery::PeripheryConfig;
   use tokio::net::TcpListener;
   use tracing::{
     Level,
@@ -444,10 +440,10 @@ mod tests {
     EncodedKeyPair::generate(PkiKind::Mutual).unwrap()
   }
 
-  /// The keys of a Periphery which accepts the key of `core` alone:
+  /// The keys of an agent which accepts the key of `core` alone:
   /// generated, and pinned in `root`. Never those of the config: its
-  /// root directory is /etc/komodo by default, where the keys of the
-  /// host's own Periphery can be.
+  /// root directory is one of the host by default, where the keys of the
+  /// host's own agent can be.
   fn login_keys(core: &EncodedKeyPair, root: &TestDir) -> LoginKeys {
     std::fs::create_dir_all(root.join("keys")).unwrap();
     let config: &'static PeripheryConfig =
@@ -485,7 +481,7 @@ mod tests {
     address
   }
 
-  /// Core's side of these logins accepts any Periphery key.
+  /// Core's side of these logins accepts any agent key.
   struct AnyPeriphery;
 
   impl PublicKeyValidator for AnyPeriphery {
@@ -507,7 +503,7 @@ mod tests {
   }
 
   /// The login of the Core named `core`, holding `keys`, to the
-  /// Periphery at `address`, as Core does it: the socket of the
+  /// agent at `address`, as Core does it: the socket of the
   /// connection. Every test logs in from 127.0.0.1, and the limiter
   /// is process wide: their refused logins together (apart from
   /// those of a connected Core) stay below [MAX_LOGIN_FAILURES].
@@ -528,7 +524,6 @@ mod tests {
         .build(accept.as_bytes(), query.as_bytes()),
       private_key: keys.private.as_str(),
       public_key_validator: AnyPeriphery,
-      should_close: true,
       socket: &mut socket,
     })
     .await?;
@@ -547,7 +542,7 @@ mod tests {
     }
   }
 
-  /// Waits until Periphery has no active connection with `core`.
+  /// Waits until the agent has no active connection with `core`.
   async fn disconnected(core: &str) {
     let core = core.to_string();
     tokio::time::timeout(Duration::from_secs(10), async {
@@ -558,7 +553,7 @@ mod tests {
       }
     })
     .await
-    .expect("Periphery never saw the connection end");
+    .expect("The agent never saw the connection end");
   }
 
   /// A peer's failed logins are limited: past the budget, it is
@@ -598,7 +593,7 @@ mod tests {
 
   /// K-A-5: a login in progress doesn't keep the Core it names out.
   /// It held the connection of that Core until it failed, so whoever
-  /// reached Periphery could keep a Core disconnected without a key.
+  /// reached the agent could keep a Core disconnected without a key.
   /// A refused login leaves nothing of the Core it named.
   #[tokio::test]
   async fn only_a_login_which_went_through_takes_the_connection() {
@@ -628,7 +623,7 @@ mod tests {
     );
   }
 
-  /// O-K-13: Periphery refused a login of a Core with an active
+  /// O-K-13: the agent refused a login of a Core with an active
   /// connection before the upgrade (HTTP 500), so whoever reached it
   /// could tell a connected Core from any other name, and the Core
   /// showed "HTTP 500". It runs the login first now: the Core gets
@@ -645,7 +640,7 @@ mod tests {
     let connection =
       core_login(&address, core, &core_keys).await.unwrap();
 
-    // The Core logs in again, eg. after it restarted while Periphery
+    // The Core logs in again, eg. after it restarted while the agent
     // holds the connection it lost: more often than the budget of
     // failed logins of its address allows.
     for _ in 0..=MAX_LOGIN_FAILURES {
@@ -663,7 +658,7 @@ mod tests {
     let other = generate();
     let e = refused(&address, core, &other).await;
     assert!(
-      e.contains("Periphery failed to validate Core public key"),
+      e.contains("The agent failed to validate Core public key"),
       "{e}"
     );
     assert!(!e.contains("already active"), "{e}");
@@ -717,7 +712,7 @@ mod tests {
     }
   }
 
-  /// O-K-6: Core tries again every few seconds while Periphery holds
+  /// O-K-6: Core tries again every few seconds while the agent holds
   /// a connection with it which is gone, and each refusal was a
   /// warning. Each login is still refused, but only the first
   /// refusal is a warning: the others are logged at debug level,
@@ -832,7 +827,7 @@ mod tests {
     fn exit(&self, _: &span::Id) {}
   }
 
-  /// K-C-2: behind a proxy terminating TLS (Periphery serving plain
+  /// K-C-2: behind a proxy terminating TLS (the agent serving plain
   /// http), with the Server address written `https://<host>:443`,
   /// the proxy's X-Forwarded-Proto says `:443` is the default port,
   /// which Core left out of the host it bound. It was ignored, and
@@ -851,7 +846,7 @@ mod tests {
     assert_eq!(identifiers.host(), "periphery.example.com");
   }
 
-  /// D-K13: Periphery binds the Host header, whatever forwarded
+  /// D-K13: the agent binds the Host header, whatever forwarded
   /// hosts a peer sends: it has no trusted proxies.
   #[test]
   fn core_logins_bind_the_host_header_only() {

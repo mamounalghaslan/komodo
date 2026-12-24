@@ -1,43 +1,28 @@
-## All in one, multi stage compile + runtime Docker build for your architecture.
+## Builds the `tegu-core` image from this checkout: compile, then the image Tegu Core runs in.
+## Used by scripts/build-release.sh.
 
-# Build Core
-FROM rust:1.99.1-trixie AS core-builder
-RUN cargo install --locked cargo-strip@0.2.3 cargo-edit@0.13.13
-
+# Compile Core, on the building machine's own architecture (see bin/compile.sh).
+FROM --platform=$BUILDPLATFORM docker.io/library/rust:1.99.1-bookworm AS core-builder
 WORKDIR /builder
 COPY Cargo.toml Cargo.lock ./
 COPY ./lib ./lib
 COPY ./client/core/rs ./client/core/rs
 COPY ./client/periphery ./client/periphery
-COPY ./bin/core ./bin/core
-COPY ./bin/cli ./bin/cli
-COPY ./xtask ./xtask
+COPY ./bin ./bin
+ARG TARGETARCH
+RUN bash ./bin/compile.sh tegu_core core
 
-# Set Version
-ARG VERSION="0.0.0"
-ARG IMAGE_TAG=""
-RUN cargo set-version -p komodo_core ${VERSION}${IMAGE_TAG:+-${IMAGE_TAG}}
-
-# Compile app
-RUN cargo build -p komodo_core --release && \
-  cargo build -p komodo_cli --release && \
-  cargo strip
-
-# Build UI
-FROM node:26-alpine AS ui-builder
+# Build UI (the same files for every architecture)
+FROM --platform=$BUILDPLATFORM docker.io/library/node:26-alpine AS ui-builder
 WORKDIR /builder
 COPY ./ui ./ui
 COPY ./client/core/ts ./client/core/ts
 RUN cd client/core/ts && npm ci && npm run build
-# The supporter badge compares supporter keys with the UI's release date:
-# `releaseDate` in ui/package.json, set with the version (never the day of
-# this build). The production build fails without it.
 RUN cd ui && npm ci && npm run build
 
 # Final Image
-FROM debian:trixie-slim
+FROM docker.io/library/debian:trixie-slim
 
-COPY ./bin/core/starship.toml /starship.toml
 COPY ./bin/core/debian-deps.sh .
 RUN bash ./debian-deps.sh && rm ./debian-deps.sh
 
@@ -47,16 +32,7 @@ WORKDIR /app
 # Copy
 COPY ./config/core.config.toml /config/.default.config.toml
 COPY --from=ui-builder /builder/ui/dist /app/ui
-COPY --from=core-builder /builder/target/release/core /usr/local/bin/core
-COPY --from=core-builder /builder/target/release/km /usr/local/bin/km
-# Actions run on this Deno. Pinned, so a Deno release doesn't change it in a Komodo patch build.
-COPY --from=denoland/deno:bin-2.9.8 /deno /usr/local/bin/deno
-
-# Set $DENO_DIR and preload external Deno deps
-ENV DENO_DIR=/action-cache/deno
-RUN mkdir /action-cache && \
-  cd /action-cache && \
-  deno install jsr:@std/yaml jsr:@std/toml
+COPY --from=core-builder /out/core /usr/local/bin/core
 
 COPY ./bin/entrypoint.sh /usr/local/bin/entrypoint.sh
 COPY ./bin/core/healthcheck.sh /usr/local/bin/healthcheck.sh
@@ -69,21 +45,13 @@ ENV SSL_CERT_DIR="/usr/local/share/ca-certificates"
 # Hint at the port
 EXPOSE 9120
 
-ENV KOMODO_CLI_CONFIG_PATHS="/config"
-# This ensures any `komodo.cli.*` takes precedence over the Core `/config/*config.*`
-ENV KOMODO_CLI_CONFIG_KEYWORDS="*config.*,*komodo.cli*.*"
-
 ENTRYPOINT [ "entrypoint.sh" ]
 CMD [ "core" ]
 
 # Healthy while the Core /version route responds.
-# Honors KOMODO_PORT / KOMODO_SSL_ENABLED, see ./bin/core/healthcheck.sh
+# Honors TEGU_PORT / TEGU_SSL_ENABLED, see ./bin/core/healthcheck.sh
 HEALTHCHECK --timeout=5s --start-period=30s --start-interval=1s \
   CMD healthcheck.sh
 
-# Label to prevent Komodo from stopping with StopAllContainers
-LABEL komodo.skip="true"
-# Label for Ghcr
-LABEL org.opencontainers.image.source="https://github.com/moghtech/komodo"
-LABEL org.opencontainers.image.description="Komodo Core"
+LABEL org.opencontainers.image.description="Tegu Core"
 LABEL org.opencontainers.image.licenses="GPL-3.0-or-later"

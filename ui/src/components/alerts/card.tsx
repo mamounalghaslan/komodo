@@ -1,11 +1,21 @@
-import { BoxProps, Flex, FlexProps, Group, Stack } from "@mantine/core";
-import { Types } from "komodo_client";
+import {
+  BoxProps,
+  Flex,
+  FlexProps,
+  Group,
+  Stack,
+  Text,
+  UnstyledButton,
+} from "@mantine/core";
+import { Types } from "tegu_client";
 import { AlertTriangle, Check } from "lucide-react";
-import { fmtDate, fmtUpperCamelcase } from "mogh_ui";
+import { fmtDate } from "mogh_ui";
 import { ICONS } from "@/lib/icons";
 import { useAlertDetails } from "./details";
 import AlertLevel from "./level";
-import ResourceLink from "@/resources/link";
+import AlertTarget from "./target";
+import { fmtAlertKind } from "@/lib/formatting";
+import { alertDisk } from "@/lib/alert-facts";
 import { hexColorByIntention } from "mogh_ui";
 
 export default function AlertCard({
@@ -22,12 +32,16 @@ export default function AlertCard({
   large?: boolean;
 }) {
   const { open: openDetails } = useAlertDetails();
+  const disk = alertDisk(alert.data);
 
   const FirstRow = (flexProps: FlexProps) => (
     <Flex justify="space-between" fz={{ base: "sm", lg: "md" }} {...flexProps}>
       <Group wrap="nowrap" gap="xs">
         <Icon alert={alert} />
-        {fmtUpperCamelcase(alert.data.type)}
+        {/* For the keyboard: its click is the card's. */}
+        <UnstyledButton fz="inherit">
+          {fmtAlertKind(alert.data.type)}
+        </UnstyledButton>
       </Group>
       <Group c="dimmed" wrap="nowrap" gap="xs">
         <ICONS.Calendar size="1rem" />
@@ -57,20 +71,10 @@ export default function AlertCard({
     return (
       <Stack onClick={onClick} gap="0.4rem" {...containerProps}>
         <FirstRow />
-        <Flex justify="space-between" c="dimmed">
+        <Flex justify="space-between" align="center" gap="xs" c="dimmed">
           <Group gap="xs">
-            {alert.target.type === "System" ? (
-              <>
-                <ICONS.System size="1rem" />
-                System
-              </>
-            ) : (
-              <ResourceLink
-                onClick={_onClick}
-                type={alert.target.type}
-                id={alert.target.id}
-              />
-            )}
+            <AlertTarget alert={alert} onClick={_onClick} />
+            {disk && <Text size="sm">{disk}</Text>}
           </Group>
           <AlertLevel level={alert.level} />
         </Flex>

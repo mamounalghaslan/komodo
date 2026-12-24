@@ -1,26 +1,29 @@
 import argparse
 import base64
+import datetime
 import sys
 import os
 import pwd
+import filecmp
 import shlex
 import shutil
 import stat
-import platform
 import json
+import re
 import subprocess
-import urllib.request
+import time
 
 def parse_args():
 	p = argparse.ArgumentParser(
 		prog="setup-periphery",
-		description="Install systemd-managed Komodo Periphery",
+		description="Install the Tegu agent, managed by systemd",
 		formatter_class=argparse.ArgumentDefaultsHelpFormatter,
 	)
 
 	p.add_argument(
-		"--version", "-v",
-		help="Install a specific Komodo version, like 'v2.0.0'. If not given, installs the latest release."
+		"--binary", "-b",
+		required=True,
+		help="The agent's program to install: the 'periphery' file 'scripts/build-release.sh' built."
 	)
 
 	p.add_argument(
@@ -31,12 +34,12 @@ def parse_args():
 
 	p.add_argument(
 		"--root-directory", "-r",
-		help="Specify a specific Periphery root directory. (default: /etc/komodo, or ~/komodo with --user)"
+		help="Specify the agent's root directory. (default: /etc/tegu, or ~/tegu with --user. Where only the folder of Komodo 2.4 exists, or only that one holds the agent's own key, that one: /etc/komodo, or ~/komodo)"
 	)
 
 	p.add_argument(
 		"--core-address", "-c",
-		help="Specify the Komodo Core address for outbound connection. Leave blank to enable inbound connection server."
+		help="Specify the Tegu Core address for outbound connection. Leave blank to enable inbound connection server."
 	)
 
 	p.add_argument(
@@ -48,7 +51,7 @@ def parse_args():
 	p.add_argument(
 		"--onboarding-key", "-k",
 		help=(
-			"Give an onboarding key for automatic Server onboarding into Komodo Core. "
+			"Give an onboarding key for automatic Server onboarding into Tegu Core. "
 			"It stays in the shell history and shows in 'ps' while the installer runs: "
 			f"prefer '--onboarding-key-file' or the {ONBOARDING_KEY_ENV} environment variable."
 		)
@@ -66,29 +69,17 @@ def parse_args():
 	)
 
 	p.add_argument(
-		"--config-url",
-		default="https://raw.githubusercontent.com/moghtech/komodo/refs/heads/main/config/periphery.config.toml",
-		help="Use a custom config url."
-	)
-
-	p.add_argument(
-		"--binary-url",
-		default="https://github.com/moghtech/komodo/releases/download",
-		help="Use alternate binary source"
-	)
-
-	p.add_argument(
 		"--core-public-keys",
 		default="",
 		help=(
-			"Comma separated list of the Core public keys Periphery accepts: "
-			"base64 SPKI keys (Core's is on the Komodo Settings page), or 'file:/path/to/core.pub' (PEM). "
+			"Comma separated list of the Core public keys the agent accepts: "
+			"base64 SPKI keys (Core's is in Tegu, under Settings > Servers), or 'file:/path/to/core.pub' (PEM). "
 			"A key is written to <root directory>/keys/core.pub (a second one to keys/core-2.pub, ...), "
-			"a file Periphery updates when Core rotates its key; a file which holds another key stops the installer. "
+			"a file the agent updates when Core rotates its key; a file which holds another key stops the installer. "
 			"A key given as '<key>.<fingerprint>' (as Core 2.4 and later shows it) also pins Core's post-quantum key, "
 			"in keys/core.pq: Core has to prove both from its first login. "
 			"Given again on a re-run, it replaces the Core public keys of the existing config. "
-			"Without them, Periphery trusts the first Core which connects, and pins its key there."
+			"Without them, the agent trusts the first Core which connects, and pins its key there."
 		)
 	)
 
@@ -173,8 +164,8 @@ def replace_file(path, text, owner):
 	os.replace(new_file, path)
 
 def make_directory(path, owner):
-	"""Creates a directory Periphery writes to, with the missing ones above
-	it. They belong to the user Periphery runs as, as its files do."""
+	"""Creates a directory the agent writes to, with the missing ones above
+	it. They belong to the user the agent runs as, as its files do."""
 	missing = []
 	directory = os.path.abspath(path)
 	while not os.path.isdir(directory):
@@ -185,26 +176,93 @@ def make_directory(path, owner):
 		for directory in missing:
 			os.chown(directory, owner[0], owner[1], follow_symlinks=False)
 
-def latest_version():
-	try:
-		with urllib.request.urlopen("https://api.github.com/repos/moghtech/komodo/releases/latest") as res:
-			return json.load(res)["tag_name"]
-	except Exception as e:
-		raise RuntimeError(
-			f"Failed to get the latest Komodo version from the GitHub API ({e})."
-			"\nPass the version to install with '--version', like '--version=v2.0.0'."
-		)
+CONFIG_FILE = "periphery.config.toml"
 
-def at_least_v2_4(version):
-	"""Whether this Periphery version is 2.4.0 or later: those have post-quantum
-	keys, and pin the key of the first Core which connects when no Core public
-	keys are configured. Assumes so for a version it can't read."""
+def directory_exists(path):
+	"""Whether there is a directory at `path`. One which can't be looked at (no
+	permission, a link to a disk which isn't mounted) counts as there."""
 	try:
-		parts = [int(part) for part in version.lstrip("v").split("-")[0].split(".")]
-	except ValueError:
+		return stat.S_ISDIR(os.stat(path).st_mode)
+	except FileNotFoundError:
+		return os.path.islink(path)
+	except OSError:
 		return True
-	parts += [0] * (3 - len(parts))
-	return parts[:3] >= [2, 4, 0]
+
+# The agent has the same rule: `pick_root` in client/core/rs/src/entities/config/periphery.rs.
+def pick_directory(new, old):
+	"""`new`, unless only `old` exists, or both do and only `old` holds the
+	agent's own key ('keys/periphery.key'). Where both or neither do, unless only
+	`old` holds a 'keys' directory. An agent installed by Komodo 2.4 keeps its
+	folder, with the keys in it. The agent picks its root directory by the same
+	rule when its config names none."""
+	if not directory_exists(old):
+		return new
+	if not directory_exists(new):
+		return old
+	return old if held_keys(old) > held_keys(new) else new
+
+def held_keys(directory):
+	"""Whether an existing `directory` (directory_exists) holds an agent's own
+	key, then whether it holds a 'keys' directory. What can't be looked at counts
+	as held."""
+	keys = f"{directory}/keys"
+	if not os.path.exists(directory):
+		return (True, True)
+	if not directory_exists(keys):
+		return (False, False)
+	return (not os.path.exists(keys) or file_exists(f"{keys}/periphery.key"), True)
+
+def file_exists(path):
+	"""Whether there is something at `path`, or it can't be looked at."""
+	try:
+		os.stat(path)
+	except FileNotFoundError:
+		return os.path.islink(path)
+	except OSError:
+		pass
+	return True
+
+def check_directories(directories):
+	"""Stops (ValueError) before anything is installed when a directory to use
+	is a link which leads nowhere: the agent wouldn't start without its keys."""
+	for directory in directories:
+		if os.path.islink(directory) and not os.path.exists(directory):
+			raise ValueError(f"{directory} is a link which leads nowhere. Is its disk mounted? The agent's keys may be on it. Remove the link if it isn't used, or give another folder with --root-directory.")
+
+def config_directory(new, old, service_dir):
+	"""Where the config file is, or goes: an existing one stays in use, even if
+	somebody made the new folder since. With one in both, the one the service
+	file names."""
+	existing = [directory for directory in [new, old] if os.path.isfile(f"{directory}/{CONFIG_FILE}")]
+	if not existing:
+		return pick_directory(new, old)
+	if len(existing) == 1:
+		return existing[0]
+	service_file = f"{service_dir}/periphery.service"
+	named = [directory for directory in existing if service_names_config(service_file, directory)]
+	if len(named) == 1:
+		return named[0]
+	print(
+		f"WARN: There is a config in both {new}/{CONFIG_FILE} and {old}/{CONFIG_FILE}, and {service_file}"
+		f" doesn't tell which one is in use. Going on with the first."
+	)
+	return new
+
+def service_names_config(service_file, directory):
+	"""Whether the service starts the agent with the config in `directory`, given
+	as the file or the directory. False when the service file can't be read."""
+	try:
+		service = read_text_file(service_file)
+	except (OSError, UnicodeDecodeError):
+		return False
+	# As write_service_file writes it, or by hand.
+	escaped = systemd_escape(directory).replace("$", "$$")
+	config = "|".join(re.escape(path) for path in {directory, escaped})
+	return re.search(
+		rf"""^\s*ExecStart=.*\s(?:--config-path|-c)[ =]['"]?(?:{config})(?:/(?:{re.escape(CONFIG_FILE)})?)?(?:['"\s]|$)""",
+		service,
+		re.MULTILINE,
+	) is not None
 
 def load_paths(args):
 	home_dir = os.environ['HOME']
@@ -215,7 +273,11 @@ def load_paths(args):
 			# binary location
 			f'{home_dir}/.local/bin',
 			# config location
-	 		f'{home_dir}/.config/komodo',
+			config_directory(
+				f'{home_dir}/.config/tegu',
+				f'{home_dir}/.config/komodo',
+				f'{home_dir}/.config/systemd/user',
+			),
 			# service file location
 	 		f'{home_dir}/.config/systemd/user',
 		]
@@ -226,7 +288,7 @@ def load_paths(args):
 			# binary location
 			"/usr/local/bin",
 			# config location
-	 		"/etc/komodo",
+			config_directory("/etc/tegu", "/etc/komodo", "/etc/systemd/system"),
 			# service file location
 	 		"/etc/systemd/system",
 		]
@@ -235,17 +297,32 @@ def root_directory(args, home_dir):
 	if args.root_directory != None:
 		return args.root_directory
 	if args.user:
-		return f'{home_dir}/komodo'
-	return "/etc/komodo"
+		return pick_directory(f'{home_dir}/tegu', f'{home_dir}/komodo')
+	return pick_directory("/etc/tegu", "/etc/komodo")
 
 def systemctl(args, *command):
 	user = ["--user"] if args.user else []
 	subprocess.run(["systemctl", *user, *command], check=True)
 
+def check_systemctl(args):
+	"""Stops (RuntimeError) before anything is installed when systemctl can't
+	reach systemd, as with '--user' in a shell without a login session."""
+	command = ["systemctl", *(["--user"] if args.user else [])]
+	show = subprocess.run(
+		[*command, "show", "--property=Version"],
+		stdout=subprocess.DEVNULL,
+		stderr=subprocess.PIPE,
+		universal_newlines=True,
+	)
+	if show.returncode == 0:
+		return
+	hint = "\nLog in as this user itself, eg. with ssh: 'su' and 'sudo' don't start its systemd." if args.user else ""
+	raise RuntimeError(f"'{' '.join(command)}' doesn't work, nothing was installed: {show.stderr.strip()}{hint}")
+
 def new_file_owner(args):
 	"""
-	The (uid, gid, mode) of the files this installer creates for Periphery:
-	only the user Periphery runs as can read them. That is who runs the
+	The (uid, gid, mode) of the files this installer creates for the agent:
+	only the user the agent runs as can read them. That is who runs the
 	installer, or the 'User=' the operator set in the systemd service.
 	"""
 	uid = os.geteuid()
@@ -263,66 +340,188 @@ def new_file_owner(args):
 			uid = int(user) if user.isdigit() else uid
 	return uid, -1, 0o600
 
-def download_binary(args, bin_dir):
+def service_state(args):
+	"""What systemd says of the periphery service, as a dict."""
+	user = ["--user"] if args.user else []
+	show = subprocess.run(
+		["systemctl", *user, "show", "--property=ActiveState,SubState,NRestarts,ActiveEnterTimestamp,ActiveEnterTimestampMonotonic", "periphery"],
+		stdout=subprocess.PIPE,
+		universal_newlines=True,
+		# For the timestamp, see installed_works.
+		env={**os.environ, "TZ": "UTC"},
+	)
+	return dict(line.split("=", 1) for line in show.stdout.splitlines() if "=" in line)
+
+def is_running(state):
+	return state.get("ActiveState") == "active" and state.get("SubState") == "running"
+
+# How long an agent which can't start (a config it rejects, a key it can't
+# read, a port already taken) may take to exit.
+START_SECONDS = 5
+
+def start_periphery(args):
+	"""
+	Restarts the service, and says whether the agent stays up. systemctl only
+	reports that the program was launched: one which exits right after is
+	launched again and again, and looks active in between, so the count of
+	these restarts has to stay the same too.
+	"""
+	# A restart alone keeps the count of a program which failed until now, and
+	# the new one would never be known to work (installed_works). Fails when
+	# there is nothing to reset.
+	user = ["--user"] if args.user else []
+	subprocess.run(["systemctl", *user, "reset-failed", "periphery"], stderr=subprocess.DEVNULL)
+	try:
+		systemctl(args, "restart", "periphery")
+	except subprocess.CalledProcessError:
+		return False
+	state = service_state(args)
+	restarts = state.get("NRestarts")
+	deadline = time.monotonic() + START_SECONDS
+	while is_running(state) and state.get("NRestarts") == restarts:
+		if time.monotonic() >= deadline:
+			return True
+		time.sleep(0.5)
+		state = service_state(args)
+	return False
+
+def report_failed_start(args, bin_dir):
+	"""Says that the agent doesn't stay up, with the end of its log, and how
+	to go back to the program this one replaced."""
+	user = " --user" if args.user else ""
+	command = f"journalctl{user} -u periphery"
+	log = subprocess.run(
+		[*command.split(), "--lines=20", "--no-pager"],
+		stdout=subprocess.PIPE,
+		stderr=subprocess.STDOUT,
+		universal_newlines=True,
+	)
+	print(f"\nERROR: The agent is installed, but doesn't stay running. The end of its log ({command}):\n")
+	print(log.stdout.rstrip())
+	previous = previous_binary(bin_dir)
+	if os.path.isfile(previous):
+		print(
+			"\nOnce the cause is fixed, run this installer again. Or put the program back which ran before:"
+			f"\nmv {shlex.quote(previous)} {shlex.quote(f'{bin_dir}/periphery')} && systemctl{user} restart periphery"
+		)
+
+def previous_binary(bin_dir):
+	"""Where the program an update replaced is kept."""
+	return f"{bin_dir}/periphery.previous"
+
+# How long the installed program has to be running for one which works.
+WORKS_SECONDS = 5 * 60
+
+def installed_works(state, bin_path):
+	"""
+	Whether the program at `bin_path` is one to go back to: it is running
+	(service_state), for a while, and systemd never had to start it again
+	since somebody started it. One can also fail long after each start.
+	"""
+	if not is_running(state) or state.get("NRestarts") != "0":
+		return False
+	try:
+		started = datetime.datetime.strptime(state.get("ActiveEnterTimestamp", ""), "%a %Y-%m-%d %H:%M:%S UTC")
+		# In microseconds, of the clock time.monotonic() reads. The other one
+		# can jump, eg. when the time is first set after a boot.
+		running = time.monotonic() - int(state.get("ActiveEnterTimestampMonotonic", "")) / 1_000_000
+	except ValueError:
+		return False
+	started = started.replace(tzinfo=datetime.timezone.utc).timestamp()
+	# When the file was put there. After the start, the running program is
+	# another one: an install was stopped before it restarted the service.
+	# The start has no fractions of a second.
+	placed = os.stat(bin_path).st_ctime
+	return placed < started + 1 and running >= WORKS_SECONDS
+
+def keep_previous_binary(args, bin_dir, new_path):
+	"""Keeps the installed program before `new_path` replaces it, to go back
+	to. Not when it is the same one (a re-run), nor when it isn't known to
+	work (installed_works) while an earlier one is kept."""
+	bin_path = f"{bin_dir}/periphery"
+	previous = previous_binary(bin_dir)
+	if not os.path.isfile(bin_path) or filecmp.cmp(bin_path, new_path, shallow=False):
+		return
+	if os.path.isfile(previous) and not installed_works(service_state(args), bin_path):
+		print(f"keeping {previous} as it is, the program installed now isn't known to work")
+		return
+	# Renamed once it is complete: the earlier one is there until then.
+	copy = f"{previous}.new"
+	try:
+		shutil.copy2(bin_path, copy)
+		os.replace(copy, previous)
+	finally:
+		if os.path.exists(copy):
+			os.remove(copy)
+	print(f"kept the program installed before as {previous}")
+
+def install_binary(args, bin_dir):
 	# ensure bin_dir exists
 	if not os.path.isdir(bin_dir):
 		os.makedirs(bin_dir)
 
-	periphery_bin = "periphery-x86_64"
-	arch = platform.machine().lower()
-	if arch == "aarch64" or arch == "arm64":
-		print("aarch64 detected")
-		periphery_bin = "periphery-aarch64"
-	else:
-		print("using x86_64 binary")
-
-	url = f'{args.binary_url}/{args.version}/{periphery_bin}'
 	bin_path = f'{bin_dir}/periphery'
-	# Download next to the installed binary, and only replace it once the new one
-	# is complete and runs. Until then the installed binary, and a running Periphery,
+	# Copy next to the installed binary, and only replace it once the new one
+	# is complete and runs. Until then the installed binary, and a running agent,
 	# are left as they are.
-	download_path = f'{bin_path}.download'
+	new_path = f'{bin_path}.new'
 
 	try:
-		if subprocess.run(["curl", "-fsSL", url, "-o", download_path]).returncode != 0:
-			raise RuntimeError(
-				f"Failed to download binary from {url}"
-				f"\n\nDid you provide a valid tag for '--version'? Check here for valid version tags:"
-				f"\nhttps://github.com/moghtech/komodo/tags"
-			)
+		try:
+			shutil.copyfile(args.binary, new_path)
+		except OSError as e:
+			raise RuntimeError(f"Failed to copy {args.binary} to {bin_dir}: {e}")
 
 		# add executable permissions
-		os.chmod(download_path, 0o755)
+		os.chmod(new_path, 0o755)
 
 		try:
 			res = subprocess.run(
-				[download_path, "--version"],
+				[new_path, "--version"],
 				stdout=subprocess.PIPE,
 				stderr=subprocess.PIPE,
 				universal_newlines=True,
 				timeout=60,
 			)
 		except (OSError, subprocess.TimeoutExpired) as e:
-			raise RuntimeError(f"The binary downloaded from {url} doesn't run on this host: {e}")
+			raise RuntimeError(f"{args.binary} doesn't run on this host (is it built for its architecture?): {e}")
 		if res.returncode != 0:
-			raise RuntimeError(
-				f"The binary downloaded from {url} doesn't run on this host: {res.stderr.strip()}"
-			)
-		print(f'downloaded {res.stdout.strip()}')
+			raise RuntimeError(f"{args.binary} doesn't run on this host: {res.stderr.strip()}")
+		if not res.stdout.startswith("periphery "):
+			raise RuntimeError(f"{args.binary} isn't the agent's program: '--version' says '{res.stdout.strip()[:100]}'")
 
-		# Atomic. A running Periphery keeps running the binary it started with,
+		try:
+			keep_previous_binary(args, bin_dir, new_path)
+		except OSError as e:
+			raise RuntimeError(f"Failed to keep the installed program as {previous_binary(bin_dir)}: {e}")
+		# Atomic. A running agent keeps running the binary it started with,
 		# until it is restarted.
-		os.replace(download_path, bin_path)
+		os.replace(new_path, bin_path)
+		print(f'installed {res.stdout.strip()} at {bin_path}')
 	finally:
-		if os.path.exists(download_path):
-			os.remove(download_path)
+		if os.path.exists(new_path):
+			os.remove(new_path)
+
+def config_template():
+	"""The config file new ones are written from: beside this script, as
+	'scripts/build-release.sh' puts them, or in the repo the script is in."""
+	script_dir = os.path.dirname(os.path.abspath(__file__))
+	for path in [
+		f"{script_dir}/periphery.config.toml",
+		f"{script_dir}/../config/periphery.config.toml",
+	]:
+		if os.path.isfile(path):
+			return path
+	raise ValueError(
+		f"periphery.config.toml is missing beside this script ({script_dir}): copy it from the folder of the release too."
+	)
 
 def toml_string(value):
 	# JSON string escapes are valid in TOML basic strings.
 	return json.dumps(value, ensure_ascii=False)
 
-# The start of an X25519 public key as base64 SPKI DER (what the Komodo
-# Settings page shows, and Periphery reads): the 12 byte header, then the
+# The start of an X25519 public key as base64 SPKI DER (what the Tegu
+# Settings page shows, and the agent reads): the 12 byte header, then the
 # 32 byte key.
 X25519_SPKI_PREFIX = bytes.fromhex("302a300506032b656e032100")
 
@@ -332,7 +531,7 @@ SHA256_OF_NOTHING = "47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU="
 
 def split_core_public_key(entry):
 	"""
-	A Core public key as the Komodo Settings page shows it: the X25519 key
+	A Core public key as the Tegu Settings page shows it: the X25519 key
 	(base64 SPKI DER), which Core 2.4 and later follows with a '.' and the
 	fingerprint of its post-quantum (ML-DSA-65) key (the base64 SHA-256 of
 	that public key). Gives (key, fingerprint) in their canonical form, the
@@ -354,7 +553,7 @@ def split_core_public_key(entry):
 
 def parse_core_public_keys(value):
 	"""
-	The entries of '--core-public-keys' (comma separated, as Periphery
+	The entries of '--core-public-keys' (comma separated, as the agent
 	reads 'core_public_keys'): ("file", spec) for a 'file:' spec, kept as
 	given, and ("key", key) for a key, in its canonical form: base64 SPKI
 	DER, followed by '.<fingerprint>' when it was given with the
@@ -376,23 +575,23 @@ def parse_core_public_keys(value):
 			key, fingerprint = split_core_public_key(entry)
 		except ValueError:
 			raise ValueError(
-				f"'{entry}' in --core-public-keys is neither a Core public key (base64, as on the Komodo Settings page)"
+				f"'{entry}' in --core-public-keys is neither a Core public key (base64, as in Tegu under Settings > Servers)"
 				" nor a 'file:/path/to/core.pub'."
 			) from None
 		entries.append(("key", key if fingerprint is None else f"{key}.{fingerprint}"))
 	return entries
 
 def core_key_pem(key):
-	"""A public key (base64 SPKI DER) as PEM, as Periphery writes its Core
+	"""A public key (base64 SPKI DER) as PEM, as the agent writes its Core
 	public key file itself (mogh_pki: 64 characters a line)."""
 	lines = [key[i:i + 64] for i in range(0, len(key), 64)]
 	return "-----BEGIN PUBLIC KEY-----\n" + "\n".join(lines) + "\n-----END PUBLIC KEY-----\n"
 
 def pinned_core_key(contents):
 	"""
-	The key a Core public key file holds, as Periphery reads it: PEM or base64
+	The key a Core public key file holds, as the agent reads it: PEM or base64
 	SPKI DER, which a '.' and the fingerprint of Core's post-quantum key may
-	follow (as the Komodo Settings page shows Core's key). Gives
+	follow (as the Tegu Settings page shows Core's key). Gives
 	(key, fingerprint), the fingerprint None without one, or None when the
 	file holds no key.
 	"""
@@ -409,20 +608,18 @@ def pinned_core_key(contents):
 		return None
 	return lines[0], fingerprint
 
-def core_pin_plan(entries, root_dir, explicit):
+def core_pin_plan(entries, root_dir):
 	"""
 	How the Core public keys of '--core-public-keys' (parse_core_public_keys)
 	are pinned: (files, spec). `files` is the list of (path, key) to write
 	(the key as given, also with its fingerprint), the first key at
 	<root_dir>/keys/core.pub, the n-th at keys/core-<n>.pub.
 	`spec` is the 'core_public_keys' value of the config, or None to leave it
-	unset: a single key at keys/core.pub is the default pin of Periphery 2.4
-	and later, which a Core key rotation updates where it is. `explicit`
-	(Periphery before 2.4, which has no default pin) names the file anyway.
+	unset: a single key at keys/core.pub is the default pin of the agent,
+	which a Core key rotation updates where it is.
 	Several entries name every file, 'file:' specs as given.
-	A file holds the X25519 key alone, as every Periphery version reads it:
-	the fingerprint a key was given with goes to the file of post-quantum
-	pins (post_quantum_pins).
+	A file holds the X25519 key alone: the fingerprint a key was given with
+	goes to the file of post-quantum pins (post_quantum_pins).
 	"""
 	files = []
 	specs = []
@@ -436,15 +633,15 @@ def core_pin_plan(entries, root_dir, explicit):
 		specs.append(f"file:{path}")
 	if not specs:
 		return files, None
-	if len(specs) == 1 and files and not explicit:
+	if len(specs) == 1 and files:
 		return files, None
 	return files, ", ".join(specs)
 
-# What Periphery starts its file of post-quantum pins with.
+# What the agent starts its file of post-quantum pins with.
 POST_QUANTUM_PINS_HEADER = (
-	"# The post-quantum (ML-DSA-65) keys this Periphery pinned for the Core public keys it trusts,\n"
+	"# The post-quantum (ML-DSA-65) keys this agent pinned for the Core public keys it trusts,\n"
 	"# as <public key>.<fingerprint>: a Core has to prove the one of its key when it logs in.\n"
-	"# Written by Periphery. Remove a line to accept that Core without (then restart Periphery).\n"
+	"# Written by the agent. Remove a line to accept that Core without (then restart the agent).\n"
 )
 
 def post_quantum_pins(entries):
@@ -454,14 +651,13 @@ def post_quantum_pins(entries):
 	return [value for kind, value in entries if kind == "key" and "." in value]
 
 def post_quantum_pins_file(root_dir):
-	"""Where Periphery 2.4 and later keeps the post-quantum keys it requires
-	of the Cores it trusts, a '<key>.<fingerprint>' on each line: beside the
-	default Core public key file. It adds the one a Core proves first there
-	itself, so a key given with its fingerprint is written there too. A
-	Periphery before 2.4 doesn't read the file."""
+	"""Where the agent keeps the post-quantum keys it requires of the Cores
+	it trusts, a '<key>.<fingerprint>' on each line: beside the default Core
+	public key file. It adds the one a Core proves first there itself, so a
+	key given with its fingerprint is written there too."""
 	return f"{root_dir}/keys/core.pq"
 
-# The fingerprint no key has (32 zero bytes), which Periphery writes for a
+# The fingerprint no key has (32 zero bytes), which the agent writes for a
 # line of its file of post-quantum pins whose fingerprint it couldn't read.
 UNPROVABLE_FINGERPRINT = "A" * 43 + "="
 
@@ -472,7 +668,7 @@ BASE64_CHARACTERS = frozenset("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvw
 def canonical_base64(text):
 	"""The bytes `text` is the base64 of, when it is their one canonical
 	spelling (padded, no bits left over in the last character): the only one
-	Periphery reads. None for anything else, also the other spellings of the
+	the agent reads. None for anything else, also the other spellings of the
 	same bytes which Python's decoder takes."""
 	try:
 		data = base64.b64decode(text, validate=True)
@@ -481,13 +677,13 @@ def canonical_base64(text):
 	return data if base64.b64encode(data).decode("ascii") == text else None
 
 def is_core_public_key(text):
-	"""Whether `text` is an X25519 public key as Periphery reads one in its
+	"""Whether `text` is an X25519 public key as the agent reads one in its
 	file of post-quantum pins: base64 SPKI DER, in its canonical spelling."""
 	der = canonical_base64(text)
 	return der is not None and len(der) == len(X25519_SPKI_PREFIX) + 32 and der.startswith(X25519_SPKI_PREFIX)
 
 def is_post_quantum_fingerprint(text):
-	"""Whether `text` is the fingerprint of a post-quantum key as Periphery
+	"""Whether `text` is the fingerprint of a post-quantum key as the agent
 	reads one: the base64 of 32 bytes in its canonical spelling (44
 	characters), other than the SHA-256 of nothing."""
 	digest = canonical_base64(text)
@@ -495,10 +691,10 @@ def is_post_quantum_fingerprint(text):
 
 def post_quantum_pin_line(line):
 	"""
-	A line of the file of post-quantum pins, as Periphery reads it:
+	A line of the file of post-quantum pins, as the agent reads it:
 	- (key, fingerprint) for a pin, '<key>.<fingerprint>'.
 	- (key, None) for a line which starts with a key, followed by something
-	  which is no fingerprint. Periphery keeps that key pinned, to a
+	  which is no fingerprint. The agent keeps that key pinned, to a
 	  fingerprint no key has: no Core logs in with the key until the line is
 	  corrected or removed.
 	- None for a line which pins nothing: empty, a comment, a key alone, or
@@ -523,13 +719,13 @@ def add_post_quantum_pins(path, contents, pins):
 	"""
 	The text of the file of post-quantum pins at `path` (holding `contents`,
 	None when there is no file) with the `pins` it doesn't hold yet added,
-	or None when it holds them all. The lines are read as Periphery reads
+	or None when it holds them all. The lines are read as the agent reads
 	them (post_quantum_pin_line): the first line of a key counts, and lines
 	which pin nothing are skipped. The installer never replaces a line
-	(Periphery recorded it of a Core it trusted), so these are a ValueError:
+	(the agent recorded it of a Core it trusted), so these are a ValueError:
 	- A file which pins another post-quantum key for one of the keys.
 	- A line which starts with a key, followed by something which is no
-	  fingerprint: Periphery accepts no Core with that key, so the file
+	  fingerprint: the agent accepts no Core with that key, so the file
 	  never counts as holding its pin, and a pin added below the line
 	  would not be read.
 	"""
@@ -544,8 +740,8 @@ def add_post_quantum_pins(path, contents, pins):
 		if fingerprint is None:
 			raise ValueError(
 				f"The line '{line.strip()}' of {path} starts with a Core public key, but what follows is no fingerprint of a"
-				" post-quantum key (the base64 of 32 bytes, 44 characters): Periphery accepts no Core with that public key"
-				" while the line is there. Correct the line ('<public key>.<fingerprint>', as the Komodo Settings page shows"
+				" post-quantum key (the base64 of 32 bytes, 44 characters): the agent accepts no Core with that public key"
+				" while the line is there. Correct the line ('<public key>.<fingerprint>', as Tegu shows"
 				" Core's key) or remove it."
 			)
 		pinned[key] = fingerprint
@@ -560,7 +756,7 @@ def add_post_quantum_pins(path, contents, pins):
 		elif pinned[key] == UNPROVABLE_FINGERPRINT:
 			raise ValueError(
 				f"{path} pins the Core public key {key} to the fingerprint no post-quantum key has ({UNPROVABLE_FINGERPRINT}):"
-				" Periphery wrote it for a line whose fingerprint it couldn't read, and accepts no Core with that public key."
+				" the agent wrote it for a line whose fingerprint it couldn't read, and accepts no Core with that public key."
 				" Remove that line to pin the given one."
 			)
 		else:
@@ -601,72 +797,22 @@ def config_string(config, name):
 		return value[1:-1]
 	return None
 
-def accepts_any_core(config):
-	"""Whether a Periphery before 2.4 accepts inbound connections from any Core
-	with this config's text. It has no default Core public key file for them,
-	so the Core an earlier Periphery 2.4 pinned there doesn't count."""
-	def unset(*names):
-		return config_value(config, *names) in (None, '""', "''", "[]")
-
-	inbound = config_value(config, "server_enabled")
-	if inbound is None:
-		inbound = "true" if unset("core_address", "core_addresses") else "false"
-	# With passkeys, it asks for one of them.
-	return inbound == "true" and unset("core_public_key", "core_public_keys") and config_value(config, "passkeys") is None
-
-# The algorithm of a post-quantum key (ML-DSA-65) as a private key file names
-# it: the DER of its object identifier.
-ML_DSA_65_OID = bytes.fromhex("0609608648016503040312")
-
-def holds_post_quantum_key(path):
-	"""Whether the private key file at `path` (PEM or base64 DER) holds a
-	post-quantum key beside the X25519 key. No error of this names what is in
-	the file: one which can't be read holds none."""
-	try:
-		with open(path, "rb") as f:
-			body = b"".join(line for line in f.read().splitlines() if not line.startswith(b"-----"))
-		return ML_DSA_65_OID in base64.b64decode(body)
-	except (OSError, ValueError):
-		return False
-
-def check_private_key_file(config, root_dir, version):
-	"""Stops (ValueError) before a Periphery before 2.4 is installed which
-	can't read the private key file it has with this `config`: Periphery 2.4
-	adds a post-quantum key to the file, and one before doesn't start then."""
-	spec = config_string(config, "private_key") or f"file:{root_dir}/keys/periphery.key"
-	path = spec[len("file:"):].strip()
-	if not spec.startswith("file:") or not holds_post_quantum_key(path):
-		return
-	key_file, plain = shlex.quote(path), shlex.quote(f"{path}.plain")
-	raise ValueError(
-		f"Periphery {version} can't read the private key file {path}: Periphery 2.4 added a post-quantum key to it."
-		" Write the file again without that key (the public key stays the same), then run this installer again:"
-		f"\nopenssl pkey -in {key_file} -out {plain} && cp {plain} {key_file} && rm {plain}"
-		"\nThe other steps of a downgrade: https://komo.do/docs/releases/v2.4.0#downgrading"
-	)
-
-def key_file_conflict(path, contents, given, reads_fingerprint):
+def key_file_conflict(path, contents, given):
 	"""
 	Why the existing file at `path` (holding `contents`) can't be the pin of
 	the `given` key ('<key>', or '<key>.<fingerprint>'), or None when it pins
 	that key already. The installer never writes over it: it may be the key
-	Core rotated to since. `reads_fingerprint` says whether the Periphery to
-	install reads a fingerprint in the file (2.4 and later).
+	Core rotated to since.
 	"""
 	pinned = pinned_core_key(contents)
 	if pinned is None:
-		return f"{path} exists, and holds no Core public key Periphery can read. Remove it to pin the given key there."
+		return f"{path} exists, and holds no Core public key the agent can read. Remove it to pin the given key there."
 	key, fingerprint = pinned
 	given_key, _, given_fingerprint = given.partition(".")
 	if key != given_key:
 		return (
 			f"{path} pins another Core public key ({key}), eg. one Core rotated to since."
 			" Leave '--core-public-keys' out to keep it, or remove the file to pin the given key."
-		)
-	if fingerprint is not None and not reads_fingerprint:
-		return (
-			f"{path} holds the fingerprint of Core's post-quantum key behind Core's public key,"
-			" which a Periphery before 2.4 can't read. Remove the '.' and the fingerprint there."
 		)
 	if given_fingerprint and fingerprint not in (None, given_fingerprint):
 		return (
@@ -723,13 +869,11 @@ def set_core_public_keys(config, spec):
 		lines.insert(first_table, new_line)
 	return "\n".join(lines), None
 
-def map_config_line(args, home_dir, line):
-	## Handle root directory
-	if line.startswith("root_directory ="):
-		if args.root_directory != None:
-			return f'root_directory = {toml_string(args.root_directory)}'
-		if args.user:
-			return f'root_directory = {toml_string(f"{home_dir}/komodo")}'
+def map_config_line(args, root_dir, line):
+	## Handle root directory: always written, so it stays this one whatever
+	## folders are made later.
+	if line.startswith(("root_directory =", "# root_directory =")):
+		return f'root_directory = {toml_string(root_dir)}'
 	## Handle core_address
 	if line.startswith("# core_address =") and args.core_address != None:
 		return f'core_address = {toml_string(args.core_address)}'
@@ -745,13 +889,13 @@ def map_config_line(args, home_dir, line):
 		return f'core_public_keys = {toml_string(args.core_public_keys_spec)}'
 	return line
 
-def write_config(args, home_dir, config_dir, owner):
+def write_config(args, root_dir, config_dir, owner):
 	"""
 	Writes a new config file for the `owner` of new files (new_file_owner): it
 	can hold the onboarding key, and later other secrets. Returns whether it
 	wrote one.
 	"""
-	config_file = f'{config_dir}/periphery.config.toml'
+	config_file = f'{config_dir}/{CONFIG_FILE}'
 
 	# early return if config file already exists
 	if os.path.isfile(config_file):
@@ -759,11 +903,11 @@ def write_config(args, home_dir, config_dir, owner):
 		# Config files written by earlier versions of this script are world readable.
 		info = os.stat(config_file)
 		if owner[0] not in (0, info.st_uid):
-			# Periphery runs as neither root nor the owner of the file: it reads
+			# The agent runs as neither root nor the owner of the file: it reads
 			# it through the group, or as every user can, and needs that to start.
 			if info.st_mode & 0o004:
 				print(
-					f"WARN: Every user can read {config_file}, and it can hold secrets. It is left so, as Periphery runs as"
+					f"WARN: Every user can read {config_file}, and it can hold secrets. It is left so, as the agent runs as"
 					" another user than its owner: give it to that user with 'chown', then make it readable by its owner only"
 					" with 'chmod 600'."
 				)
@@ -779,14 +923,13 @@ def write_config(args, home_dir, config_dir, owner):
 
 	make_directory(config_dir, owner)
 
-	with urllib.request.urlopen(args.config_url) as res:
-		template = res.read().decode("utf-8").split("\n")
-	lines = [map_config_line(args, home_dir, line) for line in template]
+	template = read_text_file(config_template()).split("\n")
+	lines = [map_config_line(args, root_dir, line) for line in template]
 	create_file(config_file, "\n".join(lines), owner)
 
 	return True
 
-def check_core_key_files(files, reads_fingerprint):
+def check_core_key_files(files):
 	"""Stops (ValueError) before anything is installed when a Core public key
 	file to write exists and doesn't pin the key (key_file_conflict)."""
 	for path, key in files:
@@ -796,7 +939,7 @@ def check_core_key_files(files, reads_fingerprint):
 			contents = read_text_file(path)
 		except (OSError, UnicodeDecodeError) as e:
 			raise ValueError(f"{path} exists and can't be read ({e}): remove it to pin the given key there.") from None
-		conflict = key_file_conflict(path, contents, key, reads_fingerprint)
+		conflict = key_file_conflict(path, contents, key)
 		if conflict:
 			raise ValueError(conflict)
 
@@ -811,7 +954,7 @@ def write_core_key_files(files, owner):
 			continue
 		make_directory(os.path.dirname(path), owner)
 		create_file(path, core_key_pem(key), owner)
-		print(f'pinned the Core public key {key} at {path}, a file Periphery updates when Core rotates its key')
+		print(f'pinned the Core public key {key} at {path}, a file the agent updates when Core rotates its key')
 
 def read_post_quantum_pins(path):
 	"""The text of the file of post-quantum pins with its owner
@@ -826,12 +969,10 @@ def read_post_quantum_pins(path):
 			f"{path} exists and can't be read ({e}): fix or remove it to pin the given post-quantum key there."
 		) from None
 
-def write_post_quantum_pins(path, pins, checked, owner):
+def write_post_quantum_pins(path, pins, owner):
 	"""Adds the post-quantum `pins` (post_quantum_pins) which the file at
 	`path` doesn't hold yet (add_post_quantum_pins). The file keeps its owner
-	and mode, a new one is for the `owner` of new files (new_file_owner).
-	`checked` says whether the installed Periphery checks them (2.4 and
-	later)."""
+	and mode, a new one is for the `owner` of new files (new_file_owner)."""
 	if not pins:
 		return
 	contents, existing_owner = read_post_quantum_pins(path)
@@ -842,8 +983,6 @@ def write_post_quantum_pins(path, pins, checked, owner):
 	make_directory(os.path.dirname(path), owner)
 	replace_file(path, updated, existing_owner or owner)
 	print(f"pinned the post-quantum key given with the Core public key at {path}: Core has to prove both from its first login")
-	if not checked:
-		print("Note. A Periphery before 2.4 doesn't check the post-quantum key: it is required once Periphery is updated.")
 
 def update_core_public_keys(config_file, spec):
 	"""A re-run given '--core-public-keys' with an existing config: sets its
@@ -859,11 +998,15 @@ def update_core_public_keys(config_file, spec):
 		print(f"set 'core_public_keys' in {config_file}: {spec}")
 	elif spec is None:
 		print(
-			f"commented out '{replaced}' in {config_file}: Periphery reads Core's public key from the file"
+			f"commented out '{replaced}' in {config_file}: the agent reads Core's public key from the file"
 			" pinned above, which a Core key rotation updates (an inline value can't be updated)"
 		)
 	else:
 		print(f"replaced '{replaced}' in {config_file} with: core_public_keys = {toml_string(spec)}")
+
+def systemd_escape(text):
+	"""`text` inside double quotes in a systemd unit file."""
+	return text.replace("\\", "\\\\").replace('"', '\\"').replace("%", "%%")
 
 def write_service_file(args, home_dir, bin_dir, config_dir, service_dir):
 	service_file = f'{service_dir}/periphery.service'
@@ -882,6 +1025,11 @@ def write_service_file(args, home_dir, bin_dir, config_dir, service_dir):
 
 	print(f'creating service file at {service_file}')
 
+	# Quoted for the shell which runs it, then escaped for systemd, which also
+	# reads '$' in a command (as '$$'). Paths without special characters stay as they are.
+	command = f"{shlex.quote(f'{bin_dir}/periphery')} --config-path {shlex.quote(f'{config_dir}/periphery.config.toml')}"
+	command = systemd_escape(command).replace("$", "$$")
+
 	# ensure service_dir exists
 	if not os.path.isdir(service_dir):
 		os.makedirs(service_dir)
@@ -889,12 +1037,15 @@ def write_service_file(args, home_dir, bin_dir, config_dir, service_dir):
 	with open(service_file, "x") as f:
 		f.write((
 			"[Unit]\n"
-			"Description=Agent to connect with Komodo Core\n"
+			"Description=Agent to connect with Tegu Core\n"
 			"\n"
 			"[Service]\n"
-			f'Environment="HOME={home_dir}"\n'
-			f'ExecStart=/bin/sh -lc "{bin_dir}/periphery --config-path {config_dir}/periphery.config.toml"\n'
+			f'Environment="HOME={systemd_escape(home_dir)}"\n'
+			f'ExecStart=/bin/sh -lc "{command}"\n'
 			"Restart=on-failure\n"
+			# Any sooner, and systemd gives up after a few tries, eg. while
+			# the port is taken.
+			"RestartSec=5\n"
 			"TimeoutStartSec=0\n"
 			"\n"
 			"[Install]\n"
@@ -927,47 +1078,41 @@ def main():
 		print(f"ERROR: {e}")
 		sys.exit(1)
 
-	print("=====================")
-	print(" PERIPHERY INSTALLER ")
-	print("=====================")
+	print("======================")
+	print(" TEGU AGENT INSTALLER ")
+	print("======================")
 
 	if not uses_systemd():
 		print("This installer requires systemd and systemd wasn't found. Exiting")
 		sys.exit(1)
 
-	# Only asks GitHub for the latest version when none is given.
-	if args.version is None:
-		args.version = latest_version()
-	v2_4 = at_least_v2_4(args.version)
-
 	[home_dir, bin_dir, config_dir, service_dir] = load_paths(args)
-	config_file = f'{config_dir}/periphery.config.toml'
+	config_file = f'{config_dir}/{CONFIG_FILE}'
 
-	# The Core public key files go where Periphery looks for them: under the
+	# The Core public key files go where the agent looks for them: under the
 	# root directory of the config it runs with, which a re-run keeps.
-	pin_root = root_directory(args, home_dir)
+	root_dir = root_directory(args, home_dir)
+	pin_root = root_dir
 	existing_config = None
-	if (core_pins or not v2_4) and os.path.isfile(config_file):
+	if core_pins and os.path.isfile(config_file):
 		try:
 			existing_config = read_text_file(config_file)
 		except (OSError, UnicodeDecodeError) as e:
 			print(f"ERROR: Failed to read {config_file}: {e}")
 			sys.exit(1)
 		pin_root = config_string(existing_config, "root_directory") or pin_root
-	# Periphery before 2.4 has no default Core public key file: it is named.
-	core_key_files, args.core_public_keys_spec = core_pin_plan(
-		core_pins,
-		pin_root,
-		not v2_4,
-	)
-	# Before anything is installed: the key files, and the edit of an
-	# existing config.
+	core_key_files, args.core_public_keys_spec = core_pin_plan(core_pins, pin_root)
+	# Before anything is installed: the program and the config template, the
+	# key files, and the edit of an existing config.
 	core_post_quantum_pins = post_quantum_pins(core_pins)
 	core_post_quantum_file = post_quantum_pins_file(pin_root)
 	try:
-		if not v2_4:
-			check_private_key_file(existing_config or "", pin_root, args.version)
-		check_core_key_files(core_key_files, v2_4)
+		if not os.path.isfile(args.binary):
+			raise ValueError(f"There is no file {args.binary} to install.")
+		if not os.path.isfile(config_file):
+			config_template()
+			check_directories([config_dir, root_dir])
+		check_core_key_files(core_key_files)
 		if core_post_quantum_pins:
 			add_post_quantum_pins(
 				core_post_quantum_file,
@@ -980,7 +1125,7 @@ def main():
 		print(f"ERROR: {e}")
 		sys.exit(1)
 
-	print(f'version: {args.version}')
+	print(f'binary: {args.binary}')
 	print(f'core address: {args.core_address}')
 	if args.core_public_keys:
 		print(f'core public keys: {args.core_public_keys}')
@@ -992,15 +1137,19 @@ def main():
 	print(f'config dir: {config_dir}')
 	print(f'service file dir: {service_dir}')
 
-	download_binary(args, bin_dir)
+	try:
+		check_systemctl(args)
+		install_binary(args, bin_dir)
+	except RuntimeError as e:
+		print(f"ERROR: {e}")
+		sys.exit(1)
 	owner = new_file_owner(args)
-	new_config = write_config(args, home_dir, config_dir, owner)
+	new_config = write_config(args, root_dir, config_dir, owner)
 	write_core_key_files(core_key_files, owner)
 	try:
 		write_post_quantum_pins(
 			core_post_quantum_file,
 			core_post_quantum_pins,
-			v2_4,
 			owner,
 		)
 	except ValueError as e:
@@ -1012,47 +1161,43 @@ def main():
 		except ValueError as e:
 			print(f"ERROR: {e}")
 			sys.exit(1)
-	write_service_file(args, home_dir, bin_dir, config_dir, service_dir)
+	try:
+		write_service_file(args, home_dir, bin_dir, config_dir, service_dir)
+	except subprocess.CalledProcessError as e:
+		# systemctl itself says why, above this.
+		print(f"ERROR: '{' '.join(e.cmd)}' failed. The agent is installed, but not started: run this installer again once it works.")
+		sys.exit(1)
 
 	user = ""
 	if args.user:
 		user = " --user"
 
-	if v2_4:
-		if new_config and args.core_address is None and not args.core_public_keys:
-			print(
-				"\nNote. Periphery accepts inbound connections (no '--core-address'), and no '--core-public-keys' were given."
-				"\nIt trusts the first Core which connects, and pins that Core's public key at"
-				f"\n{root_directory(args, home_dir)}/keys/core.pub. Until then, anyone who can reach port 8120 could connect first."
-				"\nLet only Core reach the port until it has connected, or pin Core's public key (Komodo Settings page)"
-				"\nup front: run this installer again with '--core-public-keys=<key>', which writes it there."
-			)
-	elif accepts_any_core(read_text_file(config_file)):
+	if new_config and args.core_address is None and not args.core_public_keys:
 		print(
-			f"\nWARNING. Periphery {args.version} accepts inbound connections from any Core, as 'core_public_keys' isn't set"
-			f"\nin {config_file}. Run this installer again with '--core-public-keys=<key>'"
-			"\n(Core's public key is on the Komodo Settings page) to pin it."
+			"\nNote. The agent accepts inbound connections (no '--core-address'), and no '--core-public-keys' were given."
+			"\nIt trusts the first Core which connects, and pins that Core's public key at"
+			f"\n{root_dir}/keys/core.pub. Until then, anyone who can reach port 8120 could connect first."
+			"\nLet only Core reach the port until it has connected, or pin Core's public key (in Tegu, under Settings > Servers)"
+			"\nup front: run this installer again with '--core-public-keys=<key>', which writes it there."
 		)
 
 	if new_config and args.onboarding_key:
 		print(
-			f"\nNote. Once the Server shows up in Komodo, remove 'onboarding_key' from {config_file}."
-			"\nIt isn't needed anymore, and it can onboard more Servers."
+			f"\nNote. Once the Server shows up in Tegu, remove 'onboarding_key' from {config_file}."
+			"\nIt isn't needed anymore: a key adds one Server."
 		)
 
-	# Restarting Periphery ends its terminals, including one this installer may run in,
-	# so everything else is done before.
-	print("\nStarting Periphery...")
-	try:
-		systemctl(args, "restart", "periphery")
-	except subprocess.CalledProcessError:
-		print(f'Failed to start Periphery. Check "systemctl{user} status periphery" and "journalctl{user} -u periphery".')
+	# Last, once everything else is done: until then a running agent stays as it is.
+	print("\nStarting the agent...")
+	if not start_periphery(args):
+		report_failed_start(args, bin_dir)
 		sys.exit(1)
 
-	print("Finished Periphery setup.\n")
-	print(f'Note. Use "systemctl{user} status periphery" to make sure Periphery is running')
-	print(f'Note. Use "systemctl{user} enable periphery" to have Periphery start on system boot')
+	print("Finished setting up the agent.\n")
+	print(f'Note. Use "systemctl{user} status periphery" to make sure the agent is running')
+	print(f'Note. Use "systemctl{user} enable periphery" to have the agent start on system boot')
 	if args.user:
-		print(f'Note. Use "sudo loginctl enable-linger $USER" to make sure Periphery keeps runnning after user logs out')
+		print(f'Note. Use "sudo loginctl enable-linger $USER" to make sure the agent keeps running after user logs out')
 
-main()
+if __name__ == "__main__":
+	main()

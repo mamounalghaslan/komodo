@@ -1,4 +1,5 @@
-import { useRead } from "@/lib/hooks";
+import { requestErrorMessage, useRead } from "@/lib/hooks";
+import { type LogStream, shownLog } from "@/lib/shown-log";
 import { ICONS } from "@/lib/icons";
 import LogViewer from "@/components/log-viewer";
 import { Section, SectionProps } from "mogh_ui";
@@ -14,45 +15,31 @@ import {
 } from "@mantine/core";
 import { useLocalStorage } from "@mantine/hooks";
 import { notifications } from "@mantine/notifications";
-import { Types } from "komodo_client";
-import { ReactNode, useState } from "react";
+import { Types } from "tegu_client";
+import { useState } from "react";
 
-export type LogTarget =
-  | { type: "Container"; serverId: string; container: string }
-  | { type: "SwarmService"; swarmId: string; service: string }
-  | { type: "Deployment"; deploymentId: string }
-  | { type: "Stack"; stackId: string; services: string[] };
-
-export type LogStream = "stdout" | "stderr";
+export interface LogTarget {
+  serverId: string;
+  container: string;
+}
 
 export interface LogSectionProps extends Omit<SectionProps, "children"> {
   target: LogTarget;
-  extraController?: ReactNode;
   disabled?: boolean;
-  /** What a disabled section says. Default "Logs are not available". */
-  disabledText?: ReactNode;
 }
 
-export default function LogSection({
-  disabled,
-  disabledText = "Logs are not available",
-  ...props
-}: LogSectionProps) {
+export default function LogSection({ disabled, ...props }: LogSectionProps) {
   if (disabled) {
     return (
       <Section {...props}>
-        <Text>{disabledText}</Text>
+        <Text>Logs are not available</Text>
       </Section>
     );
   }
   return <LogSectionInner {...props} />;
 }
 
-export function LogSectionInner({
-  target,
-  extraController,
-  ...props
-}: LogSectionProps) {
+function LogSectionInner({ target, ...props }: LogSectionProps) {
   const [timestamps, setTimestamps] = useLocalStorage({
     key: "log-timestamps-v1",
     defaultValue: false,
@@ -71,10 +58,12 @@ export function LogSectionInner({
     data: standardLog,
     refetch: standardRefetch,
     isFetching: standardLoading,
+    error: standardError,
   } = useRead(
-    `Get${target.type}Log`,
+    "GetContainerLog",
     {
-      ...targetParams(target),
+      server: target.serverId,
+      container: target.container,
       timestamps,
       tail: Number(tail),
     },
@@ -85,10 +74,12 @@ export function LogSectionInner({
     data: searchLog,
     refetch: searchRefetch,
     isFetching: searchLoading,
+    error: searchError,
   } = useRead(
-    `Search${target.type}Log`,
+    "SearchContainerLog",
     {
-      ...targetParams(target),
+      server: target.serverId,
+      container: target.container,
       terms,
       combinator: Types.SearchCombinator.And,
       invert,
@@ -97,9 +88,9 @@ export function LogSectionInner({
     { enabled: !!terms.length, refetchInterval: poll ? 10_000 : undefined },
   );
 
-  const [log, refetch, loading] = terms.length
-    ? [searchLog, searchRefetch, searchLoading]
-    : [standardLog, standardRefetch, standardLoading];
+  const [log, refetch, loading, error] = terms.length
+    ? [searchLog, searchRefetch, searchLoading, searchError]
+    : [standardLog, standardRefetch, standardLoading, standardError];
 
   const addTerm = () => {
     if (!search.length) return;
@@ -117,16 +108,12 @@ export function LogSectionInner({
     setTerms([]);
   };
 
-  // Convenience select stderr first / disabled selector if its only one with logs
-  const hasStdout = !!log?.stdout;
-  const hasStderr = !!log?.stderr;
-  const streamSelectDisabled = !hasStdout || !hasStderr;
-  const stream =
-    _stream === "stdout" && !hasStdout && hasStderr
-      ? "stderr"
-      : _stream === "stderr" && !hasStderr && hasStdout
-        ? "stdout"
-        : _stream;
+  const { stream, canSwitch, text, empty, note } = shownLog(
+    log,
+    _stream,
+    !!terms.length,
+    error ? requestErrorMessage(error) : undefined,
+  );
 
   return (
     <Section
@@ -165,6 +152,7 @@ export function LogSectionInner({
                 onClick={clearSearch}
                 color="red"
                 disabled={!terms.length}
+                aria-label="Clear the search"
               >
                 <ICONS.Delete size="1rem" />
               </ActionIcon>
@@ -175,10 +163,15 @@ export function LogSectionInner({
             value={stream}
             onChange={(stream) => setStream(stream as LogStream)}
             data={["stdout", "stderr"]}
-            disabled={streamSelectDisabled}
+            disabled={!canSwitch}
           />
 
-          <ActionIcon size="lg" onClick={() => refetch()} loading={loading}>
+          <ActionIcon
+            size="lg"
+            onClick={() => refetch()}
+            loading={loading}
+            aria-label="Refresh the log"
+          >
             <ICONS.Refresh size="1rem" />
           </ActionIcon>
 
@@ -204,37 +197,19 @@ export function LogSectionInner({
             disabled={search.length > 0}
             w={130}
           />
-
-          {extraController}
         </Group>
       }
       {...props}
     >
-      <LogViewer log={log?.[stream]} />
+      {note && (
+        <Text
+          c={note.failed ? "red" : "dimmed"}
+          style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}
+        >
+          {note.text}
+        </Text>
+      )}
+      <LogViewer log={text} empty={empty} />
     </Section>
   );
-}
-
-function targetParams(target: LogTarget) {
-  switch (target.type) {
-    case "Container":
-      return {
-        server: target.serverId,
-        container: target.container,
-      };
-    case "SwarmService":
-      return {
-        swarm: target.swarmId,
-        service: target.service,
-      };
-    case "Deployment":
-      return {
-        deployment: target.deploymentId,
-      };
-    case "Stack":
-      return {
-        stack: target.stackId,
-        services: target.services,
-      };
-  }
 }

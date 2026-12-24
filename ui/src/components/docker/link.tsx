@@ -1,5 +1,5 @@
 import { ReactNode } from "react";
-import { Types } from "komodo_client";
+import { Types } from "tegu_client";
 import { useRead } from "@/lib/hooks";
 import { ICONS } from "@/lib/icons";
 import { containerStateIntention } from "@/lib/color";

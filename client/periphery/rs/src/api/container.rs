@@ -1,11 +1,11 @@
-use komodo_client::entities::{
-  SearchCombinator, TerminationSignal,
-  deployment::Deployment,
+use anyhow::anyhow;
+use mogh_resolver::Resolve;
+use serde::{Deserialize, Serialize};
+use tegu_client::entities::{
+  SearchCombinator,
   docker::container::{Container, ContainerStats},
   update::Log,
 };
-use mogh_resolver::Resolve;
-use serde::{Deserialize, Serialize};
 
 //
 
@@ -41,7 +41,13 @@ fn default_tail() -> u64 {
 #[error(anyhow::Error)]
 pub struct GetContainerLogSearch {
   pub name: String,
+  /// What an agent before 3.0 searches for. It gives the terms to
+  /// `grep`, so Core changes one which `grep` would take for options.
   pub terms: Vec<String>,
+  /// The terms as they were typed, where Core changed `terms`. An
+  /// agent before 3.0 doesn't know this field and leaves it out.
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub typed_terms: Option<Vec<String>>,
   #[serde(default)]
   pub combinator: SearchCombinator,
   #[serde(default)]
@@ -49,6 +55,33 @@ pub struct GetContainerLogSearch {
   /// Enable `--timestamps`
   #[serde(default)]
   pub timestamps: bool,
+}
+
+/// How many terms a log can be searched for at once.
+pub const MAX_SEARCH_TERMS: usize = 10;
+
+/// How many characters a search term can have.
+pub const MAX_SEARCH_TERM_LENGTH: usize = 500;
+
+/// Refuses more or longer terms than an agent searches for. Core
+/// checks this before it asks one, the agent for a Core which
+/// doesn't.
+pub fn check_search_terms(terms: &[String]) -> anyhow::Result<()> {
+  if terms.len() > MAX_SEARCH_TERMS {
+    return Err(anyhow!(
+      "A log can be searched for at most {MAX_SEARCH_TERMS} terms at once, not {}",
+      terms.len()
+    ));
+  }
+  let longest = terms.iter().map(|term| term.chars().count()).max();
+  if let Some(length) = longest
+    && length > MAX_SEARCH_TERM_LENGTH
+  {
+    return Err(anyhow!(
+      "A search term can have at most {MAX_SEARCH_TERM_LENGTH} characters, not {length}"
+    ));
+  }
+  Ok(())
 }
 
 //
@@ -59,140 +92,3 @@ pub struct GetContainerLogSearch {
 pub struct GetContainerStats {
   pub name: String,
 }
-
-//
-
-// =======
-// ACTIONS
-// =======
-
-/// Executes `docker run` to create a container
-/// using info given by the Deployment
-#[derive(Serialize, Deserialize, Debug, Clone, Resolve)]
-#[response(Log)]
-#[error(anyhow::Error)]
-pub struct RunContainer {
-  pub deployment: Deployment,
-  pub stop_signal: Option<TerminationSignal>,
-  pub stop_time: Option<i32>,
-  /// Override registry token with one sent from core.
-  pub registry_token: Option<String>,
-  /// Propogate any secret replacers from core interpolation.
-  #[serde(default)]
-  pub replacers: Vec<(String, String)>,
-  /// Stop before touching the running container when the image pull
-  /// fails, instead of running the image already on the host.
-  /// For auto updates, which only deploy to get a newer image.
-  #[serde(default)]
-  pub require_pull: bool,
-}
-
-//
-
-#[derive(Serialize, Deserialize, Debug, Clone, Resolve)]
-#[response(Log)]
-#[error(anyhow::Error)]
-pub struct StartContainer {
-  pub name: String,
-}
-
-//
-
-#[derive(Serialize, Deserialize, Debug, Clone, Resolve)]
-#[response(Log)]
-#[error(anyhow::Error)]
-pub struct RestartContainer {
-  pub name: String,
-}
-
-//
-
-#[derive(Serialize, Deserialize, Debug, Clone, Resolve)]
-#[response(Log)]
-#[error(anyhow::Error)]
-pub struct PauseContainer {
-  pub name: String,
-}
-
-//
-
-#[derive(Serialize, Deserialize, Debug, Clone, Resolve)]
-#[response(Log)]
-#[error(anyhow::Error)]
-pub struct UnpauseContainer {
-  pub name: String,
-}
-
-//
-
-#[derive(Serialize, Deserialize, Debug, Clone, Resolve)]
-#[response(Log)]
-#[error(anyhow::Error)]
-pub struct StopContainer {
-  pub name: String,
-  pub signal: Option<TerminationSignal>,
-  pub time: Option<i32>,
-}
-
-//
-
-#[derive(Serialize, Deserialize, Debug, Clone, Resolve)]
-#[response(Log)]
-#[error(anyhow::Error)]
-pub struct RemoveContainer {
-  pub name: String,
-  pub signal: Option<TerminationSignal>,
-  pub time: Option<i32>,
-}
-
-//
-
-#[derive(Serialize, Deserialize, Debug, Clone, Resolve)]
-#[response(Log)]
-#[error(anyhow::Error)]
-pub struct RenameContainer {
-  pub curr_name: String,
-  pub new_name: String,
-}
-
-//
-
-#[derive(Serialize, Deserialize, Debug, Clone, Resolve)]
-#[response(Log)]
-#[error(anyhow::Error)]
-pub struct PruneContainers {}
-
-//
-
-#[derive(Serialize, Deserialize, Debug, Clone, Resolve)]
-#[response(Vec<Log>)]
-#[error(anyhow::Error)]
-pub struct StartAllContainers {}
-
-//
-
-#[derive(Serialize, Deserialize, Debug, Clone, Resolve)]
-#[response(Vec<Log>)]
-#[error(anyhow::Error)]
-pub struct RestartAllContainers {}
-
-//
-
-#[derive(Serialize, Deserialize, Debug, Clone, Resolve)]
-#[response(Vec<Log>)]
-#[error(anyhow::Error)]
-pub struct PauseAllContainers {}
-
-//
-
-#[derive(Serialize, Deserialize, Debug, Clone, Resolve)]
-#[response(Vec<Log>)]
-#[error(anyhow::Error)]
-pub struct UnpauseAllContainers {}
-
-//
-
-#[derive(Serialize, Deserialize, Debug, Clone, Resolve)]
-#[response(Vec<Log>)]
-#[error(anyhow::Error)]
-pub struct StopAllContainers {}

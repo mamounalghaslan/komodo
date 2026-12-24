@@ -4,7 +4,7 @@ use anyhow::Context;
 use bollard::query_parameters::{
   InspectContainerOptions, ListContainersOptions,
 };
-use komodo_client::entities::docker::{container::*, *};
+use tegu_client::entities::docker::{container::*, *};
 
 use crate::state::container_stats;
 
@@ -15,7 +15,7 @@ use super::{
 
 /// The label compose sets on the containers it creates: the project
 /// they are of.
-const COMPOSE_PROJECT_LABEL: &str = "com.docker.compose.project";
+pub const COMPOSE_PROJECT_LABEL: &str = "com.docker.compose.project";
 
 impl DockerClient {
   pub async fn list_containers(
@@ -101,9 +101,7 @@ impl DockerClient {
             })
             .unwrap_or_default(),
           // Told to Core in place of the labels, which aren't sent
-          // with the list: it takes a container for a service the
-          // files of a Stack declare only when it is of the Stack's
-          // project.
+          // with the list.
           compose_project: Some(
             container
               .labels

@@ -1,10 +1,11 @@
 import { useUpdateDetails } from "@/components/updates/details";
-import UserAvatar from "@/components/user-avatar";
+import UserName from "@/components/user-name";
 import { useRead, useSetTitle } from "@/lib/hooks";
 import { NOT_NO_OP_QUERY } from "@/lib/utils";
-import ResourceLink, { SystemTarget } from "@/resources/link";
+import HistoryTarget from "@/components/history-target";
 import TargetFilterBar from "@/components/target-filter-bar";
 import { operationsOf, resourceTypeParam } from "@/lib/targets";
+import { fmtOperation } from "@/lib/formatting";
 import { ICONS } from "@/lib/icons";
 import {
   StatusBadge,
@@ -12,10 +13,9 @@ import {
   DataTable,
   LabelledSwitch,
   Page,
-  fmtUpperCamelcase,
 } from "mogh_ui";
 import { ActionIcon, Group, Stack, Text } from "@mantine/core";
-import { Types } from "komodo_client";
+import { Types } from "tegu_client";
 import { keepPreviousData } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { useSearchParams } from "react-router-dom";
@@ -60,7 +60,7 @@ export default function Updates() {
     <Page
       title="Updates"
       icon={ICONS.Update}
-      description="View historical updates"
+      description="What was changed and run, by whom, and how it went."
     >
       <Stack>
         {/* QUERY */}
@@ -75,7 +75,7 @@ export default function Updates() {
           hasNextPage={!!updates?.next_page}
         >
           <LabelledSwitch
-            label="Hide No-ops"
+            label="Hide updates without changes"
             checked={hideNoOp}
             onCheckedChange={() => {
               const p = new URLSearchParams(params.toString());
@@ -93,23 +93,21 @@ export default function Updates() {
               header: "Details",
               cell: () => {
                 return (
-                  <ActionIcon>
+                  <ActionIcon aria-label="Show the update">
                     <ICONS.Search size="1rem" />
                   </ActionIcon>
                 );
               },
             },
             !params.get("id") && {
-              header: "Resource",
-              cell: ({ row }) =>
-                row.original.target.type === "System" ? (
-                  <SystemTarget />
-                ) : (
-                  <ResourceLink
-                    type={row.original.target.type}
-                    id={row.original.target.id}
-                  />
-                ),
+              header: "Target",
+              cell: ({ row }) => (
+                <HistoryTarget
+                  target={row.original.target}
+                  name={row.original.target_name}
+                  template={row.original.target_template}
+                />
+              ),
             },
             {
               header: "Operation",
@@ -123,7 +121,7 @@ export default function Updates() {
                       : undefined;
                 return (
                   <Group gap="xs" wrap="nowrap">
-                    <Text>{fmtUpperCamelcase(row.original.operation)}</Text>
+                    <Text>{fmtOperation(row.original.operation)}</Text>
                     {more && <Text c="dimmed">{more}</Text>}
                   </Group>
                 );
@@ -138,7 +136,7 @@ export default function Updates() {
                     ? (["None", "Processing"] as const)
                     : no_op
                       ? // The run found nothing to do.
-                        (["None", "No-op"] as const)
+                        (["None", "No changes"] as const)
                       : success
                         ? (["Good", "Success"] as const)
                         : (["Critical", "Failed"] as const);
@@ -154,7 +152,7 @@ export default function Updates() {
               header: "Operator",
               accessorKey: "operator",
               cell: ({ row }) => (
-                <UserAvatar userId={row.original.operator} fz="md" />
+                <UserName userId={row.original.operator} fz="md" />
               ),
             },
           ]}

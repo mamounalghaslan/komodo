@@ -1,16 +1,18 @@
 import ContainersSection from "@/components/docker/containers-section";
 import DockerLabelsSection from "@/components/docker/labels-section";
+import DockerMissing from "@/components/docker/missing";
 import DockerOptions from "@/components/docker/options";
 import InspectSection from "@/components/inspect-section";
-import { useExecute, usePermissions, useRead, useSetTitle } from "@/lib/hooks";
+import SizeCell from "@/components/docker/size-cell";
+import { measuredVolume } from "@/lib/disk";
+import { useRead, useSetTitle } from "@/lib/hooks";
 import { useServer } from "@/resources/server";
 import ResourceSubPage from "@/resources/sub-page";
 import { ICONS } from "@/lib/icons";
-import { ConfirmButton } from "mogh_ui";
 import { DataTable } from "mogh_ui";
 import { Section } from "mogh_ui";
 import { Center, Group, Loader, Text } from "@mantine/core";
-import { useNavigate, useParams } from "react-router-dom";
+import { useParams } from "react-router-dom";
 
 export default function Volume() {
   const { type, id, volume } = useParams() as {
@@ -37,38 +39,12 @@ function VolumeInner({
 }) {
   const server = useServer(serverId);
   useSetTitle(`${server?.name} | Volume | ${volumeName}`);
-  const nav = useNavigate();
 
-  // Volume inspect needs the Inspect permission on the Server.
-  // Without it, the page shows what the volume list carries.
-  const { specificInspect } = usePermissions({
-    type: "Server",
-    id: serverId,
-  });
-
-  const inspect = useRead(
-    "InspectVolume",
-    { server: serverId, volume: volumeName },
-    { enabled: specificInspect },
-  );
-  const list = useRead(
-    "ListVolumes",
-    { server: serverId },
-    { enabled: !specificInspect },
-  );
-  const volume = specificInspect ? inspect.data : undefined;
-  const listItem = specificInspect
-    ? undefined
-    : list.data?.find((volume) => volume.name === volumeName);
-  const isPending = specificInspect ? inspect.isPending : list.isPending;
-  const isError = specificInspect ? inspect.isError : list.isError;
-
-  const { mutate: deleteVolume, isPending: deletePending } = useExecute(
-    "DeleteVolume",
-    {
-      onSuccess: () => nav("/servers/" + serverId),
-    },
-  );
+  const {
+    data: volume,
+    isPending,
+    error,
+  } = useRead("InspectVolume", { server: serverId, volume: volumeName });
 
   const containers = useRead(
     "ListContainers",
@@ -78,26 +54,24 @@ function VolumeInner({
     { refetchInterval: 10_000 },
   ).data?.filter((container) => container.volumes?.includes(volumeName));
 
-  if (isPending) {
+  // Docker doesn't tell it here, a scan measures it.
+  const scans = useRead("ListLatestDiskScans", {}).data;
+
+  if (error) {
+    return (
+      <DockerMissing
+        type="Volume"
+        serverId={serverId}
+        name={volumeName}
+        error={error}
+      />
+    );
+  }
+
+  if (isPending || !volume) {
     return (
       <Center h="30vh">
         <Loader size="xl" />
-      </Center>
-    );
-  }
-
-  if (isError) {
-    return (
-      <Center h="30vh">
-        <Text>Failed to inspect volume.</Text>
-      </Center>
-    );
-  }
-
-  if (!volume && !listItem) {
-    return (
-      <Center h="30vh">
-        <Text>No volume found with given name: {volumeName}</Text>
       </Center>
     );
   }
@@ -106,41 +80,27 @@ function VolumeInner({
 
   const intention = unused ? "Critical" : "Good";
 
-  const scope = volume?.Scope ?? listItem?.scope;
+  const scope = volume.Scope;
   const details = {
-    Driver: volume?.Driver ?? listItem?.driver,
+    Driver: volume.Driver,
     Scope: scope,
-    CreatedAt: volume?.CreatedAt ?? listItem?.created,
-    Size: volume?.UsageData?.Size ?? listItem?.size,
+    CreatedAt: volume.CreatedAt,
   };
 
   return (
     <ResourceSubPage
       entityTypeName="Volume"
-      parentType="Server"
-      parentId={serverId}
+      serverId={serverId}
       name={volumeName}
       icon={ICONS.Volume}
       intent={intention}
-      state={unused ? "Unused" : "In Use"}
+      state={unused ? "No containers" : "Has containers"}
       info={
         scope && (
           <Group gap="xs">
             <Text c="dimmed">Scope:</Text>
             <Text>{scope}</Text>
           </Group>
-        )
-      }
-      executions={
-        unused && (
-          <ConfirmButton
-            color="red"
-            icon={<ICONS.Delete size="1rem" />}
-            loading={deletePending}
-            onClick={() => deleteVolume({ server: serverId, name: volumeName })}
-          >
-            Delete Volume
-          </ConfirmButton>
         )
       }
     >
@@ -167,19 +127,32 @@ function VolumeInner({
               header: "Created At",
             },
             {
-              accessorKey: "Size",
-              header: "Used Size",
+              id: "Size",
+              header: "Size",
+              cell: () => (
+                <SizeCell
+                  {...measuredVolume(
+                    scans ?? [],
+                    serverId,
+                    volumeName,
+                    volume.CreatedAt,
+                  )}
+                  not_scanned={
+                    scans && !scans.some((scan) => scan.server_id === serverId)
+                  }
+                />
+              ),
             },
           ]}
         />
-        {volume?.Options && (
+        {volume.Options && (
           <DockerOptions options={Object.entries(volume.Options)} />
         )}
       </Section>
 
-      {volume && <InspectSection json={volume} showToggle />}
+      <InspectSection json={volume} showToggle />
 
-      <DockerLabelsSection labels={volume?.Labels} />
+      <DockerLabelsSection labels={volume.Labels} />
     </ResourceSubPage>
   );
 }

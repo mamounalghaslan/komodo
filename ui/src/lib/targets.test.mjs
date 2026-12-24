@@ -4,10 +4,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import {
-  ALERT_TYPE_TARGETS,
   OPERATION_TARGETS,
   RESOURCE_TARGETS,
-  alertTypesOf,
   isResourceType,
   operationsOf,
   resourceTypeOfPath,
@@ -27,47 +25,23 @@ function operationValues() {
   );
 }
 
-function alertTypes() {
-  const start = TYPES.indexOf("export type AlertData = ");
-  // The variants end where the next top level declaration starts.
-  const body = TYPES.slice(start, TYPES.indexOf("\n\n", start));
-  return [...body.matchAll(/^\t\| \{ type: "(\w+)"/gm)].map((m) => m[1]);
-}
-
 test("every Operation of the generated types has its target type", () => {
   const generated = operationValues();
-  assert.ok(generated.length > 100);
+  assert.ok(generated.length > 15);
   assert.deepEqual(Object.keys(OPERATION_TARGETS).sort(), generated.sort());
 });
 
-test("every alert type of the generated types has its target types", () => {
-  const generated = alertTypes();
-  assert.equal(generated.length, 25);
-  assert.deepEqual(Object.keys(ALERT_TYPE_TARGETS).sort(), generated.sort());
-});
-
-test("the filters offer what the hand kept lists missed", () => {
-  // Actions had no operations at all.
-  assert.deepEqual(operationsOf("Action"), [
-    "CreateAction",
-    "UpdateAction",
-    "RenameAction",
-    "DeleteAction",
-    "RunAction",
-    "CancelAction",
+test("the filters offer what a target type has", () => {
+  assert.deepEqual(operationsOf("Alerter"), [
+    "CreateAlerter",
+    "UpdateAlerter",
+    "RenameAlerter",
+    "DeleteAlerter",
+    "TestAlerter",
   ]);
-  assert.ok(operationsOf("Stack").includes("PullStack"));
-  assert.ok(operationsOf(undefined).includes("CreateVariable"));
+  assert.ok(operationsOf("Server").includes("CleanDisk"));
+  assert.ok(operationsOf(undefined).includes("BackupCoreDatabase"));
   assert.ok(!operationsOf(undefined).includes("None"));
-  assert.deepEqual(alertTypesOf("Procedure"), [
-    "ScheduleRun",
-    "ProcedureFailed",
-  ]);
-  assert.ok(alertTypesOf(undefined).includes("ActionFailed"));
-  assert.ok(alertTypesOf(undefined).includes("Custom"));
-  assert.deepEqual(alertTypesOf("Builder"), []);
-  // K-B-6: Docker unavailable, among the Server alerts.
-  assert.ok(alertTypesOf("Server").includes("ServerDockerUnavailable"));
 });
 
 function targetTypes() {
@@ -76,21 +50,24 @@ function targetTypes() {
   return [...body.matchAll(/^\t\| \{ type: "(\w+)"/gm)].map((m) => m[1]);
 }
 
-test("the resource types are every target type but System", () => {
+test("the types with a page are target types, and not System", () => {
   const generated = targetTypes();
   assert.ok(generated.includes("System"));
-  assert.deepEqual(
-    [...RESOURCE_TARGETS].sort(),
-    generated.filter((type) => type !== "System").sort(),
-  );
+  assert.ok(RESOURCE_TARGETS.length > 0);
+  for (const type of RESOURCE_TARGETS) {
+    assert.ok(generated.includes(type), type);
+    assert.notEqual(type, "System");
+  }
 });
 
 test("only a resource type is a resource type", () => {
   for (const type of RESOURCE_TARGETS) assert.equal(isResourceType(type), true);
-  // A System alert / update target, and what the resource page derived
-  // from urls like /settings/login-providers or a typo.
+  // A System alert / update target, a type only history has, and what
+  // the resource page derived from urls like /settings/tags
+  // or a typo.
   for (const type of [
     "System",
+    "Stack",
     "Setting",
     "Fo",
     "stack",
@@ -106,13 +83,19 @@ test("only a resource type is a resource type", () => {
 test("a url names a resource type by its path, or none", () => {
   // The paths the links are built with (lib/utils.ts usableResourcePath).
   for (const type of RESOURCE_TARGETS) {
-    const path =
-      type === "ResourceSync" ? "resource-syncs" : `${type.toLowerCase()}s`;
-    assert.equal(resourceTypeOfPath(path), type);
+    assert.equal(resourceTypeOfPath(`${type.toLowerCase()}s`), type);
   }
   // These became "Setting", "Fo", "Resource-sync" and "Alert", and the
   // resource page crashed on them.
-  for (const path of ["settings", "foo", "resource-sync", "alerts", "s", ""]) {
+  for (const path of [
+    "settings",
+    "foo",
+    "resource-syncs",
+    "stacks",
+    "alerts",
+    "s",
+    "",
+  ]) {
     assert.equal(resourceTypeOfPath(path), undefined, path);
   }
   assert.equal(resourceTypeOfPath(undefined), undefined);
@@ -120,9 +103,9 @@ test("a url names a resource type by its path, or none", () => {
 
 test("a type filter naming no resource type is none", () => {
   const param = (query) => resourceTypeParam(new URLSearchParams(query));
-  assert.equal(param("type=Stack&id=x"), "Stack");
-  assert.equal(param("type=ResourceSync"), "ResourceSync");
+  assert.equal(param("type=Server&id=x"), "Server");
+  assert.equal(param("type=Stack"), undefined);
   assert.equal(param("type=System"), undefined);
-  assert.equal(param("type=stack"), undefined);
+  assert.equal(param("type=server"), undefined);
   assert.equal(param("id=x"), undefined);
 });

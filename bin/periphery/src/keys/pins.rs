@@ -27,7 +27,7 @@ pub fn candidate_pin(pin: &Path) -> PathBuf {
 
 /// The key the file at `path` pins, if it holds one: in any form a
 /// Core public key is given in, also with the fingerprint of its
-/// ML-DSA-65 key behind it (as the Komodo Settings page shows it).
+/// ML-DSA-65 key behind it (as Settings > Servers shows it).
 pub fn pinned_at(path: &Path) -> Option<SpkiPublicKey> {
   HybridPublicKey::from_file(PkiKind::Mutual, path)
     .ok()
@@ -124,7 +124,7 @@ pub fn commit_core_rotation(
     return Ok(false);
   }
   Err(anyhow!(
-    "{next} is not the next key of a Core key rotation on this Periphery (not prepared, or aborted), nor a Core public key it pins"
+    "{next} is not the next key of a Core key rotation on this agent (not prepared, or aborted), nor a Core public key it pins"
   ))
 }
 
@@ -158,7 +158,7 @@ fn remove_candidate(path: &Path) -> anyhow::Result<()> {
 
 /// The pin file a Core key rotation writes the new key of the Core
 /// whose key was `previous` to: the `file:` entry of `spec` (the
-/// `core_public_keys` in use) holding `previous`. A Periphery trusting
+/// `core_public_keys` in use) holding `previous`. An agent trusting
 /// several Cores (a pin file each) keeps the other Cores' pins. Only
 /// when no file holds it (eg. Core was pinned in memory as the file
 /// couldn't be written), the first `file:` entry which doesn't exist
@@ -180,7 +180,7 @@ pub fn rotation_pin(
   // there is no new key to add yet) and an older one (switched).
   let in_config = || {
     anyhow!(
-      "This Periphery pins Core's key inline in its config ('core_public_keys'), which a Core key rotation can't update. Either move the pin to a file, which rotations update: write Core's current public key (Komodo Settings page) to <root_directory>/keys/core.pub and remove 'core_public_keys' (or set it to 'file:<path>' of another file), then restart Periphery. Or keep it inline: disable this Server in Komodo for the rotation, and once Core has its new key, put that key in 'core_public_keys', restart Periphery and enable the Server again"
+      "This agent pins Core's key inline in its config ('core_public_keys'), which a Core key rotation can't update. Either move the pin to a file, which rotations update: write Core's current public key (in Tegu: Settings > Servers) to <root_directory>/keys/core.pub and remove 'core_public_keys' (or set it to 'file:<path>' of another file), then restart the agent. Or keep it inline: disable this Server in Tegu for the rotation, and once Core has its new key, put that key in 'core_public_keys', restart the agent and enable the Server again"
     )
   };
   let Some(previous) = previous else {
@@ -188,7 +188,7 @@ pub fn rotation_pin(
       [file] => Ok(file.clone()),
       [] => Err(in_config()),
       _ => Err(anyhow!(
-        "Core didn't send the key it replaces (Core before v2.4), and this Periphery pins Core keys in several files ({files:?}): upgrade Core, or add the new key to the file of this Core"
+        "Core didn't send the key it replaces (Core before v2.4), and this agent pins Core keys in several files ({files:?}): upgrade Core, or add the new key to the file of this Core"
       )),
     };
   };
@@ -211,7 +211,7 @@ pub fn rotation_pin(
   }
   files.into_iter().find(|file| !file.exists()).ok_or_else(|| {
     anyhow!(
-      "None of the Core public key files of this Periphery holds the key of the Core rotating it, so it can't tell which one to update: write Core's current public key (Komodo Settings page) to the file of this Core and restart Periphery, or disable this Server in Komodo for the rotation, and once Core has its new key, put that key in the file of this Core, restart Periphery and enable the Server again"
+      "None of the Core public key files of this agent holds the key of the Core rotating it, so it can't tell which one to update: write Core's current public key (in Tegu: Settings > Servers) to the file of this Core and restart the agent, or disable this Server in Tegu for the rotation, and once Core has its new key, put that key in the file of this Core, restart the agent and enable the Server again"
     )
   })
 }
@@ -222,8 +222,8 @@ pub fn rotation_pin(
 /// rule for key files). A pin is written through a temporary file
 /// renamed over the path, which over a symlink (eg. from the config
 /// directory into a volume) would replace the link with a file of its
-/// own and leave the previous Core key where the link points: a
-/// Periphery set up again with the link would trust the previous key.
+/// own and leave the previous Core key where the link points: an
+/// agent set up again with the link would trust the previous key.
 /// A link to a file which doesn't exist is an error.
 pub fn resolve_pin_path(path: &Path) -> anyhow::Result<PathBuf> {
   match std::fs::symlink_metadata(path) {
@@ -256,8 +256,8 @@ pub fn is_missing(path: &Path) -> bool {
 
 #[cfg(test)]
 pub(crate) mod tests {
-  use komodo_client::entities::config::periphery::PeripheryConfig;
   use mogh_pki::EncodedKeyPair;
+  use tegu_client::entities::config::periphery::PeripheryConfig;
 
   use super::*;
   use crate::test_dir::test_dir;
@@ -282,7 +282,7 @@ pub(crate) mod tests {
     );
   }
 
-  /// A Periphery trusting two Cores (a pin file each): a rotation
+  /// An agent trusting two Cores (a pin file each): a rotation
   /// rewrites the pin of the Core rotating, never the other one.
   #[test]
   fn a_rotation_rewrites_the_pin_of_the_rotating_core() {
@@ -314,7 +314,7 @@ pub(crate) mod tests {
     assert_eq!(rotation_pin(&spec, Some(&core_b)).unwrap(), pending);
   }
 
-  /// The Core keys a Periphery accepts with the pin files of `spec`
+  /// The Core keys an agent accepts with the pin files of `spec`
   /// (as a start, or [crate::keys::CorePublicKeys::refresh], reads
   /// them): the pins, then the next keys of rotations in progress.
   fn accepted(spec: &[String]) -> Vec<SpkiPublicKey> {
@@ -329,9 +329,9 @@ pub(crate) mod tests {
     keys
   }
 
-  /// D-K12: Periphery's Core keys through a two phase Core key
+  /// D-K12: the agent's Core keys through a two phase Core key
   /// rotation. Prepared, the current and the next key are accepted,
-  /// so a Core (re)starting on either logs in, also after a Periphery
+  /// so a Core (re)starting on either logs in, also after an agent
   /// restart (the keys are read from the files). Committed, only the
   /// new one; aborted, only the current one. Repeating a step changes
   /// nothing, and nothing is committed which wasn't prepared.
@@ -388,7 +388,7 @@ pub(crate) mod tests {
     assert_eq!(accepted(&spec), [next, replacing]);
   }
 
-  /// D-K12: a Periphery the commit didn't reach (eg. not connected
+  /// D-K12: an agent the commit didn't reach (eg. not connected
   /// then) still accepts the Core's new key, and the Core's next
   /// rotation, naming that key as the one it replaces, finishes the
   /// missed commit first.
@@ -411,7 +411,7 @@ pub(crate) mod tests {
     );
   }
 
-  /// D-K12: a Periphery trusting two Cores: a rotation prepares,
+  /// D-K12: an agent trusting two Cores: a rotation prepares,
   /// commits and aborts beside the pin of the Core rotating, never
   /// the other one. An inline pin can't be prepared (the rotation is
   /// aborted, the key added in the config by hand).
@@ -453,22 +453,22 @@ pub(crate) mod tests {
     assert!(!e.contains("add the new key"), "{e}");
   }
 
-  /// The default pin, of a Periphery without 'core_public_keys'.
+  /// The default pin, of an agent without 'core_public_keys'.
   #[test]
   fn the_default_pin_is_rotated() {
     let outbound = PeripheryConfig {
-      core_addresses: vec![String::from("wss://komodo.example.com")],
-      root_directory: PathBuf::from("/nonexistent/komodo"),
+      core_addresses: vec![String::from("wss://tegu.example.com")],
+      root_directory: PathBuf::from("/nonexistent/tegu"),
       ..Default::default()
     };
     let spec = outbound.core_public_keys_spec().unwrap();
     assert_eq!(
       rotation_pin(&spec, Some(&key())).unwrap(),
-      PathBuf::from("/nonexistent/komodo/keys/core.pub")
+      PathBuf::from("/nonexistent/tegu/keys/core.pub")
     );
     assert_eq!(
       rotation_pin(&spec, None).unwrap(),
-      PathBuf::from("/nonexistent/komodo/keys/core.pub")
+      PathBuf::from("/nonexistent/tegu/keys/core.pub")
     );
   }
 }

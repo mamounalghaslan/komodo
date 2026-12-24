@@ -6,7 +6,7 @@ import { updateLogToHtml } from "@/lib/log-html";
  * An Update log (a stage's stdout / stderr) or a Core error, with
  * Core's markup and the ANSI colors ([updateLogToHtml]). In its own
  * error boundary: a log which fails to render shows the error in its
- * place, and the page (eg. the Action's editor) stays usable.
+ * place, and the rest of the Update stays readable.
  */
 export default function UpdateLog({ log }: { log: string }) {
   return (

@@ -1,6 +1,6 @@
 import { usagePercent } from "@/lib/stats";
 import { Stack } from "@mantine/core";
-import { Types } from "komodo_client";
+import { Types } from "tegu_client";
 import { StatBar } from "mogh_ui";
 import { DeviceStatIcon } from "../devices";
 

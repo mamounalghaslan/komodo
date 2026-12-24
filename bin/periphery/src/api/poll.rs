@@ -1,18 +1,18 @@
 use anyhow::Context as _;
 use futures_util::FutureExt;
-use komodo_client::entities::{
+use mogh_resolver::Resolve;
+use periphery_client::api::poll::{PollStatus, PollStatusResponse};
+use tegu_client::entities::{
   docker::DockerLists,
   server::PeripheryInformation,
   stats::{SystemInformation, SystemStats},
 };
-use mogh_resolver::Resolve;
-use periphery_client::api::poll::{PollStatus, PollStatusResponse};
 
 use tokio::sync::RwLock;
 
 use crate::{
   config::periphery_config,
-  docker::{DockerClient, compose::list_compose_projects},
+  docker::DockerClient,
   keys::periphery_keys,
   state::{docker_client, host_public_ip, stats_client},
   stats::StatsClient,
@@ -101,17 +101,15 @@ async fn periphery_information() -> PeripheryInformation {
   PeripheryInformation {
     version: env!("CARGO_PKG_VERSION").to_string(),
     public_key: periphery_keys().load().public.to_string(),
-    terminals_disabled: config.disable_terminals,
-    container_terminals_disabled: config.disable_container_terminals,
     stats_polling_rate: config.stats_polling_rate,
     docker_connected: docker_client().load().is_some(),
     public_ip: host_public_ip().await.cloned(),
   }
 }
 
-/// The docker lists, failing when the containers can't be listed:
-/// they are what the Stack / Deployment states come from. The other
-/// lists are only shown, so a failed one is answered empty.
+/// The docker lists, failing when the containers can't be listed: an
+/// empty list would tell Core that nothing runs. Another list which
+/// failed is answered empty.
 async fn docker_lists(
   client: &DockerClient,
 ) -> anyhow::Result<DockerLists> {
@@ -119,7 +117,7 @@ async fn docker_lists(
     .list_containers()
     .await
     .context("Failed to list the Docker containers")?;
-  let (networks, images, volumes, projects) = tokio::join!(
+  let (networks, images, volumes) = tokio::join!(
     client
       .list_networks(&containers)
       .map(Result::unwrap_or_default),
@@ -129,14 +127,12 @@ async fn docker_lists(
     client
       .list_volumes(&containers)
       .map(Result::unwrap_or_default),
-    list_compose_projects().map(Result::unwrap_or_default),
   );
   Ok(DockerLists {
     containers,
     networks,
     images,
     volumes,
-    projects,
   })
 }
 
@@ -190,7 +186,7 @@ mod tests {
       )
     );
     // No Docker client: nothing to list, no error either (the
-    // Periphery info says `docker_connected: false`).
+    // agent's info says `docker_connected: false`).
     assert_eq!(docker_answer(None), (None, None));
     let (docker, docker_error) =
       docker_answer(Some(Ok(DockerLists::default())));

@@ -1,21 +1,22 @@
-import TagsFilter from "@/components/tags/filter";
 import {
   readQueryOptions,
+  requestErrorMessage,
   useDebouncedTermSearch,
   useIsAuthenticated,
   useRead,
   useSetTitle,
-  useTagsFilter,
 } from "@/lib/hooks";
 import { ICONS } from "@/lib/icons";
 import ResourceMultiSelector from "@/resources/multi-selector";
 import {
   serverThresholds,
+  useGlobalDiskLimits,
   useStatsGranularity,
 } from "@/resources/server/hooks";
 import StatsServerTable from "@/resources/server/table/stats";
 import {
   Box,
+  Button,
   Center,
   Group,
   Loader,
@@ -26,25 +27,24 @@ import {
 } from "@mantine/core";
 import { useLocalStorage } from "@mantine/hooks";
 import { keepPreviousData, useQueries } from "@tanstack/react-query";
-import { Types } from "komodo_client";
+import { Types } from "tegu_client";
 import { ChartLine } from "lucide-react";
+import { InfoCard, Page, SearchInput, Section } from "mogh_ui";
 import {
-  fmtUpperCamelcase,
-  InfoCard,
-  Page,
-  SearchInput,
-  Section,
-} from "mogh_ui";
-import {
+  dataRuns,
   fmtChartTime,
   hasGpuStats,
   historicalRefetchMs,
   isDeviceStat,
+  serverColorIndexes,
   StatType,
+  statTypeName,
   statValue,
+  withGaps,
 } from "@/lib/stat-charts";
 import {
   CHART_TOOLTIP,
+  chartTick,
   fmtStatTick,
   fmtStatValue,
   GranularitySelect,
@@ -58,6 +58,7 @@ import { DeviceStatIcon } from "@/resources/server/stats/devices";
 import { StatBar } from "mogh_ui";
 import { usagePercent } from "@/lib/stats";
 import { ReactNode, useMemo } from "react";
+import { Link } from "react-router-dom";
 import {
   CartesianGrid,
   Legend,
@@ -69,17 +70,11 @@ import {
   YAxis,
 } from "recharts";
 
-/**
- * The per-server chart series colors. Assigned by position in the full
- * server list, so filtering never repaints the remaining servers.
- */
-const SERVER_COLORS = SERIES_COLORS;
-
 /** Beyond this many series, lines become unreadable and colors would repeat. */
-const MAX_CHART_SERVERS = SERVER_COLORS.length;
+const MAX_CHART_SERVERS = SERIES_COLORS.length;
 
-export default function Stats() {
-  useSetTitle("Stats");
+export default function Dashboard() {
+  useSetTitle();
 
   // Server ids
   const [selectedServers, setSelectedServers] = useLocalStorage<string[]>({
@@ -90,7 +85,6 @@ export default function Stats() {
   const { search, setSearch, terms } = useDebouncedTermSearch({
     localStorageKey: "stats.search.v1",
   });
-  const tags = useTagsFilter();
 
   // Server side sort, passed up from the table.
   const [sortBy, setSortBy] = useLocalStorage<Types.ServerSortBy>({
@@ -98,28 +92,30 @@ export default function Stats() {
     defaultValue: Types.ServerSortBy.LoadAverage,
   });
 
-  const serversData = useRead(
+  const {
+    data: serversData,
+    isPending,
+    error,
+  } = useRead(
     "ListServers",
     {
-      query: { terms, tags },
+      query: { terms },
       limit: 0,
       sort_by: sortBy,
       sort_desc: true,
     },
     { refetchInterval: 30_000, placeholderData: keepPreviousData },
-  ).data;
+  );
   // A stable empty list while loading, for the memos below.
   const servers = useMemo(() => serversData ?? [], [serversData]);
 
-  // Stable color per server, keyed on the full (unfiltered) list
-  // so the assignment survives filtering.
-  const serverColors = useMemo(() => {
-    const colors = new Map<string, string>();
-    servers.forEach((server, i) =>
-      colors.set(server.id, SERVER_COLORS[i % SERVER_COLORS.length]),
-    );
-    return colors;
-  }, [servers]);
+  // Whatever the search: it tells whether there are any, and gives each
+  // its colour in the charts.
+  const all = useRead("ListServers", { limit: 0 }).data;
+  const allIds = useMemo(
+    () => (all ?? servers).map(({ id }) => id),
+    [all, servers],
+  );
 
   const filteredServers = useMemo(
     () =>
@@ -132,37 +128,26 @@ export default function Stats() {
   // Sorting by GPU is only offered when a Server has one.
   const anyGpu = servers.some(hasGpu);
 
-  const Content = useMemo(
-    () =>
-      servers.length === 0 ? (
-        <Text c="dimmed">No Servers found.</Text>
-      ) : (
-        <>
-          <CurrentStatsSummary servers={filteredServers} />
-          <Section title="Servers" icon={<ICONS.Server size="1.3rem" />}>
-            {/* Every server in view: the page scrolls, not the table. */}
-            <StatsServerTable
-              resources={filteredServers}
-              disableSorting
-              mah="none"
-            />
-          </Section>
-          <HistoricalStats
-            servers={filteredServers}
-            serverColors={serverColors}
+  const Content = useMemo(() => {
+    if (filteredServers.length === 0) return null;
+    return (
+      <>
+        <CurrentStatsSummary servers={filteredServers} />
+        <Section title="Servers" icon={<ICONS.Server size="1.3rem" />}>
+          {/* Every server in view: the page scrolls, not the table. */}
+          <StatsServerTable
+            resources={filteredServers}
+            disableSorting
+            mah="none"
           />
-        </>
-      ),
-    [servers, filteredServers, serverColors],
-  );
+        </Section>
+        <HistoricalStats servers={filteredServers} allIds={allIds} />
+      </>
+    );
+  }, [filteredServers, allIds]);
 
   return (
-    <Page
-      title="Stats"
-      icon={ICONS.Stats}
-      description="System stats across all servers."
-      mb="30vh"
-    >
+    <Page title="Dashboard" icon={ICONS.Dashboard} mb="30vh">
       <Stack gap="xl">
         <Group w={{ base: "100%", xs: "fit-content" }}>
           <ResourceMultiSelector
@@ -182,23 +167,71 @@ export default function Stats() {
               ...(anyGpu || sortBy === Types.ServerSortBy.Gpu
                 ? [Types.ServerSortBy.Gpu]
                 : []),
-            ].map((s) => ({ value: s, label: fmtUpperCamelcase(s) }))}
+            ].map((s) => ({ value: s, label: SORT_LABELS[s] ?? s }))}
             allowDeselect={false}
             leftSection={
               <Text c="dimmed" size="sm" ml="2">
                 Sort By:
               </Text>
             }
-            leftSectionWidth={64}
+            leftSectionWidth={84}
             leftSectionPointerEvents="none"
           />
           <SearchInput value={search} onSearch={setSearch} />
-          <TagsFilter />
         </Group>
 
-        {Content}
+        {Content ??
+          (error && !serversData ? (
+            <Text c="red">
+              The servers could not be loaded: {requestErrorMessage(error)}
+            </Text>
+          ) : isPending ? (
+            <Center h={200}>
+              <Loader size="xl" aria-label="Loading the servers" />
+            </Center>
+          ) : all?.length === 0 ? (
+            <NoServers />
+          ) : (
+            // The search and the filter are kept between visits.
+            <Group>
+              <Text c="dimmed">No server matches the search and filter.</Text>
+              <Button
+                size="xs"
+                onClick={() => {
+                  setSearch("");
+                  setSelectedServers([]);
+                }}
+              >
+                Show all servers
+              </Button>
+            </Group>
+          ))}
       </Stack>
     </Page>
+  );
+}
+
+const SORT_LABELS: { [sort in Types.ServerSortBy]?: string } = {
+  [Types.ServerSortBy.LoadAverage]: "Load Average",
+  [Types.ServerSortBy.Cpu]: "CPU",
+  [Types.ServerSortBy.Gpu]: "GPU",
+};
+
+function NoServers() {
+  return (
+    <Stack align="flex-start">
+      <Text c="dimmed">
+        No servers yet. Add the first one in the settings: you get a key and the
+        settings for its agent.
+      </Text>
+      <Button
+        component={Link}
+        to="/settings?tab=Servers"
+        leftSection={<ICONS.Server size="1rem" />}
+      >
+        Settings &gt; Servers
+      </Button>
+    </Stack>
   );
 }
 
@@ -213,7 +246,7 @@ function CurrentStatsSummary({ servers }: { servers: Types.ServerListItem[] }) {
   const disabledCount = servers.filter(
     (server) => server.info.state === Types.ServerState.Disabled,
   ).length;
-  const unreachableCount = servers.length - okCount - disabledCount;
+  const offlineCount = servers.length - okCount - disabledCount;
 
   // The list items already carry the latest stats,
   // no per server stats queries needed.
@@ -246,12 +279,15 @@ function CurrentStatsSummary({ servers }: { servers: Types.ServerListItem[] }) {
     0,
   );
 
+  const diskLimits = useGlobalDiskLimits();
+  // The same as in the table: a value has one colour on the page.
+  const thresholds = serverThresholds(undefined, diskLimits);
   // Each disk / GPU, by server.
   const deviceGroups = servers.map((server) => ({
     id: server.id,
     name: server.name,
     stats: server.info.stats,
-    ...serverThresholds(server),
+    ...serverThresholds(server, diskLimits),
   }));
 
   return (
@@ -265,12 +301,12 @@ function CurrentStatsSummary({ servers }: { servers: Types.ServerListItem[] }) {
           justify="space-between"
         >
           <Text c="dimmed" size="sm">
-            <b>{okCount}</b> of <b>{servers.length}</b> reachable
+            <b>{okCount}</b> of <b>{servers.length}</b> online
           </Text>
           <Group gap="md">
-            {unreachableCount > 0 && (
+            {offlineCount > 0 && (
               <Text c="red" size="sm">
-                {unreachableCount} unreachable
+                {offlineCount} offline
               </Text>
             )}
             {disabledCount > 0 && (
@@ -285,13 +321,13 @@ function CurrentStatsSummary({ servers }: { servers: Types.ServerListItem[] }) {
           icon={<ICONS.Cpu size="1.3rem" />}
           description={
             <>
-              Average across <b>{stats.length}</b> reachable server
+              Average across <b>{stats.length}</b> online server
               {stats.length === 1 ? "" : "s"}
             </>
           }
           percentage={cpu}
-          warning={75}
-          critical={90}
+          warning={thresholds.cpuWarning}
+          critical={thresholds.cpuCritical}
         />
         <StatBar
           title="Memory Usage"
@@ -305,8 +341,8 @@ function CurrentStatsSummary({ servers }: { servers: Types.ServerListItem[] }) {
             )
           }
           percentage={usagePercent(memUsed, memTotal)}
-          warning={75}
-          critical={90}
+          warning={thresholds.memWarning}
+          critical={thresholds.memCritical}
         />
         <StatBar
           title="Disk Usage"
@@ -320,8 +356,8 @@ function CurrentStatsSummary({ servers }: { servers: Types.ServerListItem[] }) {
             )
           }
           percentage={usagePercent(diskUsed, diskTotal)}
-          warning={75}
-          critical={90}
+          warning={thresholds.diskWarning}
+          critical={thresholds.diskCritical}
         />
         {/* Only with a GPU. No thresholds: a busy GPU is a GPU in use. */}
         {gpuCount > 0 && (
@@ -363,16 +399,18 @@ function CurrentStatsSummary({ servers }: { servers: Types.ServerListItem[] }) {
 
 function HistoricalStats({
   servers,
-  serverColors,
+  allIds,
 }: {
   servers: Types.ServerListItem[];
-  serverColors: Map<string, string>;
+  /** The ids of every server, also those searched or filtered away. */
+  allIds: string[];
 }) {
   const [granularity] = useStatsGranularity();
   const authenticated = useIsAuthenticated();
 
   const chartServers = servers
-    .filter((server) => server.info.state === Types.ServerState.Ok)
+    // An offline one too: its line shows since when.
+    .filter((server) => server.info.state !== Types.ServerState.Disabled)
     .slice(0, MAX_CHART_SERVERS);
 
   // Each like `useRead`: held while the token is doubted, and a 401
@@ -389,12 +427,21 @@ function HistoricalStats({
     ),
   });
 
+  const colors = serverColorIndexes(
+    allIds,
+    chartServers.map(({ id }) => id),
+    MAX_CHART_SERVERS,
+  );
   const series = chartServers.map((server, i) => ({
     id: server.id,
     name: server.name,
-    color: serverColors.get(server.id) ?? SERVER_COLORS[0],
+    color: SERIES_COLORS[colors.get(server.id) ?? 0],
     stats: historicalQueries[i].data?.stats ?? [],
   }));
+  const now = Math.max(
+    0,
+    ...historicalQueries.map(({ dataUpdatedAt }) => dataUpdatedAt),
+  );
   const isPending = historicalQueries.some((query) => query.isPending);
   // The GPU charts only when a charted Server has GPU stats.
   const withGpu = series.some(({ stats }) => stats.some(hasGpuStats));
@@ -425,6 +472,7 @@ function HistoricalStats({
               icon={icon}
               series={series}
               isPending={isPending}
+              now={now}
             />
           ))}
         </SimpleGrid>
@@ -433,11 +481,15 @@ function HistoricalStats({
   );
 }
 
+/** The value of each Server with a record of that time, by id. */
+type ChartRow = { date: number; [serverId: string]: number };
+
 function MultiServerStatChart({
   type,
   icon,
   series: allSeries,
   isPending,
+  now,
 }: {
   type: StatType;
   icon: ReactNode;
@@ -448,7 +500,10 @@ function MultiServerStatChart({
     stats: Types.SystemStatsRecord[];
   }[];
   isPending: boolean;
+  /** When the records were last fetched. */
+  now: number;
 }) {
+  const [granularity] = useStatsGranularity();
   // The GPU charts plot the Servers with GPU stats (the others would
   // be a flat 0 % line each), and only their records which have them.
   const isGpu = isGpuStat(type);
@@ -461,22 +516,46 @@ function MultiServerStatChart({
               stats: server.stats.filter(hasGpuStats),
             }))
             .filter(({ stats }) => stats.length > 0)
-        : allSeries,
+        : allSeries.filter(({ stats }) => stats.length > 0),
     [allSeries, isGpu],
   );
   // Timestamps are bucket-aligned to the granularity server side,
   // so records merge across servers by exact ts.
   const chartData = useMemo(() => {
-    const byTs = new Map<number, Record<string, number>>();
-    for (const { name, stats } of series) {
+    const byTs = new Map<number, ChartRow>();
+    for (const { id, stats } of series) {
       for (const record of stats) {
         const entry = byTs.get(record.ts) ?? { date: record.ts };
-        entry[name] = statValue(record, type);
+        entry[id] = statValue(record, type);
         byTs.set(record.ts, entry);
       }
     }
-    return [...byTs.values()].sort((a, b) => a.date - b.date);
-  }, [series, type]);
+    const rows = [...byTs.values()].sort((a, b) => a.date - b.date);
+    // Also ends the chart now, when no server has records up to it.
+    return withGaps(rows, granularity, now);
+  }, [series, type, granularity, now]);
+
+  // A line for each stretch a Server has records in: none is drawn
+  // through an outage, while a single missed poll is bridged.
+  const lines = useMemo(
+    () =>
+      series.flatMap(({ id, name, color, stats }) =>
+        dataRuns(stats.map(({ ts }) => ts).reverse(), granularity).map(
+          ([from, to], i) => ({
+            key: `${id}-${i}`,
+            name,
+            color,
+            // The legend names each Server once.
+            first: i === 0,
+            // One record alone makes no line.
+            single: from === to,
+            value: (row: ChartRow) =>
+              row.date >= from && row.date <= to ? row[id] : undefined,
+          }),
+        ),
+      ),
+    [series, granularity],
+  );
 
   // Oldest first. For the popup with a chart for each disk / GPU.
   const deviceGroups = useMemo(
@@ -503,11 +582,11 @@ function MultiServerStatChart({
       <Group gap="xs">
         {icon}
         <Text fz="xl" fw={500}>
-          {isLoadAvg ? "Load Average (1m)" : type}
+          {isLoadAvg ? "Load Average (1m)" : statTypeName(type)}
         </Text>
         {isDeviceStat(type) && (
           <Box ml="auto">
-            <ExpandDeviceCharts type={type} groups={deviceGroups} />
+            <ExpandDeviceCharts type={type} groups={deviceGroups} now={now} />
           </Box>
         )}
       </Group>
@@ -531,14 +610,14 @@ function MultiServerStatChart({
               type="number"
               domain={["dataMin", "dataMax"]}
               tickFormatter={(ts: number) => fmtChartTime(ts, timeDiff)}
-              tick={{ fontSize: 10, fill: "var(--mantine-color-dimmed)" }}
+              tick={chartTick(10)}
               axisLine={false}
               tickLine={false}
               minTickGap={60}
             />
             <YAxis
               tickFormatter={(value: number) => fmtStatTick(type, value)}
-              tick={{ fontSize: 10, fill: "var(--mantine-color-dimmed)" }}
+              tick={chartTick(10)}
               axisLine={false}
               tickLine={false}
               width={isNetwork ? 70 : 42}
@@ -547,6 +626,8 @@ function MultiServerStatChart({
             <Legend
               iconType="line"
               wrapperStyle={{ fontSize: 11, paddingTop: 4 }}
+              // A server's name can be one word, wider than a phone.
+              labelStyle={{ overflowWrap: "anywhere" }}
             />
             <Tooltip
               {...CHART_TOOLTIP}
@@ -557,14 +638,16 @@ function MultiServerStatChart({
                 name,
               ]}
             />
-            {series.map(({ name, color }) => (
+            {lines.map(({ key, name, color, first, single, value }) => (
               <Line
-                key={name}
+                key={key}
                 type="monotone"
-                dataKey={name}
+                name={name}
+                dataKey={value}
+                legendType={first ? undefined : "none"}
                 stroke={color}
                 strokeWidth={2}
-                dot={false}
+                dot={single && { r: 1.5 }}
                 activeDot={{ r: 3 }}
                 connectNulls
                 isAnimationActive={false}

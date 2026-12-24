@@ -1,5 +1,4 @@
-// The remembered view of a tabbed page (a container, a swarm task, a
-// Stack, ...).
+// The remembered view of a tabbed page (eg. a container).
 //
 // No `@/` imports: `node --test src/lib/tabs.test.mjs` loads this file
 // directly.
@@ -13,8 +12,8 @@ export interface TabState {
 /**
  * The view to show: the remembered one while its tab is shown and
  * enabled, else the first tab which is, else `fallback`. A remembered
- * view can be gone (a permission lost, a container stopped, a service
- * without tasks): its section then failed (403) or showed nothing.
+ * view can be gone (a container stopped): its section then showed
+ * nothing.
  */
 export function availableView<V extends string>(
   stored: V,
@@ -28,8 +27,8 @@ export function availableView<V extends string>(
 
 /**
  * The localStorage key of a page kind's view (eg. `container`): one
- * per kind. Earlier versions kept one per entity, a key per container,
- * swarm task (new ids on every deploy), Stack, ... ever opened.
+ * per kind. Earlier versions kept one per entity, a key for each
+ * container ever opened.
  */
 export function tabsViewKey(kind: string) {
   return `${kind}-tabs-v3`;

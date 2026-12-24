@@ -17,7 +17,6 @@ use super::{
 #[derive(
   Debug, Clone, Default, PartialEq, Serialize, Deserialize,
 )]
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 pub struct ContainerListItem {
   /// The Server which hosts the container.
   #[serde(skip_serializing_if = "Option::is_none")]
@@ -52,7 +51,7 @@ pub struct ContainerListItem {
   pub status: Option<String>,
   /// The healthcheck status of this container.
   /// `none` if no healthcheck is configured,
-  /// `Empty` if reported by an older Periphery.
+  /// `Empty` if reported by an older agent.
   #[serde(default)]
   pub health: HealthStatusEnum,
   /// The network mode
@@ -73,7 +72,7 @@ pub struct ContainerListItem {
   /// The compose project the container is of (its
   /// `com.docker.compose.project` label), empty for a container
   /// which compose didn't create. `null` when reported by an older
-  /// Periphery, which doesn't tell.
+  /// agent, which doesn't tell.
   #[serde(default)]
   pub compose_project: Option<String>,
   /// The labels attached to container.
@@ -83,31 +82,11 @@ pub struct ContainerListItem {
   pub labels: HashMap<String, String>,
 }
 
-impl ContainerListItem {
-  /// The container is running, but its Docker healthcheck reports `unhealthy`.
-  /// `starting`, `healthy`, `none` and `Empty` (older Periphery) all count as healthy.
-  pub fn is_unhealthy(&self) -> bool {
-    self.state == ContainerStateStatusEnum::Running
-      && self.health == HealthStatusEnum::Unhealthy
-  }
-}
-
-#[typeshare]
-#[derive(
-  Debug, Clone, Default, PartialEq, Serialize, Deserialize,
-)]
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
-pub struct NameAndId {
-  pub name: String,
-  pub id: String,
-}
-
 /// An open port on a container
 #[typeshare]
 #[derive(
   Debug, Clone, Default, PartialEq, Serialize, Deserialize,
 )]
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 pub struct Port {
   /// Host IP address that the container's port is mapped to
   #[serde(rename = "IP")]
@@ -138,7 +117,6 @@ pub struct Port {
   Serialize,
   Deserialize,
 )]
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 pub enum PortTypeEnum {
   #[default]
   #[serde(rename = "")]
@@ -155,7 +133,6 @@ pub enum PortTypeEnum {
 #[derive(
   Debug, Clone, Default, PartialEq, Serialize, Deserialize,
 )]
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 pub struct Container {
   /// The ID of the container
   #[serde(rename = "Id")]
@@ -246,7 +223,6 @@ pub struct Container {
 #[derive(
   Debug, Clone, Default, PartialEq, Serialize, Deserialize,
 )]
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 pub struct ContainerState {
   /// String representation of the container state. Can be one of \"created\", \"running\", \"paused\", \"restarting\", \"removing\", \"exited\", or \"dead\".
   #[serde(default, rename = "Status")]
@@ -298,7 +274,6 @@ pub struct ContainerState {
 #[derive(
   Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize,
 )]
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 pub enum ContainerSortBy {
   /// Sort by container name. Default.
   #[default]
@@ -331,7 +306,6 @@ pub enum ContainerSortBy {
   Serialize,
   Deserialize,
 )]
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 #[serde(rename_all = "lowercase")]
 #[strum(serialize_all = "lowercase")]
 pub enum ContainerStateStatusEnum {
@@ -371,7 +345,6 @@ impl ::std::str::FromStr for ContainerStateStatusEnum {
 #[derive(
   Debug, Clone, Default, PartialEq, Serialize, Deserialize,
 )]
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 pub struct ContainerHealth {
   /// Status is one of `none`, `starting`, `healthy` or `unhealthy`  - \"none\"      Indicates there is no healthcheck - \"starting\"  Starting indicates that the container is not yet ready - \"healthy\"   Healthy indicates that the container is running correctly - \"unhealthy\" Unhealthy indicates that the container has a problem
   #[serde(default, rename = "Status")]
@@ -399,7 +372,6 @@ pub struct ContainerHealth {
   Ord,
   Default,
 )]
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 pub enum HealthStatusEnum {
   #[default]
   #[serde(rename = "")]
@@ -419,7 +391,6 @@ pub enum HealthStatusEnum {
 #[derive(
   Debug, Clone, Default, PartialEq, Serialize, Deserialize,
 )]
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 pub struct HealthcheckResult {
   /// Date and time at which this check started in [RFC 3339](https://www.ietf.org/rfc/rfc3339.txt) format with nano-seconds.
   #[serde(rename = "Start")]
@@ -443,7 +414,6 @@ pub struct HealthcheckResult {
 #[derive(
   Debug, Clone, Default, PartialEq, Serialize, Deserialize,
 )]
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 pub struct HostConfig {
   /// An integer value representing this container's relative CPU weight versus other containers.
   #[serde(rename = "CpuShares")]
@@ -723,7 +693,6 @@ pub struct HostConfig {
 #[derive(
   Debug, Clone, Default, PartialEq, Serialize, Deserialize,
 )]
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 pub struct ResourcesBlkioWeightDevice {
   #[serde(rename = "Path")]
   pub path: Option<String>,
@@ -736,7 +705,6 @@ pub struct ResourcesBlkioWeightDevice {
 #[derive(
   Debug, Clone, Default, PartialEq, Serialize, Deserialize,
 )]
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 pub struct ThrottleDevice {
   /// Device path
   #[serde(rename = "Path")]
@@ -752,7 +720,6 @@ pub struct ThrottleDevice {
 #[derive(
   Debug, Clone, Default, PartialEq, Serialize, Deserialize,
 )]
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 pub struct DeviceMapping {
   #[serde(rename = "PathOnHost")]
   pub path_on_host: Option<String>,
@@ -769,7 +736,6 @@ pub struct DeviceMapping {
 #[derive(
   Debug, Clone, Default, PartialEq, Serialize, Deserialize,
 )]
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 pub struct DeviceRequest {
   #[serde(rename = "Driver")]
   pub driver: Option<String>,
@@ -802,7 +768,6 @@ pub struct DeviceRequest {
   Ord,
   Default,
 )]
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 pub enum HostConfigIsolationEnum {
   #[default]
   #[serde(rename = "")]
@@ -820,7 +785,6 @@ pub enum HostConfigIsolationEnum {
 #[derive(
   Debug, Clone, Default, PartialEq, Serialize, Deserialize,
 )]
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 pub struct HostConfigLogConfig {
   #[serde(rename = "Type")]
   pub typ: Option<String>,
@@ -834,7 +798,6 @@ pub struct HostConfigLogConfig {
 #[derive(
   Debug, Clone, Default, PartialEq, Serialize, Deserialize,
 )]
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 pub struct RestartPolicy {
   /// - Empty string means not to restart - `no` Do not automatically restart - `always` Always restart - `unless-stopped` Restart always except when the user has manually stopped the container - `on-failure` Restart only when the container exit code is non-zero
   #[serde(default, rename = "Name")]
@@ -858,7 +821,6 @@ pub struct RestartPolicy {
   Ord,
   Default,
 )]
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 pub enum RestartPolicyNameEnum {
   #[default]
   #[serde(rename = "")]
@@ -886,7 +848,6 @@ pub enum RestartPolicyNameEnum {
   Ord,
   Default,
 )]
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 pub enum HostConfigCgroupnsModeEnum {
   #[default]
   #[serde(rename = "")]
@@ -902,7 +863,6 @@ pub enum HostConfigCgroupnsModeEnum {
 #[derive(
   Debug, Clone, Default, PartialEq, Serialize, Deserialize,
 )]
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 pub struct MountPoint {
   /// The mount type:  - `bind` a mount of a file or directory from the host into the container. - `volume` a docker volume with the given `Name`. - `tmpfs` a `tmpfs`. - `npipe` a named pipe from the host into the container. - `cluster` a Swarm cluster volume
   #[serde(rename = "Type")]
@@ -942,7 +902,6 @@ pub struct MountPoint {
 #[derive(
   Debug, Clone, Default, PartialEq, Serialize, Deserialize,
 )]
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 pub struct NetworkSettings {
   /// SandboxID uniquely represents a container's network stack.
   #[serde(rename = "SandboxID")]
@@ -965,7 +924,6 @@ pub struct NetworkSettings {
 #[derive(
   Debug, Clone, Default, PartialEq, Serialize, Deserialize,
 )]
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 pub struct EndpointSettings {
   #[serde(rename = "IPAMConfig")]
   pub ipam_config: Option<EndpointIpamConfig>,
@@ -1026,7 +984,6 @@ pub struct EndpointSettings {
 #[derive(
   Debug, Clone, Default, PartialEq, Serialize, Deserialize,
 )]
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 pub struct EndpointIpamConfig {
   #[serde(rename = "IPv4Address")]
   pub ipv4_address: Option<String>,
@@ -1040,7 +997,6 @@ pub struct EndpointIpamConfig {
 
 #[typeshare]
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 pub struct ContainerStats {
   #[serde(alias = "Name")]
   pub name: String,
@@ -1062,38 +1018,12 @@ pub struct ContainerStats {
 mod tests {
   use super::*;
 
-  /// Older Peripheries don't send `health`. It must default to `Empty`,
-  /// which is treated as healthy.
+  /// Older agents don't send `health`: it is `Empty` then.
   #[test]
-  fn container_list_item_without_health_is_not_unhealthy() {
+  fn a_container_without_health_still_loads() {
     let container: ContainerListItem =
       serde_json::from_str(r#"{"name":"web","state":"running"}"#)
         .unwrap();
     assert_eq!(container.health, HealthStatusEnum::Empty);
-    assert!(!container.is_unhealthy());
-  }
-
-  #[test]
-  fn is_unhealthy_requires_running_and_unhealthy() {
-    let container: ContainerListItem = serde_json::from_str(
-      r#"{"name":"web","state":"running","health":"unhealthy"}"#,
-    )
-    .unwrap();
-    assert!(container.is_unhealthy());
-
-    let container: ContainerListItem = serde_json::from_str(
-      r#"{"name":"web","state":"exited","health":"unhealthy"}"#,
-    )
-    .unwrap();
-    assert!(!container.is_unhealthy());
-
-    for health in ["", "none", "starting", "healthy"] {
-      let container: ContainerListItem =
-        serde_json::from_str(&format!(
-          r#"{{"name":"web","state":"running","health":"{health}"}}"#
-        ))
-        .unwrap();
-      assert!(!container.is_unhealthy(), "health: {health:?}");
-    }
   }
 }

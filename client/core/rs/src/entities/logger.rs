@@ -1,36 +1,33 @@
-//! The `logging` section of the Core, Periphery and km configs: the
-//! config types of `mogh_logger`, and Komodo's own side of them
+//! The `logging` section of the configs of Core and the agent: the
+//! config types of `mogh_logger`, and Tegu's own side of them
 //! ([LOG_APP]). A binary installs its logger with
 //! `mogh_logger::init(config.logging.with_app(LOG_APP))`.
 
 pub use mogh_logger::{LogApp, LogLevel, StdioLogMode};
 
-/// The logging config (`[logging]` / `[cli_logging]`). Fields left out
+/// The logging config (`[logging]`). Fields left out
 /// of the config get their defaults; the OpenTelemetry service and
-/// scope names default to empty, which exports as "Komodo"
-/// ([LOG_APP]'s name). Periphery's service name defaults to
+/// scope names default to empty, which exports as "Tegu"
+/// ([LOG_APP]'s name). The agent's service name defaults to
 /// "Periphery" instead (set when its config sets none, or a blank
 /// one), so its traces are told apart from Core's. The config's
 /// `Debug` redacts the credentials of `otlp_endpoint`, see
 /// [sanitized].
 pub type LogConfig = mogh_logger::LoggingConfig;
 
-/// What Komodo's binaries log, next to the operator's [LogConfig].
+/// What Tegu's binaries log, next to the operator's [LogConfig].
 pub const LOG_APP: LogApp<'static> = LogApp {
-  name: "Komodo",
-  // The Komodo release (the client is versioned with it).
+  name: "Tegu",
+  // The Tegu release (the client is versioned with it).
   version: Some(env!("CARGO_PKG_VERSION")),
   // Everything else is filtered out: every library which logs in
-  // Komodo's processes is listed.
+  // Tegu's processes is listed.
   targets: &[
-    "km",
     "core",
     "periphery",
     "database",
-    // The Core - Periphery connection's login failures.
+    // The Core - agent connection's login failures.
     "transport",
-    // km's retried polls of an execution.
-    "komodo_client",
     // The application loader the binaries embed (mogh_config's
     // `cicada` feature): its refreshes, refusals and the reason of an
     // exit on change, and its device's link, key rotation and
@@ -40,7 +37,6 @@ pub const LOG_APP: LogApp<'static> = LogApp {
     "mogh_pki",
     "mogh_server",
     "mogh_auth_server",
-    "mogh_supporter",
     // The server errors whose details are hidden from clients
     // (mogh_error's `hide_server_error_details`).
     "mogh_error",
@@ -50,7 +46,7 @@ pub const LOG_APP: LogApp<'static> = LogApp {
   ],
 };
 
-/// The config for the startup log and `km config`: the
+/// The config for the startup log: the
 /// `otlp_endpoint` without the credentials of its userinfo
 /// (`https://user:token@collector`, the way to authenticate to a
 /// collector such as Grafana Cloud's) or its query
@@ -69,23 +65,20 @@ mod tests {
   use super::*;
 
   /// Only the targets are logged: the libraries which log in
-  /// Komodo's processes (Core, Periphery, km) are all among them, the
+  /// Tegu's processes (Core, the agent) are all among them, the
   /// loader embedded through mogh_config's `cicada` feature included.
   #[test]
   fn the_libraries_which_log_are_targets() {
     for target in [
-      "km",
       "core",
       "periphery",
       "database",
       "transport",
-      "komodo_client",
       "cicada_loader",
       "cicada_client",
       "mogh_pki",
       "mogh_server",
       "mogh_auth_server",
-      "mogh_supporter",
       "mogh_error",
       "mogh_request_ip",
     ] {

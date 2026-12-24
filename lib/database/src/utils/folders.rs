@@ -17,6 +17,12 @@ pub const BACKUP_FOLDER_FORMAT: &str = "%Y-%m-%d_%H-%M-%S";
 /// up per collection.
 pub const COMPLETE_MARKER: &str = "COMPLETE";
 
+/// Written into a dated backup folder before its [COMPLETE_MARKER] if
+/// documents are missing in it, with what is missing. It counts as
+/// complete all the same: every backup after it misses them too, until
+/// they are repaired.
+pub const SKIPPED_MARKER: &str = "SKIPPED";
+
 /// Written into a dated backup folder first, before any collection:
 /// a folder holding it but no [COMPLETE_MARKER] is a backup which
 /// failed (or was stopped) part way, while one holding neither was
@@ -55,6 +61,12 @@ impl BackupFolder {
       complete,
       started,
     }
+  }
+
+  /// The time in its name, in the time zone it was made in. None for
+  /// a folder with another name.
+  pub fn dated(&self) -> Option<jiff::civil::DateTime> {
+    folder_date(self.path.file_name()?.to_str()?)
   }
 
   /// A backup made with the markers which didn't finish.
@@ -107,12 +119,15 @@ pub async fn backup_folders(
 }
 
 fn is_backup_folder_name(name: &str) -> bool {
-  jiff::civil::DateTime::strptime(BACKUP_FOLDER_FORMAT, name).is_ok()
+  folder_date(name).is_some()
+}
+
+fn folder_date(name: &str) -> Option<jiff::civil::DateTime> {
+  jiff::civil::DateTime::strptime(BACKUP_FOLDER_FORMAT, name).ok()
 }
 
 /// The name of the dated folder of a backup made `at`: its wall clock
-/// time in `timezone` (the zone `km` runs in, which the caller
-/// resolves), in the [BACKUP_FOLDER_FORMAT].
+/// time in `timezone` (which the caller resolves), in the [BACKUP_FOLDER_FORMAT].
 pub fn backup_folder_name(
   at: jiff::Timestamp,
   timezone: &jiff::tz::TimeZone,
@@ -186,6 +201,31 @@ pub async fn mark_started(folder: &Path) -> anyhow::Result<()> {
     "Backup in progress, or failed if there is no COMPLETE file\n",
   )
   .await
+}
+
+/// Marks that documents are missing in the backup in `folder`: `skipped`
+/// has a line per collection.
+pub async fn mark_skipped(
+  folder: &Path,
+  skipped: &[String],
+) -> anyhow::Result<()> {
+  let contents = skipped.join("\n") + "\n";
+  write_marker(folder, SKIPPED_MARKER, &contents).await
+}
+
+/// What is missing in the backup in `folder`, if anything is
+/// ([SKIPPED_MARKER]).
+pub async fn read_skipped(
+  folder: &Path,
+) -> anyhow::Result<Option<String>> {
+  let marker = folder.join(SKIPPED_MARKER);
+  match tokio::fs::read_to_string(&marker).await {
+    Ok(contents) => Ok(Some(contents.trim_end().to_string())),
+    Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+    Err(e) => {
+      Err(e).with_context(|| format!("Failed to read {marker:?}"))
+    }
+  }
 }
 
 /// Marks `folder` complete, writing the counts per collection.
@@ -279,9 +319,24 @@ mod tests {
   }
 
   #[tokio::test]
+  async fn what_a_backup_misses_is_read_back() {
+    let dir = std::env::temp_dir()
+      .join(format!("tegu-skipped-test-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    assert_eq!(read_skipped(&dir).await.unwrap(), None);
+    let skipped = ["[Tag]: 1", "[User]: 2"].map(String::from);
+    mark_skipped(&dir, &skipped).await.unwrap();
+    assert_eq!(
+      read_skipped(&dir).await.unwrap().as_deref(),
+      Some("[Tag]: 1\n[User]: 2")
+    );
+    std::fs::remove_dir_all(&dir).unwrap();
+  }
+
+  #[tokio::test]
   async fn only_dated_folders_are_backups() {
     let dir = std::env::temp_dir()
-      .join(format!("komodo-backup-folders-{}", std::process::id()));
+      .join(format!("tegu-backup-folders-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     for name in [
       "2026-10-01_01-00-00",

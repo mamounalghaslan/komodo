@@ -3,9 +3,11 @@ import {
   DeviceSeries,
   DeviceStatType,
   fmtChartTime,
+  withGaps,
 } from "@/lib/stat-charts";
+import { useStatsGranularity } from "@/resources/server/hooks";
 import { Group, Stack, Text } from "@mantine/core";
-import { Types } from "komodo_client";
+import { Types } from "tegu_client";
 import { useMemo } from "react";
 import {
   CartesianGrid,
@@ -18,9 +20,11 @@ import {
 } from "recharts";
 import {
   CHART_TOOLTIP,
+  chartTick,
   fmtStatTick,
   fmtStatValue,
   GranularitySelect,
+  loneDot,
 } from "./charts";
 import { DeviceGroups, ExpandDevices } from "./devices";
 
@@ -40,9 +44,12 @@ export type DeviceChartGroup = {
 export function ExpandDeviceCharts({
   type,
   groups,
+  now,
 }: {
   type: DeviceStatType;
   groups: DeviceChartGroup[];
+  /** When the records were last fetched. */
+  now: number;
 }) {
   const series = useMemo(
     () =>
@@ -73,6 +80,7 @@ export function ExpandDeviceCharts({
                 type={type}
                 device={device}
                 color={color}
+                now={now}
               />
             )),
           }))}
@@ -84,13 +92,20 @@ export function ExpandDeviceCharts({
 
 function DeviceChart({
   type,
-  device: { label, name, data },
+  device: { label, name, data: records },
   color,
+  now,
 }: {
   type: DeviceStatType;
   device: DeviceSeries;
   color: string;
+  now: number;
 }) {
+  const [granularity] = useStatsGranularity();
+  const data = useMemo(
+    () => withGaps(records, granularity, now),
+    [records, granularity, now],
+  );
   const timeDiff = (data[data.length - 1]?.date ?? 0) - (data[0]?.date ?? 0);
   return (
     <Stack gap={4} className="bordered-light" p="sm" bdrs="md">
@@ -119,14 +134,14 @@ function DeviceChart({
             type="number"
             domain={["dataMin", "dataMax"]}
             tickFormatter={(ts: number) => fmtChartTime(ts, timeDiff)}
-            tick={{ fontSize: 10, fill: "var(--mantine-color-dimmed)" }}
+            tick={chartTick(10)}
             axisLine={false}
             tickLine={false}
             minTickGap={60}
           />
           <YAxis
             tickFormatter={(value: number) => fmtStatTick(type, value)}
-            tick={{ fontSize: 10, fill: "var(--mantine-color-dimmed)" }}
+            tick={chartTick(10)}
             axisLine={false}
             tickLine={false}
             width={42}
@@ -141,7 +156,7 @@ function DeviceChart({
             dataKey="value"
             stroke={color}
             strokeWidth={2}
-            dot={false}
+            dot={loneDot}
             activeDot={{ r: 3 }}
             isAnimationActive={false}
           />

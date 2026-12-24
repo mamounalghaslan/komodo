@@ -5,7 +5,7 @@ use jiff::{
   civil::{Date, DateTime, Time, Weekday},
   tz::TimeZone,
 };
-use komodo_client::entities::{
+use tegu_client::entities::{
   DayOfWeek, MaintenanceScheduleType, MaintenanceWindow,
 };
 
@@ -160,7 +160,7 @@ pub fn is_maintenance_window_active(
 }
 
 /// The zone a window is evaluated in: its own `timezone`, else Core's
-/// `timezone` (which `TZ` sets when `KOMODO_TIMEZONE` doesn't), and
+/// `timezone` (which `TZ` sets when `TEGU_TIMEZONE` doesn't), and
 /// with neither set the system zone of Core's host. A named zone
 /// which doesn't resolve is an error, so the caller leaves the window
 /// inactive rather than reading it in another zone.

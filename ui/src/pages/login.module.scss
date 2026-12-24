@@ -1,0 +1,24 @@
+// mogh_ui's login form, below our logo.
+.box {
+  // It centers itself in most of the window's height, set on the element.
+  > * {
+    height: auto !important;
+  }
+
+  legend {
+    padding-top: 0.75rem;
+
+    // Its small icon: the logo shows once.
+    img {
+      display: none;
+    }
+  }
+
+  // The second step on a phone, where its three buttons don't fit on a
+  // line: "Log In" takes the next one, instead of a part of it.
+  @media (max-width: 30em) {
+    :global(.mantine-Group-root + .mantine-Button-root) {
+      width: 100% !important;
+    }
+  }
+}

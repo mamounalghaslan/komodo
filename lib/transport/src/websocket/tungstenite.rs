@@ -314,7 +314,7 @@ pub(crate) fn make_request(
   request.headers_mut().insert(
     "user-agent",
     HeaderValue::from_static(concat!(
-      "komodo/",
+      "tegu/",
       env!("CARGO_PKG_VERSION")
     )),
   );
@@ -394,7 +394,7 @@ mod tests {
   /// query, so the connection loops go on to their retry.
   #[tokio::test]
   async fn a_connect_which_is_never_answered_times_out() {
-    // As Core and Periphery do at startup: the workspace enables
+    // As Core and the agent do at startup: the workspace enables
     // more than one rustls provider, so none is picked by default.
     let _ =
       rustls::crypto::aws_lc_rs::default_provider().install_default();

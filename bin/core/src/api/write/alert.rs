@@ -1,12 +1,10 @@
-use anyhow::{Context, anyhow};
+use anyhow::Context;
 use database::mungos::mongodb::bson::doc;
-use komodo_client::{
-  api::write::CloseAlert,
-  entities::{NoData, komodo_timestamp},
-};
-use mogh_error::AddStatusCodeError;
 use mogh_resolver::Resolve;
-use reqwest::StatusCode;
+use tegu_client::{
+  api::write::CloseAlert,
+  entities::{NoData, tegu_timestamp},
+};
 
 use crate::{
   api::write::WriteArgs,
@@ -19,27 +17,21 @@ impl Resolve<WriteArgs> for CloseAlert {
     "CloseAlert",
     skip_all,
     fields(
-      operator = admin.id,
+      operator = user.id,
       alert_id = self.id,
     )
   )]
   async fn resolve(
     self,
-    WriteArgs { user: admin, .. }: &WriteArgs,
+    WriteArgs { user }: &WriteArgs,
   ) -> Result<Self::Response, Self::Error> {
-    if !admin.admin {
-      return Err(
-        anyhow!("This call is admin only")
-          .status_code(StatusCode::FORBIDDEN),
-      );
-    }
     let res = db_client()
       .alerts
       .update_one(
         doc! { "_id": request_object_id(&self.id)? },
         doc! { "$set": {
           "resolved": true,
-          "resolved_ts": komodo_timestamp()
+          "resolved_ts": tegu_timestamp()
         } },
       )
       .await

@@ -1,25 +1,18 @@
 import { ContainerPort } from "@/components/docker/container-ports";
+import DockerMissing from "@/components/docker/missing";
 import DockerResourceLink from "@/components/docker/link";
 import { containerStateIntention } from "@/lib/color";
 import { fmtContainerState } from "@/lib/formatting";
-import {
-  useContainerPortsMap,
-  usePermissions,
-  useRead,
-  useSetTitle,
-} from "@/lib/hooks";
-import { UsableResource } from "@/resources";
+import { useContainerPortsMap, useRead, useSetTitle } from "@/lib/hooks";
 import { useServer } from "@/resources/server";
 import { ICONS } from "@/lib/icons";
 import { Section } from "mogh_ui";
-import { Center, Text } from "@mantine/core";
-import { Types } from "komodo_client";
+import { Center, Loader, Text } from "@mantine/core";
+import { Types } from "tegu_client";
 import { useParams } from "react-router-dom";
-import { ContainerExecutions } from "./executions";
 import { DataTable } from "mogh_ui";
 import DockerLabelsSection from "@/components/docker/labels-section";
 import ContainerTabs from "./tabs";
-import ResourceLink from "@/resources/link";
 import ResourceSubPage from "@/resources/sub-page";
 
 export default function Container() {
@@ -51,29 +44,28 @@ function ContainerInner({
 }) {
   const server = useServer(serverId);
   useSetTitle(`${server?.name} | Container | ${containerName}`);
-  const { specific } = usePermissions({
-    type: "Server",
-    id: serverId,
-  });
-  const listContainer = useRead(
+  const containers = useRead(
     "ListContainers",
     {
       server: serverId,
     },
     { refetchInterval: 10_000 },
-  ).data?.find((container) => container.name === containerName);
-  const inspect = useRead(
+  ).data;
+  const listContainer = containers?.find(
+    (container) => container.name === containerName,
+  );
+  const {
+    data: inspect,
+    isPending: inspectPending,
+    error: inspectError,
+  } = useRead(
     "InspectContainer",
     {
       server: serverId,
       container: containerName,
     },
-    { enabled: specific.includes(Types.SpecificPermission.Inspect) },
-  ).data;
-  const { data: attached } = useRead(
-    "GetResourceMatchingContainer",
-    { server: serverId, container: containerName },
-    { refetchInterval: 10_000 },
+    // Not listed (anymore): this tells whether it is there.
+    { refetchInterval: containers && !listContainer ? 10_000 : false },
   );
   const portsMap = useContainerPortsMap(listContainer?.ports ?? []);
 
@@ -81,24 +73,35 @@ function ContainerInner({
   const health = listContainer?.health;
   const intention = containerStateIntention(state, health);
 
+  if (!listContainer && inspectError) {
+    return (
+      <DockerMissing
+        type="Container"
+        serverId={serverId}
+        name={containerName}
+        error={inspectError}
+      />
+    );
+  }
+  if (!listContainer && inspectPending) {
+    return (
+      <Center h="30vh">
+        <Loader size="xl" />
+      </Center>
+    );
+  }
+
   return (
     <ResourceSubPage
       entityTypeName="Container"
-      parentType="Server"
-      parentId={serverId}
-      name={listContainer?.name}
+      serverId={serverId}
+      name={containerName}
       icon={ICONS.Container}
       intent={intention}
       state={fmtContainerState(state, health)}
       status={listContainer?.status}
       info={
         <>
-          {attached?.resource && (
-            <ResourceLink
-              type={attached.resource.type as UsableResource}
-              id={attached.resource.id}
-            />
-          )}
           {listContainer?.image && (
             <DockerResourceLink
               type="Image"
@@ -133,17 +136,6 @@ function ContainerInner({
           ))}
         </>
       }
-      executions={
-        <>
-          {Object.entries(ContainerExecutions).map(([key, Execution]) => (
-            <Execution
-              key={key}
-              serverId={serverId}
-              container={containerName}
-            />
-          ))}
-        </>
-      }
     >
       <ContainerTabs
         server={serverId}
@@ -151,6 +143,8 @@ function ContainerInner({
         state={state}
         intent={intention}
         inspect={inspect}
+        inspectPending={inspectPending}
+        inspectError={!!inspectError}
       />
 
       {/* TOP LEVEL CONTAINER INFO */}

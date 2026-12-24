@@ -1,7 +1,9 @@
+use anyhow::anyhow;
 use futures_util::{StreamExt, stream::FuturesUnordered};
-use komodo_client::entities::{
+use tegu_client::entities::{
   config::periphery::Command, logger::LOG_APP,
 };
+use tokio::task::JoinHandle;
 use tracing::Instrument;
 
 use crate::{
@@ -15,15 +17,13 @@ extern crate tracing;
 mod api;
 mod config;
 mod connection;
-mod deploy;
+mod disk;
 mod docker;
 mod health;
 mod helpers;
 mod keys;
-mod stack;
 mod state;
 mod stats;
-mod terminal;
 #[cfg(test)]
 mod test_dir;
 
@@ -33,8 +33,8 @@ async fn app() -> anyhow::Result<()> {
 
   let startup_span = info_span!("PeripheryStartup");
 
-  let mut handles = async {
-    info!("Komodo Periphery version: v{}", env!("CARGO_PKG_VERSION"));
+  let handles = async {
+    info!("Tegu agent version: v{}", env!("CARGO_PKG_VERSION"));
 
     if config.pretty_startup_config {
       info!("{:#?}", config.sanitized());
@@ -43,6 +43,10 @@ async fn app() -> anyhow::Result<()> {
     }
     // Loaded before the logger (the config sets it up).
     config::log_unknown_config_keys();
+    config::log_removed_variables();
+    // Before the keys: an error about them names a file in it.
+    config::log_root_directory();
+    config::check_root_directory(&config.root_directory)?;
 
     // Init + log public key. Will crash if invalid private key here.
     let keys = periphery_keys();
@@ -100,10 +104,18 @@ async fn app() -> anyhow::Result<()> {
       }
     }
 
-    handles
+    anyhow::Ok(handles)
   }.instrument(startup_span).await;
 
-  // Watch the threads
+  Err(connections_ended(handles?).await)
+}
+
+/// Waits until no connection to a Core, nor the server for them, is
+/// left. That is always an error: no Core reaches this agent
+/// anymore, and systemd only starts it again after an error.
+async fn connections_ended(
+  mut handles: FuturesUnordered<JoinHandle<anyhow::Result<()>>>,
+) -> anyhow::Error {
   while let Some(res) = handles.next().await {
     match res {
       Ok(Err(e)) => {
@@ -115,8 +127,9 @@ async fn app() -> anyhow::Result<()> {
       Ok(Ok(())) => {}
     }
   }
-
-  Ok(())
+  anyhow!(
+    "The agent neither connects to a Core nor listens for one, see the errors above"
+  )
 }
 
 fn main() -> anyhow::Result<()> {
@@ -146,8 +159,7 @@ async fn run() -> anyhow::Result<()> {
   let res = tokio::select! {
     res = tokio::spawn(app()) => res.map_err(Into::into).and_then(|res| res),
     _ = term_signal.recv() => {
-      info!("Exiting all active Terminals for shutdown");
-      terminal::delete_all_terminals().await;
+      info!("Shutting down");
       Ok(())
     },
   };
@@ -164,5 +176,33 @@ async fn flush_traces() {
     Ok(Ok(())) => {}
     Ok(Err(e)) => warn!("Failed to flush traces | {e:#}"),
     Err(e) => warn!("Failed to flush traces | {e:?}"),
+  }
+}
+
+#[cfg(test)]
+mod tests {
+  use tegu_client::entities::config::periphery::PeripheryConfig;
+
+  use super::*;
+
+  /// One which only listens, on a port which is taken.
+  #[tokio::test]
+  async fn a_server_which_cannot_listen_is_an_error() {
+    let taken = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let address = taken.local_addr().unwrap();
+    let config = PeripheryConfig {
+      bind_ip: address.ip().to_string(),
+      port: address.port(),
+      ssl_enabled: false,
+      ..Default::default()
+    };
+    // The one connection::server::run starts.
+    let handles =
+      FuturesUnordered::from_iter([tokio::spawn(async move {
+        mogh_server::serve_app(axum::Router::new(), &config, None)
+          .await
+      })]);
+    let e = connections_ended(handles).await;
+    assert!(e.to_string().contains("nor listens"), "{e}");
   }
 }

@@ -1,4 +1,4 @@
-//! The socket Core and Periphery log in on and then talk over.
+//! The socket Core and the agent log in on and then talk over.
 //!
 //! A [SessionWebsocket] starts out plain, for the messages of the
 //! login up to the end of the handshake ([crate::auth]). The
@@ -6,13 +6,13 @@
 //! then on every message on the socket is encrypted and
 //! authenticated with them (a session of
 //! [mogh_pki::mutual::HybridNoiseHandshake]): the outcome of the
-//! login, what an onboarding sends after it, and every request,
-//! response and terminal message of the connection.
+//! login, what an onboarding sends after it, and every request
+//! and response of the connection.
 //!
 //! So what the handshake proves holds for everything after it.
-//! Whoever sits between Core and Periphery (the TLS underneath
+//! Whoever sits between Core and the agent (the TLS underneath
 //! doesn't keep anybody out by itself: Core skips the certificate
-//! check of Periphery by default, and `ws://` has none) can pass the
+//! check of the agent by default, and `ws://` has none) can pass the
 //! login on, but can neither read what follows nor put anything in:
 //! a message which isn't the next one the other side sent fails the
 //! connection.
@@ -22,9 +22,8 @@
 //!
 //! A handshake which finished is not a login which succeeded: the
 //! key it proved can still be refused. The session is there either
-//! way (the refusal is its first message, and another login on the
-//! socket runs inside it), but the socket only carries a connection
-//! once a login succeeded on it ([SessionWebsocket::into_connection]).
+//! way (the refusal is its first message), but the socket only
+//! carries a connection once a login succeeded on it ([SessionWebsocket::into_connection]).
 //!
 //! A side before v2.4 knows no session. The login with it
 //! ([crate::auth], which also tells why two sides from v2.4 on never
@@ -54,9 +53,8 @@ use super::{
 /// largest, the proof of an ML-DSA-65 key in the handshake, about
 /// 5.2 KiB, and a login error a few KiB at most), and most come from
 /// a side which didn't log in yet: a larger one is neither opened
-/// nor read. The
-/// websocket has received it by then, up to the limit of the
-/// connection ([crate::MAX_FRAME_SIZE]).
+/// nor read. The websocket has received it by then, up to the limit
+/// of the connection ([crate::MAX_FRAME_SIZE]).
 pub const MAX_LOGIN_MESSAGE_SIZE: usize = 64 * 1024;
 
 /// How long sending one of these messages may take, or closing the
@@ -66,7 +64,7 @@ pub const MAX_LOGIN_MESSAGE_SIZE: usize = 64 * 1024;
 /// stopped reading makes one wait.
 const LOGIN_SEND_TIMEOUT: Duration = crate::auth::AUTH_TIMEOUT;
 
-/// A websocket between Core and Periphery, see the [module](self).
+/// A websocket between Core and the agent, see the [module](self).
 ///
 /// The only way to send or receive a message of the connection: the
 /// raw socket inside takes bytes alone.

@@ -25,16 +25,14 @@ test("a dialog which shows a secret once closes only once it is saved", () => {
   // mogh_ui's RevealOnce with confirmSaved asks "Did you save it?"
   // before its Done closes the dialog, and holds the dialog open
   // (HoldOpen) while the secret shows. Without it a stray click outside
-  // the dialog, Escape or its close button closed it, and the private
-  // key, the API secret or the onboarding key was gone for good. A new
+  // the dialog, Escape or its close button closed it, and
+  // the onboarding key was gone for good. A new
   // dialog which shows a secret once is checked here too.
   const dialogs = revealing();
   assert.deepEqual(
-    [
-      "components/api-keys/new.tsx",
-      "components/signing-keys/new.tsx",
-      "pages/settings/onboarding/new.tsx",
-    ].filter((file) => !dialogs.some((dialog) => dialog.file === file)),
+    ["pages/settings/add-server.tsx"].filter(
+      (file) => !dialogs.some((dialog) => dialog.file === file),
+    ),
     [],
     "the dialogs known to show a secret once are found",
   );

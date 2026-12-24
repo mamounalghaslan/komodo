@@ -4,11 +4,10 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 repository.workspace = true
-homepage.workspace = true
 
 [dependencies]
 # local
-komodo_client = { workspace = true, features = ["mongo"] }
+tegu_client = { workspace = true, features = ["mongo"] }
 # mogh
 mongo_indexed.workspace = true
 mungos.workspace = true
@@ -17,7 +16,8 @@ mogh_encryption.workspace = true
 async-compression.workspace = true
 flate2.workspace = true
 futures-util.workspace = true
-serde_json.workspace = true
+# Without the feature, a restore changes the last digit of many decimals.
+serde_json = { workspace = true, features = ["float_roundtrip"] }
 tokio-util.workspace = true
 tracing.workspace = true
 mongodb.workspace = true
@@ -32,4 +32,3 @@ zeroize.workspace = true
 
 [dev-dependencies]
 rustls.workspace = true
-regex.workspace = true

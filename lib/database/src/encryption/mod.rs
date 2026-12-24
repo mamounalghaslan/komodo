@@ -2,9 +2,9 @@
 //!
 //! Secrets are envelope encrypted under the one configured
 //! `encryption_key`, and the stored form names that key by id
-//! (`enc:v1:<key id>:<envelope>`). So a rotation (the previous
-//! keys: `last_encryption_key`, or the key a runtime rotation kept
-//! beside the key file) can tell which values still need
+//! (`enc:v1:<key id>:<envelope>`). So after a change of the key (the
+//! previous keys: `last_encryption_key`, or the key a rotation of 2.4
+//! kept beside the key file) it shows which values still need
 //! rewrapping, and a value under a key which is not configured is
 //! reported by id rather than failing as garbage.
 //!
@@ -14,9 +14,9 @@
 //! - `sweep`: census and migration of the stored values
 //!   ([census], [sweep()]).
 //! - [updates]: the texts of the Updates, which are sealed together
-//!   per Update (compressed, as bytes: `sealed`), rewrapped by a
-//!   rotation ([updates::rewrap_updates]) and sealed from their own
-//!   places on each start ([updates::seal_updates]).
+//!   per Update (compressed, as bytes: `sealed`), and on each start
+//!   rewrapped from a previous key and sealed from their own places
+//!   ([updates::seal_updates]).
 //! - [pin]: how both pin a value as read in a write's
 //!   compare-and-swap filter, small whatever the value's size.
 

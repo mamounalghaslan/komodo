@@ -4,26 +4,22 @@ use anyhow::{Context, anyhow};
 use encoding::Decode as _;
 use mogh_cache::CloneCache;
 use mogh_resolver::HasResponse;
-use periphery_client::api;
 use serde::{Serialize, de::DeserializeOwned};
 use serde_json::json;
 use transport::channel::channel;
 use uuid::Uuid;
 
 use crate::{
-  connection::{PeripheryConnection, PeripheryConnectionArgs},
-  state::periphery_connections,
+  connection::PeripheryConnectionArgs, state::periphery_connections,
 };
 
-pub mod terminal;
-
-/// Sends requests over the current connection of a Server (or
-/// Builder). It holds only the id: each request looks the connection
-/// up and registers its response channel on that same connection,
-/// which may have been replaced since the client was created.
+/// Sends requests over the current connection of a Server. It holds
+/// only the id: each request looks the connection up and registers
+/// its response channel on that same connection, which may have been
+/// replaced since the client was created.
 #[derive(Debug)]
 pub struct PeripheryClient {
-  /// Usually the server id
+  /// The Server id.
   pub id: String,
 }
 
@@ -41,7 +37,7 @@ impl PeripheryClient {
         if args.address.is_some() {
           return args.spawn_client_connection(id.clone()).await;
         }
-        // Periphery -> Core connection: none while its Periphery logs
+        // agent -> Core connection: none while its agent logs
         // in again after Core ended the one the Server's keys no
         // longer accept (below). The request waits for that login as
         // long as the one which ended the connection: it found the
@@ -57,7 +53,7 @@ impl PeripheryClient {
 
       // Ensure the connection args are unchanged.
       if connection.serves(args) {
-        // While its Periphery logs in again (above), the connection
+        // While its agent logs in again (above), the connection
         // can be one a refused try left, which is not connected
         // ([crate::connection::PeripheryConnections::set_login_error]):
         // the login replaces it, so the request waits for that here.
@@ -72,10 +68,10 @@ impl PeripheryClient {
 
       // The args have changed.
       if args.address.is_some() {
-        // Core -> Periphery connection
+        // Core -> agent connection
         return args.spawn_client_connection(id.clone()).await;
       }
-      // Periphery -> Core connection: ended, for its Periphery to log
+      // agent -> Core connection: ended, for its agent to log
       // in again against the args saved now (eg. the key a rotation
       // switched it to). The request waits for that login.
       if let Some(deadline) =
@@ -86,18 +82,9 @@ impl PeripheryClient {
       }
       // Not the Server's connection anymore: a login which took its
       // place since it was read stays, and the request looks again.
-      // It comes back here only for a login which went through (a
-      // Periphery with a key the Server accepted) and is stale too.
+      // It comes back here only for a login which went through (an
+      // agent with a key the Server accepted) and is stale too.
     }
-  }
-
-  pub async fn cleanup(self) -> Option<Arc<PeripheryConnection>> {
-    periphery_connections().remove(&self.id).await
-  }
-
-  pub async fn health_check(&self) -> anyhow::Result<()> {
-    self.request(api::GetHealth {}).await?;
-    Ok(())
   }
 
   pub async fn request<T>(
@@ -113,10 +100,7 @@ impl PeripheryClient {
 
   /// [Self::request], on the response channel `channel_id` chosen by
   /// the caller, which must be unique (a fresh [Uuid::new_v4]).
-  /// Periphery handles the request by that id: a deploy is
-  /// registered by it there, so a cancel can name the deploy it is
-  /// for ([api::CancelDeploy::request]).
-  pub async fn request_on<T>(
+  async fn request_on<T>(
     &self,
     channel_id: Uuid,
     request: T,
@@ -125,13 +109,13 @@ impl PeripheryClient {
     T: std::fmt::Debug + Serialize + HasResponse,
     T::Response: DeserializeOwned,
   {
-    // Connected, or once it is (a Periphery which connects again
+    // Connected, or once it is (an agent which connects again
     // within a moment is in time).
     let connection =
       periphery_connections().connected(&self.id).await?;
 
     let (response_sender, mut response_receiever) = channel();
-    // On the connection the request goes out on, where Periphery's
+    // On the connection the request goes out on, where the agent's
     // response comes back.
     let registered = RegisteredChannel::register(
       connection.responses.clone(),
@@ -161,7 +145,7 @@ impl PeripheryClient {
       loop {
         let message = response_receiever
           .recv()
-          // Periphery request handler sends pings every 4s
+          // The agent's request handler sends pings every 4s
           // *on this channel specifically* so Core knows
           // request is being processed. Hardcoded 11s
           // allows for missed 5s ping due to network reconnect.
@@ -169,7 +153,7 @@ impl PeripheryClient {
           .await?;
 
         let Some(message) = message.decode()? else {
-          // Just a ping from periphery request handler
+          // Just a ping from the agent's request handler
           continue;
         };
 
@@ -184,12 +168,12 @@ impl PeripheryClient {
   }
 }
 
-/// A channel registered in a connection's channel map ([ResponseChannels],
-/// [TerminalChannels](crate::connection::TerminalChannels)), which
+/// A channel registered in a connection's
+/// [ResponseChannels](crate::connection::ResponseChannels), which
 /// takes it out again when dropped: also when the future waiting on
-/// it is dropped mid-request (a cancelled Build, a timeout around the
-/// request, an api handler whose client went away), which would
-/// otherwise leave it in the map for the life of the connection.
+/// it is dropped mid-request (a timeout around the request, an api
+/// handler whose client went away), which would otherwise leave it in
+/// the map for the life of the connection.
 pub struct RegisteredChannel<T: Clone + Send + Sync + 'static> {
   channels: Arc<CloneCache<Uuid, T>>,
   channel: Uuid,
@@ -236,16 +220,18 @@ impl<T: Clone + Send + Sync + 'static> Drop for RegisteredChannel<T> {
 
 #[cfg(test)]
 mod tests {
-  use komodo_client::entities::server::Server;
+  use periphery_client::api;
+  use tegu_client::entities::server::Server;
 
   use crate::{
-    connection::RELOGIN_BUDGET, state::own_periphery_connections,
+    connection::{PeripheryConnection, RELOGIN_BUDGET},
+    state::own_periphery_connections,
   };
 
   use super::*;
 
-  /// An enabled Server `id` without an address (its Periphery
-  /// connects to Core) whose Periphery has the public key `key`.
+  /// An enabled Server `id` without an address (its agent
+  /// connects to Core) whose agent has the public key `key`.
   fn inbound_server(id: &str, key: &str) -> Server {
     let mut server = Server {
       id: id.to_string(),
@@ -256,7 +242,7 @@ mod tests {
     server
   }
 
-  /// What the Periphery of `rotated` does once a request ended its
+  /// What the agent of `rotated` does once a request ended its
   /// connection: after `refused_at`, if given, a try of it is refused
   /// ([crate::connection::PeripheryConnections::set_login_error]),
   /// and after `login_after` its login goes through and takes the
@@ -289,24 +275,13 @@ mod tests {
   }
 
   /// Answers the request which goes out on `connection` (read from
-  /// its `receiver`) with `{}`, as Periphery does: the channel of the
+  /// its `receiver`) with `{}`, as the agent does: the channel of the
   /// request.
   async fn answer_request(
     connection: &PeripheryConnection,
     receiver: &mut transport::channel::BufferedReceiver<
       periphery_client::transport::EncodedTransportMessage,
     >,
-  ) -> Uuid {
-    answer_request_with(connection, receiver, b"{}").await
-  }
-
-  /// [answer_request], with the JSON `body`.
-  async fn answer_request_with(
-    connection: &PeripheryConnection,
-    receiver: &mut transport::channel::BufferedReceiver<
-      periphery_client::transport::EncodedTransportMessage,
-    >,
-    body: &[u8],
   ) -> Uuid {
     use encoding::{
       CastBytes as _, Encode as _, EncodedChannel,
@@ -334,7 +309,7 @@ mod tests {
         .unwrap();
     let response = ResponseMessage::new(
       channel,
-      Response::Ok(EncodedJsonMessage::from_vec(body.to_vec()))
+      Response::Ok(EncodedJsonMessage::from_vec(b"{}".to_vec()))
         .encode(),
     )
     .encode()
@@ -345,8 +320,8 @@ mod tests {
   }
 
   /// A request which finds the inbound connection of its Server stale
-  /// (its Periphery logged in with the key a rotation replaced) ends
-  /// it, and waits for the Periphery to log in again: [RELOGIN_BUDGET]
+  /// (its agent logged in with the key a rotation replaced) ends
+  /// it, and waits for the agent to log in again: [RELOGIN_BUDGET]
   /// in all, what it had when a login took the Server's place as it
   /// started. A login which goes through after 500 ms, inside the
   /// budget, serves the request, also after a refused try which left
@@ -367,7 +342,7 @@ mod tests {
     ] {
       let id = format!("server-{}", Uuid::new_v4());
       let rotated = inbound_server(&id, "next");
-      // The connection its Periphery logged in on with the key
+      // The connection its agent logged in on with the key
       // before the rotation.
       let (stale, _stale_receiver) = connections
         .insert(
@@ -419,7 +394,63 @@ mod tests {
     }
   }
 
-  /// O-K-1c: other requests which come while the Periphery logs in
+  /// A disk scan or cleanup can take longer than half an hour. The
+  /// request waits as long as the agent pings, and ends soon after it
+  /// stops.
+  #[tokio::test(start_paused = true)]
+  async fn a_request_waits_as_long_as_the_agent_pings() {
+    use encoding::{
+      CastBytes as _, Encode as _, EncodedJsonMessage, Response,
+    };
+
+    let _own = own_periphery_connections::take();
+    let id = format!("server-{}", Uuid::new_v4());
+    let (connection, _receiver) = periphery_connections()
+      .insert(
+        id.clone(),
+        PeripheryConnectionArgs::from_server(&inbound_server(
+          &id, "key",
+        )),
+      )
+      .await;
+    connection.set_connected(true);
+    let send = async |channel, response: Response<&[u8]>| {
+      let response = response
+        .map(|json| EncodedJsonMessage::from_vec(json.to_vec()))
+        .encode();
+      connection
+        .responses
+        .get(&channel)
+        .await
+        .unwrap()
+        .try_send(response)
+        .unwrap();
+    };
+    for answered in [true, false] {
+      let channel = Uuid::new_v4();
+      let client = PeripheryClient { id: id.clone() };
+      let started = tokio::time::Instant::now();
+      let request = tokio::spawn(async move {
+        client.request_on(channel, api::GetHealth {}).await
+      });
+      // As often as the agent does it.
+      while started.elapsed() < Duration::from_secs(60 * 60) {
+        tokio::time::sleep(Duration::from_secs(4)).await;
+        send(channel, Response::Pending).await;
+      }
+      if answered {
+        send(channel, Response::Ok(b"{}")).await;
+        request.await.unwrap().unwrap();
+      } else {
+        let stopped = tokio::time::Instant::now();
+        let e = request.await.unwrap().unwrap_err();
+        assert!(format!("{e:#}").contains("Timed out"), "{e:#}");
+        assert!(stopped.elapsed() <= Duration::from_secs(10));
+      }
+    }
+  }
+
+  /// O-K-1c: other requests which come while the agent logs in
   /// again, after a request ended the stale connection of its Server,
   /// wait for that login until the deadline of that request: they
   /// found the connection of the login, and waited for it, when a
@@ -427,7 +458,7 @@ mod tests {
   /// connection, or the one a refused try left, which is not
   /// connected. A login after the deadline fails them at it, and from
   /// then on a request waits no more, as one to a Server whose
-  /// Periphery is not expected to log in.
+  /// agent is not expected to log in.
   #[tokio::test(start_paused = true)]
   async fn requests_during_the_login_wait_as_long_as_the_first() {
     let _own = own_periphery_connections::take();
@@ -534,9 +565,9 @@ mod tests {
 
   /// O-K-21: a request to a Server which is not connected waits up to
   /// 1 s for it, and looks the Server's connection up again meanwhile:
-  /// its Periphery connects again on a connection of its own, which
+  /// its agent connects again on a connection of its own, which
   /// takes the Server's place, while the one the request found never
-  /// connects again. A Periphery back within the second serves the
+  /// connects again. An agent back within the second serves the
   /// request, one which takes longer fails it at 1 s, with the error
   /// the Server's connection keeps. A Server without a connection
   /// fails it at once, as before.
@@ -548,7 +579,7 @@ mod tests {
     for login_after in [ms(300), ms(1500)] {
       let id = format!("server-{}", Uuid::new_v4());
       let server = inbound_server(&id, "key");
-      // The connection of the Periphery, which ended (eg. Periphery
+      // The connection of the agent, which ended (eg. the agent
       // restarted).
       let (ended, _ended_receiver) = connections
         .insert(
@@ -604,82 +635,14 @@ mod tests {
     assert_eq!(started.elapsed(), Duration::ZERO);
   }
 
-  /// O-K-21: a terminal goes over the connection its request went out
-  /// on: that of a Periphery which connected again while the request
-  /// waited for it, not the one the Server had when the request came,
-  /// which never connects again.
-  #[tokio::test(start_paused = true)]
-  async fn a_terminal_goes_over_the_connection_of_its_request() {
-    use komodo_client::entities::terminal::{
-      TerminalStdinMessageVariant, TerminalTarget,
-    };
-    use periphery_client::transport::TransportMessage;
-
-    let _own = own_periphery_connections::take();
-    let connections = periphery_connections();
-    let id = format!("server-{}", Uuid::new_v4());
-    let server = inbound_server(&id, "key");
-    let (_ended, _ended_receiver) = connections
-      .insert(
-        id.clone(),
-        PeripheryConnectionArgs::from_server(&server),
-      )
-      .await;
-    let periphery = periphery_logs_in_again(
-      &server,
-      None,
-      Duration::from_millis(300),
-    );
-    let client = PeripheryClient { id: id.clone() };
-    let terminal = tokio::spawn(async move {
-      client
-        .connect_terminal(
-          String::from("terminal"),
-          TerminalTarget::Server { server: None },
-        )
-        .await
-    });
-
-    let (connection, mut receiver) = periphery.await.unwrap();
-    let channel = Uuid::new_v4();
-    answer_request_with(
-      &connection,
-      &mut receiver,
-      format!("\"{channel}\"").as_bytes(),
-    )
-    .await;
-    let terminal = terminal.await.unwrap().unwrap();
-    assert_eq!(terminal.channel, channel);
-    // Its first message, on the connection of the login.
-    let message =
-      tokio::time::timeout(Duration::from_secs(5), receiver.recv())
-        .await
-        .expect("the terminal began on another connection")
-        .unwrap();
-    let TransportMessage::Terminal(message) =
-      message.decode().unwrap()
-    else {
-      panic!("expected a terminal message");
-    };
-    let begin = message.decode().unwrap();
-    assert_eq!(begin.channel, channel);
-    assert_eq!(
-      begin.data.unwrap(),
-      vec![TerminalStdinMessageVariant::Begin.as_byte()]
-    );
-    assert!(connection.terminals.get(&channel).await.is_some());
-
-    connections.remove(&id).await;
-  }
-
   #[tokio::test]
   async fn requests_register_on_the_connection_they_send_on() {
-    use komodo_client::entities::builder::UrlBuilderConfig;
-
     let id = format!("server-{}", Uuid::new_v4());
-    let config = UrlBuilderConfig::default();
-    let args =
-      PeripheryConnectionArgs::from_url_builder(&id, &config);
+    let server = tegu_client::entities::server::Server {
+      id: id.clone(),
+      ..Default::default()
+    };
+    let args = PeripheryConnectionArgs::from_server(&server);
     let connections = periphery_connections();
     let (_old, _old_receiver) =
       connections.insert(id.clone(), args).await;

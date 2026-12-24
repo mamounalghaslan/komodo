@@ -22,10 +22,6 @@ pub enum Response<T> {
 }
 
 impl<T> Response<T> {
-  pub fn into_anyhow(self) -> AnyhowResult<Option<T>> {
-    self.into()
-  }
-
   pub fn map<R>(self, map: impl FnOnce(T) -> R) -> Response<R> {
     use Response::*;
     match self {
@@ -33,13 +29,6 @@ impl<T> Response<T> {
       Err(e) => Err(e),
       Pending => Pending,
     }
-  }
-
-  pub fn map_encode<B: CastBytes + Send>(self) -> EncodedResponse<B>
-  where
-    T: Encode<B>,
-  {
-    self.map(Encode::encode).encode()
   }
 
   pub fn map_decode<D>(self) -> anyhow::Result<Option<D>>
@@ -99,11 +88,9 @@ impl<T: CastBytes> Decode<Option<T>> for EncodedResponse<T> {
       bytes.pop().context("ResultWrapper bytes cannot be empty")?;
     match result_byte {
       0 => Ok(Some(T::from_vec(bytes))),
-      1 => {
-        Err(deserialize_error_bytes(&bytes).context(
-          "Decoded error message over Core-Periphery communication channel",
-        ))
-      }
+      1 => Err(deserialize_error_bytes(&bytes).context(
+        "Decoded error message over Core-agent communication channel",
+      )),
       2 => Ok(None),
       // A mis-framed message must fail fast, rather than
       // silently being treated as still pending.

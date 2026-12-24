@@ -1,4 +1,4 @@
-//! Periphery's environment, read as a config source by mogh_config's
+//! The agent's environment, read as a config source by mogh_config's
 //! [EnvSource]: each variable of [periphery_env_source] overrides one
 //! config field, whatever the config files hold (the command line
 //! arguments override both). See [EnvSource] for the rules every
@@ -16,9 +16,8 @@ use zeroize::Zeroizing;
 /// The config fields with a variable: `PERIPHERY_` and the path,
 /// uppercased (`logging.level` is `PERIPHERY_LOGGING_LEVEL`). Listed
 /// rather than derived from the config type, which doesn't
-/// serialize. `secrets`, `git_providers` and `image_registries` are
-/// only read from config files.
-const FIELDS: [&str; 37] = [
+/// serialize.
+const FIELDS: [&str; 30] = [
   "private_key",
   "onboarding_key",
   "core_public_keys",
@@ -29,15 +28,8 @@ const FIELDS: [&str; 37] = [
   "port",
   "bind_ip",
   "root_directory",
-  "repo_dir",
-  "stack_dir",
-  "build_dir",
-  "default_terminal_command",
-  "disable_terminals",
-  "disable_container_terminals",
   "stats_polling_rate",
   "container_stats_polling_rate",
-  "legacy_compose_cli",
   "health_file",
   "logging.level",
   "logging.stdio",
@@ -61,24 +53,19 @@ const FIELDS: [&str; 37] = [
 /// The older names of variables, still read: `(older, current)`.
 /// With both set, the current one is used and the older one ignored
 /// with a warning.
-pub(super) const ALIASES: [(&str, &str); 3] = [
+pub(super) const ALIASES: [(&str, &str); 2] = [
   ("PERIPHERY_CORE_PUBLIC_KEY", "PERIPHERY_CORE_PUBLIC_KEYS"),
   ("PERIPHERY_CORE_ADDRESS", "PERIPHERY_CORE_ADDRESSES"),
-  (
-    "PERIPHERY_DISABLE_CONTAINER_EXEC",
-    "PERIPHERY_DISABLE_CONTAINER_TERMINALS",
-  ),
 ];
 
 /// The config fields the config type also takes under another key
 /// (`#[serde(alias)]`), which a config file may use: `(field, key)`.
-const KEY_ALIASES: [(&str, &str); 3] = [
+const KEY_ALIASES: [(&str, &str); 2] = [
   ("core_public_keys", "core_public_key"),
   ("core_addresses", "core_address"),
-  ("disable_container_terminals", "disable_container_exec"),
 ];
 
-/// Periphery's environment variables, see the module docs.
+/// The agent's environment variables, see the module docs.
 pub(super) fn periphery_env_source() -> EnvSource {
   let env = ALIASES.into_iter().fold(
     EnvSource::new("PERIPHERY_").fields(FIELDS),
@@ -90,7 +77,7 @@ pub(super) fn periphery_env_source() -> EnvSource {
     // `PERIPHERY_HEALTH_FILE=` disables the health file, also one a
     // config file sets (the image sets the variable).
     .allow_empty(["PERIPHERY_HEALTH_FILE"])
-    // The key file Periphery reads itself, creates when there is none
+    // The key file the agent reads itself, creates when there is none
     // and rotates the key in: the field gets `file:<path>`, mogh_pki's
     // key spec (as CICADA_PRIVATE_KEY_FILE).
     .file_spec(["PERIPHERY_PRIVATE_KEY"])
@@ -98,7 +85,7 @@ pub(super) fn periphery_env_source() -> EnvSource {
 
 /// What to do about a `core_public_keys` which holds no key, appended
 /// to the refusals.
-pub(super) const NO_CORE_KEY_FIX: &str = "Remove it to pin the first Core which connects at the default 'keys/core.pub' (in the root directory), or set it to Core's public key (on the Komodo Settings page).";
+pub(super) const NO_CORE_KEY_FIX: &str = "Remove it to pin the first Core which connects at the default 'keys/core.pub' (in the root directory), or set it to Core's public key (in Tegu: Settings > Servers).";
 
 /// Refuses PERIPHERY_CORE_PUBLIC_KEYS (or its older name) set to no
 /// key: blank, nothing but commas, or a `_FILE` naming no file or a
@@ -106,7 +93,7 @@ pub(super) const NO_CORE_KEY_FIX: &str = "Remove it to pin the first Core which 
 /// for unset (the default pin), but this one may well be a compose
 /// file's `${CORE_PUBLIC_KEY}` with the variable undefined, which
 /// compose substitutes with only a warning: it meant a key or the
-/// default pin, and Periphery can't tell which. A `_FILE` which can't
+/// default pin, and the agent can't tell which. A `_FILE` which can't
 /// be read is left to the environment source, which names it.
 pub(super) fn refuse_blank_core_public_keys(
   vars: &[(OsString, OsString)],
@@ -145,7 +132,7 @@ pub(super) fn refuse_blank_core_public_keys(
   Ok(())
 }
 
-/// Refuses (stops Periphery at startup) `PERIPHERY_PRIVATE_KEY_FILE`
+/// Refuses (stops the agent at startup) `PERIPHERY_PRIVATE_KEY_FILE`
 /// naming an existing key file which holds a raw private key shorter
 /// than 32 bytes, once the one line break after it is removed
 /// (D-X2). Before 2.4 the variable held the key: its value was
@@ -198,9 +185,12 @@ mod tests {
   use std::{ffi::OsString, path::Path};
 
   use clap::Parser as _;
-  use komodo_client::entities::{
+  use tegu_client::entities::{
     Timelength,
-    config::periphery::{CliArgs, PeripheryConfig},
+    config::{
+      periphery::{CliArgs, PeripheryConfig, default_root_directory},
+      removed,
+    },
     logger::{LogLevel, StdioLogMode},
   };
 
@@ -215,7 +205,7 @@ mod tests {
   impl TestDir {
     fn new(name: &str) -> TestDir {
       let path = std::env::temp_dir().join(format!(
-        "komodo_periphery_env_test_{}_{name}",
+        "tegu_periphery_env_test_{}_{name}",
         std::process::id()
       ));
       let _ = std::fs::remove_dir_all(&path);
@@ -245,7 +235,7 @@ mod tests {
       .collect()
   }
 
-  /// Loads the config as Periphery does without arguments, with
+  /// Loads the config as the agent does without arguments, with
   /// `vars` as its whole environment.
   fn load(vars_: &[(&str, &str)]) -> anyhow::Result<PeripheryConfig> {
     load_periphery_config(
@@ -268,7 +258,7 @@ mod tests {
     };
   }
 
-  /// Every variable Periphery reads, by the name it had before the
+  /// Every variable the agent reads, by the name it had before the
   /// environment became a mogh_config source (the fields of the
   /// `Env` struct it was read into, and the config template's `Env:`
   /// lines): each keeps working under that name.
@@ -276,22 +266,15 @@ mod tests {
     "PERIPHERY_PRIVATE_KEY" = "file:/env/periphery.key" => |c| c.private_key.as_deref() == Some("file:/env/periphery.key");
     "PERIPHERY_ONBOARDING_KEY" = "env-onboarding-key" => |c| c.onboarding_key.as_deref() == Some("env-onboarding-key");
     "PERIPHERY_CORE_PUBLIC_KEYS" = "file:/a.pub, file:/b.pub" => |c| c.core_public_keys.as_ref().is_some_and(|keys| keys == &["file:/a.pub", "file:/b.pub"]);
-    "PERIPHERY_CORE_ADDRESSES" = " wss://komodo.env.example" => |c| c.core_addresses == ["wss://komodo.env.example"];
+    "PERIPHERY_CORE_ADDRESSES" = " wss://tegu.env.example" => |c| c.core_addresses == ["wss://tegu.env.example"];
     "PERIPHERY_CORE_TLS_INSECURE_SKIP_VERIFY" = "true" => |c| c.core_tls_insecure_skip_verify;
     "PERIPHERY_CONNECT_AS" = "env-server" => |c| c.connect_as == "env-server";
     "PERIPHERY_SERVER_ENABLED" = "true" => |c| c.server_enabled == Some(true);
     "PERIPHERY_PORT" = "8121" => |c| c.port == 8121;
     "PERIPHERY_BIND_IP" = "127.0.0.2" => |c| c.bind_ip == "127.0.0.2";
-    "PERIPHERY_ROOT_DIRECTORY" = "/env/komodo" => |c| c.root_directory == Path::new("/env/komodo");
-    "PERIPHERY_REPO_DIR" = "/env/repos" => |c| c.repo_dir.as_deref() == Some(Path::new("/env/repos"));
-    "PERIPHERY_STACK_DIR" = "/env/stacks" => |c| c.stack_dir.as_deref() == Some(Path::new("/env/stacks"));
-    "PERIPHERY_BUILD_DIR" = "/env/builds" => |c| c.build_dir.as_deref() == Some(Path::new("/env/builds"));
-    "PERIPHERY_DEFAULT_TERMINAL_COMMAND" = "sh" => |c| c.default_terminal_command == "sh";
-    "PERIPHERY_DISABLE_TERMINALS" = "true" => |c| c.disable_terminals;
-    "PERIPHERY_DISABLE_CONTAINER_TERMINALS" = "true" => |c| c.disable_container_terminals;
+    "PERIPHERY_ROOT_DIRECTORY" = "/env/tegu" => |c| c.root_directory == Path::new("/env/tegu");
     "PERIPHERY_STATS_POLLING_RATE" = "10-sec" => |c| c.stats_polling_rate == Timelength::TenSeconds;
     "PERIPHERY_CONTAINER_STATS_POLLING_RATE" = "1-min" => |c| c.container_stats_polling_rate == Timelength::OneMinute;
-    "PERIPHERY_LEGACY_COMPOSE_CLI" = "true" => |c| c.legacy_compose_cli;
     "PERIPHERY_HEALTH_FILE" = "/tmp/env-healthy" => |c| c.health_file.as_deref() == Some(Path::new("/tmp/env-healthy"));
     "PERIPHERY_LOGGING_LEVEL" = "debug" => |c| c.logging.level == LogLevel::Debug;
     "PERIPHERY_LOGGING_STDIO" = "json" => |c| c.logging.stdio == StdioLogMode::Json;
@@ -315,8 +298,7 @@ mod tests {
   /// The older names, still read.
   const OLD_NAME_ROWS: &[Row] = rows! {
     "PERIPHERY_CORE_PUBLIC_KEY" = "file:/a.pub" => |c| c.core_public_keys.as_ref().is_some_and(|keys| keys == &["file:/a.pub"]);
-    "PERIPHERY_CORE_ADDRESS" = "wss://komodo.env.example" => |c| c.core_addresses == ["wss://komodo.env.example"];
-    "PERIPHERY_DISABLE_CONTAINER_EXEC" = "true" => |c| c.disable_container_terminals;
+    "PERIPHERY_CORE_ADDRESS" = "wss://tegu.env.example" => |c| c.core_addresses == ["wss://tegu.env.example"];
   };
 
   fn check_rows(rows: &[Row], dir: &TestDir) {
@@ -343,15 +325,15 @@ mod tests {
     check_rows(ROWS, &TestDir::new("rows"));
   }
 
-  /// D-X2: PERIPHERY_PRIVATE_KEY_FILE names Periphery's key file (a
-  /// `file:` spec Periphery creates when missing and rotates), as
+  /// D-X2: PERIPHERY_PRIVATE_KEY_FILE names the agent's key file (a
+  /// `file:` spec the agent creates when missing and rotates), as
   /// CICADA_PRIVATE_KEY_FILE does, rather than holding the key. It
   /// wins over the PERIPHERY_PRIVATE_KEY the image sets. A mounted
   /// secret holding a PKCS#8 key loads as the same key, and so does
   /// one of 32 raw bytes with or without the line break `echo`
   /// writes (mogh_pki 4.1); a raw value shorter than 32 bytes, which
   /// the old variable trimmed and zero padded into a key, stops
-  /// Periphery naming the variable and the file, never the value.
+  /// the agent naming the variable and the file, never the value.
   #[test]
   fn the_private_key_file_is_the_key_file() {
     use mogh_pki::{EncodedKeyPair, PkiKind, RotatableKeyPair};
@@ -426,11 +408,63 @@ mod tests {
     // With both names set, the current one wins (and the old one is
     // ignored with a warning).
     let config = load(&[
-      ("PERIPHERY_DISABLE_CONTAINER_TERMINALS", "true"),
-      ("PERIPHERY_DISABLE_CONTAINER_EXEC", "false"),
+      ("PERIPHERY_CORE_ADDRESSES", "wss://current.example"),
+      ("PERIPHERY_CORE_ADDRESS", "wss://older.example"),
     ])
     .unwrap();
-    assert!(config.disable_container_terminals);
+    assert_eq!(config.core_addresses, ["wss://current.example"]);
+  }
+
+  /// The settings of the terminals and of `docker compose`, which are
+  /// gone. An agent whose setup still has them starts.
+  #[test]
+  fn the_settings_of_2_4_are_ignored() {
+    let dir = TestDir::new("removed");
+    let file = dir.write(
+      "periphery.config.toml",
+      "default_terminal_command = \"zsh\"\ndisable_terminals = true\ndisable_container_exec = true\nlegacy_compose_cli = true\nport = 8125\n",
+    );
+    let config = load(&[
+      ("PERIPHERY_CONFIG_PATHS", &file),
+      ("PERIPHERY_DEFAULT_TERMINAL_COMMAND", "zsh"),
+      ("PERIPHERY_DISABLE_TERMINALS", "true"),
+      ("PERIPHERY_DISABLE_CONTAINER_TERMINALS", "true"),
+      ("PERIPHERY_DISABLE_CONTAINER_EXEC", "true"),
+      ("PERIPHERY_LEGACY_COMPOSE_CLI", "true"),
+    ])
+    .unwrap();
+    assert_eq!(config.port, 8125);
+  }
+
+  /// The config file of 2.4.0 as it came, for who has a copy of it:
+  /// the agent starts with it, and reports what it no longer has.
+  #[test]
+  fn a_2_4_config_file_still_loads() {
+    let dir = TestDir::new("config_2_4");
+    let file = dir.write(
+      "periphery.config.toml",
+      include_str!("../../tests/fixtures/periphery.config-2.4.toml"),
+    );
+    let (config, unknown_keys) = load_periphery_config(
+      &CliArgs::parse_from(["periphery"]),
+      vars(&[("PERIPHERY_CONFIG_PATHS", &file)]),
+    )
+    .unwrap_or_else(|e| panic!("{e:#}"));
+    assert_eq!(config.port, 8120);
+    let mut unknown = unknown_keys
+      .iter()
+      .map(|key| key.path.as_str())
+      .collect::<Vec<_>>();
+    unknown.sort();
+    assert_eq!(
+      unknown,
+      [
+        "default_terminal_command",
+        "disable_container_terminals",
+        "disable_terminals",
+        "legacy_compose_cli",
+      ]
+    );
   }
 
   /// A blank variable leaves the config file's value: a blank
@@ -441,7 +475,7 @@ mod tests {
     let dir = TestDir::new("blank");
     let file = dir.write(
       "periphery.config.toml",
-      "allowed_ips = [\"10.0.0.1\"]\ninclude_disk_mounts = [\"/mnt/file\"]\ncore_addresses = [\"wss://komodo.file.example\"]\nport = 8125\n",
+      "allowed_ips = [\"10.0.0.1\"]\ninclude_disk_mounts = [\"/mnt/file\"]\ncore_addresses = [\"wss://tegu.file.example\"]\nport = 8125\n",
     );
     let config = load(&[
       ("PERIPHERY_CONFIG_PATHS", &file),
@@ -453,7 +487,7 @@ mod tests {
     .unwrap();
     assert_eq!(config.allowed_ips.networks().len(), 1);
     assert_eq!(config.include_disk_mounts, [Path::new("/mnt/file")]);
-    assert_eq!(config.core_addresses, ["wss://komodo.file.example"]);
+    assert_eq!(config.core_addresses, ["wss://tegu.file.example"]);
     assert_eq!(config.port, 8125);
   }
 
@@ -479,7 +513,7 @@ mod tests {
     );
   }
 
-  /// A value the field can't take stops Periphery with an error naming
+  /// A value the field can't take stops the agent with an error naming
   /// the variable, never the value. An `allowed_ips` entry which is
   /// no ip is named (it is no secret, and the list must not lose it).
   #[test]
@@ -565,7 +599,7 @@ mod tests {
 
   /// A blank PERIPHERY_CORE_PUBLIC_KEYS, or `core_public_keys` set but
   /// empty in the config file, would leave no Core key to check
-  /// against: both stop Periphery, while unset gives the default pin.
+  /// against: both stop the agent, while unset gives the default pin.
   #[test]
   fn core_public_keys_set_but_empty_are_refused() {
     let dir = TestDir::new("core_keys");
@@ -608,7 +642,10 @@ mod tests {
     assert_eq!(config.core_public_keys, None);
     assert_eq!(
       config.core_public_keys_spec(),
-      Some(vec![String::from("file:/etc/komodo/keys/core.pub")])
+      Some(vec![format!(
+        "file:{}/keys/core.pub",
+        default_root_directory().display()
+      )])
     );
     // A key: the environment's over the file's.
     let file =
@@ -647,7 +684,7 @@ mod tests {
   }
 
   /// Every variable the config template (its `Env:` lines) and the
-  /// compose env file name is one Periphery reads: a variable of the
+  /// compose env file name is one the agent reads: a variable of the
   /// table or the loader, an older name, or a `_FILE` of either.
   #[test]
   fn the_documented_variables_are_read() {
@@ -670,9 +707,43 @@ mod tests {
       .flat_map(|line| variables_in(line, "PERIPHERY_"))
       .chain(variables_in(compose, "PERIPHERY_"))
       .collect::<Vec<_>>();
-    assert!(documented.len() > 35, "{documented:?}");
+    assert!(documented.len() > 30, "{documented:?}");
     for var in documented {
       assert!(is_read(var), "{var} is documented, but not read");
+    }
+  }
+
+  /// A variable [removed] tells about does nothing, and one which did
+  /// something in 2.4 (the `Env:` lines of its config template) is
+  /// still read or told about.
+  #[test]
+  fn a_variable_of_2_4_is_read_or_warned_about() {
+    let mut names = periphery_env_source().names().unwrap();
+    names.extend(loader_env().names().unwrap());
+    names.extend(ALIASES.iter().map(|(older, _)| older.to_string()));
+    names.extend(loader_env().alias_names());
+    for name in removed::PERIPHERY {
+      assert!(
+        !names.iter().any(|read| read == name),
+        "{name} is read"
+      );
+    }
+    let of_2_4 =
+      include_str!("../../tests/fixtures/periphery.config-2.4.toml")
+        .lines()
+        .filter(|line| line.contains("Env:"))
+        .flat_map(|line| variables_in(line, "PERIPHERY_"))
+        .collect::<Vec<_>>();
+    assert!(of_2_4.len() > 30, "{of_2_4:?}");
+    for var in of_2_4 {
+      let without_file = var.strip_suffix("_FILE").unwrap_or(var);
+      assert!(
+        [var, without_file].iter().any(|var| {
+          names.iter().any(|name| name == var)
+            || removed::PERIPHERY.contains(var)
+        }),
+        "{var} of 2.4 is neither read nor warned about"
+      );
     }
   }
 }

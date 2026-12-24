@@ -13,11 +13,10 @@ test("a remembered view which is gone falls back to the first usable tab", () =>
   const tabs = [
     { value: "Config" },
     { value: "Inspect", disabled: true },
-    { value: "Terminals", hidden: true },
+    { value: "Stats", hidden: true },
   ];
   assert.equal(availableView("Config", tabs, "Config"), "Config");
-  // eg. the Terminal permission lost: its section failed with 403.
-  assert.equal(availableView("Terminals", tabs, "Config"), "Config");
+  assert.equal(availableView("Stats", tabs, "Config"), "Config");
   assert.equal(availableView("Inspect", tabs, "Config"), "Config");
   assert.equal(
     availableView(

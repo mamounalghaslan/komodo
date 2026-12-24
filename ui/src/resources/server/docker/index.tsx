@@ -2,14 +2,11 @@ import { serverVersionMismatch } from "@/lib/server-version";
 import { atom, useAtom } from "jotai";
 import { ReactNode, useMemo } from "react";
 import { useServer } from "..";
-import { Types } from "komodo_client";
+import { Types } from "tegu_client";
 import { useLocalStorage } from "@mantine/hooks";
 import { Section } from "mogh_ui";
 import { Center, Stack, Tabs, Text } from "@mantine/core";
-import {
-  MobileFriendlyTabsSelector,
-  TabNoContent,
-} from "mogh_ui";
+import { MobileFriendlyTabsSelector, TabNoContent } from "mogh_ui";
 import { serverStateIntention } from "@/lib/color";
 import ServerContainers from "./containers";
 import ServerNetworks from "./networks";
@@ -39,7 +36,7 @@ export default function ServerDockerResources({
     key: "server-info-view-v1",
     defaultValue: "Containers",
   });
-  
+
   const tabsNoContent = useMemo<TabNoContent[]>(
     () => [
       {
@@ -67,14 +64,17 @@ export default function ServerDockerResources({
       <Section titleOther={titleOther}>
         <Center h="20vh">
           <Stack align="center" justify="center" gap="0">
-            <Text fz="h2">Server unreachable</Text>
+            <Text fz="h2">
+              {state === Types.ServerState.Disabled
+                ? "Server disabled"
+                : "Server offline"}
+            </Text>
             <Text c="dimmed">Docker resources are not available</Text>
           </Stack>
         </Center>
       </Section>
     );
   }
-
 
   const Selector = (
     <MobileFriendlyTabsSelector

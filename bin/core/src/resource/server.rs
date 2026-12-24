@@ -5,33 +5,37 @@ use database::mungos::mongodb::{
   Collection,
   bson::{Bson, Document, doc, oid::ObjectId},
 };
-use indexmap::IndexSet;
-use komodo_client::entities::{
-  Operation, ResourceTarget, ResourceTargetVariant, komodo_timestamp,
+use periphery_client::api;
+use tegu_client::entities::{
+  Operation, ResourceTarget, ResourceTargetVariant,
+  monitor_settings::DiskAlertRule,
   optional_string,
-  permission::{PermissionLevel, SpecificPermission},
   resource::Resource,
   server::{
     PartialServerConfig, Server, ServerConfig, ServerConfigDiff,
     ServerInfo, ServerListItem, ServerListItemInfo,
     ServerQuerySpecifics,
   },
+  tegu_timestamp,
   update::Update,
   user::{User, system_user},
 };
-use periphery_client::api;
 
 use crate::{
-  config::core_config,
-  helpers::{periphery_client, status::conflict},
-  monitor::{forget_server, refresh_server_cache},
+  disk,
+  helpers::{
+    maintenance::{is_in_maintenance, validate_maintenance_windows},
+    periphery_client,
+    status::{bad_request, conflict},
+  },
+  monitor::{forget_server, refresh_server_cache, server_deleted},
   state::{
     action_states, db_client, periphery_connections,
     server_status_cache,
   },
 };
 
-impl super::KomodoResource for Server {
+impl super::TeguResource for Server {
   type Config = ServerConfig;
   type PartialConfig = PartialServerConfig;
   type ConfigDiff = ServerConfigDiff;
@@ -47,30 +51,16 @@ impl super::KomodoResource for Server {
     ResourceTarget::Server(id.into())
   }
 
-  fn creator_specific_permissions() -> IndexSet<SpecificPermission> {
-    [
-      SpecificPermission::Terminal,
-      SpecificPermission::Inspect,
-      SpecificPermission::Attach,
-      SpecificPermission::Logs,
-      SpecificPermission::Processes,
-    ]
-    .into_iter()
-    .collect()
-  }
-
   fn coll() -> &'static Collection<Resource<Self::Config, Self::Info>>
   {
     &db_client().servers
   }
 
-  fn cached(
-    all: &crate::helpers::all_resources::AllResourcesById,
-  ) -> &std::collections::HashMap<
-    String,
-    Resource<Self::Config, Self::Info>,
-  > {
-    &all.servers
+  /// Not the templates of 2.4: they were made to copy servers from,
+  /// and Core has no copying of them any more. They stay in the
+  /// database, and the summary of the upgrade names them.
+  fn known_filter() -> Document {
+    doc! { "template": { "$ne": true } }
   }
 
   async fn to_list_item(
@@ -87,19 +77,11 @@ impl super::KomodoResource for Server {
         )
       })
       .unwrap_or_default();
-    let (
-      version,
-      public_ip,
-      terminals_disabled,
-      container_terminals_disabled,
-    ) = match periphery_info {
-      Some(info) => (
-        Some(info.version.clone()),
-        info.public_ip.clone(),
-        info.terminals_disabled,
-        info.container_terminals_disabled,
-      ),
-      None => (None, None, true, true),
+    let (version, public_ip) = match periphery_info {
+      Some(info) => {
+        (Some(info.version.clone()), info.public_ip.clone())
+      }
+      None => (None, None),
     };
     let public_key = shown_public_key(
       periphery_connections()
@@ -111,14 +93,16 @@ impl super::KomodoResource for Server {
     ServerListItem {
       name: server.name,
       id: server.id,
-      template: server.template,
-      tags: server.tags,
       resource_type: ResourceTargetVariant::Server,
       info: ServerListItemInfo {
         state: status.as_ref().map(|s| s.state).unwrap_or_default(),
         err: status.as_ref().and_then(|s| s.err.clone()),
         stats: system_stats.map(Into::into),
-        alerting_thresholds: (&server.config).into(),
+        disk_alerts: server.config.disk_alerts,
+        in_maintenance: is_in_maintenance(
+          &server.config.maintenance_windows,
+          tegu_timestamp(),
+        ),
         core_count: system_info.and_then(|i| i.core_count),
         logical_core_count: system_info
           .and_then(|i| i.logical_core_count),
@@ -127,23 +111,12 @@ impl super::KomodoResource for Server {
         external_address: optional_string(
           server.config.external_address,
         ),
-        send_unreachable_alerts: server
-          .config
-          .send_unreachable_alerts,
-        send_cpu_alerts: server.config.send_cpu_alerts,
-        send_mem_alerts: server.config.send_mem_alerts,
-        send_disk_alerts: server.config.send_disk_alerts,
-        send_version_mismatch_alerts: server
-          .config
-          .send_version_mismatch_alerts,
         version,
         public_key,
         attempted_public_key: optional_string(
           server.info.attempted_public_key,
         ),
         public_ip,
-        terminals_disabled,
-        container_terminals_disabled,
       },
     }
   }
@@ -157,32 +130,34 @@ impl super::KomodoResource for Server {
       .busy()
   }
 
+  /// A disk scan, which can take half an hour, only reads. A key
+  /// rotation keeps what was saved meanwhile.
+  async fn busy_for_update(id: &String) -> anyhow::Result<bool> {
+    let mut state = action_states()
+      .server
+      .get(id)
+      .await
+      .unwrap_or_default()
+      .get()?;
+    state.scanning_disk = false;
+    state.rotating_keys = false;
+    Ok(tegu_client::busy::Busy::busy(&state))
+  }
+
   // CREATE
 
   fn create_operation() -> Operation {
     Operation::CreateServer
   }
 
-  fn user_can_create(user: &User) -> bool {
-    user.admin
-      || (!core_config().disable_non_admin_create
-        && user.create_server_permissions)
-  }
-
   async fn validate_create_config(
     config: &mut Self::PartialConfig,
-    _user: &User,
   ) -> anyhow::Result<()> {
-    if let Some(windows) = &config.maintenance_windows {
-      crate::helpers::maintenance::validate_maintenance_windows(
-        windows,
-      )?;
-    }
-    Ok(())
+    validate_alert_config(config)
   }
 
-  /// A Periphery key another Server has is refused
-  /// ([check_key_free]). Two Peripheries with one key file which
+  /// An agent key another Server has is refused
+  /// ([check_key_free]). Two agents with one key file which
   /// onboard at once don't both get a Server.
   async fn pre_insert(
     info: &Self::Info,
@@ -214,14 +189,8 @@ impl super::KomodoResource for Server {
   async fn validate_update_config(
     _id: &str,
     config: &mut Self::PartialConfig,
-    _user: &User,
   ) -> anyhow::Result<()> {
-    if let Some(windows) = &config.maintenance_windows {
-      crate::helpers::maintenance::validate_maintenance_windows(
-        windows,
-      )?;
-    }
-    Ok(())
+    validate_alert_config(config)
   }
 
   async fn post_update(
@@ -248,105 +217,14 @@ impl super::KomodoResource for Server {
     resource: &Resource<Self::Config, Self::Info>,
     _update: &mut Update,
   ) -> anyhow::Result<()> {
-    let db = db_client();
+    server_deleted(resource).await?;
 
     let id = &resource.id;
-
-    db.builders
-      .update_many(
-        doc! {
-          "config.type": "Server",
-          "config.params.server_ids": &id
-        },
-        doc! { "$pull": { "config.params.server_ids": &id } },
-      )
-      .await
-      .context("failed to detach server from builders")?;
-
-    // Server Builders not updated since before 2.3.0 still
-    // store the single 'server_id', read in as 'server_ids'.
-    db.builders
-      .update_many(
-        doc! {
-          "config.type": "Server",
-          "config.params.server_id": &id
-        },
-        doc! { "$set": { "config.params.server_id": "" } },
-      )
-      .await
-      .context("failed to detach server from legacy builders")?;
-
-    db.swarms
-      .update_many(
-        doc! { "config.server_ids": &id },
-        doc! { "$pull": { "config.server_ids": &id } },
-      )
-      .await
-      .context("failed to detach server from swarms")?;
-
-    // The Stacks / Deployments in Swarm mode only lose a server_id
-    // they don't use, the others are detached from any monitoring.
-    let detached = super::stack_and_deployment_targets(doc! {
-      "config.server_id": &id,
-      "$or": [
-        { "config.swarm_id": "" },
-        { "config.swarm_id": { "$exists": false } },
-      ],
-    })
-    .await?;
-
-    db.deployments
-      .update_many(
-        doc! { "config.server_id": &id },
-        doc! { "$set": { "config.server_id": "" } },
-      )
-      .await
-      .context("failed to detach server from deployments")?;
-
-    db.stacks
-      .update_many(
-        doc! { "config.server_id": &id },
-        doc! { "$set": { "config.server_id": "" } },
-      )
-      .await
-      .context("failed to detach server from stacks")?;
-
-    for target in detached {
-      super::clear_detached_status(target).await;
-    }
-
-    db.repos
-      .update_many(
-        doc! { "config.server_id": &id },
-        doc! { "$set": { "config.server_id": "" } },
-      )
-      .await
-      .context("failed to detach server from repos")?;
-
-    db.alerts
-      .update_many(
-        doc! { "target.type": "Server", "target.id": &id },
-        doc! { "$set": {
-          "resolved": true,
-          "resolved_ts": komodo_timestamp()
-        } },
-      )
-      .await
-      .context("failed to close deleted server alerts")?;
-
     let _ = db_client()
       .onboarding_keys
       .update_many(
         doc! { "onboarded": &id },
         doc! { "$pull": { "onboarded": &id } },
-      )
-      .await;
-
-    let _ = db_client()
-      .onboarding_keys
-      .update_many(
-        doc! { "copy_server": &id },
-        doc! { "$set": { "copy_server": "" } },
       )
       .await;
 
@@ -366,11 +244,25 @@ impl super::KomodoResource for Server {
   }
 }
 
-/// The Periphery public key shown for a Server: the one its
-/// connection logged in with (Periphery proved it holds it), else the
-/// one pinned on it. Never the key Periphery reports in its status,
+/// Refuses a disk rule or maintenance windows which can't be used,
+/// on create and update.
+fn validate_alert_config(
+  config: &PartialServerConfig,
+) -> anyhow::Result<()> {
+  if let Some(windows) = &config.maintenance_windows {
+    validate_maintenance_windows(windows)?;
+  }
+  if let Some(DiskAlertRule::Custom(limits)) = &config.disk_alerts {
+    limits.validate().map_err(bad_request)?;
+  }
+  Ok(())
+}
+
+/// The agent public key shown for a Server: the one its
+/// connection logged in with (the agent proved it holds it), else the
+/// one pinned on it. Never the key the agent reports in its status,
 /// which is only its claim. In the form of [PeripheryKey::shown]:
-/// with the fingerprint of the post-quantum key Periphery proved (or
+/// with the fingerprint of the post-quantum key the agent proved (or
 /// which is pinned) behind it.
 fn shown_public_key(
   logged_in: Option<String>,
@@ -387,7 +279,7 @@ fn shown_public_key(
   })
 }
 
-/// A Periphery public key with the post-quantum key which goes with
+/// An agent public key with the post-quantum key which goes with
 /// it, as a Server stores the two (`public_key` and
 /// `public_key_post_quantum`, or the `pending_` pair).
 ///
@@ -449,14 +341,14 @@ pub fn pins_post_quantum(info: &ServerInfo) -> bool {
     || !info.pending_public_key_post_quantum.is_empty()
 }
 
-/// Serializes giving a Server its Periphery public key with the check
+/// Serializes giving a Server its agent public key with the check
 /// that no other Server has that key ([check_key_free]): the pin of a
 /// Server's first login ([crate::connection]), a Server created with
 /// its key, and UpdateServerPublicKey. Two Servers logging in with
-/// one key at once (eg. two Peripheries sharing a key file,
+/// one key at once (eg. two agents sharing a key file,
 /// reconnecting together after Core restarts) must not both pin it.
 /// Held for the check and the write only, never across a round trip
-/// to a Periphery.
+/// to an agent.
 pub fn key_pin_lock() -> &'static tokio::sync::Mutex<()> {
   static LOCK: std::sync::OnceLock<tokio::sync::Mutex<()>> =
     std::sync::OnceLock::new();
@@ -465,7 +357,7 @@ pub fn key_pin_lock() -> &'static tokio::sync::Mutex<()> {
 
 /// The Servers other than `except` which have `public_key`, as their
 /// key or as the next key of their key rotation (the key their
-/// Periphery switches to).
+/// agent switches to).
 fn servers_with_key_filter(
   public_key: &str,
   except: Option<ObjectId>,
@@ -482,7 +374,7 @@ fn servers_with_key_filter(
   filter
 }
 
-/// A Server other than `except` which has the Periphery `public_key`
+/// A Server other than `except` which has the agent `public_key`
 /// ([servers_with_key_filter]), in `servers`. None for no key.
 pub async fn server_with_key_in(
   servers: &Collection<Server>,
@@ -497,7 +389,9 @@ pub async fn server_with_key_in(
     .transpose()
     .context("Invalid Server id")?;
   servers
-    .find_one(servers_with_key_filter(public_key, except))
+    .find_one(super::known::<Server>(servers_with_key_filter(
+      public_key, except,
+    )))
     .await
     .context("Failed to query the database for a Server with the key")
 }
@@ -510,10 +404,10 @@ pub async fn server_with_key(
   server_with_key_in(&db_client().servers, public_key, except).await
 }
 
-/// The refusal (`409`) of a write giving a Server the Periphery
-/// `public_key`, which another Server has: a Periphery is the identity
-/// of one Server. That Server is named (`holder`) only for a user who
-/// can read it ([may_name_server]).
+/// The refusal (`409`) of a write giving a Server the agent
+/// `public_key`, which another Server has: an agent is the identity
+/// of one Server. That Server is named (`holder`) unless
+/// [may_name_holder] says not to.
 pub fn key_taken(
   public_key: &str,
   holder: Option<&str>,
@@ -523,27 +417,19 @@ pub fn key_taken(
     None => String::from("another Server"),
   };
   conflict(format!(
-    "The Periphery public key {public_key} is the key of {holder} already. A Periphery is the identity of one Server: give each Periphery a key of its own"
+    "The agent public key {public_key} is the key of {holder} already. An agent is the identity of one Server: give each agent a key of its own"
   ))
 }
 
-/// Whether the name of the Server `id` may be given to `user` in an
-/// error: when they can read it (an admin can). Never to the System
-/// user, whose errors (a Server onboarding) go to the Periphery
-/// onboarding.
-pub async fn may_name_server(user: &User, id: &str) -> bool {
+/// Whether an error may name the Server which has a key already. Not
+/// for the System user, whose errors (a Server onboarding) go to the
+/// agent onboarding.
+pub fn may_name_holder(user: &User) -> bool {
   user.id != system_user().id
-    && crate::permission::get_check_permissions::<Server>(
-      id,
-      user,
-      PermissionLevel::Read.into(),
-    )
-    .await
-    .is_ok()
 }
 
 /// Refuses ([key_taken], `409`) to give the Server `except` (None for
-/// a Server being created) the Periphery `public_key` when another
+/// a Server being created) the agent `public_key` when another
 /// Server in `servers` has it already. `may_name` tells whether the
 /// error names that Server. Servers which share a key already (pinned
 /// before this check existed) keep it: only setting a key is checked.
@@ -551,15 +437,17 @@ pub async fn check_key_free_in(
   servers: &Collection<Server>,
   public_key: &str,
   except: Option<&str>,
-  may_name: impl AsyncFnOnce(&Server) -> bool,
+  may_name: bool,
 ) -> anyhow::Result<()> {
   let Some(holder) =
     server_with_key_in(servers, public_key, except).await?
   else {
     return Ok(());
   };
-  let named = may_name(&holder).await;
-  Err(key_taken(public_key, named.then_some(holder.name.as_str())))
+  Err(key_taken(
+    public_key,
+    may_name.then_some(holder.name.as_str()),
+  ))
 }
 
 /// [check_key_free_in] Core's Servers, for a write by `user`.
@@ -572,36 +460,16 @@ pub async fn check_key_free(
     &db_client().servers,
     public_key,
     except,
-    async |holder: &Server| may_name_server(user, &holder.id).await,
+    may_name_holder(user),
   )
   .await
 }
 
-/// Sets the Periphery public key of the Server from its onboarding:
-/// only this key is accepted from now on, also over the next key of a
-/// key rotation in progress. `public_key` in its string form
-/// ([PeripheryKey]): the post-quantum key pinned with the Server's
-/// key is replaced too, by the one named with the key, or by none
-/// (the next one Periphery proves is pinned then).
-pub async fn update_server_public_key(
-  server_id: &str,
-  public_key: &str,
-) -> anyhow::Result<()> {
-  db_client()
-    .servers
-    .update_one(
-      doc! { "_id": ObjectId::from_str(server_id)? },
-      set_public_key_update(public_key),
-    )
-    .await
-    .context("Failed to update Server public key on database")?;
-  Ok(())
-}
-
-/// [update_server_public_key] by hand, for a `key` (with its
-/// post-quantum key apart, as the Server stores them) which was
-/// decided on the keys the Server had (`read`). Whether it still had
-/// them: keys which changed meanwhile (a login which pinned its
+/// Sets the agent public key of the Server by hand: only this key
+/// is accepted from now on, also over the next key of a key rotation
+/// in progress. `key` (with its post-quantum key apart, as the Server
+/// stores them) was decided on the keys the Server had (`read`).
+/// Whether it still had them: keys which changed meanwhile (a login which pinned its
 /// post-quantum key, a step of a key rotation) are kept, and nothing
 /// is stored.
 pub async fn update_server_key(
@@ -622,13 +490,13 @@ pub async fn update_server_key(
   Ok(res.matched_count > 0)
 }
 
-/// The update giving a Server the Periphery `public_key` (string
+/// The update giving a Server the agent `public_key` (string
 /// form, [PeripheryKey]) as its only key.
 fn set_public_key_update(public_key: &str) -> Document {
   set_key_update(PeripheryKey::split(public_key))
 }
 
-/// The update giving a Server the Periphery `key` as its only key.
+/// The update giving a Server the agent `key` as its only key.
 fn set_key_update(key: PeripheryKey<'_>) -> Document {
   doc! { "$set": {
     "info.public_key": key.public_key,
@@ -641,7 +509,7 @@ fn set_key_update(key: PeripheryKey<'_>) -> Document {
 /// Serializes the key rotations of Core and the Servers
 /// (RotateCoreKeys, RotateAllServerKeys, RotateServerKeys).
 /// Overlapping rotations can store a Server public key which
-/// isn't the one its Periphery ends up with, disconnecting it.
+/// isn't the one its agent ends up with, disconnecting it.
 fn key_rotation_lock() -> &'static tokio::sync::Mutex<()> {
   static LOCK: std::sync::OnceLock<tokio::sync::Mutex<()>> =
     std::sync::OnceLock::new();
@@ -664,44 +532,48 @@ pub fn lock_key_rotation()
 /// What a Server key rotation did, see [rotate_server_keys].
 #[derive(Debug, PartialEq)]
 pub enum ServerKeyRotation {
-  /// Periphery switched to this new public key, which Core stored.
+  /// The agent switched to this new public key, which Core stored.
   Rotated(String),
-  /// Periphery's private key is given inline, not in a key file, so
+  /// The agent's private key is given inline, not in a key file, so
   /// it isn't rotated.
   NotRotatable,
-  /// Periphery's key file can't be rotated where it is (eg. a
-  /// read-only secret mount), with Periphery's reason: nothing
+  /// The agent's key file can't be rotated where it is (eg. a
+  /// read-only secret mount), with the agent's reason: nothing
   /// changed, and Core keeps no next key for it. The daily rotation
   /// of all Servers skips it, as a key given inline (which such a key
   /// file was before v2.4).
   KeyFileNotRotatable(String),
-  /// Periphery runs a version before v2.4, which can't rotate its
+  /// The agent runs a version before v2.4, which can't rotate its
   /// keys, with how Core knows ([periphery_before_v2_4]): nothing was
   /// asked of it. Asked, it didn't answer, and the rotation failed
   /// after 10 s. The daily rotation of all Servers skips it.
   PeripheryBeforeV2_4(String),
+  /// A disk scan or cleanup (which: "A disk scan") runs on the Server.
+  /// The rotation would end the connection it answers on, so nothing
+  /// was asked of the agent.
+  DiskWork(&'static str),
 }
 
-/// Rotates the Periphery key pair of the Server in two phases, without
-/// making an Update. The private key never leaves Periphery:
+/// Rotates the agent key pair of the Server in two phases, without
+/// making an Update. The private key never leaves the agent:
 ///
-/// 1. Periphery generates its next key pair beside its key file
+/// 1. The agent generates its next key pair beside its key file
 ///    (`BeginPrivateKeyRotation`), still logging in with its current
 ///    key, and answers with both public keys.
 /// 2. Core stores the next key as `pending_public_key`, which it
 ///    accepts as well as the current `public_key`.
-/// 3. Periphery switches to the next key (`CommitPrivateKeyRotation`).
+/// 3. The agent switches to the next key (`CommitPrivateKeyRotation`).
 /// 4. Core makes it the `public_key`, the previous key no longer
 ///    accepted.
 ///
 /// So whichever step fails (a response which doesn't arrive, a
 /// connection which drops, Core restarting, a database write which
-/// fails), Core accepts the key Periphery logs in with: the Server
+/// fails), Core accepts the key the agent logs in with: the Server
 /// stays reachable. After 2, the next key becomes the `public_key`
-/// at Periphery's next login with it, or the next rotation completes
-/// it (Periphery resumes its next key until it switched).
+/// at the agent's next login with it, or the next rotation completes
+/// it (the agent resumes its next key until it switched).
 ///
-/// Periphery tells its keys with the fingerprint of their
+/// The agent tells its keys with the fingerprint of their
 /// post-quantum key ([PeripheryKey]): the next key is stored with
 /// it, so its first login has to prove both.
 ///
@@ -712,8 +584,16 @@ pub enum ServerKeyRotation {
 pub async fn rotate_server_keys(
   server: &Server,
 ) -> anyhow::Result<ServerKeyRotation> {
+  // Kept until the end, so no scan or cleanup starts meanwhile.
+  let _reservation =
+    match disk::reserve_for_key_rotation(server).await? {
+      Ok(reservation) => reservation,
+      Err(running) => {
+        return Ok(ServerKeyRotation::DiskWork(running));
+      }
+    };
   let periphery = periphery_client(server).await?;
-  // A Periphery before v2.4 doesn't answer the first request of the
+  // An agent before v2.4 doesn't answer the first request of the
   // rotation, which fails after 10 s: in the daily rotation of all
   // Servers, which goes through them one after another, for each
   // such Server.
@@ -730,12 +610,14 @@ pub async fn rotate_server_keys(
   .await
 }
 
-/// How Core knows that the Periphery of `server` runs a version
+/// How Core knows that the agent of `server` runs a version
 /// before v2.4, which can't rotate its keys: from the login running
 /// on its connection, or else from the version it reported when Core
 /// last polled it. None when Core doesn't know: the rotation is tried,
 /// as before.
-async fn periphery_before_v2_4(server: &Server) -> Option<String> {
+pub async fn periphery_before_v2_4(
+  server: &Server,
+) -> Option<String> {
   let login = match periphery_connections().get(&server.id).await {
     Some(connection) => connection.before_v2_4(),
     None => None,
@@ -750,7 +632,7 @@ async fn periphery_before_v2_4(server: &Server) -> Option<String> {
 
 /// [periphery_before_v2_4] from whether the running login is that
 /// of a version before v2.4 (`login`, None without one) and the
-/// version last polled (`polled`). The login tells of the Periphery
+/// version last polled (`polled`). The login tells of the agent
 /// which runs now, so it wins over a version polled before an update.
 fn before_v2_4(
   login: Option<bool>,
@@ -769,11 +651,11 @@ fn before_v2_4(
   }
 }
 
-/// Whether `version`, as a Periphery reports it (`2.3.4`, also with a
+/// Whether `version`, as an agent reports it (`2.3.4`, also with a
 /// `v` before it or a suffix after a `-` or `+`), is a release before
 /// v2.4. Not for a version which doesn't read like this, nor for
-/// 0.0.0: the version of a Periphery built from source, which tells
-/// nothing.
+/// 0.0.0: the version of an agent built from the source of 2.4 or
+/// before, which tells nothing.
 fn release_before_v2_4(version: &str) -> bool {
   let version = version.strip_prefix('v').unwrap_or(version);
   let release = version.split(['-', '+']).next().unwrap_or_default();
@@ -791,9 +673,9 @@ fn release_before_v2_4(version: &str) -> bool {
 }
 
 /// The steps of a Server key rotation, see [rotate_server_keys]:
-/// Periphery's requests and Core's database writes.
+/// the agent's requests and Core's database writes.
 pub(crate) trait KeyRotationSteps {
-  /// Step 1, Periphery's current and next public key.
+  /// Step 1, the agent's current and next public key.
   fn begin(
     &self,
   ) -> impl Future<
@@ -801,9 +683,9 @@ pub(crate) trait KeyRotationSteps {
       api::keys::BeginPrivateKeyRotationResponse,
     >,
   > + Send;
-  /// The key the connection logged in with, the one Periphery proved
+  /// The key the connection logged in with, the one the agent proved
   /// it holds, with the post-quantum key it proved
-  /// ([PeripheryKey]'s string form). The `current` key Periphery
+  /// ([PeripheryKey]'s string form). The `current` key the agent
   /// answers `begin` with is only its claim.
   fn logged_in_key(
     &self,
@@ -818,7 +700,7 @@ pub(crate) trait KeyRotationSteps {
     public_key: &str,
     pending: &str,
   ) -> impl Future<Output = anyhow::Result<bool>> + Send;
-  /// Step 3: Periphery switches to `public_key`, or answers that it
+  /// Step 3: the agent switches to `public_key`, or answers that it
   /// couldn't and aborted the rotation (`aborted`).
   fn commit(
     &self,
@@ -829,14 +711,14 @@ pub(crate) trait KeyRotationSteps {
     >,
   > + Send;
   /// Step 4: Core accepts only `public_key`, the pending one. Whether
-  /// it is the Server's key now: a key set by hand while Periphery
+  /// it is the Server's key now: a key set by hand while the agent
   /// switched is kept.
   fn promote(
     &self,
     public_key: &str,
   ) -> impl Future<Output = anyhow::Result<bool>> + Send;
   /// Core no longer accepts `pending`, the next key of a rotation
-  /// Periphery dropped (it answered that its key isn't rotated),
+  /// the agent dropped (it answered that its key isn't rotated),
   /// while it is the pending one.
   fn drop_pending(
     &self,
@@ -937,9 +819,9 @@ pub(crate) async fn rotate_keys(
     next_public_key: next,
     not_rotatable,
   } = steps.begin().await.context(
-    "Failed to begin the Periphery key rotation (nothing changed)",
+    "Failed to begin the rotation of the agent's key (nothing changed)",
   )?;
-  // The key stored as the Server's is the one Periphery logged in
+  // The key stored as the Server's is the one the agent logged in
   // with, not the one it reports: for a Server without a key pinned
   // yet, the reported one would be stored unchecked. So is the
   // post-quantum key stored with it the one the login proved.
@@ -952,21 +834,21 @@ pub(crate) async fn rotate_keys(
     }
     other => {
       return Err(anyhow::anyhow!(
-        "Periphery reports {current} as its key, but its connection logged in with {}: the key wasn't rotated",
+        "The agent reports {current} as its key, but its connection logged in with {}: the key wasn't rotated",
         other.as_deref().unwrap_or("no key")
       ));
     }
   };
   if PeripheryKey::split(&next).public_key == current {
     // Not rotated: a next key Core still has from an earlier
-    // rotation, which Periphery dropped (or never switched to), is
-    // one no Periphery logs in with. Kept, it would also count as
+    // rotation, which the agent dropped (or never switched to), is
+    // one no agent logs in with. Kept, it would also count as
     // taken for any other Server (D-K7).
     if !info.pending_public_key.is_empty()
       && info.pending_public_key != current
     {
       steps.drop_pending(&info.pending_public_key).await.context(
-        "Periphery's key isn't rotated, but Core failed to drop the next key of an earlier rotation",
+        "The agent's key isn't rotated, but Core failed to drop the next key of an earlier rotation",
       )?;
     }
     return Ok(match not_rotatable {
@@ -981,7 +863,7 @@ pub(crate) async fn rotate_keys(
     && current != info.pending_public_key
   {
     return Err(anyhow::anyhow!(
-      "Periphery logs in with {current}, which isn't the Server's public key: the key wasn't rotated"
+      "The agent logs in with {current}, which isn't the Server's public key: the key wasn't rotated"
     ));
   }
   // Step 2 stores the key the connection logged in with as the
@@ -991,52 +873,52 @@ pub(crate) async fn rotate_keys(
     unproved_post_quantum(info, PeripheryKey::split(&logged_in))
   {
     return Err(anyhow::anyhow!(
-      "The Server has the post-quantum key {pinned} pinned, which the connection of its Periphery didn't prove (it logged in with {logged_in}): the key wasn't rotated, as that would put the key it logged in with in place of the pinned one. If that key is the Periphery's (eg. its post-quantum key is the one `periphery_public_keys` gives), save it on the Server, then rotate again"
+      "The Server has the post-quantum key {pinned} pinned, which the connection of its agent didn't prove (it logged in with {logged_in}): the key wasn't rotated, as that would put the key it logged in with in place of the pinned one. If that key is the agent's (eg. its post-quantum key is the one `periphery_public_keys` gives), save it on the Server, then rotate again"
     ));
   }
   // A rotation takes no post-quantum key off a Server: where the
-  // key Periphery logs in with has one (proved by its connection,
+  // key the agent logs in with has one (proved by its connection,
   // or pinned on the Server), its next key is named with one too.
   if PeripheryKey::split(&next).post_quantum.is_empty()
     && (!PeripheryKey::split(&logged_in).post_quantum.is_empty()
       || pins_post_quantum(info))
   {
     return Err(anyhow::anyhow!(
-      "Periphery named its next key {next} without a post-quantum key, while its current key has one: the key wasn't rotated, as the Server would lose its post-quantum key. A next key left beside Periphery's key file by a version which made none is named like this: remove it on the Periphery host (`<key file>.next`) and rotate again, Periphery then makes one with a post-quantum key"
+      "The agent named its next key {next} without a post-quantum key, while its current key has one: the key wasn't rotated, as the Server would lose its post-quantum key. A next key left beside the agent's key file by a version which made none is named like this: remove it on the agent's host (`<key file>.next`) and rotate again, the agent then makes one with a post-quantum key"
     ));
   }
   let stored = steps
     .store_pending(info, &logged_in, &next)
     .await
     .context(
-      "Failed to store the next Periphery public key: the key wasn't rotated, Periphery keeps logging in with its current key",
+      "Failed to store the agent's next public key: the key wasn't rotated, the agent keeps logging in with its current key",
     )?;
   // A key set meanwhile is kept, never overwritten by the one the
-  // connection logged in with. Periphery keeps its next key beside
+  // connection logged in with. The agent keeps its next key beside
   // its key file, and the next rotation resumes it.
   if !stored {
     return Err(anyhow::anyhow!(
-      "The Server's public key changed while its key was rotated (set by hand or pinned by a login, or the Server was deleted): nothing was stored and the key wasn't rotated, Periphery keeps logging in with its current key. Rotate again"
+      "The Server's public key changed while its key was rotated (set by hand or pinned by a login, or the Server was deleted): nothing was stored and the key wasn't rotated, the agent keeps logging in with its current key. Rotate again"
     ));
   }
   let committed = steps.commit(&next).await.context(
-    "Failed to switch Periphery to its next key. Core accepts both its current and its next key, so the Server stays reachable: the next key becomes its key at its next login with it, or with the next rotation",
+    "Failed to switch the agent to its next key. Core accepts both its current and its next key, so the Server stays reachable: the next key becomes its key at its next login with it, or with the next rotation",
   )?;
-  // Periphery couldn't put the next key in place of its key file,
+  // The agent couldn't put the next key in place of its key file,
   // and dropped it: so does Core, which keeps no next key it can
   // never switch to.
   if let Some(reason) = committed.aborted {
     steps.drop_pending(&next).await.context(
-      "Periphery couldn't switch to its next key and dropped it, but Core failed to drop it too: it accepts both keys until the next rotation",
+      "The agent couldn't switch to its next key and dropped it, but Core failed to drop it too: it accepts both keys until the next rotation",
     )?;
     return Ok(ServerKeyRotation::KeyFileNotRotatable(reason));
   }
   let promoted = steps.promote(&next).await.context(
-    "Periphery switched to its new key, but Core failed to store it as the Server's key: it accepts the previous key too, until Periphery logs in with the new one",
+    "The agent switched to its new key, but Core failed to store it as the Server's key: it accepts the previous key too, until the agent logs in with the new one",
   )?;
   if !promoted {
     return Err(anyhow::anyhow!(
-      "Periphery switched to its new key {next}, but another public key was saved on the Server meanwhile, which is kept (or the Server was deleted): Core refuses the Periphery's next login, until its new key is saved on the Server"
+      "The agent switched to its new key {next}, but another public key was saved on the Server meanwhile, which is kept (or the Server was deleted): Core refuses the agent's next login, until its new key is saved on the Server"
     ));
   }
   Ok(ServerKeyRotation::Rotated(next))
@@ -1100,7 +982,7 @@ fn has_keys_filter(id: ObjectId, read: &ServerInfo) -> Document {
 }
 
 /// The update of step 2 of a key rotation ([rotate_server_keys]) on
-/// the Server `id`: Core accepts `public_key`, the key Periphery logs
+/// the Server `id`: Core accepts `public_key`, the key the agent logs
 /// in with until it switches, and the next key `pending`. Both in
 /// their string form ([PeripheryKey]), each stored with its
 /// post-quantum key.
@@ -1146,7 +1028,7 @@ fn promote_pending_public_key_update(
 }
 
 /// The update dropping `pending` from the Server `id`, the next key
-/// of a rotation Periphery dropped: only while it is the pending one,
+/// of a rotation the agent dropped: only while it is the pending one,
 /// so the next key of a newer rotation is kept.
 fn drop_pending_public_key_update(
   id: ObjectId,
@@ -1163,7 +1045,7 @@ fn drop_pending_public_key_update(
 }
 
 /// Makes a key rotation's next key the Server's key (step 4 of
-/// [rotate_server_keys], or at Periphery's first login with it).
+/// [rotate_server_keys], or at the agent's first login with it).
 /// Whether it was still the pending key. `public_key` in its string
 /// form ([PeripheryKey]): the key with the post-quantum key pinned
 /// with it (as the rotation stored it, and as the login proved it).
@@ -1189,6 +1071,300 @@ mod tests {
 
   use super::*;
 
+  /// The alert settings of 2.4, `auto_prune`, the tags and the
+  /// template flag are gone from the type, not from the stored
+  /// documents.
+  #[test]
+  fn a_2_4_server_document_still_loads() {
+    use database::bson::from_document;
+    let server = from_document::<Server>(doc! {
+      "_id": ObjectId::new(),
+      "name": "web-1",
+      "description": "",
+      "template": true,
+      "tags": ["67d2c9b1f5a4e83b6c0d1e2f"],
+      "info": { "attempted_public_key": "", "public_key": "key" },
+      "config": {
+        "address": "https://10.0.0.5:8120",
+        "enabled": true,
+        "auto_prune": true,
+        "stats_monitoring": true,
+        "send_unreachable_alerts": false,
+        "send_cpu_alerts": true,
+        "send_mem_alerts": false,
+        "send_disk_alerts": false,
+        "send_version_mismatch_alerts": true,
+        "cpu_warning": 90.0,
+        "cpu_critical": 99.0,
+        "mem_warning": 75.0,
+        "mem_critical": 95.0,
+        "disk_warning": 80.0,
+        "disk_critical": 90.0,
+        "ignore_mounts": ["/boot"],
+        "maintenance_windows": [],
+      },
+      "base_permission": "None",
+    })
+    .unwrap();
+    assert_eq!(server.config.address, "https://10.0.0.5:8120");
+    assert_eq!(server.config.ignore_mounts, ["/boot"]);
+    assert_eq!(server.config.disk_alerts, DiskAlertRule::Global);
+    // Off stays off, and it is on where nothing is stored.
+    assert!(!server.config.send_unreachable_alerts);
+    let config = from_document::<ServerConfig>(doc! {}).unwrap();
+    assert!(config.send_unreachable_alerts);
+  }
+
+  /// The alerts of a deleted server are closed. Those which were
+  /// closed before keep their time: they are deleted some time after
+  /// it. That it is no longer offline is told, also to a destination
+  /// which was only for this server.
+  #[tokio::test]
+  #[ignore = "needs a throwaway MongoDB at TEGU_TEST_MONGO_URI"]
+  async fn deleting_a_server_closes_only_its_open_alerts() {
+    use tegu_client::entities::{
+      alert::{Alert, AlertData},
+      user::system_user,
+    };
+
+    crate::encryption::init_test_keys();
+    let db =
+      crate::state::init_test_db_client("server_delete_alerts").await;
+    let server = Server {
+      id: ObjectId::new().to_hex(),
+      name: String::from("web-1"),
+      ..Default::default()
+    };
+    db.servers.insert_one(&server).await.unwrap();
+    let alert = |server_id: &str, resolved_ts: Option<i64>| Alert {
+      target: ResourceTarget::Server(server_id.to_string()),
+      resolved: resolved_ts.is_some(),
+      resolved_ts,
+      ..Default::default()
+    };
+    db.alerts
+      .insert_many([
+        alert(&server.id, Some(5)),
+        alert(&server.id, None),
+        alert("another", None),
+      ])
+      .await
+      .unwrap();
+    let endpoint = crate::alert::tests::test_endpoint(
+      vec![],
+      std::time::Duration::ZERO,
+    )
+    .await;
+    crate::alert::tests::insert_alerter(&endpoint.url, |config| {
+      config.resources =
+        vec![ResourceTarget::Server(server.id.clone())];
+    })
+    .await;
+    db.alerts
+      .insert_one(Alert {
+        data: AlertData::ServerUnreachable {
+          id: server.id.clone(),
+          name: String::from("before a rename"),
+          region: None,
+          err: None,
+          unwatched: false,
+        },
+        ..alert(&server.id, None)
+      })
+      .await
+      .unwrap();
+    let started = tegu_timestamp();
+    // While the database doesn't let them close, nothing says so.
+    let closing_is_refused = async |refused: bool| {
+      let validator = if refused {
+        doc! { "resolved_ts": { "$not": { "$gt": 5 } } }
+      } else {
+        doc! {}
+      };
+      db.db
+        .run_command(
+          doc! { "collMod": "Alert", "validator": validator },
+        )
+        .await
+        .unwrap();
+    };
+    closing_is_refused(true).await;
+    crate::resource::delete::<Server>(&server.id, system_user())
+      .await
+      .unwrap_err();
+    endpoint.sent(0).await;
+    closing_is_refused(false).await;
+    crate::resource::delete::<Server>(&server.id, system_user())
+      .await
+      .unwrap();
+    let alerts = database::mungos::find::find_collect(
+      &db.alerts,
+      doc! {},
+      database::mungos::mongodb::options::FindOptions::builder()
+        .sort(doc! { "_id": 1 })
+        .build(),
+    )
+    .await
+    .unwrap();
+    let [closed, open, other, offline] = alerts.try_into().unwrap();
+    assert!(offline.resolved);
+    let [sent] = endpoint.sent(1).await.try_into().unwrap();
+    assert!(sent.resolved);
+    let AlertData::ServerUnreachable {
+      name, unwatched, ..
+    } = sent.data
+    else {
+      panic!("expected ServerUnreachable, got {:?}", sent.data);
+    };
+    assert_eq!((name.as_str(), unwatched), ("web-1", true));
+    assert_eq!(
+      (closed.resolved, closed.resolved_ts),
+      (true, Some(5))
+    );
+    assert!(open.resolved);
+    assert!(open.resolved_ts.unwrap() >= started);
+    assert_eq!((other.resolved, other.resolved_ts), (false, None));
+  }
+
+  /// A server template of 2.4 is no server: Core lists it nowhere,
+  /// connects to it nowhere, and leaves its document alone. Its name
+  /// stays taken, with an error which says by what.
+  #[tokio::test]
+  #[ignore = "needs a throwaway MongoDB at TEGU_TEST_MONGO_URI"]
+  async fn templates_are_no_servers_on_mongodb() {
+    use crate::{
+      api::write::{WriteArgs, server::create_server},
+      helpers::status::marked_status,
+      resource,
+    };
+    use mogh_resolver::Resolve as _;
+    use tegu_client::{
+      api::write::UpdateResourceMeta, entities::user::system_user,
+    };
+
+    crate::encryption::init_test_keys();
+    let db =
+      crate::state::init_test_db_client("server_templates").await;
+    let stored = db.servers.clone_with_type::<Document>();
+    let server = |name: &str, template: bool| {
+      doc! {
+        "name": name,
+        "template": template,
+        "tags": ["tag"],
+        "config": { "enabled": false, "address": "" },
+        "info": { "public_key": format!("key-{name}") },
+      }
+    };
+    for server in [server("blueprint", true), server("web-1", false)]
+    {
+      stored.insert_one(server).await.unwrap();
+    }
+    let document = async |name: &str| {
+      stored
+        .find_one(doc! { "name": name })
+        .await
+        .unwrap()
+        .unwrap()
+    };
+    let template = document("blueprint").await;
+    let id = template.get_object_id("_id").unwrap().to_hex();
+
+    for name in ["blueprint", &id] {
+      let e = resource::get::<Server>(name).await.unwrap_err();
+      let e = marked_status(e.into());
+      assert_eq!(e.status, mogh_error::StatusCode::NOT_FOUND);
+    }
+    let names = |servers: Vec<Server>| {
+      servers
+        .into_iter()
+        .map(|server| server.name)
+        .collect::<Vec<_>>()
+    };
+    let listed =
+      resource::list_full::<Server>(Default::default(), None, None);
+    assert_eq!(names(listed.await.unwrap()), ["web-1"]);
+    let all =
+      resource::list_all_resources::<Server>(None, None, None).await;
+    assert_eq!(names(all.unwrap()), ["web-1"]);
+    let holder = server_with_key("key-blueprint", None).await;
+    assert!(holder.unwrap().is_none());
+
+    let args = WriteArgs {
+      user: system_user().to_owned(),
+    };
+    let create = create_server(
+      "blueprint",
+      Default::default(),
+      None,
+      system_user(),
+    );
+    let e = marked_status(create.await.unwrap_err());
+    assert_eq!(e.status, mogh_error::StatusCode::CONFLICT);
+    let e = format!("{:#}", e.error);
+    assert!(e.contains("server template"), "{e}");
+    assert_eq!(document("blueprint").await, template);
+
+    // A write to a server keeps what 2.4 stored with it.
+    UpdateResourceMeta {
+      target: ResourceTarget::Server(
+        document("web-1")
+          .await
+          .get_object_id("_id")
+          .unwrap()
+          .to_hex(),
+      ),
+      description: Some(String::from("new")),
+    }
+    .resolve(&args)
+    .await
+    .map_err(|e| e.error)
+    .unwrap();
+    let written = document("web-1").await;
+    assert_eq!(written.get_str("description"), Ok("new"));
+    assert_eq!(
+      written.get_array("tags").unwrap().as_slice(),
+      ["tag".into()]
+    );
+    assert_eq!(written.get_bool("template"), Ok(false));
+  }
+
+  /// Also those of a server's own rule, with a `400`.
+  #[test]
+  fn invalid_limits_are_refused() {
+    let validate = |rule| {
+      validate_alert_config(&PartialServerConfig {
+        disk_alerts: Some(rule),
+        ..Default::default()
+      })
+      .map_err(|e| {
+        crate::helpers::status::marked_status(e.into()).status
+      })
+    };
+    let custom = |warning, critical| {
+      DiskAlertRule::Custom(
+        tegu_client::entities::monitor_settings::DiskLimits {
+          warning,
+          critical,
+        },
+      )
+    };
+    for rule in [
+      DiskAlertRule::Global,
+      DiskAlertRule::Off,
+      custom(90.0, 97.0),
+    ] {
+      assert_eq!(validate(rule), Ok(()));
+    }
+    for (warning, critical) in
+      [(95.0, 75.0), (0.0, 95.0), (75.0, 101.0), (f64::NAN, 95.0)]
+    {
+      assert_eq!(
+        validate(custom(warning, critical)),
+        Err(mogh_error::StatusCode::BAD_REQUEST)
+      );
+    }
+  }
+
   /// The fingerprint of a post-quantum key (of no real one: 32
   /// times `byte`).
   fn fp(byte: u8) -> String {
@@ -1199,17 +1375,17 @@ mod tests {
   #[derive(Clone, Copy, PartialEq)]
   enum Failure {
     None,
-    /// Periphery began, its response didn't arrive.
+    /// The agent began, its response didn't arrive.
     BeginResponse,
     StorePending,
-    /// The commit didn't reach Periphery.
+    /// The commit didn't reach the agent.
     Commit,
-    /// Periphery switched, its response didn't arrive.
+    /// The agent switched, its response didn't arrive.
     CommitResponse,
     Promote,
   }
 
-  /// A Periphery (its current and next key) and a Server on the
+  /// An agent (its current and next key) and a Server on the
   /// database (the keys Core accepts).
   struct Fake {
     current: Mutex<String>,
@@ -1221,16 +1397,16 @@ mod tests {
     /// The current key `begin` reports, when not the one it logged
     /// in with.
     reported: Mutex<Option<String>>,
-    /// Why Periphery's key file isn't rotated, which `begin` answers.
+    /// Why the agent's key file isn't rotated, which `begin` answers.
     not_rotatable: Mutex<Option<String>>,
-    /// Why Periphery couldn't switch, which `commit` answers after
+    /// Why the agent couldn't switch, which `commit` answers after
     /// dropping its next key.
     commit_aborts: Mutex<Option<String>>,
     /// The keys the Server gets while the rotation runs, after it
     /// read them (`stored`'s form): set by hand, or pinned by a
     /// login.
     meanwhile: Mutex<Option<(String, String)>>,
-    /// The keys the Server gets while Periphery switches to its next
+    /// The keys the Server gets while the agent switches to its next
     /// key (`stored`'s form).
     while_switching: Mutex<Option<(String, String)>>,
   }
@@ -1279,7 +1455,7 @@ mod tests {
       }
     }
 
-    /// Whether Core accepts the key Periphery logs in with.
+    /// Whether Core accepts the key the agent logs in with.
     fn reachable(&self) -> bool {
       let current = self.current.lock().unwrap().clone();
       let (public_key, pending) = self.stored.lock().unwrap().clone();
@@ -1425,7 +1601,7 @@ mod tests {
     rotate_keys(fake, &fake.info()).await
   }
 
-  /// Whichever step fails, Core accepts the key Periphery logs in
+  /// Whichever step fails, Core accepts the key the agent logs in
   /// with, and the next rotation completes the key change.
   #[tokio::test]
   async fn a_failed_step_leaves_the_server_reachable() {
@@ -1455,7 +1631,7 @@ mod tests {
     }
   }
 
-  /// A rotation which completes: Periphery on its new key, which is
+  /// A rotation which completes: the agent on its new key, which is
   /// the only one Core accepts.
   #[tokio::test]
   async fn a_rotation_switches_both_sides() {
@@ -1478,7 +1654,7 @@ mod tests {
     assert_eq!(fake.periphery_key(), "key-1");
   }
 
-  /// A Periphery which switched while Core didn't hear back logs in
+  /// An agent which switched while Core didn't hear back logs in
   /// with its new key, which becomes the Server's key.
   #[tokio::test]
   async fn a_login_with_the_pending_key_completes_the_rotation() {
@@ -1499,9 +1675,9 @@ mod tests {
     assert!(fake.reachable());
   }
 
-  /// A key set by hand while Periphery switches to its next key is
+  /// A key set by hand while the agent switches to its next key is
   /// kept, and the rotation fails with what to do: Core refuses the
-  /// Periphery's new key. Before, it said the key was rotated. A
+  /// agent's new key. Before, it said the key was rotated. A
   /// login with the new key, which made it the Server's key already,
   /// is a rotation which completed.
   #[tokio::test]
@@ -1524,7 +1700,7 @@ mod tests {
     assert!(fake.reachable());
   }
 
-  /// An inline Periphery key isn't rotated, and a Periphery logging in
+  /// An inline agent key isn't rotated, and an agent logging in
   /// with a key the Server doesn't have isn't rotated either.
   #[tokio::test]
   async fn keys_which_cannot_be_rotated_change_nothing() {
@@ -1585,12 +1761,12 @@ mod tests {
     assert_eq!(fake.periphery_key(), "periphery");
   }
 
-  /// K-C-1: a key file Periphery can't rotate where it is (a
-  /// read-only secret mount) is skipped with Periphery's reason, as a
+  /// K-C-1: a key file the agent can't rotate where it is (a
+  /// read-only secret mount) is skipped with the agent's reason, as a
   /// key given inline: nothing is stored, the Server keeps its key.
   /// A next key left from an earlier rotation (eg. one whose commit
   /// failed, before this) is dropped. Before, the begin failed, and
-  /// the daily "Rotate Server Keys" with it.
+  /// the whole daily rotation with it.
   #[tokio::test]
   async fn a_key_file_which_cannot_be_rotated_is_skipped() {
     let fake = Fake::new("periphery");
@@ -1624,11 +1800,11 @@ mod tests {
     assert_eq!(fake.periphery_key(), "periphery");
   }
 
-  /// K-C-1: a commit Periphery couldn't make (its key file turned out
+  /// K-C-1: a commit the agent couldn't make (its key file turned out
   /// not replaceable at the switch) is aborted on both sides: Core
   /// drops the next key it stored, so no pending key stays on the
   /// Server, and answers the reason as a key file not rotated. The
-  /// next run, which Periphery answers as not rotatable, is skipped.
+  /// next run, which the agent answers as not rotatable, is skipped.
   #[tokio::test]
   async fn a_commit_periphery_aborts_leaves_no_pending_key() {
     let fake = Fake::new("periphery");
@@ -1683,7 +1859,7 @@ mod tests {
   }
 
   /// K4-2: the key stored is the one the connection logged in with.
-  /// A Periphery reporting another one as its current key isn't
+  /// An agent reporting another one as its current key isn't
   /// rotated, whether the Server has a key pinned or not.
   #[tokio::test]
   async fn a_reported_key_other_than_the_logged_in_one_is_refused() {
@@ -1696,7 +1872,7 @@ mod tests {
       let e = rotate(&fake).await.unwrap_err();
       assert_eq!(
         e.to_string(),
-        "Periphery reports attacker as its key, but its connection logged in with periphery: the key wasn't rotated"
+        "The agent reports attacker as its key, but its connection logged in with periphery: the key wasn't rotated"
       );
       assert_eq!(*fake.stored.lock().unwrap(), stored);
       assert_eq!(fake.periphery_key(), "periphery");
@@ -1781,7 +1957,7 @@ mod tests {
         "info.pending_public_key_post_quantum": &none,
       }
     );
-    // Its key alone, as a Periphery before v2.4 has it.
+    // Its key alone, as an agent before v2.4 has it.
     let read = ServerInfo {
       public_key: String::from("current"),
       ..Default::default()
@@ -1908,7 +2084,7 @@ mod tests {
     }
   }
 
-  /// A Periphery tells its keys with their post-quantum keys: the
+  /// An agent tells its keys with their post-quantum keys: the
   /// rotation stores the next key with the one told for it, and the
   /// current key with the one its login proved, never the one told.
   #[tokio::test]
@@ -1952,13 +2128,13 @@ mod tests {
       Some(format!("attacker.{current_fp}"));
     let e = rotate(&fake).await.unwrap_err();
     assert!(
-      e.to_string().contains("Periphery reports attacker"),
+      e.to_string().contains("The agent reports attacker"),
       "{e}"
     );
   }
 
   /// A rotation takes no post-quantum key off a Server: a next key
-  /// named without one is not stored when the key Periphery logs in
+  /// named without one is not stored when the key the agent logs in
   /// with has one, proved by its connection or pinned on the Server.
   /// Where no post-quantum key is in play, it rotates as before.
   #[tokio::test]
@@ -1980,7 +2156,7 @@ mod tests {
       let e = rotate(&fake).await.unwrap_err().to_string();
       assert!(
         e.starts_with(
-          "Periphery named its next key next without a post-quantum key, while its current key has one: the key wasn't rotated"
+          "The agent named its next key next without a post-quantum key, while its current key has one: the key wasn't rotated"
         ),
         "{e}"
       );
@@ -1995,7 +2171,7 @@ mod tests {
       );
       assert_eq!(*fake.stored.lock().unwrap(), (next, String::new()));
     }
-    // No post-quantum key in play (a Periphery whose key has none).
+    // No post-quantum key in play (an agent whose key has none).
     let fake = Fake::new("periphery");
     *fake.next.lock().unwrap() = Some(String::from("next"));
     assert_eq!(
@@ -2040,7 +2216,7 @@ mod tests {
       let e = rotate(&fake).await.unwrap_err().to_string();
       assert!(
         e.starts_with(&format!(
-          "The Server has the post-quantum key {pinned_fp} pinned, which the connection of its Periphery didn't prove (it logged in with {logged_in}): the key wasn't rotated"
+          "The Server has the post-quantum key {pinned_fp} pinned, which the connection of its agent didn't prove (it logged in with {logged_in}): the key wasn't rotated"
         )),
         "{e}"
       );
@@ -2262,7 +2438,7 @@ mod tests {
       assert_eq!(
         e.to_string(),
         format!(
-          "The Periphery public key MCowBQ... is the key of {named} already. A Periphery is the identity of one Server: give each Periphery a key of its own"
+          "The agent public key MCowBQ... is the key of {named} already. An agent is the identity of one Server: give each agent a key of its own"
         )
       );
       assert_eq!(
@@ -2273,10 +2449,10 @@ mod tests {
   }
 
   /// K-C-1 on a real MongoDB: dropping the next key of a rotation
-  /// Periphery dropped clears it only while it is the pending one,
+  /// the agent dropped clears it only while it is the pending one,
   /// and leaves the Server's key; a newer rotation's next key stays.
   #[tokio::test]
-  #[ignore = "needs a throwaway MongoDB at KOMODO_TEST_MONGO_URI"]
+  #[ignore = "needs a throwaway MongoDB at TEGU_TEST_MONGO_URI"]
   async fn dropped_next_keys_are_dropped_on_mongodb() {
     let db = crate::helpers::index_use::live_database(
       "server_dropped_next_keys",
@@ -2334,7 +2510,7 @@ mod tests {
   /// doesn't have is found whether its field is empty or missing (a
   /// Server stored before v2.4 has none of the newer fields).
   #[tokio::test]
-  #[ignore = "needs a throwaway MongoDB at KOMODO_TEST_MONGO_URI"]
+  #[ignore = "needs a throwaway MongoDB at TEGU_TEST_MONGO_URI"]
   async fn the_next_key_is_stored_on_the_keys_read_on_mongodb() {
     let db = crate::helpers::index_use::live_database(
       "server_store_pending",
@@ -2443,7 +2619,7 @@ mod tests {
   /// meanwhile stays, and the key is saved once it is decided on the
   /// keys the Server has now.
   #[tokio::test]
-  #[ignore = "needs a throwaway MongoDB at KOMODO_TEST_MONGO_URI"]
+  #[ignore = "needs a throwaway MongoDB at TEGU_TEST_MONGO_URI"]
   async fn a_key_is_saved_on_the_keys_read_on_mongodb() {
     use crate::connection::{LoginKeyStore as _, ServerKeys};
     let db =
@@ -2473,7 +2649,7 @@ mod tests {
     let pinned = fp(1);
     let read = stored().await;
 
-    // The Server's Periphery logs in, and proves a post-quantum key
+    // The Server's agent logs in, and proves a post-quantum key
     // for the first time.
     let logged_in = PeripheryKey {
       post_quantum: &pinned,
@@ -2506,7 +2682,7 @@ mod tests {
   /// key, and a key nobody has are free. Servers sharing a key
   /// already are left as they are.
   #[tokio::test]
-  #[ignore = "needs a throwaway MongoDB at KOMODO_TEST_MONGO_URI"]
+  #[ignore = "needs a throwaway MongoDB at TEGU_TEST_MONGO_URI"]
   async fn taken_keys_are_refused_on_mongodb() {
     let db =
       crate::helpers::index_use::live_database("server_keys").await;
@@ -2538,12 +2714,10 @@ mod tests {
     let shared_a = insert("shared-a", "shared-key", "").await;
     let shared_b = insert("shared-b", "shared-key", "").await;
 
-    let check = async |key: &str,
-                       except: Option<&str>,
-                       name: bool| {
-      check_key_free_in(&client.servers, key, except, async |_| name)
-        .await
-    };
+    let check =
+      async |key: &str, except: Option<&str>, name: bool| {
+        check_key_free_in(&client.servers, key, except, name).await
+      };
     // Another Server's key, or the next key of its rotation.
     for (key, holder) in
       [("prod-key", "prod-db"), ("next-key", "rotating")]
@@ -2598,9 +2772,10 @@ mod tests {
     drop(lock_key_rotation().unwrap());
   }
 
-  /// O-K-18: the versions a Periphery reports which are releases
-  /// before v2.4. One built from source reports 0.0.0, which tells
-  /// nothing, as a version which doesn't read as one.
+  /// O-K-18: the versions an agent reports which are releases
+  /// before v2.4. One built from the source of 2.4 or before reports
+  /// 0.0.0, which tells nothing, as a version which doesn't read as
+  /// one.
   #[test]
   fn releases_before_v2_4_are_told_from_the_version() {
     for (version, before) in [
@@ -2625,18 +2800,18 @@ mod tests {
     }
   }
 
-  /// O-K-18: the keys of a Server whose Periphery runs a version
+  /// O-K-18: the keys of a Server whose agent runs a version
   /// before v2.4 aren't rotated, which Core tells at once, without a
-  /// request: that Periphery didn't answer the first one, and the
+  /// request: that agent didn't answer the first one, and the
   /// rotation failed after 10 s. Core knows it from the login on the
-  /// connection, else from the version Periphery reported when polled.
+  /// connection, else from the version the agent reported when polled.
   /// A login of v2.4 or newer tells it can rotate, whatever was polled
   /// before. Not known: the rotation is tried, as before.
   #[tokio::test(start_paused = true)]
   async fn a_periphery_before_v2_4_is_not_asked_to_rotate() {
     use std::{sync::Arc, time::Duration};
 
-    use komodo_client::entities::server::{
+    use tegu_client::entities::server::{
       PeripheryInformation, ServerState,
     };
 

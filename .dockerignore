@@ -1,12 +1,12 @@
 # Keeps the build context of the Dockerfiles built from the repo root
-# (bin/**/*.Dockerfile, ui/Dockerfile) small, and local files out of the images.
-# They copy Cargo.toml, Cargo.lock, lib, client, bin, xtask, config and ui,
-# and bin/chef.binaries.Dockerfile copies everything not listed here.
+# (bin/*/aio.Dockerfile) small, and local files out of the images.
+# They copy Cargo.toml, Cargo.lock, lib, client, bin, config and ui.
 
 # Build output, and the dependencies the builds install themselves
 **/target
 **/node_modules
 **/dist
+release
 docsite/build
 docsite/.docusaurus
 

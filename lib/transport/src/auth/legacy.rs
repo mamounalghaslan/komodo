@@ -5,7 +5,7 @@
 //! ([SessionWebsocket::legacy]). It proves no ML-DSA-65 key: a side
 //! pinned with one doesn't log in this way.
 //!
-//! Kept so that Core and Periphery can be updated one after the
+//! Kept so that Core and the agent can be updated one after the
 //! other. To be removed together with the support for a side before
 //! v2.4: see [super] for when a login gets here.
 

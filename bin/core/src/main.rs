@@ -4,8 +4,9 @@
 extern crate tracing;
 
 use anyhow::{Context as _, anyhow};
-use komodo_client::entities::logger::LOG_APP;
+use clap::Parser as _;
 use mogh_server::axum_server::Handle;
+use tegu_client::entities::logger::LOG_APP;
 use tracing::Instrument;
 
 use crate::config::{core_config, core_keys};
@@ -13,24 +14,28 @@ use crate::config::{core_config, core_keys};
 mod alert;
 mod api;
 mod auth;
-mod cloud;
+mod backup;
 mod config;
 mod connection;
+mod disk;
 mod encryption;
 mod helpers;
+mod jobs;
 mod monitor;
 mod network;
 mod periphery;
-mod permission;
+mod recovery;
 mod resource;
-mod schedule;
-mod stack;
 mod startup;
 mod state;
-mod supporter;
-mod sync;
-mod ts_client;
-mod variables;
+
+/// The addresses which only stand for one, in our config file and in
+/// the ones up to 2.4, which an install may still have.
+const EXAMPLE_HOSTS: [&str; 3] = [
+  "https://tegu.example.com",
+  "https://komodo.example.com",
+  "https://example.komodo.com",
+];
 
 async fn app() -> anyhow::Result<()> {
   let config = core_config();
@@ -39,13 +44,7 @@ async fn app() -> anyhow::Result<()> {
   let startup_span = info_span!("CoreStartup");
 
   async {
-    info!("Komodo Core version: v{}", env!("CARGO_PKG_VERSION"));
-
-    // Login provider urls carrying credentials are refused over the
-    // auth api, and here for the Core config: before the config is
-    // logged below.
-    auth::check_static_provider_urls(&config.oidc)
-      .context("[FATAL] Invalid OIDC config")?;
+    info!("Tegu Core version: v{}", env!("CARGO_PKG_VERSION"));
 
     match (
       config.pretty_startup_config,
@@ -58,6 +57,10 @@ async fn app() -> anyhow::Result<()> {
     }
     // Loaded before the logger (the config sets it up).
     config::log_unknown_config_keys();
+    config::log_removed_variables();
+    if let Some(note) = config::backup_settings_note() {
+      warn!("{note}");
+    }
 
     // Zero max attempts would refuse every authentication attempt,
     // locking the instance out. A zero window turns the limiter off
@@ -86,27 +89,14 @@ async fn app() -> anyhow::Result<()> {
     // A key file from before v2.4 gets its post-quantum key.
     config::add_core_post_quantum_key();
     // With the fingerprint of the post-quantum key behind it: the
-    // form to give a Periphery's 'core_public_keys'.
+    // form to give an agent's 'core_public_keys'.
     info!("Public Key: {}", config::core_public_key());
 
-    if config::example_webhook_secret_dropped() {
-      error!(
-        "'webhook_secret' (KOMODO_WEBHOOK_SECRET) is the example value from the bundled config, which anyone can sign webhooks with. It is not used: incoming webhooks are rejected unless the resource configures a custom webhook secret. Set it to a random secret, eg. 'openssl rand -hex 32'."
-      );
-    } else if config.webhook_secret.is_empty() {
+    // The session cookie ('Secure' for an https host) and passkeys
+    // go by 'host'.
+    if EXAMPLE_HOSTS.contains(&config.host.as_str()) {
       warn!(
-        "'webhook_secret' is not configured. Incoming webhooks will be rejected unless the resource configures a custom webhook secret."
-      );
-    }
-
-    // The session cookie ('Secure' for an https host), passkeys and
-    // oauth redirects all go by 'host'.
-    if matches!(
-      config.host.as_str(),
-      "https://komodo.example.com" | "https://example.komodo.com"
-    ) {
-      warn!(
-        "'host' (KOMODO_HOST) is set to the example placeholder value. Set it to the url users open Komodo at, scheme included (eg. 'http://192.168.1.10:9120'), or logins with 2fa, passkeys or external providers fail."
+        "'host' (TEGU_HOST) is set to the example placeholder value. Set it to the url users open Tegu at, scheme included (eg. 'http://192.168.1.10:9120'), or logins with 2fa or passkeys fail."
       );
     }
 
@@ -119,67 +109,24 @@ async fn app() -> anyhow::Result<()> {
     auth::check_jwt_provider()
       .context("[FATAL] Invalid 'jwt_secret'")?;
 
-    // The tolerance is the clock skew (plus latency) allowed, and
-    // how long the replay store keeps each signature: at most a
-    // minute.
-    mogh_auth_server::replay::check_timestamp_tolerance(
-      &auth::KomodoAuthImpl,
-    )
-    .context(
-      "[FATAL] Invalid 'signed_request_timestamp_tolerance_ms' config",
-    )?;
-    // Before Core serves: a request signed before this process
-    // started, which the previous one may have accepted (the store
-    // starts empty), is refused for its time, so no request is
-    // accepted again after a restart.
-    auth::SEEN_SIGNATURES.start();
-    // The hosts requests signed with a signing key are accepted for
-    // ('host' and 'extra_hosts'): one no host can be read from only
-    // shows once clients sign requests for it (refused, 401).
-    if let Err(e) = auth::check_signed_request_hosts() {
-      warn!(
-        "Requests signed with a signing key can't be verified for every configured address: each of 'host' (KOMODO_HOST) and 'extra_hosts' (KOMODO_EXTRA_HOSTS) needs an origin like 'https://komodo.example.com' | {e:#}"
-      );
-    }
     // Init db_client check to crash on db init failure
     state::init_db_client().await;
-    // Must run before anything reads users.
-    startup::migrate_v2_user_logins().await.context(
-      "[FATAL] Failed to migrate user logins to external logins",
-    )?;
-    // Before the encryption sweep: the environments it seals
-    // must be strings, not the lists stored before v1.13.
-    startup::migrate_legacy_pair_lists().await;
     // Must run before anything reads or writes encrypted values.
     encryption::init()
       .await
       .context("[FATAL] Failed to initialize database encryption")?;
-    // The supporter key in use: the one a super admin stored from the
-    // UI, if any. Komodo's config sets none (supporter.rs gives no
-    // `supporter_config_key`), so there is nothing to fall back to.
-    // Logged, with what the badge shows. The stored branding is
-    // loaded with it.
-    mogh_supporter::server::init::<auth::KomodoAuthImpl>()
+    // Must run before anything reads servers, alerters or the jobs.
+    // After the encryption, which the summary it writes needs.
+    startup::upgrade_to_v3()
       .await
-      .context("[FATAL] Failed to load the supporter key")?;
+      .context("[FATAL] Failed to upgrade the database")?;
     // Run after db connection.
     startup::on_startup().await;
 
-    // Before anything runs an Action (schedules, startup Actions):
-    // their scripts reach Core on this listener only.
-    api::action_listener::serve()
-      .await
-      .context("[FATAL] Failed to start the Action listener")?;
-
     // Spawn background tasks
-    monitor::spawn_monitoring_loops();
-    resource::spawn_resource_refresh_loop();
-    resource::spawn_all_resources_cache_refresh_loop();
-    resource::spawn_build_state_refresh_loop();
-    resource::spawn_repo_state_refresh_loop();
-    resource::spawn_procedure_state_refresh_loop();
-    resource::spawn_action_state_refresh_loop();
-    schedule::spawn_schedule_executor();
+    monitor::spawn_monitoring_loop();
+    helpers::all_resources::spawn_all_resources_cache_refresh_loop();
+    jobs::spawn_jobs();
     helpers::prune::spawn_prune_loop();
 
     anyhow::Ok(())
@@ -188,16 +135,6 @@ async fn app() -> anyhow::Result<()> {
   .await?;
 
   let handle = Handle::new();
-  tokio::spawn({
-    // Cannot run actions until the server is available.
-    // We can use a handle for the server, and wait until
-    // the handle is listening before running actions
-    let handle = handle.clone();
-    async move {
-      handle.listening().await;
-      startup::run_startup_actions().await;
-    }
-  });
   tokio::spawn({
     // The texts of the Updates stored in plaintext (before 2.4) or
     // still encrypted with a previous key: encrypted with the current
@@ -216,19 +153,28 @@ async fn app() -> anyhow::Result<()> {
 
 fn main() -> anyhow::Result<()> {
   dotenvy::dotenv().ok();
+  // Before the config, so `--help` works without one.
+  let cli = recovery::Cli::parse();
   // The config loads with blocking I/O (a `cicada:` source fetches it
   // with a blocking http client), which must not run on the async
   // runtime: loaded here, before it starts.
   let _ = core_config();
-  tokio::runtime::Builder::new_multi_thread()
+  let runtime = tokio::runtime::Builder::new_multi_thread()
     .enable_all()
-    .build()?
-    .block_on(run())
+    .build()?;
+  match cli.command {
+    None => runtime.block_on(run()),
+    Some(command) => runtime.block_on(async {
+      let res = recovery::run(command).await;
+      flush_traces().await;
+      res
+    }),
+  }
 }
 
 /// Resolves a Core key rotation (RotateCoreKeys) a restart
 /// interrupted: Core runs on whichever key its key file holds, which
-/// every Periphery accepts (see [helpers::core_key_rotation]).
+/// every agent accepts (see [helpers::core_key_rotation]).
 fn resolve_interrupted_core_key_rotation() {
   use helpers::core_key_rotation::{
     interrupted_rotation_warning, resolve_interrupted_rotation,
@@ -261,5 +207,25 @@ async fn flush_traces() {
     Ok(Ok(())) => {}
     Ok(Err(e)) => warn!("Failed to flush traces | {e:#}"),
     Err(e) => warn!("Failed to flush traces | {e:?}"),
+  }
+}
+
+#[cfg(test)]
+mod tests {
+  use tegu_client::entities::config::core::CoreConfig;
+
+  use super::*;
+
+  /// Core warns about each address an install may have been given as
+  /// an example: the default of 'host' and the one in compose/core.env.
+  #[test]
+  fn example_hosts_holds_the_ones_we_ship() {
+    let in_core_env = include_str!("../../../compose/core.env")
+      .lines()
+      .find_map(|line| line.strip_prefix("TEGU_HOST="))
+      .expect("no TEGU_HOST in compose/core.env");
+    for host in [&CoreConfig::default().host, in_core_env] {
+      assert!(EXAMPLE_HOSTS.contains(&host), "{host}");
+    }
   }
 }

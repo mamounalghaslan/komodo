@@ -1,17 +1,12 @@
 use std::{
+  collections::HashMap,
   ffi::OsString,
   path::{Path, PathBuf},
-  sync::{
-    Mutex, OnceLock,
-    atomic::{AtomicBool, Ordering},
-  },
+  sync::{Mutex, OnceLock},
 };
 
 use anyhow::Context;
 use colored::Colorize;
-use komodo_client::entities::config::{
-  cli::CliConfig, core::CoreConfig,
-};
 use mogh_config::{
   ConfigLoader, EnvSource, Loaded, LoaderEnv, LoaderSettings,
   UnknownKey,
@@ -20,9 +15,11 @@ use mogh_pki::{
   EncodedKeyPair, PkiKind, RotatableKeyPair, SpkiPublicKey,
   pq::HybridPublicKey,
 };
-use serde::de::DeserializeOwned;
+use serde_json::{Map, Value};
+use tegu_client::entities::config::{core::CoreConfig, removed};
 
 mod env;
+mod km_file;
 
 /// Should call in startup to ensure Core errors without valid private key.
 pub fn core_keys() -> &'static RotatableKeyPair {
@@ -36,13 +33,13 @@ pub fn core_keys() -> &'static RotatableKeyPair {
   })
 }
 
-/// The public key of a Core key pair as a Periphery pins it: the
+/// The public key of a Core key pair as an agent pins it: the
 /// X25519 key, with the fingerprint of the ML-DSA-65 key behind it
 /// when the private key carries one (`<public key>.<fingerprint>`).
-/// A Periphery before v2.4 takes the part before the `.`.
+/// An agent before v2.4 takes the part before the `.`.
 ///
 /// To show the key. A post-quantum key which doesn't load is logged,
-/// and the public key told alone: what tells a key for a Periphery
+/// and the public key told alone: what tells a key for an agent
 /// to pin takes [pinned_public_key].
 pub fn hybrid_public_key(keys: &EncodedKeyPair) -> String {
   pinned_public_key(keys).unwrap_or_else(|e| {
@@ -51,9 +48,9 @@ pub fn hybrid_public_key(keys: &EncodedKeyPair) -> String {
   })
 }
 
-/// [hybrid_public_key] for a key which a Periphery is told to pin
+/// [hybrid_public_key] for a key which an agent is told to pin
 /// (the next key of a Core key rotation): an error when its
-/// post-quantum key doesn't load. Told alone, the Periphery would
+/// post-quantum key doesn't load. Told alone, the agent would
 /// pin the key without it, and accept Core's logins with less than
 /// they prove now.
 pub fn pinned_public_key(
@@ -68,8 +65,8 @@ pub fn pinned_public_key(
 }
 
 /// [hybrid_public_key] of the key Core logs in with ([core_keys]):
-/// what `GetCoreInfo` and the startup log tell, to copy into a
-/// Periphery's `core_public_keys`. The post-quantum key is made from
+/// what `GetCoreInfo` and the startup log tell, to copy into an
+/// agent's `core_public_keys`. The post-quantum key is made from
 /// its seed to tell its fingerprint, so the result is kept until the
 /// key changes (a rotation, [add_core_post_quantum_key]).
 pub fn core_public_key() -> String {
@@ -93,7 +90,7 @@ static TOLD_CORE_PUBLIC_KEY: Mutex<Option<(SpkiPublicKey, String)>> =
 
 /// Gives Core's private key file a post-quantum (ML-DSA-65) key when
 /// it has none: a key file from before v2.4. The public key stays
-/// the same, so every Periphery still accepts Core, and pins the
+/// the same, so every agent still accepts Core, and pins the
 /// post-quantum key at the next login. Call at startup, before any
 /// connection.
 ///
@@ -109,7 +106,7 @@ pub fn add_core_post_quantum_key() {
   let keys = core_keys();
   match keys.add_post_quantum_key() {
     Ok(true) => info!(
-      "Added a post-quantum (ML-DSA-65) key to the private key file{}: logins prove it too from now on, and each Periphery pins it at the next one. A Core before v2.4 can't read the file anymore (see the v2.4 release notes on downgrading)",
+      "Added a post-quantum (ML-DSA-65) key to the private key file{}: logins prove it too from now on, and each agent pins it at the next one. A Core before v2.4 can't read the file anymore (see the v2.4 release notes on downgrading)",
       keys
         .path()
         .map(|path| format!(" {path:?}"))
@@ -137,13 +134,13 @@ pub fn add_core_post_quantum_key() {
 
 /// How a Core key which Core can't add a post-quantum key to (one
 /// given inline, a read-only key file, or a secret) gets one. It has
-/// to stay the same key: every Periphery pins its public key, and
-/// Komodo reaches none of them anymore to tell them a new one.
-const ADD_TO_THE_SAME_KEY: &str = "put the same key in a file which persists and Core can write (private_key = \"file:<path>\"). Core adds the post-quantum key there and keeps its public key, and the file then holds the key to use from now on. Don't use a new key instead: every Periphery refuses Core with it";
+/// to stay the same key: every agent pins its public key, and
+/// Tegu reaches none of them anymore to tell them a new one.
+const ADD_TO_THE_SAME_KEY: &str = "put the same key in a file which persists and Core can write (private_key = \"file:<path>\"). Core adds the post-quantum key there and keeps its public key, and the file then holds the key to use from now on. Don't use a new key instead: every agent refuses Core with it";
 
-/// The query Core connects to Periphery with, naming the host of
+/// The query Core connects to the agent with, naming the host of
 /// the config field 'host'. An error when that is no url with a host:
-/// only Core -> Periphery connections need it, so they fail with it
+/// only Core -> agent connections need it, so they fail with it
 /// rather than Core as a whole.
 pub fn core_connection_query() -> anyhow::Result<&'static str> {
   static CORE_HOSTNAME: OnceLock<Option<String>> = OnceLock::new();
@@ -157,22 +154,22 @@ pub fn core_connection_query() -> anyhow::Result<&'static str> {
     })
     .as_deref()
     .context(
-      "Failed to parse config field 'host' as URL with a host, eg. 'https://komodo.example.com'",
+      "Failed to parse config field 'host' as URL with a host, eg. 'https://tegu.example.com'",
     )
 }
 
 /// The `periphery_public_keys` of the config: each a key (pem or base64
 /// der) or `file:/path` (pki's own spec rule, `HybridPublicKey::from_spec`:
 /// the path trimmed, read and parse errors name the file). One which
-/// can't be read is left out with a warning: no Periphery logs in
+/// can't be read is left out with a warning: no agent logs in
 /// with it.
 ///
 /// A key may come with the fingerprint of its post-quantum key
-/// behind it (`<public key>.<fingerprint>`, as Periphery logs its
-/// key at startup): a Periphery let in by it has to prove both.
+/// behind it (`<public key>.<fingerprint>`, as the agent logs its
+/// key at startup): an agent let in by it has to prove both.
 /// Where the key reads and what stands behind it doesn't (a
 /// mistyped fingerprint), the key stays listed with a fingerprint no
-/// key has: its Periphery is refused until the entry is corrected,
+/// key has: its agent is refused until the entry is corrected,
 /// rather than let in by another entry of the key, or held to
 /// whichever post-quantum key it proves first.
 pub fn periphery_public_keys() -> Option<&'static [HybridPublicKey]> {
@@ -200,11 +197,11 @@ fn read_public_keys(specs: &[String]) -> Vec<HybridPublicKey> {
       };
       let Some(public_key) = key_before_unread_fingerprint(spec)
       else {
-        warn!("Failed to read periphery public key | {e:#}");
+        warn!("Failed to read an agent public key of 'periphery_public_keys' | {e:#}");
         return None;
       };
       warn!(
-        "Failed to read the post-quantum key fingerprint given with periphery public key {public_key} | {e:#} | A Periphery with this key is refused until the entry is corrected"
+        "Failed to read the post-quantum key fingerprint given with the agent public key {public_key} in 'periphery_public_keys' | {e:#} | An agent with this key is refused until the entry is corrected"
       );
       Some(HybridPublicKey {
         public_key,
@@ -246,50 +243,6 @@ pub fn monitoring_interval() -> async_timing_util::Timelength {
   })
 }
 
-/// How long a container must be continuously unhealthy before
-/// a ContainerUnhealthy / StackUnhealthy alert is opened, in ms.
-pub fn unhealthy_alert_dwell_ms() -> i64 {
-  static DWELL_MS: OnceLock<i64> = OnceLock::new();
-  *DWELL_MS.get_or_init(|| {
-    let dwell: async_timing_util::Timelength = core_config()
-      .unhealthy_alert_dwell
-      .try_into()
-      .unwrap_or_else(|_| {
-        error!(
-          "Invalid 'unhealthy_alert_dwell', using default 1-min"
-        );
-        async_timing_util::Timelength::OneMinute
-      });
-    async_timing_util::get_timelength_in_ms(dwell) as i64
-  })
-}
-
-/// The example `webhook_secret` values of the bundled config files.
-/// Anyone can sign webhooks with them.
-const EXAMPLE_WEBHOOK_SECRETS: [&str; 2] =
-  ["a_random_secret", "a_random_webhook_secret"];
-
-/// Whether [core_config] dropped an example `webhook_secret`, which
-/// is logged once logging is set up.
-pub fn example_webhook_secret_dropped() -> bool {
-  EXAMPLE_WEBHOOK_SECRET_DROPPED.load(Ordering::Relaxed)
-}
-
-static EXAMPLE_WEBHOOK_SECRET_DROPPED: AtomicBool =
-  AtomicBool::new(false);
-
-/// The `webhook_secret` to use: none in place of an example one.
-/// Webhooks of resources without their own secret are refused then,
-/// rather than accepted from anyone who read the example.
-fn webhook_secret(configured: String) -> String {
-  if EXAMPLE_WEBHOOK_SECRETS.contains(&configured.as_str()) {
-    EXAMPLE_WEBHOOK_SECRET_DROPPED.store(true, Ordering::Relaxed);
-    String::new()
-  } else {
-    configured
-  }
-}
-
 const INCLUDE_FILE_NAME: &str = ".kcoreinclude";
 
 /// Loads the config files (the files listed, and in the directories
@@ -298,7 +251,7 @@ const INCLUDE_FILE_NAME: &str = ".kcoreinclude";
 /// (doesn't parse, can't be read) is an error naming it, and a
 /// variable which doesn't is an error naming it, never a value in
 /// them (mogh_config): Core doesn't start without the settings they
-/// hold, eg. a 'disable_user_registration' or 'trusted_proxies'.
+/// hold, eg. a 'jwt_secret' or 'trusted_proxies'.
 ///
 /// A key of a config file no config field takes (a typo, a renamed
 /// or removed field) is returned beside the config, for Core to log
@@ -324,22 +277,22 @@ fn load_config_files(
 /// environment before the config files (they say which files), the
 /// table every app of mogh_config reads ([LoaderEnv]):
 ///
-/// - `KOMODO_CONFIG_PATHS` (or `KOMODO_CONFIG_PATH`): the config
+/// - `TEGU_CONFIG_PATHS` (or `TEGU_CONFIG_PATH`): the config
 ///   files or directories, merged in order (later ones override
 ///   earlier ones). Default: `/config`, which in the image holds the
 ///   bundled default config (`/config/.default.config.toml`). Blank
 ///   loads no file: the defaults, with the environment.
-/// - `KOMODO_CONFIG_KEYWORDS` (or `KOMODO_CONFIG_KEYWORD`): the files
+/// - `TEGU_CONFIG_KEYWORDS` (or `TEGU_CONFIG_KEYWORD`): the files
 ///   of the config directories which are loaded, those whose whole
 ///   name matches one of these wildcard patterns. Default:
 ///   `*config.*`.
-/// - `KOMODO_MERGE_NESTED_CONFIG`, `KOMODO_EXTEND_CONFIG_ARRAYS`:
+/// - `TEGU_MERGE_NESTED_CONFIG`, `TEGU_EXTEND_CONFIG_ARRAYS`:
 ///   merge nested config objects / extend arrays across the config
 ///   files. Default: `true`.
-/// - `KOMODO_CONFIG_DEBUG`: print which files and variables the config
+/// - `TEGU_CONFIG_DEBUG`: print which files and variables the config
 ///   is loaded from.
 fn loader_env() -> LoaderEnv {
-  LoaderEnv::new("KOMODO_")
+  LoaderEnv::new(env::PREFIX)
     .default_paths(["/config"])
     .allow_empty_paths()
 }
@@ -347,11 +300,12 @@ fn loader_env() -> LoaderEnv {
 pub fn core_config() -> &'static CoreConfig {
   static CORE_CONFIG: OnceLock<CoreConfig> = OnceLock::new();
   CORE_CONFIG.get_or_init(|| {
-    let (config, unknown_keys) =
+    let (config, unknown_keys, backup_note) =
       load_core_config(std::env::vars_os().collect()).unwrap_or_else(
         |e| panic!("Failed to load the Core config | {e:#}"),
       );
     let _ = UNKNOWN_CONFIG_KEYS.set(unknown_keys);
+    let _ = BACKUP_SETTINGS_NOTE.set(backup_note);
     config
   })
 }
@@ -373,85 +327,103 @@ pub fn log_unknown_config_keys() {
   }
 }
 
-/// The keys of Core's config files which neither Core nor `km`
-/// takes, of `unknown_keys`, those [CoreConfig] doesn't (K-D-4). The
-/// `km` in Core's image reads Core's config files too (its
-/// KOMODO_CLI_CONFIG_PATHS is `/config`, with Core's `*config.*`
-/// among its keywords), and the backup docs put its settings there
-/// (`max_backups`, `backups_folder`, `database_target`): reported, they
-/// read as ignored, while km honours them at the next backup. So a
-/// top-level key [CliConfig] takes is left out ([cli_config_keys]).
-/// A nested key stays reported: the tables both take (`database`)
-/// are the same type in both, and a table only km takes is reported
-/// whole, by its top-level key.
-fn unknown_to_core_and_cli(
-  unknown_keys: Vec<UnknownKey>,
-) -> Vec<UnknownKey> {
-  let cli_keys = cli_config_keys();
-  unknown_keys
-    .into_iter()
-    .filter(|key| !cli_keys.contains(&key.path.as_str()))
-    .collect()
-}
-
-/// The top-level keys [CliConfig] takes: its fields and their
-/// aliases, as serde's derive lists them, so a field added to the
-/// CLI config is known here without another edit.
-fn cli_config_keys() -> &'static [&'static str] {
-  static KEYS: OnceLock<&'static [&'static str]> = OnceLock::new();
-  KEYS.get_or_init(struct_keys::<CliConfig>)
-}
-
-/// The keys the derived `Deserialize` of the struct `T` takes (its
-/// fields and their aliases), which it hands its deserializer.
-/// Empty for a type which doesn't deserialize as a struct (eg. one
-/// with a flattened field).
-fn struct_keys<T: DeserializeOwned>() -> &'static [&'static str] {
-  let mut keys = None;
-  let _ = T::deserialize(StructKeys(&mut keys));
-  keys.unwrap_or_default()
-}
-
-/// A deserializer which only records the keys of the struct asked of
-/// it, see [struct_keys]. Anything else is an error, as is the struct
-/// once its keys are read (nothing is deserialized).
-struct StructKeys<'a>(&'a mut Option<&'static [&'static str]>);
-
-impl<'de> serde::Deserializer<'de> for StructKeys<'_> {
-  type Error = serde::de::value::Error;
-
-  fn deserialize_any<V: serde::de::Visitor<'de>>(
-    self,
-    _: V,
-  ) -> Result<V::Value, Self::Error> {
-    Err(serde::de::Error::custom("not a struct"))
-  }
-
-  fn deserialize_struct<V: serde::de::Visitor<'de>>(
-    self,
-    _: &'static str,
-    fields: &'static [&'static str],
-    _: V,
-  ) -> Result<V::Value, Self::Error> {
-    *self.0 = Some(fields);
-    Err(serde::de::Error::custom("only the keys are read"))
-  }
-
-  serde::forward_to_deserialize_any! {
-    bool i8 i16 i32 i64 i128 u8 u16 u32 u64 u128 f32 f64 char str
-    string bytes byte_buf option unit unit_struct newtype_struct seq
-    tuple tuple_struct map enum identifier ignored_any
+/// Warns about the variables of the environment which did something up
+/// to 2.4, by the name they are set under ([removed]). Called once
+/// logging is set up.
+pub fn log_removed_variables() {
+  if let Some(warning) =
+    removed::warning(removed::CORE, std::env::vars_os())
+  {
+    warn!("{warning}");
   }
 }
 
-/// Core's config: the config files at KOMODO_CONFIG_PATHS, with the
+/// What [km_file] has to say about the backup settings, found when
+/// [core_config] loaded.
+static BACKUP_SETTINGS_NOTE: OnceLock<Option<String>> =
+  OnceLock::new();
+
+/// Where the backup settings came from when a `komodo.cli.*` file
+/// gave them, or why old backups aren't pruned.
+pub fn backup_settings_note() -> Option<&'static str> {
+  BACKUP_SETTINGS_NOTE.get()?.as_deref()
+}
+
+/// The `secrets` of the config files, which 2.4 filled in where an
+/// address of an alert destination referred to them. Only for the
+/// upgrade: no config field takes them, so Core warns about the
+/// setting without its values like about every other it doesn't know
+/// ([log_unknown_config_keys]).
+///
+/// Blocks, and reads the files again.
+pub fn old_secrets() -> anyhow::Result<HashMap<String, String>> {
+  read_old_secrets(std::env::vars_os().collect())
+}
+
+fn read_old_secrets(
+  vars: Vec<(OsString, OsString)>,
+) -> anyhow::Result<HashMap<String, String>> {
+  let (vars, _) = env::rename_old_variables(vars);
+  let loader = loader_env().read_vars(vars)?;
+  let paths = loader
+    .config_paths
+    .iter()
+    .map(PathBuf::as_path)
+    .collect::<Vec<_>>();
+  let keywords = loader
+    .config_keywords
+    .iter()
+    .map(String::as_str)
+    .collect::<Vec<_>>();
+  let config = ConfigLoader {
+    paths: &paths,
+    match_wildcards: &keywords,
+    include_file_name: INCLUDE_FILE_NAME,
+    merge_nested: loader.merge_nested_config,
+    extend_array: loader.extend_config_arrays,
+    debug_print: false,
+  }
+  .load::<Map<String, Value>>()?;
+  let secrets = config.get("secrets").and_then(Value::as_object);
+  Ok(
+    secrets
+      .into_iter()
+      .flatten()
+      .filter_map(|(name, value)| {
+        Some((name.clone(), value.as_str()?.to_string()))
+      })
+      .collect(),
+  )
+}
+
+/// Core's config: the config files at TEGU_CONFIG_PATHS, with the
 /// variables of `vars` (the process environment) over them, see
 /// [env::core_env_source], and the keys of the config files no
-/// config field takes ([UnknownKey]), of Core or of the `km` reading
-/// the same files ([unknown_to_core_and_cli]).
+/// config field takes ([UnknownKey]).
+///
+/// The variables of an install which came from Komodo 2.4 get their
+/// new names first ([env::rename_old_variables]): everything after
+/// that only knows those. Said on stdout, as the logger isn't up yet
+/// and an error below names a variable by its new name.
 fn load_core_config(
   vars: Vec<(OsString, OsString)>,
-) -> anyhow::Result<(CoreConfig, Vec<UnknownKey>)> {
+) -> anyhow::Result<(CoreConfig, Vec<UnknownKey>, Option<String>)> {
+  if env::old_names_in_use(&vars) {
+    println!(
+      "{}: Settings named KOMODO_... are read as TEGU_..., the new name, which messages use too. The old names keep working",
+      "INFO".green(),
+    );
+  }
+  env::refuse_old_name_set_twice(&vars)?;
+  env::refuse_two_databases(&vars)?;
+  let (vars, ignored) = env::rename_old_variables(vars);
+  if !ignored.is_empty() {
+    println!(
+      "{}: Ignored, as the same setting is set under its new name TEGU_... too: {}",
+      "WARN".yellow(),
+      ignored.join(", "),
+    );
+  }
   env::refuse_short_raw_key_file(&vars)?;
   let loader = loader_env().read_vars(vars.clone())?;
   if loader.config_paths.is_empty() {
@@ -477,32 +449,21 @@ fn load_core_config(
     .iter()
     .map(String::as_str)
     .collect::<Vec<_>>();
+  let env = env::core_env_source().with_vars(vars.clone());
   let Loaded {
     mut config,
     unknown_keys,
     ..
-  } = load_config_files(
+  } = load_config_files(&paths, &keywords, &loader, &env)?;
+  let backup_note = km_file::apply(
+    &mut config,
     &paths,
     &keywords,
     &loader,
-    &env::core_env_source().with_vars(vars),
-  )?;
-  config.webhook_secret =
-    webhook_secret(std::mem::take(&mut config.webhook_secret));
-  // A PEM key ends in a newline; an empty one is no key.
-  config.init_admin_signing_key = config
-    .init_admin_signing_key
-    .map(|key| key.trim().to_string())
-    .filter(|key| !key.is_empty());
-  // A list variable's entries are trimmed already, a config file's
-  // are not.
-  config.extra_hosts = config
-    .extra_hosts
-    .into_iter()
-    .map(|host| host.trim().to_string())
-    .filter(|host| !host.is_empty())
-    .collect();
-  Ok((config, unknown_to_core_and_cli(unknown_keys)))
+    &env,
+    &vars,
+  );
+  Ok((config, unknown_keys, backup_note))
 }
 
 #[cfg(test)]
@@ -514,7 +475,7 @@ mod tests {
   impl TestDir {
     fn new(name: &str) -> TestDir {
       let path = std::env::temp_dir().join(format!(
-        "komodo_core_config_test_{}_{name}",
+        "tegu_core_config_test_{}_{name}",
         std::process::id()
       ));
       let _ = std::fs::remove_dir_all(&path);
@@ -538,7 +499,7 @@ mod tests {
   /// K-B-3: what Core's log says to do about a key it can't add a
   /// post-quantum key to works, for every form a key can be given
   /// inline in: the same key in a file Core can write gets one, with
-  /// the public key every Periphery pins, and what the file then
+  /// the public key every agent pins, and what the file then
   /// holds proves both when it is given inline again.
   #[test]
   fn an_inline_core_key_gets_a_post_quantum_key_in_a_key_file() {
@@ -596,14 +557,14 @@ mod tests {
       .unwrap();
     let env =
       env::core_env_source().with_vars(Vec::<(&str, &str)>::new());
-    dir.write(".default.config.toml", "title = \"Komodo\"");
+    dir.write(".default.config.toml", "title = \"Tegu\"");
     dir.write("config.toml", "# nothing set yet\n");
     let paths = [dir.0.as_path()];
     load_config_files(&paths, &["*config.*"], &loader, &env).unwrap();
     for (file, contents) in [
       (
         "config.toml",
-        "disable_user_registration = true\ntrusted_proxies = [\"hunter2\"",
+        "ui_write_disabled = true\ntrusted_proxies = [\"hunter2\"",
       ),
       (
         "config.toml",
@@ -624,7 +585,7 @@ mod tests {
     }
   }
 
-  /// Periphery public keys are read with pki's spec rule: a file
+  /// Agent public keys are read with pki's spec rule: a file
   /// spec with whitespace around its path is the file (it was taken
   /// as a path with the spaces), inline keys as they are, and a key
   /// which can't be read is left out. A key which reads, followed by
@@ -639,7 +600,7 @@ mod tests {
     file_key.public.write_pem_sync(&path).unwrap();
     let inline_key =
       mogh_pki::EncodedKeyPair::generate(PkiKind::Mutual).unwrap();
-    // As Periphery logs its key: with the fingerprint of its
+    // As the agent logs its key: with the fingerprint of its
     // post-quantum key.
     let pinned = mogh_pki::EncodedKeyPair::generate(PkiKind::Mutual)
       .unwrap()
@@ -698,7 +659,7 @@ mod tests {
   }
 
   /// A Core key whose post-quantum key doesn't load is shown alone,
-  /// and is an error where a Periphery would pin it like that (the
+  /// and is an error where an agent would pin it like that (the
   /// next key of a Core key rotation).
   #[test]
   fn a_key_is_not_told_for_pinning_without_its_post_quantum_key() {
@@ -723,68 +684,6 @@ mod tests {
     );
   }
 
-  /// The init admin's signing key is trimmed (a PEM ends in a
-  /// newline), an empty one is none, and the extra hosts are trimmed
-  /// with blank entries dropped, from a config file as from the
-  /// environment.
-  #[test]
-  fn the_init_admin_signing_key_and_extra_hosts_are_trimmed() {
-    let dir = TestDir::new("signing_key");
-    let load = |file: &str, vars: &[(&str, &str)]| {
-      dir.write("config.toml", file);
-      let mut env = vec![(
-        OsString::from("KOMODO_CONFIG_PATHS"),
-        OsString::from(dir.0.as_os_str()),
-      )];
-      env.extend(
-        vars.iter().map(|(name, value)| (name.into(), value.into())),
-      );
-      load_core_config(env).unwrap_or_else(|e| panic!("{e:#}")).0
-    };
-    let config = load("", &[]);
-    assert_eq!(config.init_admin_signing_key, None);
-    assert!(config.extra_hosts.is_empty());
-    let config = load(
-      "init_admin_signing_key = \"  \"\nextra_hosts = [\" \", \"\"]\n",
-      &[],
-    );
-    assert_eq!(config.init_admin_signing_key, None);
-    assert!(config.extra_hosts.is_empty());
-    let pem = "-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAx\n-----END PUBLIC KEY-----";
-    // The PEM's line breaks as a TOML basic string escapes them.
-    let pem_toml = pem.replace('\n', "\\n");
-    let config = load(
-      &format!(
-        "init_admin_signing_key = \"{pem_toml}\\n\"\nextra_hosts = [\" http://komodo-core:9120 \", \"\", \"https://10.0.0.5:9120\"]\n"
-      ),
-      &[],
-    );
-    assert_eq!(config.init_admin_signing_key.as_deref(), Some(pem));
-    assert_eq!(
-      config.extra_hosts,
-      ["http://komodo-core:9120", "https://10.0.0.5:9120"]
-    );
-    // The variables too, a file holding the key included.
-    let key_file = dir
-      .write("init-admin.pub", &format!("{pem}\n"))
-      .display()
-      .to_string();
-    let config = load(
-      "",
-      &[
-        ("KOMODO_INIT_ADMIN_SIGNING_KEY_FILE", &key_file),
-        ("KOMODO_EXTRA_HOSTS", " http://a:9120 , ,http://b:9120"),
-      ],
-    );
-    assert_eq!(config.init_admin_signing_key.as_deref(), Some(pem));
-    assert_eq!(
-      config.extra_hosts,
-      ["http://a:9120", "http://b:9120"]
-    );
-    let config = load("", &[("KOMODO_INIT_ADMIN_SIGNING_KEY", " ")]);
-    assert_eq!(config.init_admin_signing_key, None);
-  }
-
   /// The config template the image ships (config/core.config.toml,
   /// `/config/.default.config.toml` in the image) holds no key Core
   /// doesn't take, loaded as Core loads it (D-L9); a typo in a config
@@ -799,24 +698,23 @@ mod tests {
     dir.write(".default.config.toml", template);
     let load = || {
       load_core_config(vec![(
-        OsString::from("KOMODO_CONFIG_PATHS"),
+        OsString::from("TEGU_CONFIG_PATHS"),
         OsString::from(dir.0.as_os_str()),
       )])
       .unwrap_or_else(|e| panic!("{e:#}"))
     };
-    let (_, unknown_keys) = load();
+    let (_, unknown_keys, _) = load();
     assert!(unknown_keys.is_empty(), "{unknown_keys:#?}");
 
     let file = dir.write(
       "config.toml",
-      "disable_user_registraton = true
-       oidc_enabeld = true
+      "ui_write_disabeld = true
        [database]
        pasword = \"hunter2\"
 ",
     );
-    let (config, unknown_keys) = load();
-    assert!(!config.disable_user_registration);
+    let (config, unknown_keys, _) = load();
+    assert!(!config.ui_write_disabled);
     let mut unknown = unknown_keys
       .iter()
       .map(|key| (key.file.as_path(), key.path.as_str()))
@@ -826,8 +724,7 @@ mod tests {
       unknown,
       [
         (file.as_path(), "database.pasword"),
-        (file.as_path(), "disable_user_registraton"),
-        (file.as_path(), "oidc.enabeld"),
+        (file.as_path(), "ui_write_disabeld"),
       ]
     );
     for key in &unknown_keys {
@@ -837,56 +734,122 @@ mod tests {
     }
   }
 
-  /// The settings of the `km` in Core's image, which reads Core's
-  /// config files and which backup.md puts there (`max_backups`,
-  /// `backups_folder`, `database_target`, under an alias too), are
-  /// not reported as ignored (K-D-4): km takes them. A key neither
-  /// takes still is, top-level or nested in a table both take.
+  /// The settings of the features which v3 removed: a config file
+  /// which still has them is reported as above, their variables are
+  /// ignored, and Core starts with both.
   #[test]
-  fn km_settings_in_core_config_files_are_not_reported() {
-    let keys = cli_config_keys();
-    for key in [
-      "max_backups",
-      "backups_folder",
-      "database_target",
-      "database_copy",
-      "cli_logging",
-      "profile",
-    ] {
-      assert!(keys.contains(&key), "{key}: {keys:?}");
-    }
-    assert!(!keys.contains(&"disable_user_registraton"));
-
-    let dir = TestDir::new("cli_keys");
-    let file = dir.write(
-      "core.config.toml",
-      "title = \"Komodo\"
-       max_backups = 30
-       backups_folder = \"/mnt/backups\"
-       max_backup = 3
-       [database_target]
-       address = \"mongo-copy:27017\"
-       [database]
-       adress = \"mongo:27017\"
-",
-    );
-    let (_, unknown_keys) = load_core_config(vec![(
+  fn the_settings_of_removed_features_do_not_stop_core() {
+    const REMOVED: [(&str, &str); 28] = [
+      ("disable_confirm_dialog", "true"),
+      ("disable_init_resources", "true"),
+      ("enable_fancy_toml", "true"),
+      ("sync_directory", "\"/syncs\""),
+      ("action_directory", "\"/action-cache\""),
+      ("action_listen_address", "\"127.0.0.1:0\""),
+      ("unhealthy_alert_dwell", "\"1-min\""),
+      ("resource_poll_interval", "\"1-hr\""),
+      ("repo_directory", "\"/repo-cache\""),
+      ("webhook_secret", "\"a_random_secret\""),
+      ("webhook_base_url", "\"https://hooks.example.com\""),
+      ("extra_hosts", "[\"https://10.0.0.5:9120\"]"),
+      ("init_admin_signing_key", "\"hunter2\""),
+      ("transparent_mode", "true"),
+      ("local_auth", "false"),
+      ("enable_new_users", "true"),
+      ("disable_user_registration", "true"),
+      ("disable_local_user_registration", "true"),
+      ("disable_oidc_user_registration", "true"),
+      ("disable_non_admin_create", "true"),
+      ("signed_request_timestamp_tolerance_ms", "5000"),
+      ("signed_request_post_quantum_signatures", "\"required\""),
+      ("auth_login_start_limit", "10"),
+      ("auth_login_start_window_seconds", "30"),
+      ("oidc_enabled", "true"),
+      ("oidc_client_secret", "\"hunter2\""),
+      ("google_oauth_client_secret", "\"hunter2\""),
+      ("oidc_token_exchange_enabled", "true"),
+    ];
+    let dir = TestDir::new("removed_settings");
+    let mut contents = String::from("title = \"Old install\"\n");
+    let mut vars = vec![(
       OsString::from("KOMODO_CONFIG_PATHS"),
       OsString::from(dir.0.as_os_str()),
-    )])
-    .unwrap_or_else(|e| panic!("{e:#}"));
+    )];
+    for (key, value) in REMOVED {
+      contents.push_str(&format!("{key} = {value}\n"));
+      vars.push((
+        format!("KOMODO_{}", key.to_uppercase()).into(),
+        value.trim_matches('"').into(),
+      ));
+    }
+    // The credentials were tables, the first two with variables of its own.
+    contents.push_str(
+      "[aws]\naccess_key_id = \"hunter2\"\n\
+      [github_oauth]\nid = \"app\"\nsecret = \"hunter2\"\n\
+      [[git_provider]]\ndomain = \"github.com\"\n\
+      [[image_registry]]\ndomain = \"docker.io\"\n\
+      [secrets]\nTOKEN = \"hunter2\"\n",
+    );
+    vars.push(("KOMODO_AWS_ACCESS_KEY_ID".into(), "hunter2".into()));
+    dir.write("config.toml", &contents);
+    let (config, unknown_keys, _) = load_core_config(vars.clone())
+      .unwrap_or_else(|e| panic!("{e:#}"));
+    assert_eq!(config.title, "Old install");
+    for key in &unknown_keys {
+      let line = key.to_string();
+      assert!(!line.contains("hunter2"), "{line}");
+    }
+    // The upgrade still finds the secrets.
+    assert_eq!(
+      read_old_secrets(vars).unwrap(),
+      HashMap::from([("TOKEN".into(), "hunter2".into())])
+    );
     let mut unknown = unknown_keys
       .iter()
-      .map(|key| (key.file.as_path(), key.path.as_str()))
+      .map(|key| key.path.as_str())
       .collect::<Vec<_>>();
     unknown.sort();
-    assert_eq!(
-      unknown,
-      [
-        (file.as_path(), "database.adress"),
-        (file.as_path(), "max_backup"),
-      ]
+    let mut removed = REMOVED
+      .iter()
+      .map(|(key, _)| *key)
+      .chain([
+        "aws",
+        "github_oauth",
+        "git_provider",
+        "image_registry",
+        "secrets",
+      ])
+      .collect::<Vec<_>>();
+    removed.sort();
+    assert_eq!(unknown, removed);
+  }
+
+  /// The config file of 2.4.0 as it came, for who mounted a copy of
+  /// it: Core starts with it, and reports what it no longer has.
+  #[test]
+  fn a_2_4_config_file_still_loads() {
+    let dir = TestDir::new("config_2_4");
+    let file = dir.write(
+      "core.config.toml",
+      include_str!("../../tests/fixtures/core.config-2.4.toml"),
     );
+    let (config, unknown_keys, _) = load_core_config(vec![(
+      "KOMODO_CONFIG_PATHS".into(),
+      file.into(),
+    )])
+    .unwrap_or_else(|e| panic!("{e:#}"));
+    assert_eq!(config.host, "https://komodo.example.com");
+    assert_eq!(config.port, 9120);
+    assert_eq!(unknown_keys.len(), 44, "{unknown_keys:?}");
+    for key in &unknown_keys {
+      // The credentials for AWS were a table.
+      let variable = format!("KOMODO_{}", key.path.to_uppercase());
+      assert!(
+        key.path == "aws"
+          || removed::CORE.contains(&variable.as_str()),
+        "{key}"
+      );
+    }
   }
 
   /// Core's security headers default to mogh_server's (D-L11):
@@ -925,26 +888,11 @@ mod tests {
       ".default.config.toml",
       include_str!("../../../../config/core.config.toml"),
     );
-    let (template, _) = load_core_config(vec![(
-      OsString::from("KOMODO_CONFIG_PATHS"),
+    let (template, ..) = load_core_config(vec![(
+      OsString::from("TEGU_CONFIG_PATHS"),
       OsString::from(dir.0.as_os_str()),
     )])
     .unwrap();
     assert_eq!(template.x_xss_protection, "0");
-  }
-
-  #[test]
-  fn example_webhook_secrets_are_not_used() {
-    assert_eq!(webhook_secret(String::from("a_random_secret")), "");
-    assert_eq!(
-      webhook_secret(String::from("a_random_webhook_secret")),
-      ""
-    );
-    assert!(example_webhook_secret_dropped());
-    assert_eq!(webhook_secret(String::new()), "");
-    assert_eq!(
-      webhook_secret(String::from("4f6c0e1e2b9d")),
-      "4f6c0e1e2b9d"
-    );
   }
 }

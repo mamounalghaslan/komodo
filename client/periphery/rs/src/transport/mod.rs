@@ -20,6 +20,19 @@ pub struct EncodedTransportMessage(Vec<u8>);
 
 impl_cast_bytes_vec!(EncodedTransportMessage, Vec);
 
+/// What the last byte of a 2.4 terminal message is. Not to be used
+/// for another kind of message.
+const TERMINAL_DATA: u8 = 3;
+
+impl EncodedTransportMessage {
+  /// Whether it is the data of a terminal, which only versions before
+  /// 3.0 have. One left open while the other side was upgraded keeps
+  /// sending it: it is to be ignored.
+  pub fn is_terminal_data(&self) -> bool {
+    self.0.last() == Some(&TERMINAL_DATA)
+  }
+}
+
 /// When an EncodedTransportMessage is received,
 /// it is decoded into this type.
 ///
@@ -32,7 +45,6 @@ pub enum TransportMessage {
   Login(EncodedLoginMessage),
   Request(EncodedRequestMessage),
   Response(EncodedResponseMessage),
-  Terminal(EncodedTerminalMessage),
 }
 
 impl Encode<EncodedTransportMessage> for TransportMessage {
@@ -43,7 +55,6 @@ impl Encode<EncodedTransportMessage> for TransportMessage {
       TransportMessage::Login(data) => data.into_vec(),
       TransportMessage::Request(data) => data.0.into_vec(),
       TransportMessage::Response(data) => data.0.into_vec(),
-      TransportMessage::Terminal(data) => data.0.into_vec(),
     };
     bytes.push(variant_byte);
     EncodedTransportMessage(bytes)
@@ -68,9 +79,6 @@ impl Decode<TransportMessage> for EncodedTransportMessage {
         Response => TransportMessage::Response(
           EncodedResponseMessage(EncodedChannel::from_vec(bytes)),
         ),
-        Terminal => TransportMessage::Terminal(
-          EncodedTerminalMessage(EncodedChannel::from_vec(bytes)),
-        ),
       };
     Ok(message)
   }
@@ -83,7 +91,6 @@ impl TransportMessageVariant {
       0 => Login,
       1 => Request,
       2 => Response,
-      3 => Terminal,
       other => {
         return Err(anyhow!(
           "Got unrecognized TransportMessageVariant byte: {other}"
@@ -99,7 +106,6 @@ impl TransportMessageVariant {
       Login => 0,
       Request => 1,
       Response => 2,
-      Terminal => 3,
     }
   }
 }
@@ -201,50 +207,5 @@ impl Encode<EncodedTransportMessage> for ResponseMessage {
 impl Decode<ResponseMessage> for EncodedResponseMessage {
   fn decode(self) -> anyhow::Result<ResponseMessage> {
     self.0.decode().map(ResponseMessage)
-  }
-}
-
-// ==================
-//  TERMINAL MESSAGE
-// ==================
-
-#[derive(Debug)]
-pub struct EncodedTerminalMessage(
-  EncodedChannel<EncodedResponse<Vec<u8>>>,
-);
-
-impl TerminalMessage {
-  pub fn new(channel: Uuid, bytes: anyhow::Result<Vec<u8>>) -> Self {
-    Self(WithChannel {
-      channel,
-      data: bytes,
-    })
-  }
-}
-
-impl_cast_bytes_vec!(EncodedTerminalMessage, EncodedChannel);
-
-pub struct TerminalMessage(WithChannel<anyhow::Result<Vec<u8>>>);
-
-impl Encode<EncodedTransportMessage> for TerminalMessage {
-  fn encode(self) -> EncodedTransportMessage {
-    TransportMessage::Terminal(EncodedTerminalMessage(
-      self.0.map_encode(),
-    ))
-    .encode()
-  }
-}
-
-impl Decode<WithChannel<anyhow::Result<Vec<u8>>>>
-  for EncodedTerminalMessage
-{
-  fn decode(
-    self,
-  ) -> anyhow::Result<WithChannel<anyhow::Result<Vec<u8>>>> {
-    Ok(self.0.decode()?.map(|data| {
-      data.decode().and_then(|r| {
-        r.context("Terminal should not recieve Pending byte")
-      })
-    }))
   }
 }

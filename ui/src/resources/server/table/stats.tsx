@@ -3,11 +3,15 @@ import ResourceLink from "@/resources/link";
 import { DataTableFeatures, fmtRateBytes, SortableHeader } from "mogh_ui";
 import { ColumnDef } from "@tanstack/react-table";
 import { BoxProps, Group, Text } from "@mantine/core";
-import { Types } from "komodo_client";
+import { Types } from "tegu_client";
 import { useServerThresholds } from "@/resources/server/hooks";
 import { StatCell } from "mogh_ui";
-import ServerVersion from "@/resources/server/version";
 import { DiskCell, GpuCell } from "./device-cells";
+import { ICONS } from "@/lib/icons";
+import { useRead } from "@/lib/hooks";
+import { fmtBytes } from "@/lib/disk";
+import { cleanupLink } from "@/lib/links";
+import { Link } from "react-router-dom";
 
 const SORT_KEYS = [
   "Name",
@@ -31,6 +35,7 @@ export default function StatsServerTable({
   onServerSort?: (sort: { sort_by?: string; sort_desc?: boolean }) => void;
   disableSorting?: boolean;
 } & BoxProps) {
+  const scans = useRead("ListDiskScanSummaries", {}).data;
   // The GPU column only when a listed Server has one.
   const gpuColumn: ColumnDef<
     DataTableFeatures,
@@ -56,7 +61,6 @@ export default function StatsServerTable({
   return (
     <ResourceDataTable
       {...boxProps}
-      type="Server"
       sortKeys={SORT_KEYS}
       onServerSort={onServerSort}
       // Descending first (highest usage on top), the applied
@@ -75,9 +79,7 @@ export default function StatsServerTable({
               disabled={disableSorting}
             />
           ),
-          cell: ({ row }) => (
-            <ResourceLink type="Server" id={row.original.id} />
-          ),
+          cell: ({ row }) => <ServerNameCell server={row.original} />,
         },
         {
           id: "Cpu",
@@ -120,6 +122,12 @@ export default function StatsServerTable({
           ),
           cell: ({ row }) => <DiskCell server={row.original} />,
         },
+        {
+          header: "Cleanup",
+          cell: ({ row }) => (
+            <CleanupCell scans={scans} server={row.original} />
+          ),
+        },
         ...gpuColumn,
         {
           id: "LoadAverage",
@@ -147,17 +155,71 @@ export default function StatsServerTable({
           ),
           cell: ({ row }) => <NetCell server={row.original} />,
         },
-        {
-          header: "Version",
-          cell: ({ row }) => <ServerVersion id={row.original.id} />,
-        },
       ]}
     />
   );
 }
 
+/** Offline shows with the name: there is no Status column. */
+export function ServerNameCell({ server }: { server: Types.ServerListItem }) {
+  if (server.info.state === Types.ServerState.Ok) {
+    return <ResourceLink type="Server" id={server.id} />;
+  }
+  const disabled = server.info.state === Types.ServerState.Disabled;
+  return (
+    <Group
+      gap="xs"
+      wrap="nowrap"
+      c={disabled ? "dimmed" : "red"}
+      renderRoot={(props) => <Link to={`/servers/${server.id}`} {...props} />}
+      // Not a click on the row it is in.
+      onClick={(e) => e.stopPropagation()}
+    >
+      <ICONS.Server size="1rem" />
+      <Text className="hover-underline">{server.name}</Text>
+      <Text size="sm" fw={600}>
+        {disabled ? "Disabled" : "Offline"}
+      </Text>
+    </Group>
+  );
+}
+
+/** What the server's last scan says can be freed. */
+function CleanupCell({
+  scans,
+  server,
+}: {
+  /** Undefined while they load. */
+  scans: Types.DiskScanSummary[] | undefined;
+  server: Types.ServerListItem;
+}) {
+  if (!scans) return null;
+  // Null without a good scan.
+  const bytes =
+    scans.find((scan) => scan.server_id === server.id)?.bytes ?? undefined;
+  return (
+    <Text
+      c={bytes === undefined ? "dimmed" : undefined}
+      className="hover-underline"
+      style={{ textWrap: "nowrap" }}
+      renderRoot={(props) => <Link to={cleanupLink(server.name)} {...props} />}
+    >
+      {bytes === undefined ? "Not scanned" : fmtBytes(bytes)}
+    </Text>
+  );
+}
+
 /** Short bars, to leave the width to the disks and GPUs. */
 const BAR_WIDTH = 80;
+
+/**
+ * And no more room between number and bar than "100.0%" needs, or the
+ * GPU percentages end up off the side of a 1440 px screen.
+ */
+const NARROW = {
+  gap: 6,
+  textProps: { w: "6ch", style: { textWrap: "nowrap" } },
+} as const;
 
 function CpuCell({ server }: { server: Types.ServerListItem }) {
   const stats = server.info.stats;
@@ -172,6 +234,7 @@ function CpuCell({ server }: { server: Types.ServerListItem }) {
       value={stats ? cpu : undefined}
       intent={intent}
       barProps={{ value: cpu, w: BAR_WIDTH }}
+      {...NARROW}
     />
   );
 }
@@ -191,6 +254,7 @@ function MemCell({ server }: { server: Types.ServerListItem }) {
       value={stats ? perc : undefined}
       intent={intent}
       barProps={{ value: perc, w: BAR_WIDTH }}
+      {...NARROW}
     />
   );
 }

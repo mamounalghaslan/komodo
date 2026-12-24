@@ -1,0 +1,12 @@
+// RevealOnce gives the names of its values a width of their own, which
+// leaves too little for a recovery code on a phone.
+.codes p[style*="width"] {
+  width: 4.5rem !important;
+}
+
+@media (max-width: 48em) {
+  .codes input {
+    padding-inline: 0.5rem;
+    font-size: 0.75rem !important;
+  }
+}

@@ -3,13 +3,13 @@ use std::{cmp::Ordering, time::Duration};
 use async_timing_util::{
   get_timelength_in_ms, wait_until_timelength,
 };
-use komodo_client::entities::stats::{
-  SingleDiskUsage, SystemInformation, SystemLoadAverage,
-  SystemProcess, SystemStats,
-};
 use sysinfo::{
   CpuRefreshKind, MemoryRefreshKind, ProcessRefreshKind,
   ProcessesToUpdate, RefreshKind, System, UpdateKind,
+};
+use tegu_client::entities::stats::{
+  SingleDiskUsage, SystemInformation, SystemLoadAverage,
+  SystemProcess, SystemStats,
 };
 
 use crate::{config::periphery_config, state::stats_client};
@@ -53,7 +53,7 @@ pub struct StatsClient {
   gpu: gpu::GpuStats,
 }
 
-const BYTES_PER_GB: f64 = 1073741824.0;
+pub const BYTES_PER_GB: f64 = 1073741824.0;
 const BYTES_PER_MB: f64 = 1048576.0;
 const BYTES_PER_KB: f64 = 1024.0;
 
@@ -138,6 +138,12 @@ impl StatsClient {
       refresh_ts: self.stats.refresh_ts,
       refresh_list_ts: self.stats.refresh_list_ts,
     }
+  }
+
+  /// The disks as they are now, not as of the last poll.
+  pub fn refresh_disks(&mut self) -> Vec<SingleDiskUsage> {
+    self.disks.refresh(true);
+    self.get_disks()
   }
 
   fn get_disks(&self) -> Vec<SingleDiskUsage> {
@@ -225,7 +231,7 @@ impl StatsClient {
 /// with every refresh), nothing more.
 ///
 /// `ProcessRefreshKind::everything()` also read each new process's
-/// environment, cwd, root and user (kept in Periphery's memory, the
+/// environment, cwd, root and user (kept in the agent's memory, the
 /// environment of every process on the host, never read), and since
 /// sysinfo 0.40 its GPU usage: on Linux a walk of `/proc/<pid>/fd`
 /// with a `statx` per descriptor, of every process, on every tick.

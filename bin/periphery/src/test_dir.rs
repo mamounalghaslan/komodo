@@ -23,7 +23,7 @@ impl TestDir {
   pub fn absent(name: &str) -> TestDir {
     static NEXT: AtomicUsize = AtomicUsize::new(0);
     let dir = std::env::temp_dir().join(format!(
-      "komodo_periphery_test_{}_{}_{name}",
+      "tegu_periphery_test_{}_{}_{name}",
       std::process::id(),
       NEXT.fetch_add(1, Ordering::Relaxed)
     ));

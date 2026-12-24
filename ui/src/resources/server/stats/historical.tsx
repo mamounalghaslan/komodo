@@ -32,13 +32,17 @@ import {
   historicalRefetchMs,
   isDeviceStat,
   StatType,
+  statTypeName,
   statValue,
+  withGaps,
 } from "@/lib/stat-charts";
 import {
   CHART_TOOLTIP,
+  chartTick,
   fmtStatTick,
   fmtStatValue,
   GranularitySelect,
+  loneDot,
   isGpuStat,
   isNetworkStat,
   SERIES_COLORS,
@@ -98,7 +102,7 @@ function StatChart({
 }) {
   const [granularity] = useStatsGranularity();
 
-  const { data, isPending } = useRead(
+  const { data, isPending, dataUpdatedAt } = useRead(
     "GetHistoricalServerStats",
     {
       server: serverId,
@@ -163,7 +167,7 @@ function StatChart({
       value:
         isGpuStat(type) && !hasGpuStats(stat) ? null : statValue(stat, type),
     }));
-    return [{ label: type, data: single }];
+    return [{ label: statTypeName(type), data: single }];
   }, [data, type]);
 
   // Oldest first. For the popup with a chart for each disk / GPU.
@@ -177,12 +181,6 @@ function StatChart({
     ],
     [data, serverId, type],
   );
-
-  const stats = seriesData.flatMap((s) => s.data);
-
-  const minTime = stats?.[0]?.date ?? 0;
-  const maxTime = stats?.[stats.length - 1]?.date ?? 0;
-  const timeDiff = maxTime - minTime;
 
   const colors = useMemo((): Record<string, string> => {
     if (type === "Load Average") {
@@ -201,20 +199,27 @@ function StatChart({
         "ZFS ARC": lighten(base, 0.55),
       };
     }
-    return { [type]: getColor(type) };
+    return { [statTypeName(type)]: getColor(type) };
   }, [type]);
 
   const chartData = useMemo(() => {
     if (!seriesData.length) return [];
-    return seriesData[0].data.map((point, i) => {
-      const record: Record<string, number | null> = { date: point.date };
+    const rows = seriesData[0].data.map((point, i) => {
+      const record: { date: number; [label: string]: number | null } = {
+        date: point.date,
+      };
       seriesData.forEach((series) => {
         const value = series.data[i]?.value;
         record[series.label] = value === undefined ? 0 : value;
       });
       return record;
     });
-  }, [seriesData]);
+    return withGaps(rows, granularity, dataUpdatedAt);
+  }, [seriesData, granularity, dataUpdatedAt]);
+
+  const minTime = chartData[0]?.date ?? 0;
+  const maxTime = chartData[chartData.length - 1]?.date ?? 0;
+  const timeDiff = maxTime - minTime;
 
   const isNetwork = isNetworkStat(type);
   const isLoadAvg = type === "Load Average";
@@ -244,11 +249,15 @@ function StatChart({
       <Group gap="xs">
         {icon}
         <Text fz="xl" fw={500}>
-          {type}
+          {statTypeName(type)}
         </Text>
         {isDeviceStat(type) && (
           <Box ml="auto">
-            <ExpandDeviceCharts type={type} groups={deviceGroups} />
+            <ExpandDeviceCharts
+              type={type}
+              groups={deviceGroups}
+              now={dataUpdatedAt}
+            />
           </Box>
         )}
       </Group>
@@ -292,15 +301,17 @@ function StatChart({
             />
             <XAxis
               dataKey="date"
+              type="number"
+              domain={["dataMin", "dataMax"]}
               tickFormatter={(ts: number) => fmtChartTime(ts, timeDiff)}
-              tick={{ fontSize: 10, fill: "var(--mantine-color-dimmed)" }}
+              tick={chartTick(10)}
               axisLine={false}
               tickLine={false}
               minTickGap={60}
             />
             <YAxis
               tickFormatter={yTickFormatter}
-              tick={{ fontSize: 10, fill: "var(--mantine-color-dimmed)" }}
+              tick={chartTick(10)}
               axisLine={false}
               tickLine={false}
               width={isNetwork ? 70 : isMemory ? 52 : 42}
@@ -382,7 +393,7 @@ function StatChart({
                 }
                 fillOpacity={isMemory ? 0.45 : undefined}
                 strokeWidth={2}
-                dot={false}
+                dot={loneDot}
                 activeDot={{ r: 3 }}
                 isAnimationActive={false}
               />

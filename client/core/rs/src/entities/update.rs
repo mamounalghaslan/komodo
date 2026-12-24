@@ -4,15 +4,14 @@ use strum::{AsRefStr, Display, EnumString};
 use typeshare::typeshare;
 
 use crate::entities::{
-  I64, MongoId, Operation, all_logs_success, komodo_timestamp,
+  I64, MongoId, Operation, all_logs_success, tegu_timestamp,
 };
 
 use super::{ResourceTarget, Version};
 
-/// Represents an action performed by Komodo.
+/// Represents an action performed by Tegu.
 #[typeshare]
 #[derive(Serialize, Deserialize, Debug, Clone, Default)]
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 #[cfg_attr(
   feature = "mongo",
   derive(mongo_indexed::derive::MongoIndexed)
@@ -23,7 +22,8 @@ use super::{ResourceTarget, Version};
 // these compounds' prefix, and none filters by `success` or
 // `operator` first. `database::Client` drops the indexes declared on
 // them before 2.4.
-// The dominant query: latest update of an operation on a resource.
+// The updates of an operation on a resource (the Updates page
+// filtered by both).
 #[cfg_attr(feature = "mongo", doc_index({ "target.type": 1, "target.id": 1, "operation": 1, "start_ts": -1 }))]
 // The updates of a resource, latest first (its page in the UI).
 #[cfg_attr(feature = "mongo", doc_index({ "target.type": 1, "target.id": 1, "start_ts": -1 }))]
@@ -57,17 +57,14 @@ pub struct Update {
   /// The user id that triggered the update.
   ///
   /// Also can take these values for operations triggered automatically:
-  /// - `Procedure`: The operation was triggered as part of a procedure run
-  /// - `Github`: The operation was triggered by a github webhook
-  /// - `Auto Redeploy`: The operation (always `Deploy`) was triggered by an attached build finishing.
+  /// - `Procedure`: The operation was triggered as part of a procedure run (before v3)
+  /// - `Github`: The operation was triggered by a git webhook (before v3)
+  /// - `Auto Redeploy`: The operation (always `Deploy`) was triggered by an attached build finishing (before v3).
   pub operator: String,
 
   /// The target resource to which this update refers
   pub target: ResourceTarget,
-  /// Logs produced as the operation is performed. Their texts are
-  /// masked for users without Write on the target, and some hidden
-  /// without the Inspect permission (see
-  /// [GetUpdate][crate::api::read::GetUpdate]).
+  /// Logs produced as the operation is performed.
   pub logs: Vec<Log>,
   /// The time the operation completed.
   pub end_ts: Option<I64>,
@@ -78,13 +75,13 @@ pub struct Update {
   #[cfg_attr(feature = "mongo", index)]
   pub status: UpdateStatus,
   /// Whether the run found nothing to do, eg. a `DeployStackIfChanged`
-  /// which detected no changes. The Update records that the check ran,
+  /// (before v3) which detected no changes. The Update records that the check ran,
   /// and the lists of what happened (the topbar) leave it out: query
   /// `{ "no_op": { "$in": [false, null] } }` (`null` matches the Updates
   /// from before this field existed).
   #[serde(default)]
   pub no_op: bool,
-  /// An optional version on the update, ie build version or deployed version.
+  /// The version a build or deploy was of (before v3).
   #[serde(default, skip_serializing_if = "Version::is_none")]
   pub version: Version,
   /// An optional commit hash associated with the update, ie cloned hash or deployed hash.
@@ -94,13 +91,9 @@ pub struct Update {
   #[serde(default, skip_serializing_if = "String::is_empty")]
   pub other_data: String,
   /// If the update is for resource config update, give the previous toml contents.
-  /// Masked for users without Write on the target (see
-  /// [GetUpdate][crate::api::read::GetUpdate]).
   #[serde(default, skip_serializing_if = "String::is_empty")]
   pub prev_toml: String,
   /// If the update is for resource config update, give the current (at time of Update) toml contents.
-  /// Masked for users without Write on the target (see
-  /// [GetUpdate][crate::api::read::GetUpdate]).
   #[serde(default, skip_serializing_if = "String::is_empty")]
   pub current_toml: String,
 }
@@ -128,15 +121,14 @@ impl Update {
 
   pub fn finalize(&mut self) {
     self.success = all_logs_success(&self.logs);
-    self.end_ts = Some(komodo_timestamp());
+    self.end_ts = Some(tegu_timestamp());
     self.status = UpdateStatus::Complete;
   }
 }
 
-/// Minimal representation of an action performed by Komodo.
+/// Minimal representation of an action performed by Tegu.
 #[typeshare]
 #[derive(Serialize, Deserialize, Debug, Clone)]
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 pub struct UpdateListItem {
   /// The id of the update
   pub id: String,
@@ -151,12 +143,21 @@ pub struct UpdateListItem {
   /// The user id that triggered the update.
   ///
   /// Also can take these values for operations triggered automatically:
-  /// - `Procedure`: The operation was triggered as part of a procedure run
-  /// - `Github`: The operation was triggered by a github webhook
-  /// - `Auto Redeploy`: The operation (always `Deploy`) was triggered by an attached build finishing.
+  /// - `Procedure`: The operation was triggered as part of a procedure run (before v3)
+  /// - `Github`: The operation was triggered by a git webhook (before v3)
+  /// - `Auto Redeploy`: The operation (always `Deploy`) was triggered by an attached build finishing (before v3).
   pub operator: String,
   /// The target resource to which this update refers
   pub target: ResourceTarget,
+  /// The name the target had, if it is no longer there (a deleted
+  /// Server, a resource of a removed type) and an old record still
+  /// has it.
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub target_name: Option<String>,
+  /// Whether the target is a Server template (before v3), which
+  /// Tegu keeps but no longer shows.
+  #[serde(default)]
+  pub target_template: bool,
   /// The status of the update
   /// - `Queued`
   /// - `InProgress`
@@ -165,7 +166,7 @@ pub struct UpdateListItem {
   /// Whether the run found nothing to do (see [Update::no_op]).
   #[serde(default)]
   pub no_op: bool,
-  /// An optional version on the update, ie build version or deployed version.
+  /// The version a build or deploy was of (before v3).
   #[serde(default, skip_serializing_if = "Version::is_none")]
   pub version: Version,
   /// Some unstructured, operation specific data. Not for general usage.
@@ -173,41 +174,9 @@ pub struct UpdateListItem {
   pub other_data: String,
 }
 
-/// The stages of the logs which quote file contents: a Stack's
-/// resolved compose config (each deploy), a file
-/// written to a Stack's or a Sync's repo / host, a Build's dockerfile
-/// written to its repo / host. Core returns their output only to
-/// users with Write or the Inspect permission on the Update's target,
-/// as it does the files cached on the resource (the writers name
-/// their logs with these, so the list stays complete).
-pub mod file_contents_stage {
-  /// The `docker compose config` output of a Stack deploy.
-  pub const COMPOSE_CONFIG: &str = "Compose Config";
-  /// The `docker stack config` output of a Swarm Stack deploy which
-  /// failed on it: the same resolved compose file. (Periphery before
-  /// 2.4 names it so too, so its logs are hidden the same way.)
-  pub const STACK_CONFIG: &str = "Stack Config";
-  /// WriteStackFileContents.
-  pub const STACK_FILE_TO_WRITE: &str = "File contents to write";
-  /// WriteSyncFileContents.
-  pub const SYNC_FILE: &str = "File contents";
-  /// WriteBuildFileContents.
-  pub const DOCKERFILE_TO_WRITE: &str = "Dockerfile to write";
-
-  /// Every stage above.
-  pub const ALL: [&str; 5] = [
-    COMPOSE_CONFIG,
-    STACK_CONFIG,
-    STACK_FILE_TO_WRITE,
-    SYNC_FILE,
-    DOCKERFILE_TO_WRITE,
-  ];
-}
-
 /// Represents the output of some command being run
 #[typeshare]
 #[derive(Serialize, Deserialize, Debug, Clone, Default)]
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 pub struct Log {
   /// A label for the log
   pub stage: String,
@@ -300,7 +269,6 @@ impl Log {
   EnumString,
   AsRefStr,
 )]
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 pub enum UpdateStatus {
   /// The run is in the system but hasn't started yet
   Queued,

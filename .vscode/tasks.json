@@ -7,13 +7,13 @@
             "args": [
                 "run",
                 "-p",
-                "komodo_core",
+                "tegu_core",
                 "--release"
             ],
             "options": {
                 "cwd": "${workspaceFolder}",
                 "env": {
-                    "KOMODO_CONFIG_PATH": "test.core.config.toml"
+                    "TEGU_CONFIG_PATH": ".dev/core.config.toml"
                 }
             },
             "problemMatcher": [
@@ -26,52 +26,46 @@
             "args": [
                 "build",
                 "-p",
-                "komodo_core",
+                "tegu_core",
                 "--release"
             ],
             "options": {
-                "cwd": "${workspaceFolder}",
-                "env": {
-                    "KOMODO_CONFIG_PATH": "test.core.config.toml"
-                }
+                "cwd": "${workspaceFolder}"
             },
             "problemMatcher": [
                 "$rustc"
             ]
         },
         {
-            "label": "Run Periphery",
+            "label": "Run Agent",
             "command": "cargo",
             "args": [
                 "run",
                 "-p",
-                "komodo_periphery",
-                "--release"
+                "tegu_periphery",
+                "--release",
+                "--",
+                "-c",
+                ".dev/periphery.config.toml"
             ],
             "options": {
-                "cwd": "${workspaceFolder}",
-                "env": {
-                    "KOMODO_CONFIG_PATH": "test.periphery.config.toml"
-                }
+                "cwd": "${workspaceFolder}"
             },
             "problemMatcher": [
                 "$rustc"
             ]
         },
         {
-            "label": "Build Periphery",
+            "label": "Build Agent",
             "command": "cargo",
             "args": [
                 "build",
                 "-p",
-                "komodo_periphery",
+                "tegu_periphery",
                 "--release"
             ],
             "options": {
-                "cwd": "${workspaceFolder}",
-                "env": {
-                    "KOMODO_CONFIG_PATH": "test.periphery.config.toml"
-                }
+                "cwd": "${workspaceFolder}"
             },
             "problemMatcher": [
                 "$rustc"
@@ -81,7 +75,7 @@
             "label": "Run Backend",
             "dependsOn": [
                 "Run Core",
-                "Run Periphery"
+                "Run Agent"
             ],
             "problemMatcher": [
                 "$rustc"
@@ -134,11 +128,11 @@
             "problemMatcher": []
         },
         {
-            "label": "Prepare UI For Run",
+            "label": "Run UI",
             "type": "shell",
-            "command": "cp -r ./client/core/ts/dist/. ui/public/client/.",
+            "command": "npm run dev",
             "options": {
-                "cwd": "${workspaceFolder}",
+                "cwd": "${workspaceFolder}/ui",
             },
             "dependsOn": [
                 "Build TS Client Types",
@@ -148,29 +142,20 @@
             "problemMatcher": []
         },
         {
-            "label": "Run UI",
-            "type": "shell",
-            "command": "npm run dev",
-            "options": {
-                "cwd": "${workspaceFolder}/ui",
-            },
-            "dependsOn": ["Prepare UI For Run"],
-            "problemMatcher": []
-        },
-        {
             "label": "Init",
             "dependsOn": [
-                "Build Backend",
+                "Build Core",
+                "Build Agent",
                 "Init UI"
             ],
             "dependsOrder": "sequence",
             "problemMatcher": []
         },
         {
-            "label": "Run Komodo",
+            "label": "Run Tegu",
             "dependsOn": [
                 "Run Core",
-                "Run Periphery",
+                "Run Agent",
                 "Run UI"
             ],
             "problemMatcher": []

@@ -17,7 +17,7 @@ pub async fn send_alert(
     content: &content,
     allowed_mentions: AllowedMentions { parse: Vec::new() },
   };
-  let request = http_client().post(&url.interpolated).json(&body);
+  let request = http_client().post(&url.0).json(&body);
   send_request(url, request, "Discord").await
 }
 

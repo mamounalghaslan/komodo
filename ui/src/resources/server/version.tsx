@@ -3,7 +3,7 @@ import { useRead } from "@/lib/hooks";
 import { useServer } from ".";
 import { Group, HoverCard, Text } from "@mantine/core";
 import { ICONS } from "@/lib/icons";
-import { Types } from "komodo_client";
+import { Types } from "tegu_client";
 import { hexColorByIntention } from "mogh_ui";
 
 export default function ServerVersion({ id }: { id: string }) {
@@ -32,19 +32,21 @@ export default function ServerVersion({ id }: { id: string }) {
       <HoverCard.Dropdown>
         {server?.info.state === Types.ServerState.Disabled ? (
           <Text>
-            Server version is <b>disabled</b>.
+            This server is <b>disabled</b>, so the version of its agent isn't
+            known.
           </Text>
         ) : !serverVersion ? (
           <Text>
-            Periphery version is <b>unknown</b>.
+            The agent's version is <b>unknown</b>.
           </Text>
         ) : mismatch ? (
           <Text>
-            Periphery version <b>mismatch</b>. Expected <b>{coreVersion}</b>.
+            The agent's version <b>doesn't match</b>. Expected{" "}
+            <b>{coreVersion}</b>.
           </Text>
         ) : (
           <Text>
-            Periphery and Core version <b>match</b>.
+            The versions of the agent and Core <b>match</b>.
           </Text>
         )}
       </HoverCard.Dropdown>

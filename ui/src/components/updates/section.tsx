@@ -15,11 +15,10 @@ export default function UpdatesSection({
   return (
     <Section
       title="Updates"
-     
       icon={<ICONS.Update size="1.3rem" />}
       actions={
         link && (
-          <ActionIcon component={Link} to={link}>
+          <ActionIcon component={Link} to={link} aria-label="All updates">
             <ICONS.ExternalLink size="1rem" />
           </ActionIcon>
         )

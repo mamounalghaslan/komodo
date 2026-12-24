@@ -12,10 +12,10 @@ permissions:
 
 env:
   CARGO_TERM_COLOR: always
-  # The toolchain the release images build with: keep in sync
-  # with the rust:<version> images in bin/**/*.Dockerfile.
+  # The toolchain the images build with: keep in sync
+  # with the rust:<version> images in bin/*/aio.Dockerfile.
   RUST_TOOLCHAIN: 1.99.1
-  # The node:<version> images in ui/Dockerfile and bin/core/*.Dockerfile.
+  # The node:<version> image in bin/core/aio.Dockerfile.
   NODE_VERSION: 26
 
 jobs:
@@ -49,12 +49,6 @@ jobs:
 
       - name: Run tests
         run: cargo test --locked --verbose
-
-      # The client's `blocking` feature (its own request and poll
-      # paths, published on crates.io) is enabled by no workspace
-      # member, so the build above never compiles it.
-      - name: Check blocking client
-        run: cargo check --locked --verbose -p komodo_client --features blocking
 
   fmt:
     name: Format
@@ -104,11 +98,59 @@ jobs:
         working-directory: ui
         run: npm test
 
-      # The guards ui/eslint.config.js keeps, which no test covers:
-      # no plain react-query `useMutation` (the app's hooks forget a
-      # settled request's params and answer, which carry secrets), and
-      # every editor through Komodo's Monaco setup. ESLint is installed
-      # in ui/lint, a package of its own.
+      # The guard ui/eslint.config.js keeps, which no test covers: no
+      # plain react-query `useMutation` (the app's hooks forget a
+      # settled request's params and answer, which carry secrets).
+      # ESLint is installed in ui/lint, a package of its own.
       - name: Lint UI
         working-directory: ui
         run: npm run lint:install && npm run lint
+
+  docs:
+    name: Build Docs
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install Node
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+
+      # Fails on a broken link, anchor or image (docusaurus.config.ts).
+      - name: Build docs
+        working-directory: docsite
+        run: npm ci && npm run build
+
+  scripts:
+    name: Check Scripts
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # With the oldest Python of the systems it supports, the one of
+      # RHEL 9. Its help only shows if all of it compiles.
+      - name: Check the installer
+        run: |
+          docker run --rm -v "$PWD/scripts:/scripts:ro" python:3.9-slim python3 -B /scripts/setup-periphery.py --help
+          docker run --rm -v "$PWD/scripts:/scripts:ro" python:3.9-slim python3 -B /scripts/test_setup_periphery.py
+
+      # The script lists where the old name may stay, and why.
+      - name: Check for the old name of the program
+        run: sh scripts/check-old-name.sh
+
+      # Only read, not run, each by the shell its first line names.
+      - name: Check shell scripts
+        run: |
+          git ls-files '*.sh' | while read -r script; do
+            case "$(head -n 1 "$script")" in
+              *bash) bash -n "$script" ;;
+              *) sh -n "$script" ;;
+            esac || exit 1
+          done

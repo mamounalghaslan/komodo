@@ -1,0 +1,32 @@
+// The lines of a Before / After block (plain-text.tsx). The sign in the
+// margin marks a changed line without its color, and, being generated
+// content, isn't copied with the text.
+.lines {
+  width: max-content;
+  min-width: 100%;
+
+  > * {
+    display: block;
+    position: relative;
+    padding-left: 2ch;
+    text-decoration: none;
+  }
+
+  // One sign for every line of a run.
+  > del::before,
+  > ins::before {
+    content: attr(data-signs);
+    position: absolute;
+    left: 0;
+    font-weight: 700;
+    white-space: pre;
+  }
+
+  // The colors of the Critical and Good intentions.
+  > del {
+    background-color: rgba(239, 68, 68, 0.2);
+  }
+  > ins {
+    background-color: rgba(34, 197, 94, 0.2);
+  }
+}

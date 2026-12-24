@@ -14,8 +14,8 @@ pub async fn send_alert(
     return Ok(());
   };
   let mut request = http_client()
-    .post(&url.interpolated)
-    .header("Title", "Komodo Alert")
+    .post(&url.0)
+    .header("Title", "Tegu Alert")
     .body(message(&content));
   if let Some(email) = email {
     request = request.header("X-Email", email);

@@ -1,5 +1,5 @@
 import { useRead } from "@/lib/hooks";
-import { Types } from "komodo_client";
+import { Types } from "tegu_client";
 import UpdateCard from "./card";
 import { Button, Box, BoxProps, Stack, Center } from "@mantine/core";
 import { ICONS } from "@/lib/icons";

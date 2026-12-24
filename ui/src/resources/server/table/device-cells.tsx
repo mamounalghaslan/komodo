@@ -2,7 +2,7 @@ import { DeviceStatType, statDevices } from "@/lib/stat-charts";
 import { fmtUsedOfTotal } from "@/lib/stats";
 import { useServerThresholds } from "@/resources/server/hooks";
 import { Group, HoverCard, Progress, Stack, Text } from "@mantine/core";
-import { Types } from "komodo_client";
+import { Types } from "tegu_client";
 import { ColorIntention, hexColorByIntention } from "mogh_ui";
 import { ReactNode } from "react";
 import ServerDiskUsage from "../diskUsage";
@@ -17,7 +17,7 @@ export function DiskCell({ server }: { server: Types.ServerListItem }) {
     <DeviceCell
       type="Disk"
       stats={server.info.stats}
-      labelWidth="7rem"
+      labelWidth="8rem"
       intent={(perc) =>
         perc < warning ? "Good" : perc < critical ? "Warning" : "Critical"
       }

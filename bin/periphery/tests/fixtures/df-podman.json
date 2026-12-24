@@ -1,0 +1,85 @@
+{
+  "LayersSize": 12500000,
+  "Images": [
+    {
+      "Containers": 1,
+      "Created": 1798012822,
+      "Id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "Labels": {},
+      "ParentId": "",
+      "RepoDigests": null,
+      "RepoTags": ["1"],
+      "SharedSize": 7500000,
+      "Size": 12500000
+    },
+    {
+      "Containers": 1,
+      "Created": 1798012822,
+      "Id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "Labels": {},
+      "ParentId": "",
+      "RepoDigests": null,
+      "RepoTags": ["2"],
+      "SharedSize": 7500000,
+      "Size": 12500000
+    }
+  ],
+  "Containers": [
+    {
+      "Id": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+      "Names": ["app-stopped"],
+      "Image": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "ImageID": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "Command": "true",
+      "Created": 1798012823,
+      "Ports": null,
+      "SizeRw": 400000,
+      "SizeRootFs": 12900000,
+      "Labels": {},
+      "State": "exited",
+      "Status": "exited",
+      "HostConfig": {},
+      "NetworkSettings": null,
+      "Mounts": null
+    },
+    {
+      "Id": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+      "Names": ["app-created"],
+      "Image": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "ImageID": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "Command": "true",
+      "Created": 1798012824,
+      "Ports": null,
+      "SizeRootFs": 12500000,
+      "Labels": {},
+      "State": "configured",
+      "Status": "configured",
+      "HostConfig": {},
+      "NetworkSettings": null,
+      "Mounts": null
+    }
+  ],
+  "Volumes": [
+    {
+      "CreatedAt": "",
+      "Driver": "",
+      "Labels": {},
+      "Mountpoint": "",
+      "Name": "app-attached",
+      "Options": null,
+      "Scope": "local",
+      "UsageData": { "RefCount": 1, "Size": 1200000 }
+    },
+    {
+      "CreatedAt": "",
+      "Driver": "",
+      "Labels": {},
+      "Mountpoint": "",
+      "Name": "runner-abc-cache-def",
+      "Options": null,
+      "Scope": "local",
+      "UsageData": { "RefCount": 1, "Size": 1500000 }
+    }
+  ],
+  "BuildCache": []
+}

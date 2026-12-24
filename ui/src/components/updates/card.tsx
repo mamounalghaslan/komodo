@@ -6,17 +6,18 @@ import {
   Loader,
   Stack,
   Text,
+  UnstyledButton,
 } from "@mantine/core";
-import { Types } from "komodo_client";
-import { UpdateStatus } from "komodo_client/dist/types";
+import { Types } from "tegu_client";
+import { UpdateStatus } from "tegu_client/dist/types";
 import { Check, Minus, X } from "lucide-react";
-import { fmtVersion } from "@/lib/formatting";
+import { fmtOperation, fmtVersion } from "@/lib/formatting";
 import { versionIsNone } from "@/lib/utils";
 import { ICONS } from "@/lib/icons";
-import UserAvatar from "@/components/user-avatar";
+import UserName from "@/components/user-name";
 import { useUpdateDetails } from "./details";
-import ResourceLink from "@/resources/link";
-import { fmtDate, fmtUpperCamelcase, hexColorByIntention } from "mogh_ui";
+import HistoryTarget from "@/components/history-target";
+import { fmtDate, hexColorByIntention } from "mogh_ui";
 
 export default function UpdateCard({
   update,
@@ -41,8 +42,11 @@ export default function UpdateCard({
     >
       <Group wrap="nowrap" gap="xs">
         <Icon update={update} />
-        {fmtUpperCamelcase(update.operation)}
-        {update.no_op && <Text c="dimmed">no-op</Text>}
+        {/* For the keyboard: its click is the card's. */}
+        <UnstyledButton fz="inherit">
+          {fmtOperation(update.operation)}
+        </UnstyledButton>
+        {update.no_op && <Text c="dimmed">no changes</Text>}
         {!versionIsNone(update.version) && (
           <Group c="dimmed" gap="xs">
             <ICONS.Version size="1rem" />
@@ -79,21 +83,15 @@ export default function UpdateCard({
         <FirstRow />
         <Flex justify="space-between" c="dimmed" fz={{ base: "sm", lg: "md" }}>
           <Group gap="xs">
-            {update.target.type === "System" ? (
-              <>
-                <ICONS.System size="1rem" />
-                System
-              </>
-            ) : (
-              <ResourceLink
-                onClick={_onClick}
-                type={update.target.type}
-                id={update.target.id}
-                noColor
-              />
-            )}
+            <HistoryTarget
+              target={update.target}
+              name={update.target_name}
+              template={update.target_template}
+              onClick={_onClick}
+              noColor
+            />
           </Group>
-          <UserAvatar userId={update.operator} />
+          <UserName userId={update.operator} />
         </Flex>
       </Stack>
     );

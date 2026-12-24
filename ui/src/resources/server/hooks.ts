@@ -1,5 +1,5 @@
 import { atomWithStorage, useRead } from "@/lib/hooks";
-import { Types } from "komodo_client";
+import { Types } from "tegu_client";
 import { useAtom } from "jotai";
 import { useServer } from ".";
 
@@ -58,29 +58,34 @@ export function useServerStats(id: string) {
   ).data;
 }
 
-export function serverThresholds(server: Types.ServerListItem | undefined) {
-  const thresholds = server?.info.alerting_thresholds;
+const DEFAULT_DISK_LIMITS: Types.DiskLimits = { warning: 75, critical: 95 };
+
+/** The disk limits of every server without its own. */
+export function useGlobalDiskLimits(): Types.DiskLimits {
+  return useRead("GetMonitorSettings", {}).data?.disk ?? DEFAULT_DISK_LIMITS;
+}
+
+/**
+ * From which usage the bars change color. Only the disk limits can be
+ * set. A server without disk alerts still shows how full its disks are.
+ */
+export function serverThresholds(
+  server: Types.ServerListItem | undefined,
+  globalDisk: Types.DiskLimits,
+) {
+  const rule = server?.info.disk_alerts;
+  const disk = rule?.type === "Custom" ? rule.params : globalDisk;
   return {
-    cpuWarning: thresholds?.cpu_warning ?? 75,
-    cpuCritical: thresholds?.cpu_critical ?? 90,
-    memWarning: thresholds?.mem_warning ?? 75,
-    memCritical: thresholds?.mem_critical ?? 90,
-    diskWarning: thresholds?.disk_warning ?? 75,
-    diskCritical: thresholds?.disk_critical ?? 90,
+    cpuWarning: 90,
+    cpuCritical: 99,
+    memWarning: 75,
+    memCritical: 95,
+    diskWarning: disk.warning,
+    diskCritical: disk.critical,
   };
 }
 
 export function useServerThresholds(id: string) {
   const server = useServer(id);
-  return serverThresholds(server);
-}
-
-/**
- * Whether the container terminals of a Server are disabled. Unknown
- * (its list item not loaded) counts as disabled: the container tabs
- * did so and the stack service tabs didn't, so the same container's
- * Terminals tab differed between the two pages.
- */
-export function useContainerTerminalsDisabled(serverId: string | undefined) {
-  return useServer(serverId)?.info.container_terminals_disabled ?? true;
+  return serverThresholds(server, useGlobalDiskLimits());
 }

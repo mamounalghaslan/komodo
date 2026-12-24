@@ -6,13 +6,10 @@ use super::{I64, MongoId};
 /// A record of a user logging in.
 #[typeshare]
 #[derive(Serialize, Deserialize, Debug, Clone, Default)]
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 #[cfg_attr(
   feature = "mongo",
   derive(mongo_indexed::derive::MongoIndexed)
 )]
-#[cfg_attr(feature = "mongo", sparse_doc_index({ "kind.data.provider_id": 1 }))]
-#[cfg_attr(feature = "mongo", sparse_doc_index({ "kind.data.issuer_id": 1 }))]
 pub struct LoginRecord {
   /// The Mongo ID of the record.
   #[serde(
@@ -48,19 +45,16 @@ pub struct LoginRecord {
 /// How a login authenticated the user.
 #[typeshare]
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 #[serde(tag = "type", content = "data")]
 pub enum LoginRecordKind {
   /// Username and password.
   Local {},
-  /// Through an external login provider,
-  /// either at its login page or by token exchange.
+  /// Through GitHub, Google or OIDC, before v3.
   Provider {
     provider_id: String,
     provider_name: String,
   },
-  /// A workloads token exchanged, verified by
-  /// a trusted issuer and matched to one of its rules.
+  /// With the token of a trusted issuer, before v3.
   Workload {
     issuer_id: String,
     issuer_name: String,
@@ -85,7 +79,6 @@ impl Default for LoginRecordKind {
 #[derive(
   Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq,
 )]
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 pub enum LoginSecondFactor {
   Passkey,
   Totp,

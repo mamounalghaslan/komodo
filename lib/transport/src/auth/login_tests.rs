@@ -291,7 +291,6 @@ struct Side<'a> {
   asked: AtomicUsize,
   /// Logs in as a version before v2.4 does.
   before_2_4: bool,
-  should_close: bool,
 }
 
 impl<'a> Side<'a> {
@@ -300,25 +299,18 @@ impl<'a> Side<'a> {
       keys,
       expects,
       identifiers: ConnectionIdentifiers {
-        host: b"komodo.example.com",
+        host: b"tegu.example.com",
         query: b"server=web-1",
         accept: b"accept",
       },
       looked: AtomicUsize::new(0),
       asked: AtomicUsize::new(0),
       before_2_4: false,
-      should_close: true,
     }
   }
 
   fn before_2_4(mut self, before_2_4: bool) -> Self {
     self.before_2_4 = before_2_4;
-    self
-  }
-
-  /// A failed login leaves the socket open, for another one.
-  fn keeps_open(mut self) -> Self {
-    self.should_close = false;
     self
   }
 
@@ -334,7 +326,6 @@ impl<'a> Side<'a> {
         looked: &self.looked,
         asked: &self.asked,
       },
-      should_close: self.should_close,
       socket,
     }
   }
@@ -374,7 +365,6 @@ async fn client_login_before_2_4<
     identifiers,
     private_key,
     public_key_validator,
-    should_close,
     socket,
   }: LoginFlowArgs<'_, '_, V, W>,
 ) -> anyhow::Result<V::ValidationResult> {
@@ -449,9 +439,7 @@ async fn client_login_before_2_4<
     }
     Err(e) => {
       let _ = socket.send_login_error(&e).await;
-      if should_close {
-        let _ = socket.close().await;
-      }
+      let _ = socket.close().await;
       Err(e)
     }
   }
@@ -470,7 +458,6 @@ async fn server_login_before_2_4<
     identifiers,
     private_key,
     public_key_validator,
-    should_close,
     socket,
   }: LoginFlowArgs<'_, '_, V, W>,
 ) -> anyhow::Result<V::ValidationResult> {
@@ -541,9 +528,7 @@ async fn server_login_before_2_4<
     }
     Err(e) => {
       let _ = socket.send_login_error(&e).await;
-      if should_close {
-        let _ = socket.close().await;
-      }
+      let _ = socket.close().await;
       Err(e)
     }
   }
@@ -657,7 +642,7 @@ async fn relayed_login() -> (Socket, Socket, Wire) {
   (client_socket, server_socket, wire)
 }
 
-/// What Periphery sends after an onboarding login, as a message to
+/// What the agent sends after an onboarding login, as a message to
 /// send through a connection.
 fn public_key_message(key: &str) -> LoginMessage {
   LoginMessage::PublicKey(SpkiPublicKey::from(key.to_string()))
@@ -913,7 +898,6 @@ async fn a_client_whose_verdict_comes_too_late_says_so() {
         identifiers: server.identifiers,
         private_key: client_keys.private.as_str(),
         public_key_validator: AcceptsAfter(verdict_after),
-        should_close: true,
         socket: &mut client_socket,
       }),
       server.server(&mut server_socket)
@@ -940,7 +924,7 @@ async fn a_client_whose_verdict_comes_too_late_says_so() {
 }
 
 /// A validator as a client has it whose own key is no secret (Core,
-/// for the Periphery it connects to): its first look refuses
+/// for the agent it connects to): its first look refuses
 /// nothing, and it keeps the key its verdict refuses, as proved.
 struct KeepsRefused<'a> {
   expected: &'a str,
@@ -1002,7 +986,6 @@ async fn a_client_which_refuses_at_its_verdict_knows_all_the_server_proved()
               expected: expected.public.as_str(),
               refused: &refused,
             },
-            should_close: true,
             socket: &mut client_socket,
           }),
           server.server(&mut server_socket)
@@ -1123,28 +1106,23 @@ async fn binding_failures_are_told_apart_from_key_refusals() {
   let (client_keys, server_keys, other) =
     (generate(), generate(), generate());
 
-  // The server also when it leaves the socket open for another
-  // login, as Core does for a Server with an onboarding key.
-  for server_keeps_open in [false, true] {
-    let client = Side::new(&client_keys, server_keys.public.as_str());
-    let mut server =
-      Side::new(&server_keys, client_keys.public.as_str());
-    server.identifiers.host = b"relay.example.net";
-    server.should_close = !server_keeps_open;
-    let (client_res, server_res) = login(&client, &server).await;
-    let client_e = client_res.unwrap_err();
-    assert!(is_binding_failure(&client_e), "{client_e:#}");
-    let server_e = server_res.unwrap_err();
-    assert!(is_binding_failure(&server_e), "{server_e:#}");
-    assert_eq!(
-      format!("{client_e:#}"),
-      "[Client] Failed to get handshake_m2: this side bound the host \"komodo.example.com\": Decoded error message over Core-Periphery communication channel: [Server] Failed to read the first handshake message: this side bound the host \"relay.example.net\": decrypt error"
-    );
-    assert_eq!(
-      format!("{server_e:#}"),
-      "[Server] Failed to read the first handshake message: this side bound the host \"relay.example.net\": decrypt error | The other side answered: [Client] The handshake is bound to another connection: this side bound the host \"komodo.example.com\""
-    );
-  }
+  let client = Side::new(&client_keys, server_keys.public.as_str());
+  let mut server =
+    Side::new(&server_keys, client_keys.public.as_str());
+  server.identifiers.host = b"relay.example.net";
+  let (client_res, server_res) = login(&client, &server).await;
+  let client_e = client_res.unwrap_err();
+  assert!(is_binding_failure(&client_e), "{client_e:#}");
+  let server_e = server_res.unwrap_err();
+  assert!(is_binding_failure(&server_e), "{server_e:#}");
+  assert_eq!(
+    format!("{client_e:#}"),
+    "[Client] Failed to get handshake_m2: this side bound the host \"tegu.example.com\": Decoded error message over Core-agent communication channel: [Server] Failed to read the first handshake message: this side bound the host \"relay.example.net\": decrypt error"
+  );
+  assert_eq!(
+    format!("{server_e:#}"),
+    "[Server] Failed to read the first handshake message: this side bound the host \"relay.example.net\": decrypt error | The other side answered: [Client] The handshake is bound to another connection: this side bound the host \"tegu.example.com\""
+  );
 
   // A key refused, on either side, is no binding failure.
   for (client_expects, server_expects) in [
@@ -1160,7 +1138,7 @@ async fn binding_failures_are_told_apart_from_key_refusals() {
 }
 
 /// K-A-1: the server tells a client which tried no key from one whose
-/// key it refused. A Periphery without an onboarding key leaves the
+/// key it refused. An agent without an onboarding key leaves the
 /// login Core offers it to onboard, again and again: Core doesn't
 /// count that as a refused login.
 #[tokio::test]
@@ -1247,18 +1225,18 @@ async fn binding_failures_with_a_side_before_2_4_are_still_told() {
       assert!(is_binding_failure(&server_e), "{server_e:#}");
       assert_eq!(
         format!("{server_e:#}"),
-        "[Server] Failed to get handshake_m3: Decoded error message over Core-Periphery communication channel: [Client] Failed to read handshake_m2: decrypt error"
+        "[Server] Failed to get handshake_m3: Decoded error message over Core-agent communication channel: [Client] Failed to read handshake_m2: decrypt error"
       );
     } else {
       assert!(is_binding_failure(&client_e), "{client_e:#}");
       assert_eq!(
         format!("{client_e:#}"),
-        "[Client] Failed to read handshake_m2, bound to the host \"komodo.example.com\": decrypt error"
+        "[Client] Failed to read handshake_m2, bound to the host \"tegu.example.com\": decrypt error"
       );
       // What the server before v2.4 got from it.
       assert!(
         format!("{server_e:#}")
-          .contains("bound to the host \"komodo.example.com\""),
+          .contains("bound to the host \"tegu.example.com\""),
         "{server_e:#}"
       );
     }
@@ -1399,6 +1377,28 @@ async fn a_login_ends_in_a_session() {
   }
   let seen = wire.seen();
   assert!(!contains(&seen[seen.len() - 2].1, long.as_bytes()));
+}
+
+/// A terminal of 2.4 which was open while the other side was upgraded
+/// goes on sending its output over the next connection: that doesn't
+/// end it, and the message after it arrives.
+#[tokio::test]
+async fn terminal_data_of_2_4_does_not_end_the_connection() {
+  let (client, server, _wire) = relayed_login().await;
+  let (mut client_write, _) = client.into_connection().unwrap();
+  let (_, mut server_read) = server.into_connection().unwrap();
+  // The channel, an Ok tag, the output, and the kind of message.
+  let mut terminal_data = vec![7; 16];
+  terminal_data.extend(b"\0output\x03");
+  client_write.send(terminal_data.into()).await.unwrap();
+  client_write
+    .send(plain(LoginMessage::Success).into())
+    .await
+    .unwrap();
+  assert!(matches!(
+    server_read.recv_message().await.unwrap(),
+    TransportMessage::Login(_)
+  ));
 }
 
 /// The reason for the session: whoever passes the login on between
@@ -1751,109 +1751,31 @@ async fn sides_from_2_4_on_log_in_with_a_session_or_not_at_all() {
   }
 }
 
-/// A server which refused a login and keeps the socket open (Core,
-/// for a Server whose Periphery may hold an onboarding key) leaves
-/// it ready for the next login: the client's answer to the refusal
-/// is off the socket. From v2.4 on the next login runs inside the
-/// session of the refused one, and ends in its own. With a client
-/// before v2.4, as it was.
-#[tokio::test]
-async fn a_refused_login_leaves_the_socket_ready_for_the_next() {
-  let (client_keys, onboarding_keys, server_keys) =
-    (generate(), generate(), generate());
-  let server_public = server_keys.public.as_str();
-  let onboarding_public = onboarding_keys.public.as_str();
-
-  for client_before in [false, true] {
-    // The server accepts the onboarding key alone.
-    let server =
-      Side::new(&server_keys, onboarding_public).keeps_open();
-    let client = Side::new(&client_keys, server_public)
-      .before_2_4(client_before)
-      .keeps_open();
-    let (mut client_socket, mut server_socket, wire) = relayed();
-    let (client_res, server_res) = logins_on(
-      &client,
-      &mut client_socket,
-      &server,
-      &mut server_socket,
-    )
-    .await;
-    let e = client_res.unwrap_err();
-    assert!(format!("{e:#}").contains("is invalid"), "{e:#}");
-    let e = server_res.unwrap_err();
-    assert!(format!("{e:#}").contains("is invalid"), "{e:#}");
-    // The handshake of the refused login finished.
-    for socket in [&client_socket, &server_socket] {
-      assert_eq!(socket.in_session(), !client_before);
-      assert!(!socket.legacy());
-    }
-    // Nonce, the handshake messages (three before v2.4, five from
-    // then on), the refusal and its answer.
-    let handshake = if client_before { 3 } else { 5 };
-    let first = wire.seen();
-    assert_eq!(first.len(), handshake + 3);
-
-    let onboarding = Side::new(&onboarding_keys, server_public)
-      .before_2_4(client_before);
-    let (client_res, server_res) = logins_on(
-      &onboarding,
-      &mut client_socket,
-      &server,
-      &mut server_socket,
-    )
-    .await;
-    if client_before {
-      assert_eq!(client_res.unwrap(), server_public);
-      assert_eq!(server_res.unwrap(), onboarding_public);
+/// Leaves both sockets in the session of a handshake from v2.4 on, as
+/// a login does whose key is refused.
+fn start_session(client: &mut Socket, server: &mut Socket) {
+  let (client_keys, server_keys) = (generate(), generate());
+  let prologue = [7; 32];
+  let mut initiator = HybridNoiseHandshake::new_initiator(
+    client_keys.private.as_str(),
+    &prologue,
+  )
+  .unwrap();
+  let mut responder = HybridNoiseHandshake::new_responder(
+    server_keys.private.as_str(),
+    &prologue,
+  )
+  .unwrap();
+  for message in 0..5 {
+    let (from, to) = if message % 2 == 0 {
+      (&mut initiator, &mut responder)
     } else {
-      assert_eq!(client_res.unwrap(), proved(&server_keys));
-      assert_eq!(server_res.unwrap(), proved(&onboarding_keys));
-    }
-    for socket in [&client_socket, &server_socket] {
-      assert_eq!(socket.in_session(), !client_before);
-      assert_eq!(socket.legacy(), client_before);
-    }
-    // Then the nonce, the handshake messages and the outcome of the
-    // next login.
-    let seen = wire.seen();
-    let next = first.len();
-    assert_eq!(seen.len(), next + handshake + 2);
-    let nonce = plain(LoginMessage::Nonce([0; 32])).len();
-    if client_before {
-      assert_eq!(seen[next].1.len(), nonce);
-    } else {
-      // The next login crossed inside the session of the first.
-      assert_eq!(seen[next].1.len(), nonce + 16);
-      for (_, bytes) in &seen[next..] {
-        assert!(!matches!(
-          plain_login(bytes),
-          Some(LoginMessage::Nonce(_) | LoginMessage::Handshake(_))
-        ));
-      }
-    }
-
-    // What follows the onboarding login: Periphery's key, and the
-    // outcome of storing it.
-    client_socket
-      .send_message(public_key_message("periphery-key"))
-      .await
-      .unwrap();
-    assert_eq!(
-      recv_public_key(&mut server_socket).await.unwrap(),
-      "periphery-key"
-    );
-    server_socket
-      .send_message(LoginMessage::Success)
-      .await
-      .unwrap();
-    client_socket.recv_login_success().await.unwrap();
-    let seen = wire.seen();
-    assert_eq!(
-      contains(&seen[11].1, b"periphery-key"),
-      client_before
-    );
+      (&mut responder, &mut initiator)
+    };
+    to.read_message(&from.next_message().unwrap()).unwrap();
   }
+  client.start_session(initiator.into_session().unwrap());
+  server.start_session(responder.into_session().unwrap());
 }
 
 /// The handshake of a version before v2.4 is refused on a socket
@@ -1861,29 +1783,16 @@ async fn a_refused_login_leaves_the_socket_ready_for_the_next() {
 /// handshake of v2.4 on the socket before, so is no such version.
 #[tokio::test]
 async fn the_old_handshake_is_refused_inside_a_session() {
-  let (first_keys, accepted_keys, server_keys) =
-    (generate(), generate(), generate());
+  let (accepted_keys, server_keys) = (generate(), generate());
   let server_public = server_keys.public.as_str();
   let accepted_public = accepted_keys.public.as_str();
 
   for old_client in [true, false] {
-    // A login whose handshake finishes, with a key the server
-    // refuses: both sides are left in its session.
     let (mut client_socket, mut server_socket) = socket_pair();
-    let (client_res, server_res) = logins_on(
-      &Side::new(&first_keys, server_public).keeps_open(),
-      &mut client_socket,
-      &Side::new(&server_keys, accepted_public).keeps_open(),
-      &mut server_socket,
-    )
-    .await;
-    client_res.unwrap_err();
-    server_res.unwrap_err();
-    assert!(client_socket.in_session(), "{old_client}");
-    assert!(server_socket.in_session(), "{old_client}");
+    start_session(&mut client_socket, &mut server_socket);
 
-    // The next login on the socket, with a key the server accepts,
-    // and one side doing the handshake of a version before v2.4.
+    // A login on the socket, with a key the server accepts, and one
+    // side doing the handshake of a version before v2.4.
     let client =
       Side::new(&accepted_keys, server_public).before_2_4(old_client);
     let server = Side::new(&server_keys, accepted_public)
@@ -1920,9 +1829,9 @@ async fn the_old_handshake_is_refused_inside_a_session() {
   }
 }
 
-/// What that refusal is for. Whoever logged in first on a socket
-/// which stays open, with a key which was refused, is in a session
-/// with the server, and could pass the old handshake of a side
+/// What that refusal is for. Whoever is in a session with the server
+/// before a login which counts (2.4 left the socket of a refused one
+/// open) could pass the old handshake of a side
 /// before v2.4 on inside it. The key of that side would be
 /// accepted, and the one in between would stay in a connection
 /// which counts as one with a session: what an onboarding sends
@@ -1930,26 +1839,12 @@ async fn the_old_handshake_is_refused_inside_a_session() {
 /// its own to write.
 #[tokio::test]
 async fn nobody_passes_an_old_handshake_on_inside_its_session() {
-  let (between_keys, onboarding_keys, server_keys) =
-    (generate(), generate(), generate());
+  let (onboarding_keys, server_keys) = (generate(), generate());
   let server_public = server_keys.public.as_str();
   let onboarding_public = onboarding_keys.public.as_str();
 
-  // The one in between logs in with a key of its own, which the
-  // server refuses, keeping the socket open: the two are in a
-  // session.
   let (mut between, mut server_socket) = socket_pair();
-  let (between_res, server_res) = logins_on(
-    &Side::new(&between_keys, server_public).keeps_open(),
-    &mut between,
-    &Side::new(&server_keys, onboarding_public).keeps_open(),
-    &mut server_socket,
-  )
-  .await;
-  between_res.unwrap_err();
-  server_res.unwrap_err();
-  assert!(between.in_session());
-  assert!(server_socket.in_session());
+  start_session(&mut between, &mut server_socket);
 
   // A side before v2.4 which holds the key the server accepts logs
   // in with the one in between, which passes every message on:
@@ -2031,27 +1926,23 @@ async fn no_connection_without_a_login_which_succeeded() {
     (server_keys.public.as_str(), other.public.as_str(), true),
     (other.public.as_str(), client_keys.public.as_str(), false),
   ] {
-    for keeps_open in [false, true] {
-      let mut client = Side::new(&client_keys, client_expects);
-      let mut server = Side::new(&server_keys, server_expects);
-      client.should_close = !keeps_open;
-      server.should_close = !keeps_open;
-      let (mut client_socket, mut server_socket) = socket_pair();
-      let (client_res, server_res) = logins_on(
-        &client,
-        &mut client_socket,
-        &server,
-        &mut server_socket,
-      )
-      .await;
-      client_res.unwrap_err();
-      server_res.unwrap_err();
-      for socket in [client_socket, server_socket] {
-        assert_eq!(socket.in_session(), in_session);
-        assert!(!socket.legacy());
-        let e = socket.into_connection().map(|_| ()).unwrap_err();
-        assert_eq!(e.to_string(), NO_LOGIN);
-      }
+    let client = Side::new(&client_keys, client_expects);
+    let server = Side::new(&server_keys, server_expects);
+    let (mut client_socket, mut server_socket) = socket_pair();
+    let (client_res, server_res) = logins_on(
+      &client,
+      &mut client_socket,
+      &server,
+      &mut server_socket,
+    )
+    .await;
+    client_res.unwrap_err();
+    server_res.unwrap_err();
+    for socket in [client_socket, server_socket] {
+      assert_eq!(socket.in_session(), in_session);
+      assert!(!socket.legacy());
+      let e = socket.into_connection().map(|_| ()).unwrap_err();
+      assert_eq!(e.to_string(), NO_LOGIN);
     }
   }
 }
@@ -2323,7 +2214,7 @@ async fn a_login_message_above_the_limit_is_refused() {
 
 /// The text which decoding a login error puts in front of it.
 const DECODED: &str =
-  "Decoded error message over Core-Periphery communication channel: ";
+  "Decoded error message over Core-agent communication channel: ";
 
 /// What a side reads of a login error with `text`, sent in place of
 /// a login message.
@@ -2672,50 +2563,40 @@ async fn one_send_waits() {
   socket.close().await.unwrap_err();
   assert_eq!(before.elapsed(), AUTH_TIMEOUT);
 
-  // The server's login, whether or not it closes the socket: its
-  // first message is never taken, and its login error and close
+  // The server's login: its first message is never taken, and its login error and close
   // don't wait again.
-  for keeps_open in [false, true] {
-    let mut server =
-      Side::new(&server_keys, client_keys.public.as_str());
-    server.should_close = !keeps_open;
-    let mut socket = StuckSocket::new(Vec::new());
-    let before = started();
-    let e = server.server(&mut socket).await.unwrap_err();
-    assert_eq!(
-      format!("{e:#}"),
-      "[Server] Failed to send connection nonce: Timed out sending the message: the other side doesn't read"
-    );
-    assert_eq!(before.elapsed(), AUTH_TIMEOUT, "{keeps_open}");
-    assert!(socket.into_connection().is_err());
-  }
+  let server = Side::new(&server_keys, client_keys.public.as_str());
+  let mut socket = StuckSocket::new(Vec::new());
+  let before = started();
+  let e = server.server(&mut socket).await.unwrap_err();
+  assert_eq!(
+    format!("{e:#}"),
+    "[Server] Failed to send connection nonce: Timed out sending the message: the other side doesn't read"
+  );
+  assert_eq!(before.elapsed(), AUTH_TIMEOUT);
+  assert!(socket.into_connection().is_err());
 
   // The server's answer to a first handshake message it can't read
   // is never taken (a failure on what the handshake binds, which
   // the client answers when it gets it): the server waits for that
-  // send, and not for an answer to what it didn't send. The next
-  // login on the socket (Core's onboarding login after the key
-  // login) ends at once.
-  for keeps_open in [false, true] {
-    let mut server =
-      Side::new(&server_keys, client_keys.public.as_str());
-    server.should_close = !keeps_open;
-    let unreadable = plain(LoginMessage::Handshake(vec![0; 33]));
-    let mut socket = StuckSocket::taking(1, vec![unreadable]);
-    let before = started();
-    let e = server.server(&mut socket).await.unwrap_err();
-    assert!(is_binding_failure(&e), "{e:#}");
-    assert_eq!(before.elapsed(), AUTH_TIMEOUT, "{keeps_open}");
-    let e = server.server(&mut socket).await.unwrap_err();
-    assert_eq!(
-      format!("{e:#}"),
-      format!(
-        "[Server] Failed to send connection nonce: {STOPPED_READING}"
-      )
-    );
-    assert_eq!(before.elapsed(), AUTH_TIMEOUT, "{keeps_open}");
-    assert!(socket.into_connection().is_err());
-  }
+  // send, and not for an answer to what it didn't send. Another
+  // login on the socket ends at once.
+  let server = Side::new(&server_keys, client_keys.public.as_str());
+  let unreadable = plain(LoginMessage::Handshake(vec![0; 33]));
+  let mut socket = StuckSocket::taking(1, vec![unreadable]);
+  let before = started();
+  let e = server.server(&mut socket).await.unwrap_err();
+  assert!(is_binding_failure(&e), "{e:#}");
+  assert_eq!(before.elapsed(), AUTH_TIMEOUT);
+  let e = server.server(&mut socket).await.unwrap_err();
+  assert_eq!(
+    format!("{e:#}"),
+    format!(
+      "[Server] Failed to send connection nonce: {STOPPED_READING}"
+    )
+  );
+  assert_eq!(before.elapsed(), AUTH_TIMEOUT);
+  assert!(socket.into_connection().is_err());
 
   // The outcome of a login which went through is never taken: no
   // login succeeded, and the socket carries no connection.

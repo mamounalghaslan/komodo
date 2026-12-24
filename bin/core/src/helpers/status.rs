@@ -1,11 +1,10 @@
 //! HTTP statuses for errors from code returning `anyhow::Result`,
-//! where no status code can be attached: authorization refusals
-//! (`403`, [forbidden]), malformed requests (`400`, [bad_request]),
-//! conflicts with the current state (`409`, [conflict]) and lookups
-//! of what the request names which found nothing (`404`,
-//! [not_found]). The read / write / execute /
-//! terminal APIs answer an error carrying one of these markers
-//! anywhere in its chain with that status rather than `500`
+//! where no status code can be attached: malformed requests (`400`,
+//! [bad_request]), conflicts with the current state (`409`,
+//! [conflict]) and lookups of what the request names which found
+//! nothing (`404`, [not_found]). The read / write / execute APIs
+//! answer an error carrying one of these markers anywhere in its
+//! chain with that status rather than `500`
 //! ([marked_status]). Where the status can be attached directly,
 //! use `.status_code(..)` instead.
 
@@ -13,23 +12,6 @@ use std::{fmt, str::FromStr as _};
 
 use database::mungos::mongodb::bson::oid::ObjectId;
 use mogh_error::StatusCode;
-
-/// An authorization refusal, eg. an admin only check.
-#[derive(Debug)]
-pub struct Forbidden(String);
-
-impl fmt::Display for Forbidden {
-  fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-    f.write_str(&self.0)
-  }
-}
-
-impl std::error::Error for Forbidden {}
-
-/// An error with `message`, answered with `403`.
-pub fn forbidden(message: impl Into<String>) -> anyhow::Error {
-  anyhow::Error::new(Forbidden(message.into()))
-}
 
 /// A conflict with the current state, which a retry later may not
 /// have: the resource is busy (eg. while it deploys), or a name is
@@ -75,7 +57,7 @@ pub fn is_duplicate_key(
 
 /// A write refused for a taken unique key ([is_duplicate_key]),
 /// anywhere in the error's chain: a [Conflict] (`409`) saying what is
-/// `taken` (eg. "Tag 'prod' already exists"). The unique indexes are
+/// `taken` (eg. "Server 'prod' already exists"). The unique indexes are
 /// what keeps names unique, also against a create racing another, and
 /// their error is no server failure: it quotes the backend's index
 /// and key (`E11000 duplicate key error collection: ...`), which a
@@ -129,7 +111,7 @@ pub fn request_object_id(id: &str) -> anyhow::Result<ObjectId> {
 }
 
 /// Nothing matches what the request names (by id or name), eg. a
-/// resource, user or variable. Only for what the request names,
+/// resource or user. Only for what the request names,
 /// directly or in a config it submits: not for a lookup which
 /// finds the database inconsistent, which stays `500`.
 #[derive(Debug)]
@@ -178,41 +160,14 @@ impl<T> NotFoundContext<T> for Option<T> {
   }
 }
 
-/// The error without its [NotFound] marker, same messages: for a
-/// lookup of an id Core stored (eg. a Stack's linked Repo) rather
-/// than one the request names. What it finds missing is Core's data
-/// being inconsistent, which stays `500`.
-pub fn unmark_not_found(e: anyhow::Error) -> anyhow::Error {
-  // Rebuilding the chain would drop the other markers too, which
-  // take precedence over NotFound anyway.
-  if e.downcast_ref::<NotFound>().is_none()
-    || e.downcast_ref::<Forbidden>().is_some()
-    || e.downcast_ref::<BadRequest>().is_some()
-    || e.downcast_ref::<Conflict>().is_some()
-  {
-    return e;
-  }
-  let mut messages =
-    e.chain().map(ToString::to_string).collect::<Vec<_>>();
-  let mut error =
-    anyhow::Error::msg(messages.pop().unwrap_or_default());
-  while let Some(message) = messages.pop() {
-    error = error.context(message);
-  }
-  error
-}
-
-/// `403` for an error carrying [Forbidden], else `400` for one
-/// carrying [BadRequest], else `409` for one carrying [Conflict],
-/// else `404` for one carrying [NotFound], unless it was given
-/// another status than the default `500` already.
+/// `400` for an error carrying [BadRequest], else `409` for one
+/// carrying [Conflict], else `404` for one carrying [NotFound], unless
+/// it was given another status than the default `500` already.
 pub fn marked_status(mut e: mogh_error::Error) -> mogh_error::Error {
   if e.status != StatusCode::INTERNAL_SERVER_ERROR {
     return e;
   }
-  if e.error.downcast_ref::<Forbidden>().is_some() {
-    e.status = StatusCode::FORBIDDEN;
-  } else if e.error.downcast_ref::<BadRequest>().is_some() {
+  if e.error.downcast_ref::<BadRequest>().is_some() {
     e.status = StatusCode::BAD_REQUEST;
   } else if e.error.downcast_ref::<Conflict>().is_some() {
     e.status = StatusCode::CONFLICT;
@@ -230,31 +185,15 @@ mod tests {
   use super::*;
 
   #[test]
-  fn forbidden_anywhere_in_the_chain_is_403() {
-    let deep: anyhow::Result<()> = Err(forbidden("admin only"));
-    let e = deep
-      .context("Failed to validate config")
-      .context("Failed to update Procedure")
-      .unwrap_err();
-    let e = marked_status(e.into());
-    assert_eq!(e.status, StatusCode::FORBIDDEN);
-    // The message stays as it was.
-    assert_eq!(
-      format!("{:#}", e.error),
-      "Failed to update Procedure: Failed to validate config: admin only"
-    );
-  }
-
-  #[test]
   fn not_found_anywhere_in_the_chain_is_404() {
     let deep: anyhow::Result<()> =
-      None.not_found_context("Did not find any Build matching b1");
-    let e = deep.context("Failed to get Build").unwrap_err();
+      None.not_found_context("Did not find any Server matching s1");
+    let e = deep.context("Failed to get Server").unwrap_err();
     let e = marked_status(e.into());
     assert_eq!(e.status, StatusCode::NOT_FOUND);
     assert_eq!(
       format!("{:#}", e.error),
-      "Failed to get Build: Did not find any Build matching b1"
+      "Failed to get Server: Did not find any Server matching s1"
     );
     let e = None::<()>
       .with_not_found_context(|| {
@@ -263,38 +202,6 @@ mod tests {
       .unwrap_err();
     assert_eq!(marked_status(e.into()).status, StatusCode::NOT_FOUND);
     assert_eq!(Some(1).not_found_context("unused").unwrap(), 1);
-  }
-
-  /// A refusal wins: it may be about the thing not found.
-  #[test]
-  fn forbidden_wins_over_not_found() {
-    let e = anyhow::Error::new(NotFound(String::from("x")))
-      .context(Forbidden(String::from("admin only")));
-    assert_eq!(marked_status(e.into()).status, StatusCode::FORBIDDEN);
-  }
-
-  #[test]
-  fn unmarked_not_found_is_500_with_the_same_messages() {
-    let e = None::<()>
-      .with_not_found_context(|| "Did not find any Repo matching r1")
-      .context("Failed to get linked Repo")
-      .unwrap_err();
-    let e = unmark_not_found(e);
-    assert!(e.downcast_ref::<NotFound>().is_none());
-    assert_eq!(
-      e.chain().map(ToString::to_string).collect::<Vec<_>>(),
-      [
-        "Failed to get linked Repo",
-        "Did not find any Repo matching r1"
-      ]
-    );
-    assert_eq!(
-      marked_status(e.into()).status,
-      StatusCode::INTERNAL_SERVER_ERROR
-    );
-    // Anything else is left as it is.
-    let e = unmark_not_found(forbidden("admin only"));
-    assert_eq!(marked_status(e.into()).status, StatusCode::FORBIDDEN);
   }
 
   #[test]
@@ -322,21 +229,14 @@ mod tests {
 
   #[test]
   fn conflict_anywhere_in_the_chain_is_409() {
-    let e = conflict("Stack busy").context("Failed to update Stack");
+    let e =
+      conflict("Server busy").context("Failed to update Server");
     let e = marked_status(e.into());
     assert_eq!(e.status, StatusCode::CONFLICT);
     assert_eq!(
       format!("{:#}", e.error),
-      "Failed to update Stack: Stack busy"
+      "Failed to update Server: Server busy"
     );
-    // A refusal wins over it.
-    let e = conflict("busy").context(Forbidden(String::from("no")));
-    assert_eq!(marked_status(e.into()).status, StatusCode::FORBIDDEN);
-    // And it's kept by unmark_not_found.
-    let e = unmark_not_found(
-      conflict("x").context(NotFound(String::from("y"))),
-    );
-    assert_eq!(marked_status(e.into()).status, StatusCode::CONFLICT);
   }
 
   /// A taken unique key is a 409 naming what is taken, in each form
@@ -347,7 +247,7 @@ mod tests {
       CommandError, Error, ErrorKind, InsertManyError, WriteError,
       WriteFailure,
     };
-    let errmsg = "E11000 duplicate key error collection: komodo.Tag index: name_1 dup key: { name: \"prod\" }";
+    let errmsg = "E11000 duplicate key error collection: komodo.Server index: name_1 dup key: { name: \"prod\" }";
     let json = |code: i32| serde_json::json!({ "code": code, "codeName": "", "errmsg": errmsg });
     let write = |code| {
       Error::from(ErrorKind::Write(WriteFailure::WriteError(
@@ -369,14 +269,14 @@ mod tests {
         .unwrap(),
       ))
     };
-    let taken = || String::from("Tag 'prod' already exists");
+    let taken = || String::from("Server 'prod' already exists");
     for e in [write(11000), command(11000), insert_many(11000)] {
       assert!(is_duplicate_key(&e));
       let e = conflict_on_duplicate(e, taken)
-        .context("Failed to create tag");
+        .context("Failed to create Server");
       assert_eq!(
         format!("{e:#}"),
-        "Failed to create tag: Tag 'prod' already exists"
+        "Failed to create Server: Server 'prod' already exists"
       );
       assert_eq!(
         marked_status(e.into()).status,
@@ -405,22 +305,20 @@ mod tests {
   /// an insert, an insert of several, and a rename through mungos' by
   /// id helper (the driver error under its context).
   #[tokio::test]
-  #[ignore = "needs a throwaway MongoDB at KOMODO_TEST_MONGO_URI"]
+  #[ignore = "needs a throwaway MongoDB at TEGU_TEST_MONGO_URI"]
   async fn duplicate_keys_are_409_on_mongodb() {
     use database::mungos::{
       by_id::update_one_by_id, mongodb::bson::doc,
     };
-    use komodo_client::entities::tag::Tag;
+    use tegu_client::entities::server::Server;
     let db =
       crate::helpers::index_use::live_database("duplicate_keys")
         .await;
     let client =
       database::Client::from_database(db.clone()).await.unwrap();
-    let tag = |name: &str| Tag {
-      id: String::new(),
+    let server = |name: &str| Server {
       name: name.to_string(),
-      owner: String::new(),
-      color: Default::default(),
+      ..Default::default()
     };
     let status = |e: anyhow::Error| {
       marked_status(
@@ -428,19 +326,20 @@ mod tests {
       )
       .status
     };
-    client.tags.insert_one(tag("prod")).await.unwrap();
-    let e = client.tags.insert_one(tag("prod")).await.unwrap_err();
+    client.servers.insert_one(server("prod")).await.unwrap();
+    let e =
+      client.servers.insert_one(server("prod")).await.unwrap_err();
     assert!(is_duplicate_key(&e), "{e:?}");
     assert_eq!(status(e.into()), StatusCode::CONFLICT);
     let e = client
-      .tags
-      .insert_many([tag("new"), tag("prod")])
+      .servers
+      .insert_many([server("new"), server("prod")])
       .await
       .unwrap_err();
     assert!(is_duplicate_key(&e), "{e:?}");
     let dev = client
-      .tags
-      .insert_one(tag("dev"))
+      .servers
+      .insert_one(server("dev"))
       .await
       .unwrap()
       .inserted_id
@@ -448,7 +347,7 @@ mod tests {
       .unwrap()
       .to_hex();
     let e = update_one_by_id(
-      &client.tags,
+      &client.servers,
       &dev,
       doc! { "$set": { "name": "prod" } },
       None,
@@ -464,7 +363,7 @@ mod tests {
     let e = marked_status(anyhow::anyhow!("database down").into());
     assert_eq!(e.status, StatusCode::INTERNAL_SERVER_ERROR);
     let e = marked_status(
-      forbidden("admin only").status_code(StatusCode::BAD_REQUEST),
+      conflict("busy").status_code(StatusCode::BAD_REQUEST),
     );
     assert_eq!(e.status, StatusCode::BAD_REQUEST);
     let e = marked_status(

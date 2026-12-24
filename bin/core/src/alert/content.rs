@@ -6,7 +6,7 @@
 //! as plain text and Discord as markdown ([AlertContent::render]),
 //! Slack as blocks (`slack::message`).
 //!
-//! The text which isn't Komodo's own (names, regions, images,
+//! The text which isn't Tegu's own (names, regions, images,
 //! messages, errors, ...) is escaped for the markup it is rendered
 //! in, see [Text]. Each destination limits the size of a message
 //! ([TextLimit]): a longer alert is cut to fit
@@ -14,29 +14,27 @@
 
 use std::borrow::Cow;
 
-use komodo_client::entities::{
+use tegu_client::entities::{
   _Serror, ResourceTargetVariant,
   alert::{Alert, AlertData, SeverityLevel},
-  deployment::DeploymentState,
+  monitor_settings::JobKind,
   resource_link,
-  stack::StackState,
 };
 
 /// What an alert says, independent of the destination's format.
 #[derive(Debug)]
 pub struct AlertContent {
-  /// Shown before the title. None for the alerts shown without it
-  /// (the state changes and image updates).
-  pub level: Option<SeverityLevel>,
+  /// Shown before the title.
+  pub level: SeverityLevel,
   /// Whether the destinations with a header (Slack) show the level
   /// alone in it, with the title below. Otherwise the header shows
   /// the [headline](AlertContent::headline).
   pub level_header: bool,
-  /// The first line, eg. "Build **x** failed".
+  /// The first line, eg. "**x** is unreachable".
   pub title: Line,
   /// The lines below the title, eg. "image: **x**".
   pub details: Vec<Line>,
-  /// The alert's resource in Komodo.
+  /// The alert's resource in Tegu.
   pub link: Option<String>,
   /// The error behind the alert. It can be long (it has the trace),
   /// so the text formats show it last, after the link.
@@ -57,18 +55,18 @@ pub enum Markup {
 impl AlertContent {
   /// What the alert says, with the links to the resources on `host`
   /// (Core's address). None when there is nothing to send
-  /// ([AlertData::None]).
+  /// ([AlertData::None], or a kind which was removed).
   pub fn new(alert: &Alert, host: &str) -> Option<AlertContent> {
     let level = alert.level;
     let link_to = |resource_type, id: &str| {
       resource_link(host, resource_type, id)
     };
     let content = match &alert.data {
-      AlertData::None {} => return None,
+      AlertData::None {} | AlertData::Removed { .. } => return None,
 
       AlertData::Test { id, name } => AlertContent::with_level(
         level,
-        text("If you see this message, then Alerter ")
+        text("If you see this message, then the alert destination ")
           .bold(name)
           .text(" is ")
           .bold("working"),
@@ -76,34 +74,21 @@ impl AlertContent {
       .level_header()
       .link(link_to(ResourceTargetVariant::Alerter, id)),
 
-      AlertData::SwarmUnhealthy { id, name, err } => {
-        let swarm = text("Swarm ").bold(name);
-        match level {
-          SeverityLevel::Ok => AlertContent::with_level(
-            level,
-            swarm.text(" is now ").bold("healthy"),
-          ),
-          // Only ever Critical, a Warning reads the same.
-          SeverityLevel::Critical | SeverityLevel::Warning => {
-            AlertContent::with_level(
-              level,
-              swarm.text(" is ").bold("unhealthy").text(" ❌"),
-            )
-            .error(err.as_ref())
-          }
-        }
-        .level_header()
-        .link(link_to(ResourceTargetVariant::Swarm, id))
-      }
-
       AlertData::ServerUnreachable {
         id,
         name,
         region,
         err,
+        unwatched,
       } => {
         let server = server(name, region);
         match level {
+          SeverityLevel::Ok if *unwatched => {
+            AlertContent::with_level(
+              level,
+              server.text(" is ").bold("no longer monitored"),
+            )
+          }
           SeverityLevel::Ok => AlertContent::with_level(
             level,
             server.text(" is now ").bold("connected"),
@@ -144,7 +129,7 @@ impl AlertContent {
               docker.text(" is ").bold("unavailable").text(" ❌"),
             )
             .detail(text(
-              "The states of its Stacks and Deployments are unknown",
+              "Its containers, images and volumes are not listed",
             ))
             .error(err.as_ref())
           }
@@ -164,16 +149,15 @@ impl AlertContent {
         match level {
           SeverityLevel::Ok => AlertContent::with_level(
             level,
-            server.text(
-              " | Periphery version now matches Core version ✅",
-            ),
+            server
+              .text(" | Agent version now matches Core version ✅"),
           ),
           _ => AlertContent::with_level(
             level,
             server.text(" | Version mismatch detected ⚠️"),
           )
           .detail(
-            text("Periphery: ")
+            text("Agent: ")
               .bold(server_version)
               .text(" | Core: ")
               .bold(core_version),
@@ -248,238 +232,39 @@ impl AlertContent {
         .link(link_to(ResourceTargetVariant::Server, id))
       }
 
-      AlertData::ContainerStateChange {
-        id,
-        name,
-        swarm_name,
-        server_name,
-        from,
-        to,
-        ..
-      } => AlertContent::without_level(
-        text("📦 Deployment ")
-          .bold(name)
-          .text(" is now ")
-          .bold(fmt_docker_container_state(to)),
-      )
-      .detail(target(swarm_name, server_name))
-      .detail(text("previous: ").bold(from.to_string()))
-      .link(link_to(ResourceTargetVariant::Deployment, id)),
-
-      AlertData::ContainerUnhealthy {
-        id,
-        name,
-        swarm_name,
-        server_name,
-        ..
+      AlertData::JobFailed {
+        job,
+        update_id,
+        reason,
       } => {
-        let deployment = text("Deployment ").bold(name);
-        let title = match level {
-          SeverityLevel::Ok => {
-            deployment.text(" is ").bold("healthy").text(" again")
-          }
-          _ => deployment
-            .text(" is ")
-            .bold("unhealthy")
-            .text(" 🤒 (")
-            .text(unhealthy_reason(swarm_name))
-            .text(")"),
-        };
-        AlertContent::with_level(level, title)
-          .level_header()
-          .detail(target(swarm_name, server_name))
-          .link(link_to(ResourceTargetVariant::Deployment, id))
-      }
-
-      AlertData::DeploymentImageUpdateAvailable {
-        id,
-        name,
-        swarm_name,
-        server_name,
-        image,
-        ..
-      } => AlertContent::without_level(
-        text("⬆ Deployment ")
-          .bold(name)
-          .text(" has an update available"),
-      )
-      .detail(target(swarm_name, server_name))
-      .detail(text("image: ").bold(image))
-      .link(link_to(ResourceTargetVariant::Deployment, id)),
-
-      AlertData::DeploymentAutoUpdated {
-        id,
-        name,
-        swarm_name,
-        server_name,
-        image,
-        ..
-      } => AlertContent::without_level(
-        text("⬆ Deployment ")
-          .bold(name)
-          .text(" was updated automatically ⏫"),
-      )
-      .detail(target(swarm_name, server_name))
-      .detail(text("image: ").bold(image))
-      .link(link_to(ResourceTargetVariant::Deployment, id)),
-
-      AlertData::StackStateChange {
-        id,
-        name,
-        swarm_name,
-        server_name,
-        from,
-        to,
-        ..
-      } => AlertContent::without_level(
-        text("🥞 Stack ")
-          .bold(name)
-          .text(" is now ")
-          .bold(fmt_stack_state(to)),
-      )
-      .detail(target(swarm_name, server_name))
-      .detail(text("previous: ").bold(from.to_string()))
-      .link(link_to(ResourceTargetVariant::Stack, id)),
-
-      AlertData::StackUnhealthy {
-        id,
-        name,
-        swarm_name,
-        server_name,
-        services,
-        ..
-      } => {
-        let stack = text("Stack ").bold(name);
+        let job = bold(match job {
+          JobKind::RotateServerKeys => "Key rotation",
+          JobKind::BackupDatabase => "Database backup",
+        });
         match level {
           SeverityLevel::Ok => AlertContent::with_level(
             level,
-            stack.text(" is ").bold("healthy").text(" again"),
-          )
-          .detail(target(swarm_name, server_name)),
+            job.text(" is ").bold("working").text(" again"),
+          ),
           _ => AlertContent::with_level(
             level,
-            stack
-              .text(" has ")
-              .bold("unhealthy")
-              .text(" services 🤒 (")
-              .text(unhealthy_reason(swarm_name))
-              .text(")"),
-          )
-          .detail(target(swarm_name, server_name))
-          .detail(text("services: ").bold(services.join(", "))),
+            job.text(" ").bold("failed").text(" ❌"),
+          ),
         }
         .level_header()
-        .link(link_to(ResourceTargetVariant::Stack, id))
-      }
-
-      AlertData::StackImageUpdateAvailable {
-        id,
-        name,
-        swarm_name,
-        server_name,
-        service,
-        image,
-        ..
-      } => AlertContent::without_level(
-        text("⬆ Stack ").bold(name).text(" has an update available"),
-      )
-      .detail(target(swarm_name, server_name))
-      .detail(text("service: ").bold(service))
-      .detail(text("image: ").bold(image))
-      .link(link_to(ResourceTargetVariant::Stack, id)),
-
-      AlertData::StackAutoUpdated {
-        id,
-        name,
-        swarm_name,
-        server_name,
-        images,
-        ..
-      } => {
-        let label = if images.len() > 1 { "images" } else { "image" };
-        AlertContent::without_level(
-          text("⬆ Stack ")
-            .bold(name)
-            .text(" was updated automatically ⏫"),
+        .detail(
+          (!reason.is_empty()).then(|| text("reason: ").text(reason)),
         )
-        .detail(target(swarm_name, server_name))
-        .detail(text(label).text(": ").bold(images.join(", ")))
-        .link(link_to(ResourceTargetVariant::Stack, id))
-      }
-
-      AlertData::AwsBuilderTerminationFailed {
-        instance_id,
-        message,
-      } => AlertContent::with_level(
-        level,
-        text("Failed to terminate AWS builder instance"),
-      )
-      .detail(text("instance id: ").bold(instance_id))
-      .detail(text(message)),
-
-      AlertData::ResourceSyncPendingUpdates { id, name } => {
-        AlertContent::with_level(
-          level,
-          text("Pending resource sync updates on ").bold(name),
-        )
-        .link(link_to(ResourceTargetVariant::ResourceSync, id))
-      }
-
-      AlertData::BuildFailed { id, name, version } => {
-        AlertContent::with_level(
-          level,
-          text("Build ").bold(name).text(" failed"),
-        )
-        .detail(text("version: ").bold(format!("v{version}")))
-        .link(link_to(ResourceTargetVariant::Build, id))
-      }
-
-      AlertData::RepoBuildFailed { id, name } => {
-        AlertContent::with_level(
-          level,
-          text("Repo build for ").bold(name).text(" failed"),
-        )
-        .link(link_to(ResourceTargetVariant::Repo, id))
-      }
-
-      AlertData::ProcedureFailed { id, name } => {
-        AlertContent::with_level(
-          level,
-          text("Procedure ").bold(name).text(" failed"),
-        )
-        .link(link_to(ResourceTargetVariant::Procedure, id))
-      }
-
-      AlertData::ActionFailed { id, name } => {
-        AlertContent::with_level(
-          level,
-          text("Action ").bold(name).text(" failed"),
-        )
-        .link(link_to(ResourceTargetVariant::Action, id))
-      }
-
-      AlertData::ScheduleRun {
-        resource_type,
-        id,
-        name,
-      } => AlertContent::with_level(
-        level,
-        bold(name)
-          .text(" (")
-          .text(resource_type.to_string())
-          .text(") | Scheduled run started 🕝"),
-      )
-      .link(link_to(*resource_type, id)),
-
-      AlertData::Custom { message, details } => {
-        AlertContent::with_level(level, text(message))
-          .detail((!details.is_empty()).then(|| text(details)))
+        .link(match update_id {
+          Some(id) => format!("{host}/updates/{id}"),
+          None => link_to(ResourceTargetVariant::System, ""),
+        })
       }
     };
     Some(content)
   }
 
-  /// The level, if shown, and the title: `{level} | {title}`.
+  /// The level and the title: `{level} | {title}`.
   pub fn headline(&self, markup: Markup) -> String {
     self.headline_line().render(markup)
   }
@@ -497,10 +282,8 @@ impl AlertContent {
 
   fn headline_line(&self) -> Line {
     let mut spans = Vec::with_capacity(self.title.0.len() + 2);
-    if let Some(level) = self.level {
-      spans.push(Span::text(fmt_level(level)));
-      spans.push(Span::text(" | "));
-    }
+    spans.push(Span::text(fmt_level(self.level)));
+    spans.push(Span::text(" | "));
     spans.extend(self.title.0.iter().cloned());
     Line(spans)
   }
@@ -557,14 +340,7 @@ impl AlertContent {
 
   fn with_level(level: SeverityLevel, title: Line) -> AlertContent {
     AlertContent {
-      level: Some(level),
-      ..AlertContent::without_level(title)
-    }
-  }
-
-  fn without_level(title: Line) -> AlertContent {
-    AlertContent {
-      level: None,
+      level,
       level_header: false,
       title,
       details: Vec::new(),
@@ -640,7 +416,7 @@ impl Span {
   }
 }
 
-/// The text of a [Span]. Komodo's own text is a `&'static str`, and
+/// The text of a [Span]. Tegu's own text is a `&'static str`, and
 /// is rendered as written. Any other text (names, regions, images,
 /// messages, errors, ...) may carry user input, and is escaped for
 /// the markup ([escape]): it must not mention or ping anyone (Slack
@@ -702,7 +478,7 @@ const MARKDOWN_SPECIAL: &[char] = &[
   '@',
 ];
 
-/// Escapes text which isn't Komodo's own for the markup.
+/// Escapes text which isn't Tegu's own for the markup.
 fn escape(text: &str, markup: Markup, in_code: bool) -> Cow<'_, str> {
   match markup {
     Markup::Plain => Cow::Borrowed(text),
@@ -933,19 +709,6 @@ fn server(name: &String, region: &Option<String>) -> Line {
   }
 }
 
-/// The swarm or server a Deployment / Stack is on.
-/// The swarm takes precedence.
-fn target(
-  swarm_name: &Option<String>,
-  server_name: &Option<String>,
-) -> Option<Line> {
-  match (swarm_name, server_name) {
-    (Some(swarm), _) => Some(text("swarm: ").bold(swarm)),
-    (None, Some(server)) => Some(text("server: ").bold(server)),
-    (None, None) => None,
-  }
-}
-
 /// The level as alerts show it.
 pub fn fmt_level(level: SeverityLevel) -> &'static str {
   match level {
@@ -955,65 +718,34 @@ pub fn fmt_level(level: SeverityLevel) -> &'static str {
   }
 }
 
-fn fmt_docker_container_state(state: &DeploymentState) -> String {
-  match state {
-    DeploymentState::Running => String::from("Running ▶️"),
-    DeploymentState::Exited => String::from("Exited 🛑"),
-    DeploymentState::Restarting => String::from("Restarting 🔄"),
-    DeploymentState::Unhealthy => String::from("Unhealthy 🤒"),
-    DeploymentState::NotDeployed => String::from("Not Deployed"),
-    _ => state.to_string(),
-  }
-}
-
-fn fmt_stack_state(state: &StackState) -> String {
-  match state {
-    StackState::Running => String::from("Running ▶️"),
-    StackState::Stopped => String::from("Stopped 🛑"),
-    StackState::Restarting => String::from("Restarting 🔄"),
-    StackState::Unhealthy => String::from("Unhealthy 🤒"),
-    StackState::Down => String::from("Down ⬇️"),
-    _ => state.to_string(),
-  }
-}
-
-/// Why a Deployment / Stack is unhealthy, for the Unhealthy alerts.
-fn unhealthy_reason(swarm_name: &Option<String>) -> &'static str {
-  if swarm_name.is_some() {
-    "tasks don't match desired state"
-  } else {
-    "failing healthcheck"
-  }
-}
-
 #[cfg(test)]
 mod tests {
   use super::*;
 
   #[test]
   fn user_text_is_escaped_per_markup() {
-    let line = text("Procedure ")
+    let line = text("Build ")
       .bold(String::from(
         "<!channel> @everyone [x](https://evil.example) & *b*",
       ))
       .text(" failed");
     assert_eq!(
       line.render(Markup::Plain),
-      "Procedure <!channel> @everyone [x](https://evil.example) & *b* failed"
+      "Build <!channel> @everyone [x](https://evil.example) & *b* failed"
     );
     assert_eq!(
       line.render(Markup::Mrkdwn),
-      "Procedure *&lt;!channel&gt; @everyone [x](https://evil.example) &amp; *b** failed"
+      "Build *&lt;!channel&gt; @everyone [x](https://evil.example) &amp; *b** failed"
     );
     assert_eq!(
       line.render(Markup::Markdown),
-      "Procedure **\\<!channel\\> \\@everyone \\[x\\]\\(https://evil.example\\) & \\*b\\*** failed"
+      "Build **\\<!channel\\> \\@everyone \\[x\\]\\(https://evil.example\\) & \\*b\\*** failed"
     );
   }
 
   #[test]
   fn own_text_is_rendered_as_written() {
-    // Komodo's own markup characters are meant.
+    // Tegu's own markup characters are meant.
     let line = text(" | (ok) ").bold("[x]");
     assert_eq!(line.render(Markup::Markdown), " | (ok) **[x]**");
     assert_eq!(line.render(Markup::Mrkdwn), " | (ok) *[x]*");
@@ -1025,7 +757,7 @@ mod tests {
       text("Server ").bold(String::from("web-1")).text(" is down"),
     )
     .detail(text("region: ").bold(String::from("us-east-1")))
-    .link(String::from("https://komodo.example.com/servers/id"))
+    .link(String::from("https://tegu.example.com/servers/id"))
     .error(Some(&_Serror {
       error: String::from("Failed to connect"),
       trace: vec![String::from("connection_refused ").repeat(400)],
@@ -1047,7 +779,7 @@ mod tests {
         // The headline, details and link whole, the error cut.
         assert_eq!(lines[0], long_alert().headline(markup));
         assert_eq!(lines[1], long_alert().details[0].render(markup));
-        assert_eq!(lines[2], "https://komodo.example.com/servers/id");
+        assert_eq!(lines[2], "https://tegu.example.com/servers/id");
         assert!(text.ends_with(ELLIPSIS), "{text}");
         assert!(
           limit.len(&text) > limit.max() - 32,

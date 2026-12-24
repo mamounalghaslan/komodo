@@ -37,7 +37,7 @@ pub async fn handler(
   let mut already_logged_connection_error = false;
   let mut already_logged_login_error = false;
   let mut already_logged_onboarding_error = false;
-  // Whether this Periphery was onboarded since it was last connected.
+  // Whether this agent was onboarded since it was last connected.
   let mut onboarded = false;
 
   let core = identifiers.host().to_string();
@@ -131,23 +131,12 @@ pub async fn handler(
           super::handle_login::<_, ClientLoginFlow>(
             &mut socket,
             identifiers,
-            false,
           )
           .await
         }
         .instrument(span)
         .await;
-        if let Err(refused) = login {
-          // Try using onboarding key to fix public key issue.
-          let onboarding =
-            handle_onboarding(socket, identifiers).await;
-          let Err(e) =
-            after_refused_login(refused, onboarding, onboarded)
-          else {
-            // Should work on next reconnect
-            onboarded = true;
-            continue;
-          };
+        if let Err(e) = login {
           if !already_logged_login_error {
             warn!("Failed to login | {e:#}");
             already_logged_login_error = true;
@@ -178,10 +167,10 @@ pub async fn handler(
   Ok(handle)
 }
 
-/// What follows when Core only offered to onboard this Periphery,
+/// What follows when Core only offered to onboard this agent,
 /// by what came of it ([handle_onboarding]). `Ok`: onboarded, so it
 /// connects again at once, to log in. An error is logged, and
-/// Periphery waits before it tries again.
+/// the agent waits before it tries again.
 ///
 /// Having no onboarding key is such an error: Core offers the same
 /// at every try until somebody changes the Server, so trying again
@@ -198,39 +187,13 @@ fn after_offer(
     )),
     true => Ok(()),
     false => Err(anyhow!(
-      "Server '{connect_as}' can't connect to Core: no Server has this name (deleted or renamed), it is disabled, or it has an address, which Core connects to. Check the Server in Komodo and 'connect_as' (PERIPHERY_CONNECT_AS). For Periphery to create the Server, set 'onboarding_key' (PERIPHERY_ONBOARDING_KEY)."
-    )),
-  }
-}
-
-/// What follows when Core refused the login of this Periphery
-/// (`refused`), by what came of the onboarding key, which can fix it
-/// ([handle_onboarding]). `Ok` and errors as for [after_offer].
-///
-/// The error is the one of the login, also when the onboarding key
-/// was refused too: only the login's says what is wrong with the key
-/// of this Periphery, and what to do about it. Most onboarding keys
-/// can't fix an existing Server, so theirs says no more than that.
-///
-/// A login refused again after Core took the key of this Periphery
-/// (`onboarded`) is refused for something an onboarding key doesn't
-/// fix.
-fn after_refused_login(
-  refused: anyhow::Error,
-  onboarding: anyhow::Result<bool>,
-  onboarded: bool,
-) -> anyhow::Result<()> {
-  match onboarding {
-    Ok(true) if !onboarded => Ok(()),
-    Ok(_) => Err(refused),
-    Err(e) => Err(anyhow!(
-      "{refused:#} | The onboarding key doesn't fix this: {e:#}"
+      "Server '{connect_as}' can't connect to Core: no Server has this name (deleted or renamed), it is disabled, or it has an address, which Core connects to. Check the Server in Tegu and 'connect_as' (PERIPHERY_CONNECT_AS). For the agent to create the Server, set 'onboarding_key' (PERIPHERY_ONBOARDING_KEY)."
     )),
   }
 }
 
 /// Logs in with the onboarding key, and has Core take the public key
-/// of this Periphery for the Server. `false` without an onboarding
+/// of this agent for the Server. `false` without an onboarding
 /// key.
 #[instrument("OnboardingFlow", skip_all)]
 async fn handle_onboarding(
@@ -247,7 +210,6 @@ async fn handle_onboarding(
     identifiers,
     public_key_validator: core_public_keys(),
     socket: &mut socket,
-    should_close: true,
   })
   .await
   .context("Onboarding failed")?;
@@ -257,7 +219,7 @@ async fn handle_onboarding(
   // place, as in every version before v2.4.
   if socket.legacy() {
     warn!(
-      "Komodo Core {} runs a version before v2.4, which doesn't encrypt the connection with the keys of the login: the public key this Periphery sends to onboard is protected by TLS alone. Update Core to v2.4 or newer.",
+      "Core {} runs a version before v2.4, which doesn't encrypt the connection with the keys of the login: the public key this agent sends to onboard is protected by TLS alone. Update Core to v2.4 or newer.",
       String::from_utf8_lossy(identifiers.host)
     );
   }
@@ -285,7 +247,7 @@ async fn handle_onboarding(
   Ok(true)
 }
 
-/// The public key Periphery onboards with. To a Core from v2.4 on
+/// The public key the agent onboards with. To a Core from v2.4 on
 /// it comes with the fingerprint of its post-quantum key
 /// (`<public key>.<fingerprint>`), which Core pins with it: the
 /// logins of the Server have to prove both from the first one. A
@@ -324,7 +286,7 @@ mod tests {
 
   use super::*;
 
-  /// K-A-1: a Periphery without an onboarding key, whose Server is
+  /// K-A-1: an agent without an onboarding key, whose Server is
   /// missing, disabled or has an address, is only offered to
   /// onboard. It waits before it tries again. It didn't: it connected
   /// again at once, for as long as the Server stayed that way, and
@@ -356,17 +318,17 @@ mod tests {
     let periphery = handler(&address).await.unwrap();
     tokio::time::timeout(Duration::from_secs(10), tries.recv())
       .await
-      .expect("Periphery never connected")
+      .expect("The agent never connected")
       .unwrap();
     let again =
       tokio::time::timeout(Duration::from_secs(1), tries.recv())
         .await;
     periphery.abort();
     core.abort();
-    assert!(again.is_err(), "Periphery tried again without a wait");
+    assert!(again.is_err(), "The agent tried again without a wait");
   }
 
-  /// What comes of the offer decides how Periphery goes on: onboarded,
+  /// What comes of the offer decides how the agent goes on: onboarded,
   /// it connects at once. Without an onboarding key, the error names
   /// what the Server can be.
   #[test]
@@ -392,49 +354,11 @@ mod tests {
     assert_eq!(e.to_string(), "Onboarding failed");
   }
 
-  /// K-A-4: a refused login is logged with its own error, which says
-  /// what to do. It was replaced by the one of the onboarding key,
-  /// which is there as a note.
-  #[test]
-  fn a_refused_login_is_logged_with_its_own_error() {
-    let refused =
-      || anyhow!("another post-quantum key").context("Login failed");
-    after_refused_login(refused(), Ok(true), false).unwrap();
-
-    let e =
-      after_refused_login(refused(), Ok(false), false).unwrap_err();
-    assert_eq!(
-      format!("{e:#}"),
-      "Login failed: another post-quantum key"
-    );
-
-    let e = after_refused_login(
-      refused(),
-      Err(
-        anyhow!("Onboarding key not able to fix existing servers")
-          .context("Onboarding failed"),
-      ),
-      false,
-    )
-    .unwrap_err();
-    assert_eq!(
-      format!("{e:#}"),
-      "Login failed: another post-quantum key | The onboarding key doesn't fix this: Onboarding failed: Onboarding key not able to fix existing servers"
-    );
-  }
-
   /// K-A-2: being onboarded leads to a login at once, the first time.
-  /// When that login is refused and Core takes the onboarding key
-  /// again, the same would follow without an end: the refusal is
-  /// logged, and Periphery waits.
+  /// When Core then offers the same again, this would follow without
+  /// an end: it is logged, and the agent waits.
   #[test]
   fn being_onboarded_again_is_no_way_in() {
-    let refused = || anyhow!("The config gives another key");
-    after_refused_login(refused(), Ok(true), false).unwrap();
-    let e =
-      after_refused_login(refused(), Ok(true), true).unwrap_err();
-    assert_eq!(e.to_string(), "The config gives another key");
-
     after_offer(Ok(true), false, "web-1").unwrap();
     let e = after_offer(Ok(true), true, "web-1").unwrap_err();
     assert_eq!(

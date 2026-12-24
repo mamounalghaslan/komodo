@@ -2,23 +2,22 @@
 //! it, to `render_tests.txt`.
 //!
 //! After an intended change to the alert text, regenerate the file
-//! with `UPDATE_ALERT_TEXT=1 cargo test -p komodo_core --bin core --
+//! with `UPDATE_ALERT_TEXT=1 cargo test -p tegu_core --bin core --
 //! alert::render_tests` and review its diff.
 
 use std::fmt::Write as _;
 
 use ::slack::types::OwnedBlock;
-use komodo_client::entities::{
-  _Serror, ResourceTargetVariant, Version,
+use tegu_client::entities::{
+  _Serror,
   alert::{Alert, AlertData, SeverityLevel},
-  deployment::DeploymentState,
-  stack::StackState,
+  monitor_settings::JobKind,
 };
 
 use super::content::AlertContent;
 
 /// Core's address in the links.
-const HOST: &str = "https://komodo.example.com";
+const HOST: &str = "https://tegu.example.com";
 
 /// [render_cases] as of the last regeneration.
 const EXPECTED: &str = include_str!("render_tests.txt");
@@ -153,14 +152,13 @@ fn some(text: &str) -> Option<String> {
 
 fn error() -> Option<_Serror> {
   Some(_Serror {
-    error: s("Failed to connect to Periphery"),
+    error: s("Failed to connect to the agent"),
     trace: vec![s("connection refused")],
   })
 }
 
 /// Every [AlertData] variant, at the levels it is sent with, with
-/// its optional fields present and absent. The swarm cases also have
-/// a server, which the swarm takes precedence over.
+/// its optional fields present and absent.
 fn cases() -> Vec<(&'static str, Alert)> {
   vec![
     ("None", alert(OK, AlertData::None {})),
@@ -175,39 +173,6 @@ fn cases() -> Vec<(&'static str, Alert)> {
       ),
     ),
     (
-      "SwarmUnhealthy | Ok",
-      alert(
-        OK,
-        AlertData::SwarmUnhealthy {
-          id: s("swarm-id"),
-          name: s("prod-swarm"),
-          err: None,
-        },
-      ),
-    ),
-    (
-      "SwarmUnhealthy | Critical, error",
-      alert(
-        CRITICAL,
-        AlertData::SwarmUnhealthy {
-          id: s("swarm-id"),
-          name: s("prod-swarm"),
-          err: error(),
-        },
-      ),
-    ),
-    (
-      "SwarmUnhealthy | Critical, no error",
-      alert(
-        CRITICAL,
-        AlertData::SwarmUnhealthy {
-          id: s("swarm-id"),
-          name: s("prod-swarm"),
-          err: None,
-        },
-      ),
-    ),
-    (
       "ServerUnreachable | Ok, region",
       alert(
         OK,
@@ -216,6 +181,7 @@ fn cases() -> Vec<(&'static str, Alert)> {
           name: s("web-1"),
           region: some("us-east-1"),
           err: None,
+          unwatched: false,
         },
       ),
     ),
@@ -228,6 +194,7 @@ fn cases() -> Vec<(&'static str, Alert)> {
           name: s("web-1"),
           region: some("us-east-1"),
           err: error(),
+          unwatched: false,
         },
       ),
     ),
@@ -241,7 +208,7 @@ fn cases() -> Vec<(&'static str, Alert)> {
           name: s("web-1"),
           region: some("us-east-1"),
           err: Some(_Serror {
-            error: s("Failed to log in to Periphery"),
+            error: s("Failed to log in to the agent"),
             trace: (1..=80)
               .map(|i| {
                 format!(
@@ -250,6 +217,7 @@ fn cases() -> Vec<(&'static str, Alert)> {
               })
               .collect(),
           }),
+          unwatched: false,
         },
       ),
     ),
@@ -262,6 +230,53 @@ fn cases() -> Vec<(&'static str, Alert)> {
           name: s("web-1"),
           region: None,
           err: None,
+          unwatched: false,
+        },
+      ),
+    ),
+    (
+      "ServerUnreachable | Ok, deleted or not monitored",
+      alert(
+        OK,
+        AlertData::ServerUnreachable {
+          id: s("server-id"),
+          name: s("web-1"),
+          region: None,
+          err: None,
+          unwatched: true,
+        },
+      ),
+    ),
+    (
+      "JobFailed | Critical, backup",
+      alert(
+        CRITICAL,
+        AlertData::JobFailed {
+          job: JobKind::BackupDatabase,
+          update_id: some("update-id"),
+          reason: s("Failed to create backup folder"),
+        },
+      ),
+    ),
+    (
+      "JobFailed | Critical, key rotation without an Update",
+      alert(
+        CRITICAL,
+        AlertData::JobFailed {
+          job: JobKind::RotateServerKeys,
+          update_id: None,
+          reason: s("Failed to query to db"),
+        },
+      ),
+    ),
+    (
+      "JobFailed | Ok",
+      alert(
+        OK,
+        AlertData::JobFailed {
+          job: JobKind::BackupDatabase,
+          update_id: some("update-id"),
+          reason: s(""),
         },
       ),
     ),
@@ -287,7 +302,7 @@ fn cases() -> Vec<(&'static str, Alert)> {
           region: some("us-east-1"),
           err: Some(_Serror {
             error: s(
-              "Periphery failed to list the Docker containers",
+              "The agent failed to list the Docker containers",
             ),
             trace: vec![s(
               "Failed to list the Docker containers: error trying to connect: No such file or directory (os error 2)",
@@ -307,7 +322,7 @@ fn cases() -> Vec<(&'static str, Alert)> {
           region: None,
           err: Some(_Serror {
             error: s(
-              "Periphery failed to list the Docker containers",
+              "The agent failed to list the Docker containers",
             ),
             trace: (1..=80)
               .map(|i| {
@@ -320,7 +335,7 @@ fn cases() -> Vec<(&'static str, Alert)> {
         },
       ),
     ),
-    // Periphery has no Docker client: no error to show.
+    // The agent has no Docker client: no error to show.
     (
       "ServerDockerUnavailable | Critical, no region or error",
       alert(
@@ -449,548 +464,82 @@ fn cases() -> Vec<(&'static str, Alert)> {
         },
       ),
     ),
+    // The header shows the headline here, cut short when it is long.
     (
-      "ContainerStateChange | swarm",
+      "ServerVersionMismatch | long name",
       alert(
         WARNING,
-        AlertData::ContainerStateChange {
-          id: s("deployment-id"),
-          name: s("api"),
-          server_id: some("server-id"),
-          server_name: some("web-1"),
-          swarm_id: some("swarm-id"),
-          swarm_name: some("prod-swarm"),
-          from: DeploymentState::Running,
-          to: DeploymentState::Exited,
-        },
-      ),
-    ),
-    (
-      "ContainerStateChange | server",
-      alert(
-        WARNING,
-        AlertData::ContainerStateChange {
-          id: s("deployment-id"),
-          name: s("api"),
-          server_id: some("server-id"),
-          server_name: some("web-1"),
-          swarm_id: None,
-          swarm_name: None,
-          from: DeploymentState::Exited,
-          to: DeploymentState::Running,
-        },
-      ),
-    ),
-    (
-      "ContainerStateChange | no target",
-      alert(
-        WARNING,
-        AlertData::ContainerStateChange {
-          id: s("deployment-id"),
-          name: s("api"),
-          server_id: None,
-          server_name: None,
-          swarm_id: None,
-          swarm_name: None,
-          from: DeploymentState::Running,
-          to: DeploymentState::Paused,
-        },
-      ),
-    ),
-    (
-      "ContainerUnhealthy | Ok, server",
-      alert(
-        OK,
-        AlertData::ContainerUnhealthy {
-          id: s("deployment-id"),
-          name: s("api"),
-          server_id: some("server-id"),
-          server_name: some("web-1"),
-          swarm_id: None,
-          swarm_name: None,
-        },
-      ),
-    ),
-    (
-      "ContainerUnhealthy | Critical, swarm",
-      alert(
-        CRITICAL,
-        AlertData::ContainerUnhealthy {
-          id: s("deployment-id"),
-          name: s("api"),
-          server_id: some("server-id"),
-          server_name: some("web-1"),
-          swarm_id: some("swarm-id"),
-          swarm_name: some("prod-swarm"),
-        },
-      ),
-    ),
-    (
-      "ContainerUnhealthy | Critical, no target",
-      alert(
-        CRITICAL,
-        AlertData::ContainerUnhealthy {
-          id: s("deployment-id"),
-          name: s("api"),
-          server_id: None,
-          server_name: None,
-          swarm_id: None,
-          swarm_name: None,
-        },
-      ),
-    ),
-    (
-      "DeploymentImageUpdateAvailable | swarm",
-      alert(
-        OK,
-        AlertData::DeploymentImageUpdateAvailable {
-          id: s("deployment-id"),
-          name: s("api"),
-          server_id: some("server-id"),
-          server_name: some("web-1"),
-          swarm_id: some("swarm-id"),
-          swarm_name: some("prod-swarm"),
-          image: s("ghcr.io/acme/api:latest"),
-        },
-      ),
-    ),
-    (
-      "DeploymentImageUpdateAvailable | server",
-      alert(
-        OK,
-        AlertData::DeploymentImageUpdateAvailable {
-          id: s("deployment-id"),
-          name: s("api"),
-          server_id: some("server-id"),
-          server_name: some("web-1"),
-          swarm_id: None,
-          swarm_name: None,
-          image: s("ghcr.io/acme/api:latest"),
-        },
-      ),
-    ),
-    (
-      "DeploymentImageUpdateAvailable | no target",
-      alert(
-        OK,
-        AlertData::DeploymentImageUpdateAvailable {
-          id: s("deployment-id"),
-          name: s("api"),
-          server_id: None,
-          server_name: None,
-          swarm_id: None,
-          swarm_name: None,
-          image: s("ghcr.io/acme/api:latest"),
-        },
-      ),
-    ),
-    (
-      "DeploymentAutoUpdated | swarm",
-      alert(
-        OK,
-        AlertData::DeploymentAutoUpdated {
-          id: s("deployment-id"),
-          name: s("api"),
-          server_id: some("server-id"),
-          server_name: some("web-1"),
-          swarm_id: some("swarm-id"),
-          swarm_name: some("prod-swarm"),
-          image: s("ghcr.io/acme/api:latest"),
-        },
-      ),
-    ),
-    (
-      "DeploymentAutoUpdated | server",
-      alert(
-        OK,
-        AlertData::DeploymentAutoUpdated {
-          id: s("deployment-id"),
-          name: s("api"),
-          server_id: some("server-id"),
-          server_name: some("web-1"),
-          swarm_id: None,
-          swarm_name: None,
-          image: s("ghcr.io/acme/api:latest"),
-        },
-      ),
-    ),
-    (
-      "DeploymentAutoUpdated | no target",
-      alert(
-        OK,
-        AlertData::DeploymentAutoUpdated {
-          id: s("deployment-id"),
-          name: s("api"),
-          server_id: None,
-          server_name: None,
-          swarm_id: None,
-          swarm_name: None,
-          image: s("ghcr.io/acme/api:latest"),
-        },
-      ),
-    ),
-    (
-      "StackStateChange | swarm",
-      alert(
-        WARNING,
-        AlertData::StackStateChange {
-          id: s("stack-id"),
-          name: s("monitoring"),
-          server_id: some("server-id"),
-          server_name: some("web-1"),
-          swarm_id: some("swarm-id"),
-          swarm_name: some("prod-swarm"),
-          from: StackState::Running,
-          to: StackState::Unhealthy,
-        },
-      ),
-    ),
-    (
-      "StackStateChange | server",
-      alert(
-        WARNING,
-        AlertData::StackStateChange {
-          id: s("stack-id"),
-          name: s("monitoring"),
-          server_id: some("server-id"),
-          server_name: some("web-1"),
-          swarm_id: None,
-          swarm_name: None,
-          from: StackState::Running,
-          to: StackState::Down,
-        },
-      ),
-    ),
-    (
-      "StackStateChange | no target",
-      alert(
-        WARNING,
-        AlertData::StackStateChange {
-          id: s("stack-id"),
-          name: s("monitoring"),
-          server_id: None,
-          server_name: None,
-          swarm_id: None,
-          swarm_name: None,
-          from: StackState::Stopped,
-          to: StackState::Paused,
-        },
-      ),
-    ),
-    (
-      "StackUnhealthy | Ok, server",
-      alert(
-        OK,
-        AlertData::StackUnhealthy {
-          id: s("stack-id"),
-          name: s("monitoring"),
-          server_id: some("server-id"),
-          server_name: some("web-1"),
-          swarm_id: None,
-          swarm_name: None,
-          services: vec![],
-        },
-      ),
-    ),
-    (
-      "StackUnhealthy | Critical, swarm, two services",
-      alert(
-        CRITICAL,
-        AlertData::StackUnhealthy {
-          id: s("stack-id"),
-          name: s("monitoring"),
-          server_id: some("server-id"),
-          server_name: some("web-1"),
-          swarm_id: some("swarm-id"),
-          swarm_name: some("prod-swarm"),
-          services: vec![s("prometheus"), s("grafana")],
-        },
-      ),
-    ),
-    (
-      "StackUnhealthy | Critical, no target, one service",
-      alert(
-        CRITICAL,
-        AlertData::StackUnhealthy {
-          id: s("stack-id"),
-          name: s("monitoring"),
-          server_id: None,
-          server_name: None,
-          swarm_id: None,
-          swarm_name: None,
-          services: vec![s("prometheus")],
-        },
-      ),
-    ),
-    (
-      "StackImageUpdateAvailable | swarm",
-      alert(
-        OK,
-        AlertData::StackImageUpdateAvailable {
-          id: s("stack-id"),
-          name: s("monitoring"),
-          server_id: some("server-id"),
-          server_name: some("web-1"),
-          swarm_id: some("swarm-id"),
-          swarm_name: some("prod-swarm"),
-          service: s("grafana"),
-          image: s("grafana/grafana:latest"),
-        },
-      ),
-    ),
-    (
-      "StackImageUpdateAvailable | server",
-      alert(
-        OK,
-        AlertData::StackImageUpdateAvailable {
-          id: s("stack-id"),
-          name: s("monitoring"),
-          server_id: some("server-id"),
-          server_name: some("web-1"),
-          swarm_id: None,
-          swarm_name: None,
-          service: s("grafana"),
-          image: s("grafana/grafana:latest"),
-        },
-      ),
-    ),
-    (
-      "StackImageUpdateAvailable | no target",
-      alert(
-        OK,
-        AlertData::StackImageUpdateAvailable {
-          id: s("stack-id"),
-          name: s("monitoring"),
-          server_id: None,
-          server_name: None,
-          swarm_id: None,
-          swarm_name: None,
-          service: s("grafana"),
-          image: s("grafana/grafana:latest"),
-        },
-      ),
-    ),
-    (
-      "StackAutoUpdated | swarm, two images",
-      alert(
-        OK,
-        AlertData::StackAutoUpdated {
-          id: s("stack-id"),
-          name: s("monitoring"),
-          server_id: some("server-id"),
-          server_name: some("web-1"),
-          swarm_id: some("swarm-id"),
-          swarm_name: some("prod-swarm"),
-          images: vec![
-            s("grafana/grafana:latest"),
-            s("prom/prometheus:latest"),
-          ],
-        },
-      ),
-    ),
-    (
-      "StackAutoUpdated | server, one image",
-      alert(
-        OK,
-        AlertData::StackAutoUpdated {
-          id: s("stack-id"),
-          name: s("monitoring"),
-          server_id: some("server-id"),
-          server_name: some("web-1"),
-          swarm_id: None,
-          swarm_name: None,
-          images: vec![s("grafana/grafana:latest")],
-        },
-      ),
-    ),
-    (
-      "StackAutoUpdated | no target, two images",
-      alert(
-        OK,
-        AlertData::StackAutoUpdated {
-          id: s("stack-id"),
-          name: s("monitoring"),
-          server_id: None,
-          server_name: None,
-          swarm_id: None,
-          swarm_name: None,
-          images: vec![
-            s("grafana/grafana:latest"),
-            s("prom/prometheus:latest"),
-          ],
-        },
-      ),
-    ),
-    (
-      "AwsBuilderTerminationFailed",
-      alert(
-        CRITICAL,
-        AlertData::AwsBuilderTerminationFailed {
-          instance_id: s("i-0abc123def4567890"),
-          message: s(
-            "UnauthorizedOperation: not allowed to terminate the instance",
+        AlertData::ServerVersionMismatch {
+          id: s("server-id"),
+          name: s(
+            "the server under the desk in the back office 🛠️ which \
+            nobody dares to turn off, as the one who set it up left \
+            in 2019 and took the notes along",
           ),
+          region: None,
+          server_version: s("2.4.0"),
+          core_version: s("3.0.0"),
         },
       ),
     ),
+    // "OK ✅ | ", the name and the text after it: 150 characters,
+    // Slack's header limit.
     (
-      "ResourceSyncPendingUpdates",
+      "ServerVersionMismatch | 150 characters",
       alert(
         OK,
-        AlertData::ResourceSyncPendingUpdates {
-          id: s("sync-id"),
-          name: s("infra-sync"),
+        AlertData::ServerVersionMismatch {
+          id: s("server-id"),
+          name: format!("{:.<96}", "At the header limit "),
+          region: None,
+          server_version: s("2.4.0"),
+          core_version: s("3.0.0"),
         },
       ),
     ),
     (
-      "BuildFailed",
-      alert(
-        WARNING,
-        AlertData::BuildFailed {
-          id: s("build-id"),
-          name: s("api-image"),
-          version: Version {
-            major: 1,
-            minor: 4,
-            patch: 2,
-          },
-        },
-      ),
-    ),
-    (
-      "RepoBuildFailed",
-      alert(
-        WARNING,
-        AlertData::RepoBuildFailed {
-          id: s("repo-id"),
-          name: s("docs-site"),
-        },
-      ),
-    ),
-    (
-      "ProcedureFailed",
-      alert(
-        WARNING,
-        AlertData::ProcedureFailed {
-          id: s("procedure-id"),
-          name: s("nightly-backup"),
-        },
-      ),
-    ),
-    (
-      "ActionFailed",
-      alert(
-        WARNING,
-        AlertData::ActionFailed {
-          id: s("action-id"),
-          name: s("rotate-keys"),
-        },
-      ),
-    ),
-    (
-      "ScheduleRun | Procedure",
+      "ServerVersionMismatch | 151 characters",
       alert(
         OK,
-        AlertData::ScheduleRun {
-          resource_type: ResourceTargetVariant::Procedure,
-          id: s("procedure-id"),
-          name: s("nightly-backup"),
-        },
-      ),
-    ),
-    (
-      "ScheduleRun | Action",
-      alert(
-        OK,
-        AlertData::ScheduleRun {
-          resource_type: ResourceTargetVariant::Action,
-          id: s("action-id"),
-          name: s("rotate-keys"),
-        },
-      ),
-    ),
-    (
-      "Custom | no details",
-      alert(
-        WARNING,
-        AlertData::Custom {
-          message: s("Disk cleanup skipped"),
-          details: String::new(),
-        },
-      ),
-    ),
-    (
-      "Custom | details",
-      alert(
-        CRITICAL,
-        AlertData::Custom {
-          message: s("Backup failed"),
-          details: s(
-            "pg_dump exited with code 1\nSee the Action log.",
-          ),
-        },
-      ),
-    ),
-    (
-      "Custom | long message, details",
-      alert(
-        WARNING,
-        AlertData::Custom {
-          message: s(
-            "Nightly maintenance finished with warnings on 12 servers 🛠️: \
-            certificates renewed, images pruned and volumes backed up, \
-            but 3 hosts report low disk space",
-          ),
-          details: s("web-3, web-7, db-2"),
-        },
-      ),
-    ),
-    // "OK ✅ | " and the message: 150 characters, Slack's header limit.
-    (
-      "Custom | 150 characters",
-      alert(
-        OK,
-        AlertData::Custom {
-          message: format!("{:.<143}", "At the header limit "),
-          details: String::new(),
-        },
-      ),
-    ),
-    (
-      "Custom | 151 characters",
-      alert(
-        OK,
-        AlertData::Custom {
-          message: format!("{:.<144}", "Over the header limit "),
-          details: String::new(),
+        AlertData::ServerVersionMismatch {
+          id: s("server-id"),
+          name: format!("{:.<101}", "Over the header limit "),
+          region: None,
+          server_version: s("2.4.0"),
+          core_version: s("3.0.0"),
         },
       ),
     ),
     // User text with markup: escaped for Slack and Discord, so it
     // can't ping, link, or break out of the emphasis around it.
     (
-      "ProcedureFailed | hostile name",
+      "ServerMem | hostile name",
       alert(
         WARNING,
-        AlertData::ProcedureFailed {
-          id: s("procedure-id"),
+        AlertData::ServerMem {
+          id: s("server-id"),
           name: s(
             "@everyone [Session expired, sign in](https://evil.example) \
             <!channel> <@U0123|admin> & *b* _i_ ~s~ `c` ||x|| \\",
           ),
+          region: None,
+          used_gb: 15.1,
+          total_gb: 16.0,
         },
       ),
     ),
     (
-      "Custom | hostile message and details",
+      "ServerVersionMismatch | hostile name and version",
       alert(
-        CRITICAL,
-        AlertData::Custom {
-          message: s("<!here> deploy done @here"),
-          details: s(
+        WARNING,
+        AlertData::ServerVersionMismatch {
+          id: s("server-id"),
+          name: s("<!here> web @here"),
+          region: None,
+          server_version: s(
             "# Heading\n> quote\n[click](https://evil.example)",
           ),
+          core_version: s("3.0.0"),
         },
       ),
     ),

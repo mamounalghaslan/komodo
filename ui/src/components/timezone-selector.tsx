@@ -1,7 +1,7 @@
 import { useRead } from "@/lib/hooks";
 import { utcOffsetLabel } from "@/lib/timezone";
 import { Select, SelectProps } from "@mantine/core";
-import { Types } from "komodo_client";
+import { Types } from "tegu_client";
 import { useMemo } from "react";
 
 export interface TimezoneSelectorProps extends Omit<SelectProps, "onChange"> {
@@ -14,7 +14,8 @@ export default function TimezoneSelector({
   onChange,
   ...selectProps
 }: TimezoneSelectorProps) {
-  const coreTz = useRead("GetCoreInfo", {}).data?.timezone || "Core TZ";
+  const coreTz = useRead("GetCoreInfo", {}).data?.timezone;
+  const defaultLabel = `Default (${coreTz || "this installation's time zone"})`;
   // The offsets the zones have now, daylight saving time included.
   const zones = useMemo(
     () =>
@@ -30,12 +31,12 @@ export default function TimezoneSelector({
       {...selectProps}
       value={timezone}
       onChange={(tz) => {
-        // Empty string is the valid "Default (Core TZ)" option,
+        // Empty string is the valid default option,
         // only null (cleared) is ignored.
         if (tz === null) return;
         onChange(tz as "" | Types.IanaTimezone);
       }}
-      data={[{ value: "", label: `Default (${coreTz})` }, ...zones]}
+      data={[{ value: "", label: defaultLabel }, ...zones]}
       searchable
     />
   );

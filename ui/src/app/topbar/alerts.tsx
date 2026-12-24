@@ -3,10 +3,14 @@ import { ICONS } from "@/lib/icons";
 import { ActionIcon, Box, Center, Menu } from "@mantine/core";
 import { useDisclosure } from "@mantine/hooks";
 import AlertList from "@/components/alerts/list";
-import { Types } from "komodo_client";
+import { Types } from "tegu_client";
+import { LIVE_KINDS } from "@/lib/alert-kinds";
 import { timelengthMs } from "@/lib/timelength";
 
-const QUERY: Types.ListAlerts["query"] = { resolved: false };
+const QUERY: Types.ListAlerts["query"] = {
+  resolved: false,
+  "data.type": { $in: LIVE_KINDS },
+};
 
 /**
  * How often the open alerts are fetched. Core opens and closes them
@@ -45,7 +49,11 @@ export default function TopbarAlerts() {
       onClose={close}
     >
       <Menu.Target>
-        <ActionIcon size="xl" variant="subtle">
+        <ActionIcon
+          size="xl"
+          variant="subtle"
+          aria-label={`Open alerts: ${alerts.alerts.length}`}
+        >
           <Center pos="relative">
             <ICONS.Alert size="1.3rem" />
             <Box

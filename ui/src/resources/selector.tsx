@@ -1,54 +1,28 @@
-import { Types } from "komodo_client";
+import { Types } from "tegu_client";
 import { ResourceComponents, UsableResource } from ".";
-import {
-  Button,
-  ButtonProps,
-  Combobox,
-  ComboboxProps,
-  Group,
-  InputWrapper,
-  InputWrapperProps,
-  Text,
-} from "@mantine/core";
+import { Button, ButtonProps, Combobox, Group, Text } from "@mantine/core";
 import { fmtResourceType } from "@/lib/formatting";
 import { useDebounce, useSearchCombobox } from "mogh_ui";
 import { SearchPicker, pickerTargetProps } from "mogh_ui";
 import { keepPreviousData } from "@tanstack/react-query";
 import { useEffect, useMemo } from "react";
 import { useRead } from "@/lib/hooks";
-import {
-  SELECTOR_LIMIT,
-  resourceSelectorParams,
-} from "@/lib/resource-options";
 
-export interface ResourceSelectorProps extends ComboboxProps {
+export interface ResourceSelectorProps {
   type: UsableResource;
   selected: string | undefined;
-  templates?: Types.TemplatesQueryBehavior;
   onSelect?: (id: string) => void;
-  disabled?: boolean;
-  placeholder?: string;
-  state?: unknown;
-  excludeIds?: string[];
   targetProps?: ButtonProps;
-  wrapperProps?: InputWrapperProps;
-  clearable?: boolean;
 }
+
+/** The rows the picker shows, at most. */
+const SELECTOR_LIMIT = 10;
 
 export default function ResourceSelector({
   type,
   selected,
   onSelect,
-  disabled,
-  templates = Types.TemplatesQueryBehavior.Exclude,
-  placeholder,
-  state,
-  excludeIds,
-  onOptionSubmit,
   targetProps,
-  wrapperProps,
-  clearable = true,
-  ...comboboxProps
 }: ResourceSelectorProps) {
   const picker = useSearchCombobox();
   const { combobox } = picker;
@@ -66,29 +40,20 @@ export default function ResourceSelector({
   const Components = ResourceComponents[type];
   const selectedResource = Components.useListItem(selected);
 
-  // The `state` filter goes to Core where the query takes it, and
-  // enough rows come to leave 10 after the filters here
-  // (lib/resource-options.ts): filtering the first 10 rows could leave
-  // none while matching resources existed.
   const { data: __resources } = useRead(
     `List${type}s`,
-    resourceSelectorParams(type, { templates, terms }, { state, excludeIds }),
+    {
+      query: { terms },
+      limit: SELECTOR_LIMIT,
+    },
     // Keep the previous options visible while the
     // next search fetches, to prevent flashing.
     { placeholderData: keepPreviousData },
   );
 
   const resources = useMemo(
-    (): Types.ResourceListItem<unknown>[] =>
-      __resources
-        ?.filter(
-          (r) =>
-            // Only the infos of some resource types have a state.
-            (!state || (r.info as { state?: unknown }).state === state) &&
-            (!excludeIds || r.id === selected || !excludeIds?.includes(r.id)),
-        )
-        .slice(0, SELECTOR_LIMIT) ?? [],
-    [__resources, state, excludeIds, selected],
+    (): Types.ResourceListItem<unknown>[] => [...(__resources ?? [])],
+    [__resources],
   );
 
   useEffect(() => {
@@ -110,18 +75,16 @@ export default function ResourceSelector({
     resources.push(selectedResource);
   }
 
-  const Selector = (
+  return (
     <SearchPicker
       picker={picker}
-      onOptionSubmit={(id, props) => {
+      onOptionSubmit={(id) => {
         onSelect?.(id);
-        onOptionSubmit?.(id, props);
         combobox.closeDropdown();
       }}
-      onClear={clearable ? () => onSelect?.("") : undefined}
+      onClear={() => onSelect?.("")}
       canClear={!!selected}
       clearLabel={`Clear the ${fmtResourceType(type)}`}
-      disabled={disabled}
       empty={resources.length === 0}
       searchPlaceholder="search..."
       target={
@@ -129,19 +92,17 @@ export default function ResourceSelector({
           w="fit-content"
           maw="100%"
           {...pickerTargetProps(combobox)}
-          disabled={disabled}
           loading={!resources}
           {...targetProps}
         >
           <Group gap="xs" wrap="nowrap">
             <Components.Icon id={selected} />
             <Text className="text-ellipsis">
-              {name || (placeholder ?? `Select ${fmtResourceType(type)}`)}
+              {name || `Select ${fmtResourceType(type)}`}
             </Text>
           </Group>
         </Button>
       }
-      {...comboboxProps}
     >
       {resources.map((resource) => (
         <Combobox.Option key={resource.id} value={resource.id}>
@@ -153,10 +114,4 @@ export default function ResourceSelector({
       ))}
     </SearchPicker>
   );
-
-  if (wrapperProps) {
-    return <InputWrapper {...wrapperProps}>{Selector}</InputWrapper>;
-  } else {
-    return Selector;
-  }
 }

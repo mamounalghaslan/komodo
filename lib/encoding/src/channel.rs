@@ -15,17 +15,6 @@ pub struct EncodedChannel<T>(T);
 
 impl_wrapper!(EncodedChannel);
 
-impl<B: CastBytes> EncodedChannel<B> {
-  pub fn decode_map<T>(self) -> anyhow::Result<WithChannel<T>>
-  where
-    B: Decode<T>,
-  {
-    let WithChannel { channel, data } = self.decode()?;
-    let data = data.decode()?;
-    Ok(WithChannel { channel, data })
-  }
-}
-
 pub struct WithChannel<T> {
   pub channel: Uuid,
   pub data: T,
@@ -37,13 +26,6 @@ impl<T> WithChannel<T> {
       channel: self.channel,
       data: map(self.data),
     }
-  }
-
-  pub fn map_encode<B: CastBytes + Send>(self) -> EncodedChannel<B>
-  where
-    T: Encode<B>,
-  {
-    self.map(Encode::encode).encode()
   }
 
   pub fn map_decode<D>(self) -> anyhow::Result<WithChannel<D>>

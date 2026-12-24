@@ -1,17 +1,17 @@
-import { useExecute, usePermissions, useRead, useSetTitle } from "@/lib/hooks";
+import { useRead, useSetTitle } from "@/lib/hooks";
 import DockerLabelsSection from "@/components/docker/labels-section";
 import DockerResourceLink from "@/components/docker/link";
+import DockerMissing from "@/components/docker/missing";
 import DockerOptions from "@/components/docker/options";
 import InspectSection from "@/components/inspect-section";
 import { useServer } from "@/resources/server";
 import ResourceSubPage from "@/resources/sub-page";
 import { ICONS } from "@/lib/icons";
-import { ConfirmButton } from "mogh_ui";
 import { DataTable, SortableHeader } from "mogh_ui";
 import { Section } from "mogh_ui";
 import { Center, Group, Loader, Text } from "@mantine/core";
 import { Waypoints } from "lucide-react";
-import { useNavigate, useParams } from "react-router-dom";
+import { useParams } from "react-router-dom";
 
 export default function Network() {
   const { type, id, network } = useParams() as {
@@ -38,40 +38,25 @@ function NetworkInner({
 }) {
   const server = useServer(serverId);
   useSetTitle(`${server?.name} | Network | ${networkName}`);
-  const nav = useNavigate();
 
-  // Network inspect needs the Inspect permission on the Server.
-  // Without it, the page shows what the network list carries.
-  const { specificInspect } = usePermissions({
-    type: "Server",
-    id: serverId,
-  });
+  const {
+    data: network,
+    isPending,
+    error,
+  } = useRead("InspectNetwork", { server: serverId, network: networkName });
 
-  const inspect = useRead(
-    "InspectNetwork",
-    { server: serverId, network: networkName },
-    { enabled: specificInspect },
-  );
-  const list = useRead(
-    "ListNetworks",
-    { server: serverId },
-    { enabled: !specificInspect },
-  );
-  const network = specificInspect ? inspect.data : undefined;
-  const listItem = specificInspect
-    ? undefined
-    : list.data?.find((network) => network.name === networkName);
-  const isPending = specificInspect ? inspect.isPending : list.isPending;
-  const isError = specificInspect ? inspect.isError : list.isError;
+  if (error) {
+    return (
+      <DockerMissing
+        type="Network"
+        serverId={serverId}
+        name={networkName}
+        error={error}
+      />
+    );
+  }
 
-  const { mutate: deleteNetwork, isPending: deletePending } = useExecute(
-    "DeleteNetwork",
-    {
-      onSuccess: () => nav("/servers/" + serverId),
-    },
-  );
-
-  if (isPending) {
+  if (isPending || !network) {
     return (
       <Center h="30vh">
         <Loader size="xl" />
@@ -79,72 +64,46 @@ function NetworkInner({
     );
   }
 
-  if (isError) {
-    return (
-      <Center h="30vh">
-        <Text>Failed to inspect network.</Text>
-      </Center>
-    );
-  }
+  const containers = Object.values(network.Containers ?? {});
+  const ipamConfig =
+    network.IPAM?.Config.map((config) => ({
+      ...config,
+      Driver: network.IPAM?.Driver,
+    })) ?? [];
 
-  if (!network && !listItem) {
-    return (
-      <Center h="30vh">
-        <Text>No network found with given name: {networkName}</Text>
-      </Center>
-    );
-  }
-
-  const containers = Object.values(network?.Containers ?? {});
-  const ipamDriver = network?.IPAM?.Driver ?? listItem?.ipam_driver;
-  const ipamConfig: {
-    Driver?: string;
-    Subnet?: string;
-    Gateway?: string;
-    IPRange?: string;
-  }[] = network
-    ? (network.IPAM?.Config.map((config) => ({
-        ...config,
-        Driver: ipamDriver,
-      })) ?? [])
-    : listItem?.ipam_subnet || listItem?.ipam_gateway
-      ? [
-          {
-            Driver: ipamDriver,
-            Subnet: listItem?.ipam_subnet,
-            Gateway: listItem?.ipam_gateway,
-          },
-        ]
-      : [];
-
-  const inUse = network ? containers.length > 0 : !!listItem?.in_use;
-  const unused = !["none", "host", "bridge"].includes(networkName) && !inUse;
+  const unused =
+    !["none", "host", "bridge"].includes(networkName) && !containers.length;
 
   const intention = unused ? "Critical" : "Good";
 
-  const id = network?.Id ?? listItem?.id;
-  const enableIPv6 = network?.EnableIPv6 ?? listItem?.enable_ipv6;
+  const id = network.Id;
   const details = {
-    Driver: network?.Driver ?? listItem?.driver,
-    Scope: network?.Scope ?? listItem?.scope,
-    Attachable: network?.Attachable ?? listItem?.attachable,
-    Internal: network?.Internal ?? listItem?.internal,
+    Driver: network.Driver,
+    Scope: network.Scope,
+    Attachable: network.Attachable,
+    Internal: network.Internal,
   };
 
   return (
     <ResourceSubPage
       entityTypeName="Network"
-      parentType="Server"
-      parentId={serverId}
+      serverId={serverId}
       name={networkName}
       icon={ICONS.Network}
       intent={intention}
-      state={unused ? "Unused" : "In Use"}
+      // Docker only tells the running ones here.
+      state={
+        containers.length
+          ? "Has containers"
+          : unused
+            ? "No running containers"
+            : "System"
+      }
       info={
         <>
           <Group gap="xs">
             <Text c="dimmed">IPV6:</Text>
-            <Text>{enableIPv6 ? "Enabled" : "Disabled"}</Text>
+            <Text>{network.EnableIPv6 ? "Enabled" : "Disabled"}</Text>
           </Group>
           {id && (
             <Group gap="xs">
@@ -156,23 +115,8 @@ function NetworkInner({
           )}
         </>
       }
-      executions={
-        unused ? (
-          <ConfirmButton
-            variant="filled"
-            color="red"
-            icon={<ICONS.Delete size="1rem" />}
-            loading={deletePending}
-            onClick={() =>
-              deleteNetwork({ server: serverId, name: networkName })
-            }
-          >
-            Delete Network
-          </ConfirmButton>
-        ) : undefined
-      }
     >
-      {containers && containers.length > 0 && (
+      {containers.length > 0 && (
         <Section title="Containers" icon={<ICONS.Container size="1.3rem" />}>
           <DataTable
             tableKey="network-containers"
@@ -244,7 +188,7 @@ function NetworkInner({
             },
           ]}
         />
-        {network?.Options && (
+        {network.Options && (
           <DockerOptions options={Object.entries(network.Options)} />
         )}
       </Section>
@@ -273,15 +217,15 @@ function NetworkInner({
               },
             ]}
           />
-          {network?.IPAM?.Options && (
+          {network.IPAM?.Options && (
             <DockerOptions options={Object.entries(network.IPAM.Options)} />
           )}
         </Section>
       )}
 
-      {network && <InspectSection json={network} showToggle />}
+      <InspectSection json={network} showToggle />
 
-      <DockerLabelsSection labels={network?.Labels} />
+      <DockerLabelsSection labels={network.Labels} />
     </ResourceSubPage>
   );
 }

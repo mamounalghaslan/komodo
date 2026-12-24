@@ -1,7 +1,7 @@
 import { useWebsocketConnected, useWebsocketReconnect } from "@/lib/socket";
 import { ActionIcon, Box, HoverCard, Text } from "@mantine/core";
 import { notifications } from "@mantine/notifications";
-import { Circle } from "lucide-react";
+import { Ban, Circle } from "lucide-react";
 import { hexColorByIntention } from "mogh_ui";
 
 export default function WebsocketStatus() {
@@ -11,20 +11,28 @@ export default function WebsocketStatus() {
     reconnect();
     notifications.show({
       message: connected
-        ? "Triggered websocket reconnect"
-        : "Triggered websocket connect",
+        ? "Reconnecting for live updates"
+        : "Connecting for live updates",
       color: "blue",
     });
   };
   const intention = connected ? "Good" : "Critical";
   const color = hexColorByIntention(intention);
+  const status = connected ? "Live updates: on" : "Live updates: disconnected";
+  const Icon = connected ? Circle : Ban;
 
   const Target = (
-    <ActionIcon variant="subtle" onClick={onClick} size="xl">
-      <Circle
+    <ActionIcon
+      variant="subtle"
+      onClick={onClick}
+      size="xl"
+      aria-label={`${status}. Reconnect`}
+    >
+      {/* Not only another color: a ring with a line through it. */}
+      <Icon
         size="1.2rem"
         color={color}
-        fill={color}
+        fill={connected ? color : "none"}
         style={{ transition: "all 300ms ease" }}
       />
     </ActionIcon>
@@ -38,7 +46,7 @@ export default function WebsocketStatus() {
         <HoverCard offset={16}>
           <HoverCard.Target>{Target}</HoverCard.Target>
           <HoverCard.Dropdown>
-            <Text>Websocket Status</Text>
+            <Text>{status}</Text>
             <Text c="dimmed" fz="sm">
               Click to reconnect
             </Text>

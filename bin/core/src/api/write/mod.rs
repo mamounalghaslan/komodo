@@ -1,6 +1,5 @@
 use anyhow::Context;
 use axum::{Extension, Router, extract::Path, routing::post};
-use komodo_client::{api::write::*, entities::user::User};
 use mogh_auth_server::{
   AuthImpl,
   middleware::{AuthenticatedAt, require_recent_login},
@@ -10,57 +9,25 @@ use mogh_resolver::Resolve;
 use serde::{Deserialize, Serialize};
 use strum::Display;
 use strum::EnumDiscriminants;
+use tegu_client::{api::write::*, entities::user::User};
 use typeshare::typeshare;
 use uuid::Uuid;
 
 use crate::{
-  auth::{KomodoAuthImpl, authenticated},
+  auth::{TeguAuthImpl, authenticated},
   helpers::status::marked_status,
 };
 
-mod action;
 mod alert;
 mod alerter;
-mod build;
-mod builder;
-mod credential;
-mod deployment;
 mod onboarding;
-mod permissions;
-mod procedure;
-mod provider;
-mod repo;
 mod resource;
-mod server;
-mod service_user;
-mod stack;
-mod swarm;
-mod sync;
-mod tag;
-mod terminal;
+pub mod server;
+mod settings;
 mod user;
-mod user_group;
-mod variable;
-
-pub use {
-  deployment::check_deployment_for_update_inner,
-  stack::check_stack_for_update_inner,
-};
 
 pub struct WriteArgs {
   pub user: User,
-  /// When the user logged in, for a request made with a login token
-  /// (the auth server's [AuthenticatedAt]). `None` for the
-  /// credentials without a login: api keys, signing keys, Action
-  /// runs, and the writes Core makes itself (a sync, a webhook). The
-  /// writes which widen what a credential or an account lets in need
-  /// a recent one (`UpdateApiKey` / `UpdateSigningKey` enabling a key
-  /// again, or widening its whitelist; `UpdateUserAdmin` making a
-  /// user an admin; `UpdateUserBasePermissions` enabling a disabled
-  /// user: [require_recent_login], judged on the stored state), as
-  /// the dispatcher asks of the writes minting credentials
-  /// ([check_recent_login]).
-  pub authenticated_at: Option<u64>,
 }
 
 #[typeshare]
@@ -79,183 +46,38 @@ pub enum WriteRequest {
   // ==== RESOURCE ====
   UpdateResourceMeta(UpdateResourceMeta),
 
-  // ==== SWARM ====
-  CreateSwarm(CreateSwarm),
-  CopySwarm(CopySwarm),
-  DeleteSwarm(DeleteSwarm),
-  UpdateSwarm(UpdateSwarm),
-  RenameSwarm(RenameSwarm),
-
   // ==== SERVER ====
-  CreateServer(CreateServer),
-  CopyServer(CopyServer),
   DeleteServer(DeleteServer),
   UpdateServer(UpdateServer),
   RenameServer(RenameServer),
-  CreateNetwork(CreateNetwork),
   UpdateServerPublicKey(UpdateServerPublicKey),
   RotateServerKeys(RotateServerKeys),
 
-  // ==== TERMINAL ====
-  CreateTerminal(CreateTerminal),
-  DeleteTerminal(DeleteTerminal),
-  DeleteAllTerminals(DeleteAllTerminals),
-  BatchDeleteAllTerminals(BatchDeleteAllTerminals),
-
-  // ==== STACK ====
-  CreateStack(CreateStack),
-  CopyStack(CopyStack),
-  DeleteStack(DeleteStack),
-  UpdateStack(UpdateStack),
-  RenameStack(RenameStack),
-  WriteStackFileContents(WriteStackFileContents),
-  RefreshStackCache(RefreshStackCache),
-  CheckStackForUpdate(CheckStackForUpdate),
-  BatchCheckStackForUpdate(BatchCheckStackForUpdate),
-
-  // ==== DEPLOYMENT ====
-  CreateDeployment(CreateDeployment),
-  CopyDeployment(CopyDeployment),
-  CreateDeploymentFromContainer(CreateDeploymentFromContainer),
-  DeleteDeployment(DeleteDeployment),
-  UpdateDeployment(UpdateDeployment),
-  RenameDeployment(RenameDeployment),
-  CheckDeploymentForUpdate(CheckDeploymentForUpdate),
-  BatchCheckDeploymentForUpdate(BatchCheckDeploymentForUpdate),
-
-  // ==== BUILD ====
-  CreateBuild(CreateBuild),
-  CopyBuild(CopyBuild),
-  DeleteBuild(DeleteBuild),
-  UpdateBuild(UpdateBuild),
-  RenameBuild(RenameBuild),
-  WriteBuildFileContents(WriteBuildFileContents),
-  RefreshBuildCache(RefreshBuildCache),
-
-  // ==== REPO ====
-  CreateRepo(CreateRepo),
-  CopyRepo(CopyRepo),
-  DeleteRepo(DeleteRepo),
-  UpdateRepo(UpdateRepo),
-  RenameRepo(RenameRepo),
-  RefreshRepoCache(RefreshRepoCache),
-
-  // ==== PROCEDURE ====
-  CreateProcedure(CreateProcedure),
-  CopyProcedure(CopyProcedure),
-  DeleteProcedure(DeleteProcedure),
-  UpdateProcedure(UpdateProcedure),
-  RenameProcedure(RenameProcedure),
-
-  // ==== ACTION ====
-  CreateAction(CreateAction),
-  CopyAction(CopyAction),
-  DeleteAction(DeleteAction),
-  UpdateAction(UpdateAction),
-  RenameAction(RenameAction),
-
-  // ==== SYNC ====
-  CreateResourceSync(CreateResourceSync),
-  CopyResourceSync(CopyResourceSync),
-  DeleteResourceSync(DeleteResourceSync),
-  UpdateResourceSync(UpdateResourceSync),
-  RenameResourceSync(RenameResourceSync),
-  WriteSyncFileContents(WriteSyncFileContents),
-  CommitSync(CommitSync),
-  RefreshResourceSyncPending(RefreshResourceSyncPending),
-
-  // ==== BUILDER ====
-  CreateBuilder(CreateBuilder),
-  CopyBuilder(CopyBuilder),
-  DeleteBuilder(DeleteBuilder),
-  UpdateBuilder(UpdateBuilder),
-  RenameBuilder(RenameBuilder),
-
   // ==== ALERTER ====
   CreateAlerter(CreateAlerter),
-  CopyAlerter(CopyAlerter),
   DeleteAlerter(DeleteAlerter),
   UpdateAlerter(UpdateAlerter),
   RenameAlerter(RenameAlerter),
 
   // ==== ONBOARDING KEY ====
   CreateOnboardingKey(CreateOnboardingKey),
-  UpdateOnboardingKey(UpdateOnboardingKey),
-  DeleteOnboardingKey(DeleteOnboardingKey),
 
   // ==== USER ====
   PushRecentlyViewed(PushRecentlyViewed),
   SetLastSeenUpdate(SetLastSeenUpdate),
-  CreateLocalUser(CreateLocalUser),
   EndUserSessions(EndUserSessions),
-  DeleteUser(DeleteUser),
-
-  // ==== SERVICE USER ====
-  CreateServiceUser(CreateServiceUser),
-  UpdateServiceUserDescription(UpdateServiceUserDescription),
-  CreateApiKeyForServiceUser(CreateApiKeyForServiceUser),
-  DeleteApiKeyForServiceUser(DeleteApiKeyForServiceUser),
-  CreateSigningKeyForServiceUser(CreateSigningKeyForServiceUser),
-  DeleteSigningKeyForServiceUser(DeleteSigningKeyForServiceUser),
-
-  // ==== CREDENTIAL ====
-  UpdateApiKey(UpdateApiKey),
-  UpdateSigningKey(UpdateSigningKey),
-
-  // ==== USER GROUP ====
-  CreateUserGroup(CreateUserGroup),
-  RenameUserGroup(RenameUserGroup),
-  DeleteUserGroup(DeleteUserGroup),
-  AddUserToUserGroup(AddUserToUserGroup),
-  RemoveUserFromUserGroup(RemoveUserFromUserGroup),
-  SetUsersInUserGroup(SetUsersInUserGroup),
-  SetEveryoneUserGroup(SetEveryoneUserGroup),
-
-  // ==== PERMISSIONS ====
-  UpdateUserAdmin(UpdateUserAdmin),
-  UpdateUserBasePermissions(UpdateUserBasePermissions),
-  UpdatePermissionOnResourceType(UpdatePermissionOnResourceType),
-  UpdatePermissionOnTarget(UpdatePermissionOnTarget),
-
-  // ==== TAG ====
-  CreateTag(CreateTag),
-  DeleteTag(DeleteTag),
-  RenameTag(RenameTag),
-  UpdateTagColor(UpdateTagColor),
-
-  // ==== VARIABLE ====
-  CreateVariable(CreateVariable),
-  UpdateVariableValue(UpdateVariableValue),
-  UpdateVariableDescription(UpdateVariableDescription),
-  UpdateVariableIsSecret(UpdateVariableIsSecret),
-  DeleteVariable(DeleteVariable),
-
-  // ==== PROVIDER ====
-  CreateGitProviderAccount(CreateGitProviderAccount),
-  UpdateGitProviderAccount(UpdateGitProviderAccount),
-  DeleteGitProviderAccount(DeleteGitProviderAccount),
-  #[serde(alias = "CreateDockerRegistryAccount")]
-  #[strum_discriminants(serde(
-    alias = "CreateDockerRegistryAccount"
-  ))]
-  CreateImageRegistryAccount(CreateImageRegistryAccount),
-  #[serde(alias = "UpdateDockerRegistryAccount")]
-  #[strum_discriminants(serde(
-    alias = "UpdateDockerRegistryAccount"
-  ))]
-  UpdateImageRegistryAccount(UpdateImageRegistryAccount),
-  #[serde(alias = "DeleteDockerRegistryAccount")]
-  #[strum_discriminants(serde(
-    alias = "DeleteDockerRegistryAccount"
-  ))]
-  DeleteImageRegistryAccount(DeleteImageRegistryAccount),
 
   // ==== ALERT ====
   CloseAlert(CloseAlert),
+
+  // ==== SETTINGS ====
+  UpdateDiskLimits(UpdateDiskLimits),
+  UpdateAlertSwitch(UpdateAlertSwitch),
+  UpdateJob(UpdateJob),
 }
 
 pub fn router() -> Router {
-  authenticated::<true>(
+  authenticated(
     Router::new()
       .route("/", post(handler))
       .route("/{variant}", post(variant_handler)),
@@ -268,8 +90,8 @@ async fn variant_handler(
   Path(Variant { variant }): Path<Variant>,
   Json(params): Json<serde_json::Value>,
 ) -> mogh_error::Result<axum::response::Response> {
-  // An unknown method (or alias of one) or params which don't
-  // parse: 422, naming the field, never a value of the params.
+  // An unknown method or params which don't parse: 422, naming the
+  // field, never a value of the params.
   let req: WriteRequest =
     mogh_error::variant_request(&variant, params)?;
   handler(user, authenticated_at, Json(req)).await
@@ -280,52 +102,36 @@ async fn handler(
   AuthenticatedAt(authenticated_at): AuthenticatedAt,
   Json(request): Json<WriteRequest>,
 ) -> mogh_error::Result<axum::response::Response> {
-  check_recent_login(&KomodoAuthImpl, &request, authenticated_at)?;
-  let res = tokio::spawn(task(request, user, authenticated_at))
+  check_recent_login(&TeguAuthImpl, &request, authenticated_at)?;
+  let res = tokio::spawn(task(request, user))
     .await
     .context("failure in spawned task");
 
   res?
 }
 
-/// The writes which mint credentials outliving the session which
-/// makes them: a service user and its api keys and signing keys, a
-/// local user with a password, an onboarding key.
-fn mints_credentials(request: &WriteRequest) -> bool {
-  matches!(
-    request,
-    WriteRequest::CreateServiceUser(_)
-      | WriteRequest::CreateApiKeyForServiceUser(_)
-      | WriteRequest::CreateSigningKeyForServiceUser(_)
-      | WriteRequest::CreateLocalUser(_)
-      | WriteRequest::CreateOnboardingKey(_)
-  )
-}
-
-/// Made with a login token (a session), the writes which mint
-/// credentials need a login within `reauthentication_window_seconds`,
-/// like the account requests of the auth api (D16, K1-1): a stolen or
-/// forgotten session can't mint a credential which outlives it. The
-/// refusal is the auth api's `403 Reauthentication required ...`
-/// (`isReauthenticationRequired` in the typescript client). Api keys,
-/// signing keys and Action runs have no login (`authenticated_at` is
-/// `None`): they make these as before, as the automation they are.
+/// An onboarding key lets a machine in: made with a login older than
+/// `reauthentication_window_seconds`, it is refused, like the account
+/// requests of the auth api (D16, K1-1). So a stolen or forgotten
+/// session can't make one. The refusal is the auth api's
+/// `403 Reauthentication required ...` (`isReauthenticationRequired`
+/// in the typescript client).
 fn check_recent_login<I: AuthImpl>(
   auth: &I,
   request: &WriteRequest,
   authenticated_at: Option<u64>,
 ) -> mogh_error::Result<()> {
-  if mints_credentials(request) {
-    require_recent_login(auth, authenticated_at)
-  } else {
-    Ok(())
+  match request {
+    WriteRequest::CreateOnboardingKey(_) => {
+      require_recent_login(auth, authenticated_at)
+    }
+    _ => Ok(()),
   }
 }
 
 async fn task(
   request: WriteRequest,
   user: User,
-  authenticated_at: Option<u64>,
 ) -> mogh_error::Result<axum::response::Response> {
   let task_id = Uuid::new_v4();
   let method: WriteRequestMethod = (&request).into();
@@ -347,12 +153,7 @@ async fn task(
     );
   }
 
-  let res = request
-    .resolve(&WriteArgs {
-      user,
-      authenticated_at,
-    })
-    .await;
+  let res = request.resolve(&WriteArgs { user }).await;
 
   if let Err(e) = &res {
     warn!(
@@ -400,20 +201,16 @@ mod tests {
     let e = variant_error("CreateNothing", json!({})).await;
     assert_eq!(e.status, StatusCode::UNPROCESSABLE_ENTITY);
     assert!(format!("{:#}", e.error).contains("CreateNothing"));
-    let e = variant_error("CreateTag", json!({})).await;
-    assert_eq!(e.status, StatusCode::UNPROCESSABLE_ENTITY);
-    // Aliases are methods too.
-    let e =
-      variant_error("DeleteDockerRegistryAccount", json!({})).await;
+    let e = variant_error("CreateAlerter", json!({})).await;
     assert_eq!(e.status, StatusCode::UNPROCESSABLE_ENTITY);
     let e = variant_error(
-      "CreateVariable",
-      json!({ "name": "DB_PASSWORD", "value": ["hunter2"] }),
+      "UpdateServerPublicKey",
+      json!({ "server": "web-1", "public_key": ["hunter2"] }),
     )
     .await;
     assert_eq!(e.status, StatusCode::UNPROCESSABLE_ENTITY);
     let e = format!("{:#}", e.error);
-    assert!(e.contains("value"), "{e}");
+    assert!(e.contains("public_key"), "{e}");
     assert!(!e.contains("hunter2"), "{e}");
   }
 
@@ -466,50 +263,28 @@ mod tests {
     mogh_error::variant_request(variant, params).unwrap()
   }
 
-  /// A session (login token) whose login is older than the window
-  /// can't mint a lasting credential, with the auth api's refusal; a
-  /// fresh one can, and so can an api key or an Action run (no login).
+  /// A session whose login is older than the window can't make an
+  /// onboarding key, with the auth api's refusal; a fresh one can.
   /// Other writes don't need a recent login (D16).
   #[test]
-  fn minting_credentials_needs_a_recent_login() {
+  fn an_onboarding_key_needs_a_recent_login() {
     let auth = FifteenMinutes::new();
     let now = std::time::SystemTime::now()
       .duration_since(std::time::UNIX_EPOCH)
       .unwrap()
       .as_secs();
     let stale = Some(now - 3_600);
-    for minting in [
-      request(
-        "CreateServiceUser",
-        json!({ "username": "ci", "description": "" }),
-      ),
-      request(
-        "CreateApiKeyForServiceUser",
-        json!({ "user_id": "ci", "name": "key", "expires": 0 }),
-      ),
-      request(
-        "CreateSigningKeyForServiceUser",
-        json!({ "user_id": "ci", "name": "key", "expires": 0 }),
-      ),
-      request(
-        "CreateLocalUser",
-        json!({ "username": "local", "password": "a-password" }),
-      ),
-      request("CreateOnboardingKey", json!({ "name": "onboard" })),
-    ] {
-      assert!(mints_credentials(&minting), "{minting:?}");
-      let e = check_recent_login(&auth, &minting, stale).unwrap_err();
-      assert_eq!(e.status, StatusCode::FORBIDDEN);
-      assert!(
-        e.error.to_string().starts_with("Reauthentication required"),
-        "{:#}",
-        e.error
-      );
-      check_recent_login(&auth, &minting, Some(now)).unwrap();
-      check_recent_login(&auth, &minting, None).unwrap();
-    }
-    let other = request("CreateTag", json!({ "name": "tag" }));
-    assert!(!mints_credentials(&other));
+    let create =
+      request("CreateOnboardingKey", json!({ "name": "onboard" }));
+    let e = check_recent_login(&auth, &create, stale).unwrap_err();
+    assert_eq!(e.status, StatusCode::FORBIDDEN);
+    assert!(
+      e.error.to_string().starts_with("Reauthentication required"),
+      "{:#}",
+      e.error
+    );
+    check_recent_login(&auth, &create, Some(now)).unwrap();
+    let other = request("CreateAlerter", json!({ "name": "slack" }));
     check_recent_login(&auth, &other, stale).unwrap();
   }
 }

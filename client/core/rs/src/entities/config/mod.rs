@@ -1,121 +1,13 @@
-use std::sync::OnceLock;
-
 use serde::{Deserialize, Serialize};
-use typeshare::typeshare;
 
-use super::{default_git_https, default_git_provider};
-
-#[cfg(feature = "cli")]
-pub mod cli;
 #[cfg(feature = "core")]
 pub mod core;
 #[cfg(feature = "periphery")]
 pub mod periphery;
-
-// km reads its environment with envy into its own `Env`
-// ([cli::Env]): its overrides apply after the profile is merged in,
-// outside of mogh_config's loader, which Core and Periphery read
-// their environment with (as a config source, see their `config`
-// modules). These helpers are km's.
-
-#[cfg(feature = "cli")]
-fn default_merge_nested_config() -> bool {
-  true
-}
-
-#[cfg(feature = "cli")]
-fn default_extend_config_arrays() -> bool {
-  true
-}
-
-/// Deserializes a list from the environment (`A,B,C`) with the
-/// entries trimmed, and empty ones dropped. envy splits the value
-/// on commas and takes the entries as written: with
-/// `KOMODO_CLI_CONFIG_KEYWORDS=a, b`, the second entry would be
-/// " b", which matches no file.
-#[cfg(feature = "cli")]
-fn env_list<'de, D, T>(deserializer: D) -> Result<Vec<T>, D::Error>
-where
-  D: serde::Deserializer<'de>,
-  T: std::str::FromStr,
-  T::Err: std::fmt::Display,
-{
-  parse_env_list(Vec::<String>::deserialize(deserializer)?)
-}
-
-#[cfg(feature = "cli")]
-fn parse_env_list<T, E>(list: Vec<String>) -> Result<Vec<T>, E>
-where
-  T: std::str::FromStr,
-  T::Err: std::fmt::Display,
-  E: serde::de::Error,
-{
-  list
-    .iter()
-    .map(|entry| entry.trim())
-    .filter(|entry| !entry.is_empty())
-    .map(|entry| entry.parse().map_err(E::custom))
-    .collect()
-}
-
-/// The environment variables, as `(name, value)`.
-#[cfg(feature = "cli")]
-pub type EnvVars = Vec<(String, String)>;
-
-/// An old variable name dropped by [drop_shadowed_env_aliases].
-#[cfg(feature = "cli")]
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct ShadowedEnvAlias {
-  /// The current name, which is set too.
-  pub current: String,
-  /// The old name, as set.
-  pub old: String,
-}
-
-/// The environment variables, without the old names (aliases) of
-/// variables which are set by their current name as well. serde
-/// can't take a field given twice ("duplicate field"), so setting
-/// both would keep km from starting: the current name wins (as in
-/// Core and Periphery, whose environment source does the same).
-/// `aliases`: `(current, old)` names, lowercase.
-///
-/// Returns the variables, and the dropped ones to warn about.
-#[cfg(feature = "cli")]
-pub fn drop_shadowed_env_aliases(
-  vars: impl IntoIterator<Item = (String, String)>,
-  aliases: &[(&str, &str)],
-) -> (EnvVars, Vec<ShadowedEnvAlias>) {
-  let vars = vars.into_iter().collect::<Vec<_>>();
-  // envy matches the names case insensitively.
-  let is_set = |name: &str| {
-    vars.iter().any(|(var, _)| var.eq_ignore_ascii_case(name))
-  };
-  let shadowed = aliases
-    .iter()
-    .filter(|(current, old)| is_set(current) && is_set(old))
-    .collect::<Vec<_>>();
-  let mut dropped = Vec::new();
-  let vars = vars
-    .into_iter()
-    .filter(|(var, _)| {
-      let Some((current, _)) = shadowed
-        .iter()
-        .find(|(_, old)| var.eq_ignore_ascii_case(old))
-      else {
-        return true;
-      };
-      dropped.push(ShadowedEnvAlias {
-        current: current.to_uppercase(),
-        old: var.clone(),
-      });
-      false
-    })
-    .collect();
-  (vars, dropped)
-}
+pub mod removed;
 
 /// Provide database connection information.
-/// Komodo uses the MongoDB api driver for database communication,
+/// Tegu uses the MongoDB api driver for database communication,
 /// and DocumentDB or FerretDB to support Postgres-backed storage.
 ///
 /// Provide ONE of:
@@ -143,7 +35,7 @@ pub struct DatabaseConfig {
   /// Mongo user password
   #[serde(default, skip_serializing_if = "String::is_empty")]
   pub password: String,
-  /// Mongo app name. default: `komodo_core`
+  /// Mongo app name. default: `tegu_core`
   #[serde(default = "default_database_app_name")]
   pub app_name: String,
   /// Mongo db name. Which mongo database to create the collections in.
@@ -157,9 +49,12 @@ fn default_database_address() -> String {
 }
 
 fn default_database_app_name() -> String {
-  "komodo_core".to_string()
+  "tegu_core".to_string()
 }
 
+/// Still the name of 2.4, on purpose: with another default, an upgraded
+/// Core which doesn't set it would open an empty database, and the
+/// first visitor could make themselves the admin.
 fn default_database_db_name() -> String {
   "komodo".to_string()
 }
@@ -177,12 +72,6 @@ impl Default for DatabaseConfig {
   }
 }
 
-fn default_database_config() -> &'static DatabaseConfig {
-  static DEFAULT_DATABASE_CONFIG: OnceLock<DatabaseConfig> =
-    OnceLock::new();
-  DEFAULT_DATABASE_CONFIG.get_or_init(Default::default)
-}
-
 impl DatabaseConfig {
   pub fn sanitized(&self) -> DatabaseConfig {
     DatabaseConfig {
@@ -196,90 +85,6 @@ impl DatabaseConfig {
       db_name: self.db_name.clone(),
     }
   }
-
-  pub fn is_default(&self) -> bool {
-    self == default_database_config()
-  }
-}
-
-#[typeshare]
-#[derive(
-  Debug,
-  Clone,
-  PartialEq,
-  Eq,
-  Hash,
-  PartialOrd,
-  Ord,
-  Serialize,
-  Deserialize,
-)]
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
-#[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
-pub struct GitProvider {
-  /// The git provider domain. Default: `github.com`.
-  #[serde(default = "default_git_provider")]
-  pub domain: String,
-  /// Whether to use https. Default: true.
-  #[serde(default = "default_git_https")]
-  pub https: bool,
-  /// The accounts on the git provider. Required.
-  #[serde(alias = "account")]
-  pub accounts: Vec<ProviderAccount>,
-}
-
-#[typeshare]
-#[derive(
-  Debug,
-  Clone,
-  PartialEq,
-  Eq,
-  Hash,
-  PartialOrd,
-  Ord,
-  Serialize,
-  Deserialize,
-)]
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
-#[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
-pub struct ImageRegistry {
-  /// The image provider domain. Default: `docker.io`.
-  #[serde(default = "default_image_provider")]
-  pub domain: String,
-  /// The accounts on the registry. Required.
-  #[serde(alias = "account")]
-  pub accounts: Vec<ProviderAccount>,
-  /// Available organizations on the registry provider.
-  /// Used to push an image under an organization's repo rather than an account's repo.
-  #[serde(default, alias = "organization")]
-  pub organizations: Vec<String>,
-}
-
-fn default_image_provider() -> String {
-  String::from("docker.io")
-}
-
-#[typeshare]
-#[derive(
-  Debug,
-  Clone,
-  PartialEq,
-  Eq,
-  Hash,
-  PartialOrd,
-  Ord,
-  Serialize,
-  Deserialize,
-)]
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
-#[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
-pub struct ProviderAccount {
-  /// The account username. Required.
-  #[serde(alias = "account")]
-  pub username: String,
-  /// The account access token. Required.
-  #[serde(default, skip_serializing)]
-  pub token: String,
 }
 
 pub fn empty_or_redacted(src: &str) -> String {
@@ -287,54 +92,5 @@ pub fn empty_or_redacted(src: &str) -> String {
     String::new()
   } else {
     String::from("##############")
-  }
-}
-
-#[cfg(all(test, feature = "cli"))]
-mod tests {
-  use super::*;
-
-  #[test]
-  fn shadowed_env_aliases_are_dropped() {
-    let aliases =
-      [("app_paths", "app_path"), ("app_db_uri", "app_mongo_uri")];
-    let vars = |vars: &[(&str, &str)]| {
-      vars
-        .iter()
-        .map(|(var, value)| (var.to_string(), value.to_string()))
-        .collect::<Vec<_>>()
-    };
-    // Only the old name: kept.
-    let (kept, dropped) = drop_shadowed_env_aliases(
-      vars(&[("APP_PATH", "/a")]),
-      &aliases,
-    );
-    assert_eq!(kept, vars(&[("APP_PATH", "/a")]));
-    assert!(dropped.is_empty());
-    // Both, in any case: the current name wins.
-    let (kept, dropped) = drop_shadowed_env_aliases(
-      vars(&[
-        ("APP_PATH", "/a"),
-        ("app_paths", "/b"),
-        ("APP_MONGO_URI", "mongodb://a"),
-        ("OTHER", "x"),
-      ]),
-      &aliases,
-    );
-    assert_eq!(
-      kept,
-      vars(&[
-        ("app_paths", "/b"),
-        ("APP_MONGO_URI", "mongodb://a"),
-        ("OTHER", "x")
-      ])
-    );
-    assert_eq!(
-      dropped,
-      [ShadowedEnvAlias {
-        current: String::from("APP_PATHS"),
-        old: String::from("APP_PATH")
-      }]
-    );
   }
 }
