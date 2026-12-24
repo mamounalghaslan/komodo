@@ -96,7 +96,7 @@ docker inspect -f '{{.Name}} {{.Config.Image}}' komodo-core-1 komodo-periphery-1
 docker save -o komodo-2.4/images.tar $(docker inspect -f '{{.Config.Image}}' komodo-core-1 komodo-periphery-1)
 ```
 
-If you mount your own `config.toml` or `komodo.cli.toml` into a container, copy that too.
+If you mount your own `config.toml` or `komodo.cli.toml` into a container, copy that into `komodo-2.4` too.
 
 On every server with the agent as a service, as root:
 
@@ -131,7 +131,7 @@ Copy its own `config.toml` too, if you mount one. The keys are only for an accid
 2. On Core's machine, load the image right before the next steps. 2.4 deletes unused images every day, and would take this one too:
 
    ```sh
-   (cd komodo-3.0.0 && sha256sum -c --ignore-missing SHA256SUMS && docker load -i komodo-core.tar)
+   (cd komodo-3.0.0 && grep tar SHA256SUMS | sha256sum -c && docker load -i komodo-core.tar)
    ```
 
 3. In your Compose file, change the image of `core`, and nothing else:
@@ -239,6 +239,16 @@ docker compose -p komodo -f komodo/mongo.compose.yaml \
   --authenticationDatabase admin --eval "db.User.updateOne({username: \"admin\"}, {\$set: {enabled: true, super_admin: true}})"'
 ```
 
+If your Compose file has FerretDB, there is no service `mongo`. Run `mongosh` from MongoDB's image instead, while Core is running, as the login
+comes from its container. If Core's Compose project isn't called `komodo`, change the network's name:
+
+```sh
+docker exec komodo-core-1 env | grep ^KOMODO_DATABASE_ |
+docker run --rm --env-file /dev/stdin --network komodo_default mongo:9 \
+  sh -c 'mongosh "mongodb://$KOMODO_DATABASE_ADDRESS/komodo" -u "$KOMODO_DATABASE_USERNAME" -p "$KOMODO_DATABASE_PASSWORD" \
+  --eval "db.User.updateOne({username: \"admin\"}, {\$set: {enabled: true, super_admin: true}})"'
+```
+
 Then give that account a password with the command above, if it has none.
 
 ## Go back to 2.4
@@ -284,11 +294,16 @@ What was recorded since the upgrade stays in the 3.0.0 database and doesn't come
    docker cp komodo-2.4/keys/encryption.key komodo-core-1:/config/keys/
    ```
 
-4. In `core.env`, point Core at the database from step 2, and put back the settings you removed (they are in `komodo-2.4/core.env`):
+4. Put back the settings you removed since the upgrade, from the files in `komodo-2.4`: `core.env`, and `config.toml` and `komodo.cli.toml` if
+   you have them. **One of them is `local_auth`: without it, 2.4 refuses the login with a password.** Then, in `core.env`, point Core at the
+   database from step 2:
 
    ```sh
    KOMODO_DATABASE_DB_NAME=komodo_2_4
    ```
+
+   If a `config.toml` or `komodo.cli.toml` names the database (`db_name`), write the new name there too. The old name is the upgraded database,
+   which 2.4 must not use.
 
 5. Load the old images, and put the `image:` lines you had back into the Compose file, for `core` and `periphery`. Take out `pull_policy: never`:
 

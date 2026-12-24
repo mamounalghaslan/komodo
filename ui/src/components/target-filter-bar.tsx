@@ -24,9 +24,9 @@ export interface TargetFilterBarProps {
 }
 
 /**
- * The filters of the Updates and Alerts pages: resource type, resource,
- * a value whose choices follow the type (operation / alert type), reset
- * and pagination, all kept in the url.
+ * The filters of the Updates page: resource type, resource, a value
+ * whose choices follow the type (the operation) and reset, all kept in
+ * the url, and the pagination.
  */
 export default function TargetFilterBar({
   params,
@@ -78,7 +78,7 @@ export default function TargetFilterBar({
         />
       )}
 
-      {/* OPERATION / ALERT TYPE */}
+      {/* VALUE */}
       <Select
         value={value}
         placeholder={valuePlaceholder}

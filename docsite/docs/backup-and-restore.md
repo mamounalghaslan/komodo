@@ -36,6 +36,16 @@ mkdir -m 700 $keys && docker cp komodo-core-1:/config/keys/. $keys
 This makes a folder with today's date, such as `komodo-keys-2026-12-23`. Use its name in the commands below. If there is one from today already, it
 stops: rename that one first, it may hold an older key.
 
+**A key you wrote into the settings isn't among these files**, for example `KOMODO_ENCRYPTION_KEY` in `core.env`, or `encryption_key` in a
+`config.toml` of your own. Then the settings are the only copy: save them too, in the same folder and readable only by you:
+
+```sh
+keys=komodo-keys-$(date +%F)
+cp komodo/*.env komodo/*.yaml $keys/ && chmod 600 $keys/*.env $keys/*.yaml
+```
+
+Do the same with your `config.toml`.
+
 ## Restore a backup
 
 A restore only writes into an empty database, so nothing is overwritten. You restore into a new name, then point Core at it. In
@@ -93,6 +103,8 @@ The old database stays as it was. Delete it yourself once you are sure.
    docker cp komodo-keys-2026-12-23/core.key komodo-core-1:/config/keys/
    docker cp komodo-keys-2026-12-23/encryption.key komodo-core-1:/config/keys/
    ```
+
+   A key you wrote into the settings has no file: leave out its line, and take over those settings instead.
 
 5. Restore as in step 2 above, but into the name `komodo`. It is the default and still empty, so `core.env` needs no change.
 6. Start everything, and confirm the servers' keys. If Core's address changed, change it in each agent's settings too.

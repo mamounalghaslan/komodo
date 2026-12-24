@@ -4,11 +4,10 @@
 // file directly.
 
 /**
- * The localStorage keys of unsaved config drafts / file edits, and of
- * the custom terminal commands (`server-commands-v2`,
- * `container-commands-v2`): a command line is where credentials get
- * pasted (`mysql -uroot -p...`), so they are kept and cleared like the
- * drafts.
+ * The localStorage keys of unsaved config drafts. Version 2.4 also kept
+ * file edits and the commands typed for terminals there
+ * (`server-commands-v2`, `container-commands-v2`). They can still be in
+ * the browser and hold passwords, so they are cleared like the drafts.
  */
 const DRAFT_KEY = /-(update-v\d+|edits?(-v\d+)?|commands-v\d+)$/;
 
@@ -35,10 +34,8 @@ export function shownDraft<T>(stored: T, readOnly: boolean, empty: T): T {
 }
 
 /**
- * Unsaved config drafts / file edits (and the custom terminal
- * commands) are kept in localStorage under resource keyed names. Clear
- * them on logout so they never carry over to another user of the same
- * browser.
+ * Clears the unsaved config drafts, and what 2.4 left ([DRAFT_KEY]), on
+ * logout, so they never carry over to another user of the same browser.
  *
  * `unscopedOnly` clears only the drafts stored by earlier versions,
  * under keys which don't tell whose they are.

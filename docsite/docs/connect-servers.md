@@ -24,7 +24,7 @@ Copy these files from the [build folder](install.md#1-build), and check them:
 ```sh
 cd release/3.0.0
 scp periphery setup-periphery.py periphery.config.toml SHA256SUMS my-server:
-ssh my-server sha256sum -c --ignore-missing SHA256SUMS
+ssh my-server 'grep -v tar SHA256SUMS | sha256sum -c'
 ```
 
 On the server, as root and in the folder with the files, run this with your Core's address and the name you gave. It asks for the key, so
@@ -50,7 +50,22 @@ To run it without root, see `scripts/readme.md` in the repository.
 
 ### In a container
 
-Copy `komodo-agent.tar`, `compose/periphery.compose.yaml` and `compose/periphery.env` to the server. In `periphery.env`, set:
+Copy the image and the two files from `compose` to the server, into a new folder that only you can open:
+
+```sh
+ssh my-server mkdir -m 700 komodo-agent &&
+scp release/3.0.0/komodo-agent.tar release/3.0.0/SHA256SUMS \
+  compose/periphery.compose.yaml compose/periphery.env my-server:komodo-agent/
+```
+
+On the server, in that folder:
+
+```sh
+chmod 600 periphery.env
+grep agent SHA256SUMS | sha256sum -c
+```
+
+In `periphery.env`, put these in place of the lines with the same names:
 
 ```sh
 PERIPHERY_CORE_ADDRESS=http://core-host:9120
@@ -193,6 +208,23 @@ The agent beside Core is called `komodo-periphery-1` instead.
 
 It then accepts the next Core at the address it is set to. If you gave it Core's key in `core_public_keys`, that setting still counts: change it too.
 
+**If Core connects to the agent**, and not the agent to Core, don't delete `core.pub`. The agent would accept whoever connects first, and one in a
+container doesn't start without that file, as `PERIPHERY_CORE_PUBLIC_KEYS` names it. Write Core's new key into it instead, the one shown in
+**Settings > Servers**. As root:
+
+```sh
+echo 'THE-KEY' >/etc/komodo/keys/core.pub
+rm -f /etc/komodo/keys/core.pq
+systemctl restart periphery
+```
+
+In a container:
+
+```sh
+docker exec periphery-periphery-1 sh -c 'echo "THE-KEY" >/config/keys/core.pub; rm -f /etc/komodo/keys/core.pq'
+docker restart periphery-periphery-1
+```
+
 With `--user`, the keys are in `~/komodo/keys`, and the command is `systemctl --user`, without root.
 
 ## Post-quantum keys
@@ -203,8 +235,9 @@ You don't have to set anything up:
 - **They are made by themselves.** At startup, Core and the agent add the second key to their key file if it has none. The first key stays the same.
 - **They are required once seen.** Each side remembers the other's second key from the first login that proves it. After that, it accepts no login
   without it.
-- **They are rotated together.** The [daily job](jobs-and-keys.md) and the **Rotate** buttons renew both. The one for a server is in its
-  **Config** tab, the one for Core in **Settings > Servers**.
+- **They are rotated together.** The **Rotate** buttons renew both keys, the one for a server in its **Config** tab, the one for Core in
+  **Settings > Servers**. The [daily job](jobs-and-keys.md) does it for the agents' keys only, never for Core's. An agent that is offline
+  while Core's key is rotated refuses Core afterwards, see [Core's own key](jobs-and-keys.md#cores-own-key).
 
 A key written into the settings itself, instead of `file:` and a path, isn't rotated and gets no second key. The same goes for a key file that can't be written.
 

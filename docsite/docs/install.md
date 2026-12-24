@@ -37,17 +37,18 @@ only tried under emulation, not on a real arm64 server. The images in them have 
 It needs Docker with Compose 2.24 or later. Copy the two images and the `compose` folder there, as `komodo`:
 
 ```sh
-ssh core-host mkdir komodo &&
+ssh core-host mkdir -m 700 komodo &&
 scp release/3.0.0/komodo-*.tar release/3.0.0/SHA256SUMS compose/* core-host:komodo/
 ```
 
 If it says that the folder exists, nothing was copied: look at what is in it first. If only the copying failed, before you edited
 anything there, run the `scp` line alone.
 
-Then, on that machine:
+Then, on that machine. The `.env` files will hold passwords and keys, so only you may read them:
 
 ```sh
-(cd komodo && sha256sum -c --ignore-missing SHA256SUMS)
+chmod 600 komodo/*.env
+(cd komodo && grep tar SHA256SUMS | sha256sum -c)
 docker load -i komodo/komodo-core.tar
 docker load -i komodo/komodo-agent.tar
 ```
@@ -60,7 +61,7 @@ Edit `komodo/core.env` **before the first start**:
 |---|---|
 | `KOMODO_HOST` | the address you open in the browser, with `http://` or `https://`. With `https://` here and plain `http` in the browser, logging in with a second factor fails |
 | `KOMODO_DATABASE_USERNAME`, `KOMODO_DATABASE_PASSWORD` | your own. The database is created with them, and changing them here later doesn't change them there |
-| `KOMODO_INIT_ADMIN_USERNAME`, `KOMODO_INIT_ADMIN_PASSWORD` | your login, instead of `admin` and `changeme`. The password needs at least 8 characters |
+| `KOMODO_INIT_ADMIN_USERNAME`, `KOMODO_INIT_ADMIN_PASSWORD` | your login, instead of `admin` and `changeme`. The password needs at least 8 characters. Write a `$` in it as `$$` here, and log in with one `$` |
 | `KOMODO_JWT_SECRET` | the output of `openssl rand -hex 32`. Without it, everybody is logged out when Core restarts |
 | `TZ` | your time zone, for example `Europe/Berlin`. The daily jobs follow it |
 | `COMPOSE_KOMODO_BACKUPS_PATH` | the folder for the database backups, `/etc/komodo/backups` unless you change it |
@@ -87,7 +88,8 @@ docker logs komodo-core-1
 ```
 
 If the log says `Nobody can log in`, Core couldn't make your account, for example because the password is too short. Correct it in `core.env`
-and run the `docker compose ... up -d` command again. Once the account exists, these two settings do nothing: change the password on the page.
+and run the `docker compose ... up -d` command again. Once the account exists, these two settings do nothing: change the password on the page, or
+[on Core's machine](jobs-and-keys.md#when-you-cant-log-in) if you can't log in.
 
 Next: [connect the other servers](connect-servers.md), and
 [keep a copy of the keys](backup-and-restore.md#keep-the-keys) somewhere else.

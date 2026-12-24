@@ -24,9 +24,10 @@ export function usableResourcePath(resource: UsableResource) {
 }
 
 /**
- * The `ListUpdates` query leaving out the no-op Updates: the runs which
- * found nothing to do (eg. a Deploy If Changed which detected no changes).
- * `null` matches the Updates from before `no_op` existed.
+ * The `ListUpdates` query leaving out the no-op Updates: runs of 2.4
+ * which found nothing to do (eg. a Deploy If Changed which detected no
+ * changes). Nothing makes new ones. `null` matches the Updates from
+ * before `no_op` existed.
  */
 export const NOT_NO_OP_QUERY = { no_op: { $in: [false, null] } };
 

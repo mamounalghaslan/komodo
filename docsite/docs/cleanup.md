@@ -21,7 +21,7 @@ says so. **Previous scans** shows how the waste grew over time.
 
 | Kind | What it is |
 |---|---|
-| Stopped containers | exited, dead, or created and never started |
+| Stopped containers | exited, dead, or created more than an hour ago and never started |
 | Unused images | no running or paused container uses them |
 | Unattached volumes | no container refers to them, not even a stopped one |
 | Build and CI cache | Docker's build cache that isn't in use, and the cache volumes GitLab Runner makes |
@@ -56,7 +56,8 @@ Some rows stand for several items:
 ## What protects what is in use
 
 The agent looks at each item again right before deleting it, and leaves it alone if anything changed since the scan: a container
-that was started again, an image a container uses now, a volume that was created anew under the same name.
+that was started again, an image a container uses now, one that got a new tag or was pulled by its digest, a volume that was created
+anew under the same name.
 It never uses Docker's force option.
 
 Docker's build cache is one item, and Docker can't be told to delete only what the scan saw of it. So everything goes that no build

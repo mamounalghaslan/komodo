@@ -1,9 +1,8 @@
-// The row selection of the docker tables (containers / images /
-// volumes / networks), which their batch executions run on. It is one
-// selection per docker type, keyed `${server_id} ${name}`, shared by a
-// table and its batch menu: rows picked on one Server (or on one page
-// of /containers) stayed picked, unseen, in the next table, whose
-// Delete / Destroy / Stop then ran on them too.
+// The rows picked in a containers table, for its delete button. It is
+// one selection, keyed `${server_id} ${name}`, shared by the tables of
+// all pages: without [keepRowSelection], rows picked on one Server (or
+// on one page of /containers) would stay picked, unseen, in the next
+// table, and be deleted with the ones picked there.
 //
 // No `@/` imports: `node --test src/lib/docker-selection.test.mjs`
 // loads this file directly.
