@@ -29,7 +29,7 @@ use crate::{
   state::{db_client, server_status_cache},
 };
 
-use self::offline::OfflineSince;
+use self::offline::Outages;
 
 mod job;
 mod offline;
@@ -50,7 +50,7 @@ pub use offline::server_deleted;
 pub async fn check_alerts(ts: i64) {
   // First, as it needs no database: no answer may be missed.
   let statuses = server_status_cache().get_values().await;
-  offline_since().track(ts, statuses.iter().map(AsRef::as_ref));
+  outages().track(ts, statuses.iter().map(AsRef::as_ref));
 
   let read = tokio::try_join!(
     get_all_servers_map(),
@@ -63,7 +63,7 @@ pub async fn check_alerts(ts: i64) {
         ts,
         servers,
         &open_alerts,
-        offline_since(),
+        outages(),
         &settings,
       )
       .await;
@@ -80,10 +80,10 @@ pub async fn check_alerts(ts: i64) {
   }
 }
 
-/// Since when each Server is offline.
-fn offline_since() -> &'static OfflineSince {
-  static SINCE: OnceLock<OfflineSince> = OnceLock::new();
-  SINCE.get_or_init(OfflineSince::default)
+/// The outages of the Servers.
+fn outages() -> &'static Outages {
+  static OUTAGES: OnceLock<Outages> = OnceLock::new();
+  OUTAGES.get_or_init(Outages::default)
 }
 
 /// What a poll does with the alerts of the Servers.
@@ -203,9 +203,10 @@ async fn get_open_alerts() -> anyhow::Result<OpenAlerts> {
   Ok(open)
 }
 
-async fn open_new_alerts(alerts: &[Alert]) {
+/// Whether they were stored. If not, the next poll tries again.
+async fn open_new_alerts(alerts: &[Alert]) -> bool {
   if alerts.is_empty() {
-    return;
+    return true;
   }
 
   let db = db_client();
@@ -226,7 +227,7 @@ async fn open_new_alerts(alerts: &[Alert]) {
     Ok(ids) => ids,
     Err(e) => {
       error!("failed to open alerts on db | {e:?}");
-      return;
+      return false;
     }
   };
 
@@ -240,11 +241,12 @@ async fn open_new_alerts(alerts: &[Alert]) {
     Ok(alerts) => alerts,
     Err(e) => {
       error!("failed to pull created alerts from mongo | {e:?}");
-      return;
+      return true;
     }
   };
 
-  send_alerts(&alerts).await
+  send_alerts(&alerts).await;
+  true
 }
 
 async fn update_alerts(alerts: &[(Alert, SendAlerts)]) {

@@ -18,6 +18,7 @@ use komodo_client::{
     user::system_user,
   },
 };
+use tokio::sync::{Mutex, MutexGuard};
 
 use crate::{
   api::execute::{ExecuteRequest, run_inline},
@@ -49,6 +50,37 @@ fn operation(job: JobKind) -> Operation {
     JobKind::RotateServerKeys => Operation::RotateAllServerKeys,
     JobKind::BackupDatabase => Operation::BackupCoreDatabase,
   }
+}
+
+/// Why a run was refused: the same job is running. That is not a
+/// failed run of the job, so it opens no alert.
+#[derive(Debug)]
+pub struct AlreadyRunning(JobKind);
+
+impl std::fmt::Display for AlreadyRunning {
+  fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+    let job = match self.0 {
+      JobKind::RotateServerKeys => "Key rotation",
+      JobKind::BackupDatabase => "Backup",
+    };
+    write!(f, "{job} already in progress, try again once it finishes")
+  }
+}
+
+impl std::error::Error for AlreadyRunning {}
+
+/// Held by a run of the job until it is done. Another run meanwhile is
+/// refused with [AlreadyRunning].
+pub fn lock_run(
+  job: JobKind,
+) -> anyhow::Result<MutexGuard<'static, ()>> {
+  static ROTATION: Mutex<()> = Mutex::const_new(());
+  static BACKUP: Mutex<()> = Mutex::const_new(());
+  let lock = match job {
+    JobKind::RotateServerKeys => &ROTATION,
+    JobKind::BackupDatabase => &BACKUP,
+  };
+  lock.try_lock().map_err(|_| AlreadyRunning(job).into())
 }
 
 fn job_settings(
@@ -212,6 +244,10 @@ async fn run(job: JobKind) {
       anyhow::Error::from(e).context("The run stopped unexpectedly"),
     )
   });
+  // Refused: the run in progress tells how the job went.
+  let Some(res) = res.transpose() else {
+    return;
+  };
   if let Err(e) = &res {
     error!("The scheduled run of {job:?} failed | {e:#}");
   }
@@ -428,6 +464,58 @@ mod tests {
       tick(&daily("08:00"), "2027-01-06T09:00:00Z"),
       (false, Some(at("2027-01-07T08:00:00Z")))
     );
+  }
+
+  /// The run which is in progress tells how the job went.
+  #[tokio::test]
+  #[ignore = "needs a throwaway MongoDB at KOMODO_TEST_MONGO_URI"]
+  async fn a_second_run_is_refused_without_an_alert() {
+    crate::encryption::init_test_keys();
+    let db = crate::state::init_test_db_client("second_run").await;
+    let by_hand = [
+      ExecuteRequest::RotateAllServerKeys(RotateAllServerKeys {}),
+      ExecuteRequest::BackupCoreDatabase(BackupCoreDatabase {}),
+    ];
+    let _running = JOBS.map(|job| lock_run(job).unwrap());
+    for (job, request) in JOBS.into_iter().zip(by_hand) {
+      run(job).await;
+      crate::api::execute::inner_handler(
+        request,
+        system_user().to_owned(),
+      )
+      .await
+      .unwrap();
+    }
+    // Each has its Update, which says why.
+    let mut refused = Vec::new();
+    for _ in 0..100 {
+      refused = database::mungos::find::find_collect(
+        &db.updates,
+        doc! { "status": UpdateStatus::Complete.as_ref() },
+        None,
+      )
+      .await
+      .unwrap();
+      if refused.len() == 4 {
+        break;
+      }
+      tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    }
+    assert_eq!(refused.len(), 4);
+    for update in refused {
+      assert!(!update.success);
+      let update = crate::helpers::update::find_update(&update.id)
+        .await
+        .unwrap()
+        .unwrap();
+      let log = &update.logs.last().unwrap().stderr;
+      assert!(log.contains("already in progress"), "{log}");
+    }
+    // An alert would come right after the Update.
+    tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+    let alerts = db.alerts.count_documents(doc! {}).await.unwrap();
+    assert_eq!(alerts, 0);
+    db.db.drop().await.unwrap();
   }
 
   #[tokio::test]

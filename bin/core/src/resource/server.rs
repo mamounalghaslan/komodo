@@ -212,29 +212,9 @@ impl super::KomodoResource for Server {
     resource: &Resource<Self::Config, Self::Info>,
     _update: &mut Update,
   ) -> anyhow::Result<()> {
-    let db = db_client();
-
-    let id = &resource.id;
-
     server_deleted(resource).await?;
 
-    db.alerts
-      .update_many(
-        // Not the resolved ones: they are kept from when they were
-        // resolved.
-        doc! {
-          "target.type": "Server",
-          "target.id": &id,
-          "resolved": false,
-        },
-        doc! { "$set": {
-          "resolved": true,
-          "resolved_ts": komodo_timestamp()
-        } },
-      )
-      .await
-      .context("failed to close deleted server alerts")?;
-
+    let id = &resource.id;
     let _ = db_client()
       .onboarding_keys
       .update_many(
@@ -1189,6 +1169,26 @@ mod tests {
       .await
       .unwrap();
     let started = komodo_timestamp();
+    // While the database doesn't let them close, nothing says so.
+    let closing_is_refused = async |refused: bool| {
+      let validator = if refused {
+        doc! { "resolved_ts": { "$not": { "$gt": 5 } } }
+      } else {
+        doc! {}
+      };
+      db.db
+        .run_command(
+          doc! { "collMod": "Alert", "validator": validator },
+        )
+        .await
+        .unwrap();
+    };
+    closing_is_refused(true).await;
+    crate::resource::delete::<Server>(&server.id, system_user())
+      .await
+      .unwrap_err();
+    endpoint.sent(0).await;
+    closing_is_refused(false).await;
     crate::resource::delete::<Server>(&server.id, system_user())
       .await
       .unwrap();

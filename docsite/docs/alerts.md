@@ -40,6 +40,9 @@ It closes when the server answers again, and also when you switch off **Monitore
 Switch it off for all servers in **Alerts > Rules**, under **Other alerts**, or for one in the server's **Config** tab.
 
 **Nothing is sent when Core itself is down**, or the machine it runs on. No other machine watches it.
+If Core itself loses its network for longer than 3 minutes, every server gets an alert: Core can't tell that from the servers being down.
+
+If you close the alert by hand, there is no other one until the server has answered and goes offline again.
 
 ## Job failed
 

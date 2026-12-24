@@ -12,9 +12,8 @@ use komodo_client::entities::{
 use crate::{
   helpers::maintenance::is_in_maintenance,
   monitor::alert::{
-    AlertBuffer, AlertChanges, OpenAlerts, offline,
-    offline::OfflineSince, open_new_alerts, resolve_alerts,
-    update_alerts,
+    AlertBuffer, AlertChanges, OpenAlerts, offline, offline::Outages,
+    open_new_alerts, resolve_alerts, update_alerts,
   },
   state::{CachedServerStatus, server_status_cache},
 };
@@ -34,7 +33,7 @@ pub async fn alert_servers(
   ts: i64,
   servers: HashMap<String, Server>,
   open_alerts: &OpenAlerts,
-  offline_since: &OfflineSince,
+  outages: &Outages,
   settings: &MonitorSettings,
 ) {
   let mut changes = AlertChanges::default();
@@ -60,7 +59,7 @@ pub async fn alert_servers(
       &status,
       settings.alert_server_offline,
       open_alerts.offline.get(&server.id),
-      offline_since,
+      outages,
       &mut changes,
     );
   }
@@ -73,7 +72,11 @@ pub async fn alert_servers(
   }
 
   tokio::join!(
-    open_new_alerts(&changes.open),
+    async {
+      if open_new_alerts(&changes.open).await {
+        outages.alerts_opened(&changes.open);
+      }
+    },
     update_alerts(&changes.update),
     resolve_alerts(&changes.close),
   );

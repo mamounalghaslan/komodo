@@ -22,7 +22,7 @@ use crate::{
     status::marked_status,
     update::{find_update, handle_resolve_result, update_update},
   },
-  jobs::job_of,
+  jobs::{AlreadyRunning, job_of},
   monitor::job_finished,
 };
 
@@ -140,7 +140,7 @@ pub fn inner_handler(
 /// which watches it: an error or a panic of the execution task is
 /// logged to the Update, which is finalized (the execution task
 /// can't do that itself, it errored out). A run of a `job` is told to
-/// its alert.
+/// its alert, unless it was refused as [AlreadyRunning].
 fn spawn_execution_task(
   task_id: Uuid,
   update_id: String,
@@ -149,7 +149,9 @@ fn spawn_execution_task(
 ) {
   let handle = tokio::spawn(execution);
   tokio::spawn(async move {
-    let (warning, stage, error) = match handle.await {
+    let res = handle.await;
+    let job = job.filter(|_| !res.as_ref().is_ok_and(is_refused));
+    let (warning, stage, error) = match res {
       Ok(Err(e)) => (
         format!("/execute request task error: {e:#}"),
         "Task Error",
@@ -258,6 +260,11 @@ async fn task(
   res
 }
 
+/// Whether the execution didn't run, as the same one was running.
+fn is_refused<T>(res: &anyhow::Result<T>) -> bool {
+  res.as_ref().is_err_and(|e| e.is::<AlreadyRunning>())
+}
+
 /// Runs an execution inline as `user`, outside the `/execute`
 /// handler: creates its Update ([init_execution_update]), resolves
 /// it, and finalizes the Update with the error should the execution
@@ -265,13 +272,14 @@ async fn task(
 /// runs) does, so it is never left In Progress. `wrap` is the
 /// request's [ExecuteRequest] variant, eg.
 /// `run_inline(scan, ExecuteRequest::ScanDisk, user)`. Returns the
-/// finished Update, a failed one included: Err only when no Update
-/// could be made, or the failed one not be finalized.
+/// finished Update, a failed one included, or None if the run was
+/// refused as [AlreadyRunning]: Err only when no Update could be made,
+/// or the failed one not be finalized.
 pub async fn run_inline<R>(
   request: R,
   wrap: fn(R) -> ExecuteRequest,
   user: &User,
-) -> anyhow::Result<Update>
+) -> anyhow::Result<Option<Update>>
 where
   R: Resolve<ExecuteArgs, Response = Update, Error = mogh_error::Error>
     + Clone,
@@ -287,7 +295,9 @@ where
     })
     .await
     .map_err(|e| e.error);
-  handle_resolve_result(res, &update_id).await
+  let refused = is_refused(&res);
+  let update = handle_resolve_result(res, &update_id).await?;
+  Ok((!refused).then_some(update))
 }
 
 #[cfg(test)]

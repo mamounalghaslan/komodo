@@ -24,34 +24,66 @@ use super::{AlertChanges, reason::short_reason};
 /// take less.
 const OFFLINE_AFTER_MS: i64 = 3 * 60 * 1000;
 
-/// Since when each unreachable Server is, by id: the first failed
-/// poll this Core saw, as a Unix timestamp in milliseconds.
-#[derive(Default)]
-pub struct OfflineSince(Mutex<HashMap<String, i64>>);
+/// The outage of a Server.
+#[derive(Clone, Copy)]
+struct Outage {
+  /// The first failed poll this Core saw, as a Unix timestamp in
+  /// milliseconds.
+  since: i64,
+  /// Whether it had its alert. When an admin closes that one, there is
+  /// no other until the Server answered. Not known after a restart of
+  /// Core, unless the alert is still open.
+  alerted: bool,
+}
 
-impl OfflineSince {
+/// The outages of the unreachable Servers, by id.
+#[derive(Default)]
+pub struct Outages(Mutex<HashMap<String, Outage>>);
+
+impl Outages {
   /// Takes in the result of a poll, of all Servers.
   pub fn track<'a>(
     &self,
     ts: i64,
     statuses: impl Iterator<Item = &'a CachedServerStatus>,
   ) {
-    let mut since = self.0.lock().unwrap();
-    *since = statuses
+    let mut outages = self.0.lock().unwrap();
+    *outages = statuses
       .filter(|status| status.state == ServerState::NotOk)
       .map(|status| {
-        // `ts` if the clock was set back: the count starts again.
-        let first = since.get(&status.id).map_or(ts, |t| ts.min(*t));
-        (status.id.clone(), first)
+        let mut outage =
+          outages.get(&status.id).copied().unwrap_or(Outage {
+            since: ts,
+            alerted: false,
+          });
+        // If the clock was set back, the count starts again.
+        outage.since = outage.since.min(ts);
+        (status.id.clone(), outage)
       })
       .collect();
   }
 
-  fn long_enough(&self, server_id: &str, ts: i64) -> bool {
-    let since = self.0.lock().unwrap();
-    since
-      .get(server_id)
-      .is_some_and(|since| ts - since >= OFFLINE_AFTER_MS)
+  /// Whether the Server is offline for long enough, and this outage
+  /// had no alert yet.
+  fn needs_alert(&self, server_id: &str, ts: i64) -> bool {
+    self.0.lock().unwrap().get(server_id).is_some_and(|outage| {
+      !outage.alerted && ts - outage.since >= OFFLINE_AFTER_MS
+    })
+  }
+
+  fn set_alerted(&self, server_id: &str, alerted: bool) {
+    if let Some(outage) = self.0.lock().unwrap().get_mut(server_id) {
+      outage.alerted = alerted;
+    }
+  }
+
+  /// To be called with new alerts once they are stored.
+  pub fn alerts_opened(&self, alerts: &[Alert]) {
+    for alert in alerts {
+      if let AlertData::ServerUnreachable { id, .. } = &alert.data {
+        self.set_alerted(id, true);
+      }
+    }
   }
 }
 
@@ -63,7 +95,7 @@ pub fn check_server(
   status: &CachedServerStatus,
   enabled: bool,
   open: Option<&Alert>,
-  since: &OfflineSince,
+  outages: &Outages,
   changes: &mut AlertChanges,
 ) {
   let enabled = enabled && server.config.send_unreachable_alerts;
@@ -74,7 +106,7 @@ pub fn check_server(
     if enabled
       && monitored
       && status.state == ServerState::NotOk
-      && since.long_enough(&server.id, ts)
+      && outages.needs_alert(&server.id, ts)
       // Opens after the window if it is still offline.
       && !is_in_maintenance(&server.config.maintenance_windows, ts)
     {
@@ -96,6 +128,10 @@ pub fn check_server(
     }
     return;
   };
+
+  // Also when it is closed here: if the server is watched again while
+  // still offline, the alert opens again.
+  outages.set_alerted(&server.id, enabled && monitored);
 
   if !enabled {
     // Switched off by the admin, who needs no message about it.
@@ -148,28 +184,39 @@ pub fn of_deleted(alert: &Alert) -> Alert {
   alert
 }
 
-/// Tells the destinations that the offline alerts of a Server which is
-/// being deleted are closed. To be called before they are, and before
-/// the Server is taken out of the destinations.
+/// Closes the open alerts of a Server which is being deleted, and tells
+/// the destinations about the one that it is offline. To be called
+/// before the Server is taken out of the destinations.
 pub async fn server_deleted(server: &Server) -> anyhow::Result<()> {
-  let open = find_collect(
-    &db_client().alerts,
-    doc! {
-      "resolved": false,
-      "data.type": "ServerUnreachable",
-      "target.type": "Server",
-      "target.id": &server.id,
-    },
-    None,
-  )
-  .await
-  .context("Failed to get the open alerts of the server from db")?;
-  let closed = open
+  let alerts = &db_client().alerts;
+  // Not the resolved ones: they are kept from when they were resolved.
+  let open = doc! {
+    "resolved": false,
+    "target.type": "Server",
+    "target.id": &server.id,
+  };
+  let mut offline = open.clone();
+  offline.insert("data.type", "ServerUnreachable");
+  let offline = find_collect(alerts, offline, None)
+    .await
+    .context("Failed to get the open alerts of the server from db")?;
+
+  let ts = komodo_timestamp();
+  alerts
+    .update_many(
+      open,
+      doc! { "$set": { "resolved": true, "resolved_ts": ts } },
+    )
+    .await
+    .context("failed to close deleted server alerts")?;
+
+  // Only once they are closed.
+  let closed = offline
     .iter()
     .map(|alert| Alert {
       level: SeverityLevel::Ok,
       resolved: true,
-      resolved_ts: Some(komodo_timestamp()),
+      resolved_ts: Some(ts),
       ..closed(alert, server, true)
     })
     .collect::<Vec<_>>();
@@ -220,7 +267,7 @@ mod tests {
   struct Polls {
     server: Server,
     enabled: bool,
-    since: OfflineSince,
+    outages: Outages,
     open: Option<Alert>,
   }
 
@@ -238,7 +285,7 @@ mod tests {
       Polls {
         server: server(),
         enabled: true,
-        since: Default::default(),
+        outages: Default::default(),
         open: None,
       }
     }
@@ -248,20 +295,21 @@ mod tests {
       let ts = TS + (minutes * MINUTE as f64) as i64;
       let status = status(state);
       let mut changes = AlertChanges::default();
-      self.since.track(ts, [&status].into_iter());
+      self.outages.track(ts, [&status].into_iter());
       check_server(
         ts,
         &self.server,
         &status,
         self.enabled,
         self.open.as_ref(),
-        &self.since,
+        &self.outages,
         &mut changes,
       );
       assert!(changes.update.is_empty());
       match (changes.open.pop(), changes.close.pop()) {
         (None, None) => Nothing,
         (Some(alert), None) => {
+          self.outages.alerts_opened(std::slice::from_ref(&alert));
           self.open = Some(alert);
           Opened
         }
@@ -351,17 +399,17 @@ mod tests {
     let mut polls = Polls::new();
     polls.poll(0.0, NotOk);
     polls.poll(2.9, NotOk);
-    polls.since = Default::default();
+    polls.outages = Default::default();
     assert_eq!(polls.poll(3.1, NotOk), Nothing);
     assert_eq!(polls.poll(3.4, Ok), Nothing);
 
     polls.poll(10.0, NotOk);
     assert_eq!(polls.poll(13.0, NotOk), Opened);
-    polls.since = Default::default();
+    polls.outages = Default::default();
     for minutes in [14.0, 17.0, 20.0] {
       assert_eq!(polls.poll(minutes, NotOk), Nothing);
     }
-    polls.since = Default::default();
+    polls.outages = Default::default();
     assert_eq!(polls.poll(21.0, Ok), BACK);
   }
 
@@ -413,7 +461,94 @@ mod tests {
       switch(&mut polls, false);
       assert_eq!(polls.poll(5.5, NotOk), SILENT);
       assert_eq!(polls.poll(5.75, NotOk), Nothing);
+      // Closed by Core, not by hand: on again, it opens again.
+      switch(&mut polls, true);
+      assert_eq!(polls.poll(6.0, NotOk), Opened);
     }
+  }
+
+  /// One alert per outage: the admin who closed it knows.
+  #[test]
+  fn closed_by_hand_it_stays_closed_until_the_server_answers() {
+    let mut polls = Polls::new();
+    polls.poll(0.0, NotOk);
+    assert_eq!(polls.poll(3.0, NotOk), Opened);
+    polls.open = None;
+    for minutes in [3.25, 4.0, 60.0] {
+      assert_eq!(polls.poll(minutes, NotOk), Nothing, "{minutes}");
+    }
+    // Nor by switching the alert off and on.
+    polls.enabled = false;
+    assert_eq!(polls.poll(60.25, NotOk), Nothing);
+    polls.enabled = true;
+    assert_eq!(polls.poll(60.5, NotOk), Nothing);
+    // No message about an alert which is closed.
+    assert_eq!(polls.poll(61.0, Ok), Nothing);
+    // The next outage.
+    assert_eq!(polls.poll(62.0, NotOk), Nothing);
+    assert_eq!(polls.poll(65.0, NotOk), Opened);
+
+    // One closed by hand after a restart of Core, which didn't open
+    // it itself.
+    polls.outages = Default::default();
+    assert_eq!(polls.poll(66.0, NotOk), Nothing);
+    polls.open = None;
+    assert_eq!(polls.poll(70.0, NotOk), Nothing);
+  }
+
+  #[tokio::test]
+  #[ignore = "needs a throwaway MongoDB at KOMODO_TEST_MONGO_URI"]
+  async fn close_alert_ends_the_messages_of_an_outage() {
+    use std::{sync::Arc, time::Duration};
+
+    use komodo_client::{
+      api::write::CloseAlert, entities::user::system_user,
+    };
+    use mogh_resolver::Resolve as _;
+
+    use crate::{
+      alert::tests::{insert_alerter, test_endpoint},
+      monitor::alert::check_alerts,
+      state::server_status_cache,
+    };
+
+    crate::encryption::init_test_keys();
+    let db =
+      crate::state::init_test_db_client("offline_closed").await;
+    let endpoint = test_endpoint(vec![], Duration::ZERO).await;
+    insert_alerter(&endpoint.url, |_| {}).await;
+    let mut server = server();
+    server.id = database::bson::oid::ObjectId::new().to_hex();
+    db.servers.insert_one(&server).await.unwrap();
+    let poll = async |minutes: i64, state: ServerState| {
+      let status = CachedServerStatus {
+        id: server.id.clone(),
+        ..status(state)
+      };
+      server_status_cache()
+        .insert(server.id.clone(), Arc::new(status))
+        .await;
+      check_alerts(TS + minutes * MINUTE).await;
+    };
+
+    poll(0, NotOk).await;
+    poll(3, NotOk).await;
+    let [sent] = endpoint.sent(1).await.try_into().unwrap();
+    // Right away, before Core sees the open alert.
+    CloseAlert { id: sent.id }
+      .resolve(&crate::api::write::WriteArgs {
+        user: system_user().to_owned(),
+      })
+      .await
+      .unwrap();
+    poll(4, NotOk).await;
+    poll(5, Ok).await;
+    endpoint.sent(1).await;
+    assert_eq!(db.alerts.count_documents(doc! {}).await.unwrap(), 1);
+    poll(6, NotOk).await;
+    poll(9, NotOk).await;
+    endpoint.sent(2).await;
+    db.db.drop().await.unwrap();
   }
 
   #[test]

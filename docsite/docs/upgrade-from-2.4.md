@@ -253,7 +253,8 @@ Then give that account a password with the command above, if it has none.
 
 ## Go back to 2.4
 
-2.4 can't read the upgraded database: its lists of alerts and updates fail on entries it doesn't know. So going back means restoring the backup from before the upgrade. It is in the backup folder, in
+2.4 can't read the upgraded database: its list of updates fails on the upgrade's own entry, and its list of alerts on one about a failed job.
+So going back means restoring the backup from before the upgrade. It is in the backup folder, in
 `before-3.0.0`, and is never deleted by Komodo. If you upgraded more than once, there are also `before-3.0.0-2` and so on: the upgrade's entry in
 **Updates** names the right one, the one with the highest number.
 

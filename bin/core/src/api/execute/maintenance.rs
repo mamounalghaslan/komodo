@@ -1,4 +1,4 @@
-use std::{fmt::Write as _, sync::OnceLock};
+use std::fmt::Write as _;
 
 use anyhow::{Context, anyhow};
 use database::mungos::find::find_collect;
@@ -9,12 +9,12 @@ use komodo_client::{
     BackupCoreDatabase, RotateAllServerKeys, RotateCoreKeys,
   },
   entities::{
+    monitor_settings::JobKind,
     server::{Server, ServerState},
     update::Update,
   },
 };
 use mogh_resolver::Resolve;
-use tokio::sync::Mutex;
 
 use crate::{
   api::execute::ExecuteArgs,
@@ -27,17 +27,12 @@ use crate::{
     status::NotFound,
     update::update_update,
   },
+  jobs::lock_run,
   resource::{
     self, ServerKeyRotation, lock_key_rotation, rotate_server_keys,
   },
   state::{db_client, server_status_cache},
 };
-
-/// Makes sure the method can only be called once at a time
-fn backup_database_lock() -> &'static Mutex<()> {
-  static LOCK: OnceLock<Mutex<()>> = OnceLock::new();
-  LOCK.get_or_init(Default::default)
-}
 
 impl Resolve<ExecuteArgs> for BackupCoreDatabase {
   #[instrument(
@@ -57,9 +52,7 @@ impl Resolve<ExecuteArgs> for BackupCoreDatabase {
       task_id,
     }: &ExecuteArgs,
   ) -> Result<Self::Response, Self::Error> {
-    let _lock = backup_database_lock()
-      .try_lock()
-      .context("Backup already in progress...")?;
+    let _run = lock_run(JobKind::BackupDatabase)?;
 
     let mut update = update.clone();
 
@@ -96,6 +89,7 @@ impl Resolve<ExecuteArgs> for RotateAllServerKeys {
       task_id,
     }: &ExecuteArgs,
   ) -> Result<Self::Response, Self::Error> {
+    let _run = lock_run(JobKind::RotateServerKeys)?;
     let _lock = lock_key_rotation()?;
 
     let mut update = update.clone();
