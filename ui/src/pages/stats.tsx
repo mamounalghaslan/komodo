@@ -44,6 +44,7 @@ import {
 } from "@/lib/stat-charts";
 import {
   CHART_TOOLTIP,
+  chartTick,
   fmtStatTick,
   fmtStatValue,
   GranularitySelect,
@@ -173,7 +174,7 @@ export default function Dashboard() {
                 Sort By:
               </Text>
             }
-            leftSectionWidth={64}
+            leftSectionWidth={84}
             leftSectionPointerEvents="none"
           />
           <SearchInput value={search} onSearch={setSearch} />
@@ -609,14 +610,14 @@ function MultiServerStatChart({
               type="number"
               domain={["dataMin", "dataMax"]}
               tickFormatter={(ts: number) => fmtChartTime(ts, timeDiff)}
-              tick={{ fontSize: 10, fill: "var(--mantine-color-dimmed)" }}
+              tick={chartTick(10)}
               axisLine={false}
               tickLine={false}
               minTickGap={60}
             />
             <YAxis
               tickFormatter={(value: number) => fmtStatTick(type, value)}
-              tick={{ fontSize: 10, fill: "var(--mantine-color-dimmed)" }}
+              tick={chartTick(10)}
               axisLine={false}
               tickLine={false}
               width={isNetwork ? 70 : 42}

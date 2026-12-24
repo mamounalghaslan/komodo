@@ -20,6 +20,7 @@ import {
 } from "recharts";
 import {
   CHART_TOOLTIP,
+  chartTick,
   fmtStatTick,
   fmtStatValue,
   GranularitySelect,
@@ -133,14 +134,14 @@ function DeviceChart({
             type="number"
             domain={["dataMin", "dataMax"]}
             tickFormatter={(ts: number) => fmtChartTime(ts, timeDiff)}
-            tick={{ fontSize: 10, fill: "var(--mantine-color-dimmed)" }}
+            tick={chartTick(10)}
             axisLine={false}
             tickLine={false}
             minTickGap={60}
           />
           <YAxis
             tickFormatter={(value: number) => fmtStatTick(type, value)}
-            tick={{ fontSize: 10, fill: "var(--mantine-color-dimmed)" }}
+            tick={chartTick(10)}
             axisLine={false}
             tickLine={false}
             width={42}

@@ -38,6 +38,7 @@ import {
 } from "@/lib/stat-charts";
 import {
   CHART_TOOLTIP,
+  chartTick,
   fmtStatTick,
   fmtStatValue,
   GranularitySelect,
@@ -303,14 +304,14 @@ function StatChart({
               type="number"
               domain={["dataMin", "dataMax"]}
               tickFormatter={(ts: number) => fmtChartTime(ts, timeDiff)}
-              tick={{ fontSize: 10, fill: "var(--mantine-color-dimmed)" }}
+              tick={chartTick(10)}
               axisLine={false}
               tickLine={false}
               minTickGap={60}
             />
             <YAxis
               tickFormatter={yTickFormatter}
-              tick={{ fontSize: 10, fill: "var(--mantine-color-dimmed)" }}
+              tick={chartTick(10)}
               axisLine={false}
               tickLine={false}
               width={isNetwork ? 70 : isMemory ? 52 : 42}

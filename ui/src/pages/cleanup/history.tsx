@@ -1,7 +1,11 @@
 import { byteTicks, fmtBytes, runs } from "@/lib/disk";
 import { useRead } from "@/lib/hooks";
 import { ICONS } from "@/lib/icons";
-import { CHART_TOOLTIP, SERIES_COLORS } from "@/resources/server/stats/charts";
+import {
+  CHART_TOOLTIP,
+  chartTick,
+  SERIES_COLORS,
+} from "@/resources/server/stats/charts";
 import { Text } from "@mantine/core";
 import { fmtDateWithMinutes, Section } from "mogh_ui";
 import { useMemo } from "react";
@@ -65,7 +69,7 @@ export default function ScanHistory() {
             <XAxis
               dataKey="started_at"
               tickFormatter={label}
-              tick={{ fontSize: 11, fill: "var(--mantine-color-dimmed)" }}
+              tick={chartTick(11)}
               axisLine={false}
               tickLine={false}
             />
@@ -73,7 +77,7 @@ export default function ScanHistory() {
               tickFormatter={fmtBytes}
               ticks={ticks}
               domain={[0, ticks[ticks.length - 1]]}
-              tick={{ fontSize: 11, fill: "var(--mantine-color-dimmed)" }}
+              tick={chartTick(11)}
               axisLine={false}
               tickLine={false}
               width={70}

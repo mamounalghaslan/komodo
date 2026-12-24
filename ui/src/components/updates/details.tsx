@@ -112,7 +112,7 @@ export function UpdateDetailsContent({
   return (
     <Stack gap="xl" m="md">
       {/** HEADER */}
-      <Group justify="space-between">
+      <Group justify="space-between" align="start" wrap="nowrap">
         <Text fz="h2">
           {fmtOperation(update.operation)}{" "}
           {!versionIsNone(update.version) && fmtVersion(update.version)}

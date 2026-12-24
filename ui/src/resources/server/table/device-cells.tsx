@@ -17,7 +17,7 @@ export function DiskCell({ server }: { server: Types.ServerListItem }) {
     <DeviceCell
       type="Disk"
       stats={server.info.stats}
-      labelWidth="7rem"
+      labelWidth="8rem"
       intent={(perc) =>
         perc < warning ? "Good" : perc < critical ? "Warning" : "Critical"
       }

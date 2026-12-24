@@ -12,3 +12,17 @@ body[data-mantine-color-scheme="dark"] {
 .narrow-headers th .mantine-Group-root {
   min-width: max-content !important;
 }
+
+// The app's font is wide: a table's text is one size smaller than the
+// text around it, which takes about the room it did before.
+.mantine-Table-td {
+  --mantine-font-size-md: var(--mantine-font-size-sm);
+}
+
+// mogh_ui sets 16px on a phone, so that a field isn't zoomed into. A
+// button never is, and some have a fixed width their text has to fit.
+@media (max-width: 768px) {
+  .mantine-Button-root.mantine-Button-root {
+    font-size: var(--mantine-font-size-sm) !important;
+  }
+}

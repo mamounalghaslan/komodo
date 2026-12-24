@@ -71,7 +71,7 @@ export default function AlertCard({
     return (
       <Stack onClick={onClick} gap="0.4rem" {...containerProps}>
         <FirstRow />
-        <Flex justify="space-between" c="dimmed">
+        <Flex justify="space-between" align="center" gap="xs" c="dimmed">
           <Group gap="xs">
             <AlertTarget alert={alert} onClick={_onClick} />
             {disk && <Text size="sm">{disk}</Text>}

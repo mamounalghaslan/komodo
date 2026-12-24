@@ -42,6 +42,9 @@ const JOBS = {
   };
 };
 
+/** A date stays on one line. */
+const NO_WRAP = { whiteSpace: "nowrap" } as const;
+
 /** The fixed daily jobs. */
 export default function JobSettings() {
   // The next run passes, and the last one changes, while this is open.
@@ -50,7 +53,7 @@ export default function JobSettings() {
   return (
     <Stack gap="xl">
       <Table.ScrollContainer
-        minWidth={800}
+        minWidth={900}
         className="bordered-light"
         bdrs="md"
         px="lg"
@@ -61,9 +64,9 @@ export default function JobSettings() {
             <Table.Tr>
               <Table.Th>Job</Table.Th>
               <Table.Th>Runs</Table.Th>
-              <Table.Th>Last run</Table.Th>
+              <Table.Th style={NO_WRAP}>Last run</Table.Th>
               <Table.Th>Result</Table.Th>
-              <Table.Th>Next run</Table.Th>
+              <Table.Th style={NO_WRAP}>Next run</Table.Th>
               <Table.Th>On</Table.Th>
               <Table.Th />
             </Table.Tr>
@@ -103,7 +106,7 @@ function JobRow({ job }: { job: Types.JobListItem }) {
       <Table.Td>
         <JobTime job={job} name={name} />
       </Table.Td>
-      <Table.Td>
+      <Table.Td style={NO_WRAP}>
         {job.last_run ? (
           fmtDateWithMinutes(new Date(job.last_run.ts))
         ) : (
@@ -123,7 +126,7 @@ function JobRow({ job }: { job: Types.JobListItem }) {
           </UnstyledButton>
         )}
       </Table.Td>
-      <Table.Td>
+      <Table.Td style={NO_WRAP}>
         {job.next_run ? (
           fmtDateWithMinutes(new Date(job.next_run))
         ) : (

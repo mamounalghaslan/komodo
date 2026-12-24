@@ -94,7 +94,7 @@ export function userPasswordSet(user: Types.User) {
  * on the component to cap the total width.
  */
 export function multiSelectStyles(
-  inputWidth = 160,
+  inputWidth = 180,
 ): Record<"pillsList" | "pill" | "inputField", CSSProperties> {
   return {
     pillsList: {

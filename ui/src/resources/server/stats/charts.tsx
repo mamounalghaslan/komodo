@@ -108,6 +108,17 @@ export function fmtStatValue(type: StatType, value: number) {
   return `${value.toFixed(1)}%`;
 }
 
+/**
+ * The text of an axis (recharts `tick`). The size is in `style` too,
+ * with its unit: recharts measures with that alone, and otherwise breaks
+ * a label that fits.
+ */
+export const chartTick = (fontSize: number) => ({
+  fontSize,
+  style: { fontSize: `${fontSize}px` },
+  fill: "var(--mantine-color-dimmed)",
+});
+
 /** The tooltip look of the charts (recharts `Tooltip` props). */
 export const CHART_TOOLTIP = {
   contentStyle: {

@@ -110,7 +110,7 @@ export function AlertDetailsContent({
   return (
     <Stack gap="xl" m="md">
       {/** HEADER */}
-      <Group justify="space-between">
+      <Group justify="space-between" align="start" wrap="nowrap">
         <Text fz="h1">{fmtAlertKind(alert.data.type)}</Text>
         <ActionIcon
           size="lg"
