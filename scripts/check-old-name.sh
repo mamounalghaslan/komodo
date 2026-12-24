@@ -72,8 +72,16 @@ allow 'scripts/check-old-name\.sh' '.*' 'This script.'
 
 ## Settings and folders of 2.4, which still work
 
-allow 'bin/core/src/config/(env|km_file)\.rs|client/core/rs/src/entities/config/removed\.rs' '.*' \
-  'They read the old names of settings, and the file of the old program km.'
+allow 'bin/core/src/config/(env|km_file)\.rs|client/core/rs/src/entities/config/removed\.rs' \
+  '(KOMODO|komodo|Komodo)_[A-Za-z0-9_]*' \
+  'They read the old names of settings.'
+allow 'bin/core/src/config/env\.rs' \
+  '"KOMODO"|KOMODOTITLE|Core was Komodo|db_name, "komodo"|stays_komodo|/etc/komodo' \
+  'The old prefix, the old folder and the default name of the database, see below.'
+allow 'bin/core/src/config/env\.rs|client/core/rs/src/entities/config/removed\.rs' 'komodo\.example' \
+  'An address an install of 2.4 has set, in tests.'
+allow 'bin/core/src/config/km_file\.rs' 'komodo\.cli|\.config/komodo' \
+  'The file and folder of the old program km.'
 allow 'bin/(core|periphery)/tests/fixtures/.*-2\.4\.toml' '.*' 'Files of 2.4, for the tests.'
 allow 'config/core\.config\.toml' \
   'KOMODO_TITLE for TEGU_TITLE|KOMODO_MONGO_\*|the older KOMODO_(PERIPHERY_PUBLIC_KEY|CLI_BACKUPS_FOLDER|CLI_MAX_BACKUPS)|`komodo\.cli\.\*`' \
