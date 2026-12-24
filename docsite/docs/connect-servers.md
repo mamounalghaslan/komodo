@@ -9,7 +9,8 @@ mount into it.
 ## 1. Make a key
 
 In **Settings > Servers**, click **Add server**. Give the server's name, and Core's address as that server reaches it.
-**Create key** shows a key that works once, for 24 hours. It isn't shown again.
+**Create key** shows a key that works once, for 24 hours. It isn't shown again. Below it are the commands and settings from the next
+step, with your name and address filled in.
 
 ## 2. Install the agent
 
@@ -26,14 +27,15 @@ scp periphery setup-periphery.py periphery.config.toml SHA256SUMS my-server:
 ssh my-server sha256sum -c --ignore-missing SHA256SUMS
 ```
 
-On the server, as root and in the folder with the files, run this with your Core's address and the name you gave:
+On the server, as root and in the folder with the files, run this with your Core's address and the name you gave. It asks for the key, so
+that the key isn't in the shell's history or the list of processes:
 
 ```sh
-read -rsp "Onboarding key: " PERIPHERY_ONBOARDING_KEY && export PERIPHERY_ONBOARDING_KEY
+read -rsp "Onboarding key: " PERIPHERY_ONBOARDING_KEY &&
+export PERIPHERY_ONBOARDING_KEY &&
 python3 setup-periphery.py --binary periphery \
-  --core-address http://core-host:9120 --connect-as my-server
-unset PERIPHERY_ONBOARDING_KEY
-systemctl enable periphery
+  --core-address http://core-host:9120 --connect-as my-server &&
+systemctl enable periphery; unset PERIPHERY_ONBOARDING_KEY
 ```
 
 This installs:
@@ -76,6 +78,23 @@ PERIPHERY_INCLUDE_DISK_MOUNTS=/etc/hostname,/data
 ```
 
 The column **Docker disk** on the Cleanup page stays empty for such a server.
+
+### An agent that is installed already
+
+The installer doesn't change the settings of an agent that is there already, so it doesn't write the key either. To connect such an agent,
+change these lines in `/etc/komodo/periphery.config.toml` yourself:
+
+```toml
+core_address = "http://core-host:9120"
+connect_as = "my-server"
+onboarding_key = "the-key"
+```
+
+Put them **in place of** the lines with the same names, also of one called `core_addresses`. With a setting in it twice, the agent doesn't start.
+Then run `systemctl restart periphery`. If the agent was connected to another Core before, it
+[refuses this one](#when-the-agent-refuses-core) until you make it forget the other.
+
+With `--user`, the file is `~/.config/komodo/periphery.config.toml`, and the command is `systemctl --user`.
 
 ## 3. Take the key out
 

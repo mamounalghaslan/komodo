@@ -1,4 +1,9 @@
-import { agentSettings } from "@/lib/agent-settings";
+import {
+  agentConfigLines,
+  agentEnvLines,
+  agentInstallCommand,
+  NewAgent,
+} from "@/lib/agent-settings";
 import { requestErrorMessage, useCanWrite, useWrite } from "@/lib/hooks";
 import { ICONS } from "@/lib/icons";
 import {
@@ -6,13 +11,92 @@ import {
   Code,
   Group,
   Modal,
+  SegmentedControl,
   Stack,
   Text,
   TextInput,
 } from "@mantine/core";
 import { useDisclosure } from "@mantine/hooks";
 import { CopyButton, HoldOpen, RevealOnce, useHoldOpen } from "mogh_ui";
-import { useState } from "react";
+import { ReactNode, useState } from "react";
+
+/** A file, setting or command within a sentence. */
+const Named = ({ children }: { children: string }) => (
+  <Code p="0 4px" style={{ overflowWrap: "anywhere" }}>
+    {children}
+  </Code>
+);
+
+type InstallWay = "systemd" | "container" | "installed";
+
+const INSTALL_WAYS: Record<
+  InstallWay,
+  {
+    label: string;
+    text: (agent: NewAgent) => string;
+    /** Names the text in the message after copying it. */
+    copies: string;
+    /** Where the text goes. */
+    before: ReactNode;
+    /** Which line to take out once the server is listed. */
+    keyLine: ReactNode;
+  }
+> = {
+  systemd: {
+    label: "systemd",
+    text: agentInstallCommand,
+    copies: "command",
+    before: (
+      <>
+        Copy <Named>periphery</Named>, <Named>setup-periphery.py</Named> and{" "}
+        <Named>periphery.config.toml</Named> to the server. Run this there as
+        root, in the folder with the files. It asks for the key.
+      </>
+    ),
+    keyLine: (
+      <>
+        <Named>onboarding_key</Named> out of{" "}
+        <Named>/etc/komodo/periphery.config.toml</Named>
+      </>
+    ),
+  },
+  container: {
+    label: "Container",
+    text: agentEnvLines,
+    copies: "lines",
+    before: (
+      <>
+        Put these lines into the agent's <Named>periphery.env</Named>, in place
+        of the ones with the same names. Then start it.
+      </>
+    ),
+    keyLine: (
+      <>
+        <Named>PERIPHERY_ONBOARDING_KEY</Named> out of{" "}
+        <Named>periphery.env</Named>
+      </>
+    ),
+  },
+  installed: {
+    label: "Already installed",
+    text: agentConfigLines,
+    copies: "lines",
+    before: (
+      <>
+        The installer doesn't change the settings of an agent that is there
+        already. Put these lines into its{" "}
+        <Named>/etc/komodo/periphery.config.toml</Named>, in place of the ones
+        with the same names: with a name in it twice, the agent doesn't start.
+        Then run <Named>systemctl restart periphery</Named>.
+      </>
+    ),
+    keyLine: (
+      <>
+        <Named>onboarding_key</Named> out of that file
+      </>
+    ),
+  },
+};
 
 /**
  * Makes the key a new server's agent logs in with the first time. The
@@ -36,6 +120,8 @@ export default function AddServer({
     onError: (e) => setError(requestErrorMessage(e)),
   });
 
+  const [way, setWay] = useState<InstallWay>("systemd");
+
   // The key is shown once: a stray click or Escape must not lose it.
   const { held, setHeld } = useHoldOpen();
 
@@ -44,14 +130,16 @@ export default function AddServer({
     setAddress(location.origin);
     setKey(undefined);
     setError(undefined);
+    setWay("systemd");
     _close();
   };
 
   const newName = name.trim();
   const inUse = taken.includes(newName);
-  const settings =
+  const { copies, before, keyLine, text } = INSTALL_WAYS[way];
+  const shown =
     key &&
-    agentSettings({
+    text({
       coreAddress: address.trim(),
       name: newName,
       onboardingKey: key,
@@ -110,7 +198,7 @@ export default function AddServer({
             </Group>
           </Stack>
         )}
-        {key && settings && (
+        {key && shown && (
           <HoldOpen.Provider value={setHeld}>
             <RevealOnce
               confirmSaved
@@ -125,17 +213,22 @@ export default function AddServer({
               onDone={close}
             >
               <Stack gap="xs">
-                <Group justify="space-between">
-                  <Text>
-                    Install the agent on the server, and put this in its{" "}
-                    <Code>periphery.config.toml</Code>
-                  </Text>
-                  <CopyButton content={settings} label="agent settings" />
+                <SegmentedControl
+                  aria-label="How the agent is installed"
+                  value={way}
+                  onChange={(way) => setWay(way as InstallWay)}
+                  data={Object.entries(INSTALL_WAYS).map(
+                    ([value, { label }]) => ({ value, label }),
+                  )}
+                />
+                <Group justify="space-between" wrap="nowrap" align="start">
+                  <Text miw={0}>{before}</Text>
+                  <CopyButton content={shown} label={copies} />
                 </Group>
-                <Code block>{settings}</Code>
+                <Code block>{shown}</Code>
                 <Text c="dimmed" size="sm">
                   The server is listed as soon as its agent has connected. Take
-                  the key out of the file then.
+                  the line {keyLine} then.
                 </Text>
               </Stack>
             </RevealOnce>

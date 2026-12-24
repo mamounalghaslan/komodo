@@ -48,7 +48,7 @@ and the checksums to check them there:
 scripts/build-release.sh   # --arch arm64 for arm64 servers, its images are tagged <version>-arm64
 cd release/<version>       # release/<version>-arm64
 scp periphery setup-periphery.py periphery.config.toml SHA256SUMS my-server:
-ssh my-server sha256sum -c --ignore-missing SHA256SUMS
+ssh my-server 'grep -v tar SHA256SUMS | sha256sum -c'
 ```
 
 The server needs Python 3, and glibc 2.34 or later (`ldd --version` shows it): Debian 12, Ubuntu 22.04, RHEL 9 or later.
@@ -76,6 +76,8 @@ Remove `onboarding_key` from the config file once the Server shows up in Komodo.
 Prefer the variable or the file. A key given as `--onboarding-key` stays in the shell history, and any local user can read it
 in `ps` while the installer runs. `read -rs` (bash) sets the variable without showing the key or putting it into the history,
 as in the examples below.
+Like the other settings, the key is only written into a new config file. With one there already, put the lines into it by hand, in place of
+those with the same names: `core_address`, `connect_as` and `onboarding_key`.
 
 *Note*. Without `--core-address`, Periphery accepts inbound connections from Core on port 8120.
 Without `--core-public-keys`, it trusts the first Core which connects, and pins that Core's public key at `<root directory>/keys/core.pub`.
@@ -103,9 +105,11 @@ There's two ways to install periphery: `System` and `User`
 Note. Run this as root (eg. after `sudo -i`), in the folder with the copied files.
 
 ```sh
-read -rsp "Onboarding key: " PERIPHERY_ONBOARDING_KEY && export PERIPHERY_ONBOARDING_KEY
-python3 setup-periphery.py --binary periphery --core-address <YOUR-CORE-ADDRESS>
-unset PERIPHERY_ONBOARDING_KEY
+read -rsp "Onboarding key: " PERIPHERY_ONBOARDING_KEY &&
+export PERIPHERY_ONBOARDING_KEY &&
+python3 setup-periphery.py --binary periphery \
+  --core-address http://core-host:9120 --connect-as my-server &&
+systemctl enable periphery; unset PERIPHERY_ONBOARDING_KEY
 ```
 
 Will install to paths:
@@ -121,9 +125,11 @@ Will install to paths:
 installs anything.
 
 ```sh
-read -rsp "Onboarding key: " PERIPHERY_ONBOARDING_KEY && export PERIPHERY_ONBOARDING_KEY
-python3 setup-periphery.py --binary periphery --user --core-address <YOUR-CORE-ADDRESS>
-unset PERIPHERY_ONBOARDING_KEY
+read -rsp "Onboarding key: " PERIPHERY_ONBOARDING_KEY &&
+export PERIPHERY_ONBOARDING_KEY &&
+python3 setup-periphery.py --binary periphery --user \
+  --core-address http://core-host:9120 --connect-as my-server &&
+systemctl --user enable periphery; unset PERIPHERY_ONBOARDING_KEY
 ```
 
 Will install to paths:
