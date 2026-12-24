@@ -577,7 +577,9 @@ impl Upgrade<'_> {
     Ok(References::new(&variables, secrets))
   }
 
-  /// Resolves the open alerts nothing would resolve any more.
+  /// Resolves the open alerts nothing would resolve any more. Those
+  /// about offline servers too, though Komodo still has that kind: a
+  /// server which is still offline gets a new one, by the rules of now.
   async fn open_alerts(&self) -> anyhow::Result<()> {
     let filter = doc! {
       "resolved": false,
@@ -591,11 +593,15 @@ impl Upgrade<'_> {
     let notes = kinds
       .iter()
       .filter_map(Bson::as_str)
-      .map(|kind| {
-        note(
+      .map(|kind| match kind {
+        "ServerUnreachable" => note(
+          "Open alerts about offline servers marked resolved. A server which is still offline gets a new one after 3 minutes",
+          "",
+        ),
+        kind => note(
           "Open alerts marked resolved, as Komodo no longer checks for them",
           kind,
-        )
+        ),
       })
       .collect();
     self.keep_notes(Step::OpenAlerts, notes).await?;
@@ -1112,6 +1118,9 @@ fn runs_more_than(procedure: &Document, execution: &str) -> bool {
     })
 }
 
+/// The alert kinds of 2.4 which 3.0 still opens.
+const STILL_ALERTED: [&str; 2] = ["ServerDisk", "ServerUnreachable"];
+
 /// The fields to set on an Alerter with this config, and what the
 /// summary says about it, if anything.
 fn alerter_changes(
@@ -1126,7 +1135,10 @@ fn alerter_changes(
   };
   let kinds = list("alert_types");
   let mut nothing_left = !kinds.is_empty()
-    && !kinds.iter().any(|kind| kind.as_str() == Some("ServerDisk"));
+    && !kinds
+      .iter()
+      .filter_map(Bson::as_str)
+      .any(|kind| STILL_ALERTED.contains(&kind));
   let mut fewer_resources = false;
   let mut no_resources = false;
   for field in ["resources", "except_resources"] {

@@ -1,6 +1,10 @@
-import { serverFilter, withDiskAlerts } from "@/lib/alert-destination";
+import {
+  kindsWhenSwitchedOn,
+  liveKinds,
+  serverFilter,
+} from "@/lib/alert-destination";
 import { useCanWrite, useRead, useWrite } from "@/lib/hooks";
-import { DISK_ALERT } from "@/lib/alert-kinds";
+import { fmtAlertKinds } from "@/lib/formatting";
 import { ICONS } from "@/lib/icons";
 import { useRunAndReport } from "@/lib/run-and-report";
 import {
@@ -109,7 +113,10 @@ function Destination({
             update({
               id,
               config: enabled
-                ? { enabled, alert_types: withDiskAlerts(config.alert_types) }
+                ? {
+                    enabled,
+                    alert_types: kindsWhenSwitchedOn(config.alert_types),
+                  }
                 : { enabled },
             });
           }}
@@ -124,21 +131,25 @@ function Destination({
 /** What is sent to a destination, in words. */
 function Summary({ config }: { config: Partial<Types.AlerterConfig> }) {
   const servers = useRead("ListServers", { limit: 0 }).data;
-  if (config.alert_types?.length && !config.alert_types.includes(DISK_ALERT)) {
-    return "Was for other kinds of alerts. Switch it on to send disk alerts.";
+  const kinds = liveKinds(config.alert_types);
+  if (kinds?.length === 0) {
+    return "Was for other kinds of alerts. Switch it on to send all alerts.";
   }
+  const what = kinds
+    ? `Only ${fmtAlertKinds(kinds)}`
+    : "Warnings and critical";
   const filter = serverFilter(config);
-  if (filter.mode === "All") return "Warnings and critical, all servers";
+  if (filter.mode === "All") return `${what}, all servers`;
   if (!servers) return null;
   const names = filter.servers.map(
     (id) =>
       servers.find((server) => server.id === id)?.name ?? "a deleted server",
   );
   if (filter.mode === "Except") {
-    return `Warnings and critical, all servers but ${names.join(", ")}`;
+    return `${what}, all servers but ${names.join(", ")}`;
   }
   return names.length
-    ? `Warnings and critical, only ${names.join(", ")}`
+    ? `${what}, only ${names.join(", ")}`
     : "No server chosen, nothing is sent";
 }
 

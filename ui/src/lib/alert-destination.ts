@@ -1,9 +1,10 @@
-// Which servers an alert destination (an Alerter) is for.
+// Which alerts an alert destination (an Alerter) gets.
 //
 // No `@/` imports: `node --test src/lib/alert-destination.test.mjs`
 // loads this file directly.
 
 import type { Types } from "komodo_client";
+import { LIVE_KINDS, type LiveKind } from "./alert-kinds.ts";
 
 /**
  * - `All`: every server.
@@ -70,15 +71,23 @@ export function sameServerFilter(a: ServerFilter, b: ServerFilter) {
   );
 }
 
+type Kinds = Types.AlerterConfig["alert_types"];
+
 /**
- * The alert kinds of an Alerter which is to send disk alerts. One
- * limited to other kinds (the upgrade switches those off) would send
- * nothing when switched on.
+ * The kinds of alert a destination gets, of those Komodo still opens.
+ * Undefined when it isn't limited to some.
  */
-export function withDiskAlerts(
-  alertTypes: Types.AlerterConfig["alert_types"],
-): Types.AlerterConfig["alert_types"] {
-  return !alertTypes?.length || alertTypes.includes("ServerDisk")
-    ? alertTypes
-    : [...alertTypes, "ServerDisk"];
+export function liveKinds(kinds: Kinds): LiveKind[] | undefined {
+  return kinds?.length
+    ? LIVE_KINDS.filter((kind) => kinds.includes(kind))
+    : undefined;
+}
+
+/**
+ * The kinds of a destination which is switched on. One limited to
+ * kinds Komodo no longer has (the upgrade switches those off) would
+ * send nothing: it gets all.
+ */
+export function kindsWhenSwitchedOn(kinds: Kinds): Kinds {
+  return liveKinds(kinds)?.length === 0 ? [] : kinds;
 }

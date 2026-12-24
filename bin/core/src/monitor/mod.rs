@@ -23,6 +23,8 @@ use crate::{
 
 use self::helpers::insert_server_status;
 
+pub use self::alert::{job_finished, server_deleted};
+
 mod alert;
 mod helpers;
 mod record;

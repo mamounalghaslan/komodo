@@ -2,7 +2,7 @@ use std::{
   collections::{HashMap, HashSet},
   path::{Path, PathBuf},
   str::FromStr,
-  sync::Mutex,
+  sync::{Mutex, OnceLock},
 };
 
 use anyhow::Context;
@@ -23,32 +23,77 @@ use komodo_client::entities::{
 use database::utils::check_bulk_write_result;
 
 use crate::{
-  alert::send_alerts, helpers::query::get_monitor_settings, resource,
-  state::db_client,
+  alert::send_alerts,
+  helpers::query::get_monitor_settings,
+  resource,
+  state::{db_client, server_status_cache},
 };
 
+use self::offline::OfflineSince;
+
+mod job;
+mod offline;
+mod reason;
 mod server;
 
-/// Opens, updates and resolves the disk alerts of the Servers, the
-/// only thing Komodo alerts about. Called after each poll, once the
-/// status cache is updated.
+pub use job::job_finished;
+pub use offline::server_deleted;
+
+/// Opens, updates and resolves the alerts of the Servers: their disks,
+/// and that they are offline. Called after each poll, once the status
+/// cache is updated. The alerts of the jobs are opened after their runs
+/// ([job_finished]), and only closed here when they are switched off.
 ///
 /// The rules are read each time, so that a changed one applies from
 /// the next poll. Without them, or the open alerts, this poll changes
 /// nothing.
 pub async fn check_alerts(ts: i64) {
+  // First, as it needs no database: no answer may be missed.
+  let statuses = server_status_cache().get_values().await;
+  offline_since().track(ts, statuses.iter().map(AsRef::as_ref));
+
   let read = tokio::try_join!(
     get_all_servers_map(),
-    get_open_disk_alerts(),
+    get_open_alerts(),
     get_monitor_settings(),
   );
   match read {
     Ok((servers, open_alerts, settings)) => {
-      server::alert_servers(ts, servers, &open_alerts, &settings.disk)
-        .await
+      server::alert_servers(
+        ts,
+        servers,
+        &open_alerts,
+        offline_since(),
+        &settings,
+      )
+      .await;
+      if !settings.alert_job_failed {
+        // Switched off by the admin, who needs no message about it.
+        let jobs = open_alerts.jobs.into_iter();
+        resolve_alerts(
+          &jobs.map(|alert| (alert, false)).collect::<Vec<_>>(),
+        )
+        .await;
+      }
     }
-    Err(e) => error!("Failed to check the disk alerts | {e:#}"),
+    Err(e) => error!("Failed to check the alerts | {e:#}"),
   }
+}
+
+/// Since when each Server is offline.
+fn offline_since() -> &'static OfflineSince {
+  static SINCE: OnceLock<OfflineSince> = OnceLock::new();
+  SINCE.get_or_init(OfflineSince::default)
+}
+
+/// What a poll does with the alerts of the Servers.
+#[derive(Default)]
+struct AlertChanges {
+  /// New ones, all sent.
+  open: Vec<Alert>,
+  /// Open ones with a new level or usage.
+  update: Vec<(Alert, SendAlerts)>,
+  close: Vec<(Alert, SendAlerts)>,
 }
 
 async fn get_all_servers_map()
@@ -115,22 +160,44 @@ type SendAlerts = bool;
 type OpenDiskAlerts =
   HashMap<ResourceTarget, HashMap<PathBuf, Alert>>;
 
-async fn get_open_disk_alerts() -> anyhow::Result<OpenDiskAlerts> {
+/// The unresolved alerts, of the kinds Komodo opens.
+#[derive(Default)]
+struct OpenAlerts {
+  disks: OpenDiskAlerts,
+  /// Of offline Servers, by Server id.
+  offline: HashMap<String, Alert>,
+  jobs: Vec<Alert>,
+}
+
+async fn get_open_alerts() -> anyhow::Result<OpenAlerts> {
   let alerts = find_collect(
     &db_client().alerts,
-    doc! { "resolved": false, "data.type": "ServerDisk" },
+    doc! {
+      "resolved": false,
+      "data.type": {
+        "$in": ["ServerDisk", "ServerUnreachable", "JobFailed"]
+      },
+    },
     None,
   )
   .await
   .context("failed to get open alerts from db")?;
 
-  let mut open = OpenDiskAlerts::default();
+  let mut open = OpenAlerts::default();
   for alert in alerts {
-    if let AlertData::ServerDisk { path, .. } = &alert.data {
-      open
-        .entry(alert.target.clone())
-        .or_default()
-        .insert(path.to_owned(), alert);
+    match &alert.data {
+      AlertData::ServerDisk { path, .. } => {
+        open
+          .disks
+          .entry(alert.target.clone())
+          .or_default()
+          .insert(path.to_owned(), alert);
+      }
+      AlertData::ServerUnreachable { id, .. } => {
+        open.offline.insert(id.clone(), alert);
+      }
+      AlertData::JobFailed { .. } => open.jobs.push(alert),
+      _ => {}
     }
   }
   Ok(open)

@@ -4,7 +4,8 @@ use typeshare::typeshare;
 use super::I64;
 
 /// The settings of the monitor itself: the disk limits every server
-/// follows unless it has a rule of its own, and the fixed daily jobs.
+/// follows unless it has a rule of its own, which other alerts there
+/// are, and the fixed daily jobs.
 ///
 /// Stored as a single document. Each part has its default when the
 /// document, or the part, is missing.
@@ -15,6 +16,15 @@ pub struct MonitorSettings {
   #[serde(default)]
   pub disk: DiskLimits,
 
+  /// Whether there is an alert when a server is offline. Each server
+  /// can be left out. Default: true
+  #[serde(default = "default_alert")]
+  pub alert_server_offline: bool,
+
+  /// Whether there is an alert when a daily job fails. Default: true
+  #[serde(default = "default_alert")]
+  pub alert_job_failed: bool,
+
   /// Rotates the keys of the servers. Default: on, at `06:00`.
   #[serde(default = "default_rotate_server_keys")]
   pub rotate_server_keys: JobSettings,
@@ -22,6 +32,10 @@ pub struct MonitorSettings {
   /// Backs up the database. Default: on, at `01:00`.
   #[serde(default = "default_backup_database")]
   pub backup_database: JobSettings,
+}
+
+fn default_alert() -> bool {
+  true
 }
 
 fn default_rotate_server_keys() -> JobSettings {
@@ -42,6 +56,8 @@ impl Default for MonitorSettings {
   fn default() -> Self {
     Self {
       disk: Default::default(),
+      alert_server_offline: default_alert(),
+      alert_job_failed: default_alert(),
       rotate_server_keys: default_rotate_server_keys(),
       backup_database: default_backup_database(),
     }
@@ -118,6 +134,16 @@ pub fn disk_limits(
     DiskAlertRule::Custom(limits) => Some(*limits),
     DiskAlertRule::Off => None,
   }
+}
+
+/// An alert which is only on or off, for all servers.
+#[typeshare]
+#[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq)]
+pub enum AlertSwitch {
+  /// [MonitorSettings::alert_server_offline]
+  ServerOffline,
+  /// [MonitorSettings::alert_job_failed]
+  JobFailed,
 }
 
 /// When a fixed job runs.
@@ -229,6 +255,8 @@ mod tests {
     );
     assert_eq!(defaults.rotate_server_keys.time, "06:00");
     assert_eq!(defaults.backup_database.time, "01:00");
+    assert!(defaults.alert_server_offline);
+    assert!(defaults.alert_job_failed);
     assert!(defaults.rotate_server_keys.enabled);
     assert!(defaults.backup_database.enabled);
     let settings = read(serde_json::json!({

@@ -72,6 +72,7 @@ pub enum WriteRequest {
 
   // ==== SETTINGS ====
   UpdateDiskLimits(UpdateDiskLimits),
+  UpdateAlertSwitch(UpdateAlertSwitch),
   UpdateJob(UpdateJob),
 }
 

@@ -27,7 +27,7 @@ use crate::{
     periphery_client,
     status::{bad_request, conflict},
   },
-  monitor::{forget_server, refresh_server_cache},
+  monitor::{forget_server, refresh_server_cache, server_deleted},
   state::{
     action_states, db_client, periphery_connections,
     server_status_cache,
@@ -215,6 +215,8 @@ impl super::KomodoResource for Server {
     let db = db_client();
 
     let id = &resource.id;
+
+    server_deleted(resource).await?;
 
     db.alerts
       .update_many(
@@ -1102,7 +1104,7 @@ mod tests {
         "enabled": true,
         "auto_prune": true,
         "stats_monitoring": true,
-        "send_unreachable_alerts": true,
+        "send_unreachable_alerts": false,
         "send_cpu_alerts": true,
         "send_mem_alerts": false,
         "send_disk_alerts": false,
@@ -1122,6 +1124,10 @@ mod tests {
     assert_eq!(server.config.address, "https://10.0.0.5:8120");
     assert_eq!(server.config.ignore_mounts, ["/boot"]);
     assert_eq!(server.config.disk_alerts, DiskAlertRule::Global);
+    // Off stays off, and it is on where nothing is stored.
+    assert!(!server.config.send_unreachable_alerts);
+    let config = from_document::<ServerConfig>(doc! {}).unwrap();
+    assert!(config.send_unreachable_alerts);
   }
 
   /// A server template of 2.4 is no server: Core lists it nowhere,
@@ -1129,11 +1135,15 @@ mod tests {
   /// stays taken, with an error which says by what.
   /// The alerts of a deleted server are closed. Those which were
   /// closed before keep their time: they are deleted some time after
-  /// it.
+  /// it. That it is no longer offline is told, also to a destination
+  /// which was only for this server.
   #[tokio::test]
   #[ignore = "needs a throwaway MongoDB at KOMODO_TEST_MONGO_URI"]
   async fn deleting_a_server_closes_only_its_open_alerts() {
-    use komodo_client::entities::{alert::Alert, user::system_user};
+    use komodo_client::entities::{
+      alert::{Alert, AlertData},
+      user::system_user,
+    };
 
     crate::encryption::init_test_keys();
     let db =
@@ -1158,6 +1168,29 @@ mod tests {
       ])
       .await
       .unwrap();
+    let endpoint = crate::alert::tests::test_endpoint(
+      vec![],
+      std::time::Duration::ZERO,
+    )
+    .await;
+    crate::alert::tests::insert_alerter(&endpoint.url, |config| {
+      config.resources =
+        vec![ResourceTarget::Server(server.id.clone())];
+    })
+    .await;
+    db.alerts
+      .insert_one(Alert {
+        data: AlertData::ServerUnreachable {
+          id: server.id.clone(),
+          name: String::from("before a rename"),
+          region: None,
+          err: None,
+          unwatched: false,
+        },
+        ..alert(&server.id, None)
+      })
+      .await
+      .unwrap();
     let started = komodo_timestamp();
     crate::resource::delete::<Server>(&server.id, system_user())
       .await
@@ -1171,7 +1204,17 @@ mod tests {
     )
     .await
     .unwrap();
-    let [closed, open, other] = alerts.try_into().unwrap();
+    let [closed, open, other, offline] = alerts.try_into().unwrap();
+    assert!(offline.resolved);
+    let [sent] = endpoint.sent(1).await.try_into().unwrap();
+    assert!(sent.resolved);
+    let AlertData::ServerUnreachable {
+      name, unwatched, ..
+    } = sent.data
+    else {
+      panic!("expected ServerUnreachable, got {:?}", sent.data);
+    };
+    assert_eq!((name.as_str(), unwatched), ("web-1", true));
     assert_eq!(
       (closed.resolved, closed.resolved_ts),
       (true, Some(5))

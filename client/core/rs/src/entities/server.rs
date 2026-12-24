@@ -194,6 +194,13 @@ pub struct ServerConfig {
   #[builder(default)]
   pub disk_alerts: DiskAlertRule,
 
+  /// Whether there is an alert when the server is offline.
+  /// Default: true
+  #[serde(default = "default_send_unreachable_alerts")]
+  #[builder(default = "default_send_unreachable_alerts()")]
+  #[partial_default(default_send_unreachable_alerts())]
+  pub send_unreachable_alerts: bool,
+
   /// Scheduled maintenance windows during which alerts will be suppressed.
   #[serde(default)]
   #[builder(default)]
@@ -223,6 +230,10 @@ fn default_stats_monitoring() -> bool {
   true
 }
 
+fn default_send_unreachable_alerts() -> bool {
+  true
+}
+
 impl Default for ServerConfig {
   fn default() -> Self {
     Self {
@@ -236,6 +247,7 @@ impl Default for ServerConfig {
       links: Default::default(),
       region: Default::default(),
       disk_alerts: Default::default(),
+      send_unreachable_alerts: default_send_unreachable_alerts(),
       maintenance_windows: Default::default(),
     }
   }

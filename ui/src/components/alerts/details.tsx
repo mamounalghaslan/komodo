@@ -1,4 +1,4 @@
-import { fmtDateWithMinutes, fmtDuration, fmtUpperCamelcase } from "mogh_ui";
+import { fmtDateWithMinutes, fmtDuration } from "mogh_ui";
 import { useInvalidate, useRead, useWrite } from "@/lib/hooks";
 import { ActionIcon, Button, Drawer, Group, Stack, Text } from "@mantine/core";
 import ErrorBoundary from "@/components/error-boundary";
@@ -8,11 +8,11 @@ import { CopyButton } from "mogh_ui";
 import { PlainText } from "@/components/plain-text";
 import { LoadingScreen } from "mogh_ui";
 import { atom, useAtom } from "jotai";
-import HistoryTarget from "@/components/history-target";
-import { alertName } from "@/lib/alert-kinds";
+import AlertTarget from "./target";
+import { fmtAlertKind } from "@/lib/formatting";
 import { notifications } from "@mantine/notifications";
 import { ConfirmButton } from "mogh_ui";
-import { To, useLocation, useNavigate } from "react-router-dom";
+import { Link, To, useLocation, useNavigate } from "react-router-dom";
 
 const alertDetailsAtom = atom<string>();
 
@@ -111,7 +111,7 @@ export function AlertDetailsContent({
     <Stack gap="xl" m="md">
       {/** HEADER */}
       <Group justify="space-between">
-        <Text fz="h1">{fmtUpperCamelcase(alert.data.type)}</Text>
+        <Text fz="h1">{fmtAlertKind(alert.data.type)}</Text>
         <ActionIcon size="lg" variant="filled" color="red" onClick={close}>
           <ICONS.Clear size="1.3rem" />
         </ActionIcon>
@@ -121,11 +121,7 @@ export function AlertDetailsContent({
       <Stack gap="sm">
         {/** RESOURCE / VERSION */}
         <Group gap="xs">
-          <HistoryTarget
-            target={alert.target}
-            name={alertName(alert.data)}
-            onClick={onNavigate}
-          />
+          <AlertTarget alert={alert} onClick={onNavigate} />
         </Group>
 
         {/** DATE / DURATION / COPY LINK */}
@@ -146,6 +142,18 @@ export function AlertDetailsContent({
             label="shareable link"
           />
         </Group>
+
+        {alert.data.type === "JobFailed" && alert.data.data.update_id && (
+          <Button
+            component={Link}
+            to={`/updates/${alert.data.data.update_id}`}
+            onClick={onNavigate}
+            leftSection={<ICONS.Update size="1rem" />}
+            w="fit-content"
+          >
+            Show the log
+          </Button>
+        )}
 
         {!alert.resolved && (
           <ConfirmButton

@@ -4,11 +4,11 @@ use database::{
   mungos::mongodb::bson::{doc, to_bson},
 };
 use komodo_client::{
-  api::write::{UpdateDiskLimits, UpdateJob},
+  api::write::{UpdateAlertSwitch, UpdateDiskLimits, UpdateJob},
   entities::{
     Operation, ResourceTarget,
     monitor_settings::{
-      DiskLimits, JobKind, JobSettings, MonitorSettings,
+      AlertSwitch, DiskLimits, JobKind, JobSettings, MonitorSettings,
     },
     user::User,
   },
@@ -74,6 +74,65 @@ impl Resolve<WriteArgs> for UpdateDiskLimits {
       format!(
         "Warning: {} % -> {warning} %\nCritical: {} % -> {critical} %",
         previous.disk.warning, previous.disk.critical,
+      ),
+    )
+    .await?;
+
+    Ok(get_monitor_settings().await?)
+  }
+}
+
+impl Resolve<WriteArgs> for UpdateAlertSwitch {
+  #[instrument(
+    "UpdateAlertSwitch",
+    skip_all,
+    fields(
+      operator = user.id,
+      alert = ?self.alert,
+      enabled = self.enabled,
+    )
+  )]
+  async fn resolve(
+    self,
+    WriteArgs { user }: &WriteArgs,
+  ) -> mogh_error::Result<MonitorSettings> {
+    let UpdateAlertSwitch { alert, enabled } = self;
+    let previous = get_monitor_settings().await?;
+    let (field, name, before) = match alert {
+      AlertSwitch::ServerOffline => (
+        "alert_server_offline",
+        "Server offline",
+        previous.alert_server_offline,
+      ),
+      AlertSwitch::JobFailed => (
+        "alert_job_failed",
+        "Backup or key rotation failed",
+        previous.alert_job_failed,
+      ),
+    };
+    if before == enabled {
+      return Ok(previous);
+    }
+
+    // Only this field, as above.
+    db_client()
+      .settings
+      .update_one(
+        doc! { "_id": MONITOR_SETTINGS_ID },
+        doc! { "$set": { field: enabled } },
+      )
+      .upsert(true)
+      .await
+      .context("Failed to update the alert on db")?;
+
+    let describe = |on| if on { "on" } else { "off" };
+    record_change(
+      user,
+      "Update alert",
+      format!(
+        "{name}: {} -> {}",
+        describe(before),
+        describe(enabled)
       ),
     )
     .await?;

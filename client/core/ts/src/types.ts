@@ -224,6 +224,11 @@ export type AlertData =
 	region?: string;
 	/** The error data */
 	err?: _Serror;
+	/**
+	 * Only in the message which closes the alert: the server didn't
+	 * answer again, it was deleted or is no longer monitored.
+	 */
+	unwatched?: boolean;
 }}
 	/**
 	 * A server's Periphery answers, but Docker on it doesn't list the
@@ -291,6 +296,21 @@ export type AlertData =
 	server_version: string;
 	/** The core version */
 	core_version: string;
+}}
+	/**
+	 * A run of a daily job failed, whether the schedule or an admin
+	 * started it.
+	 */
+	| { type: "JobFailed", data: {
+	/** The job */
+	job: JobKind;
+	/**
+	 * The Update with the logs of the run, unless the run failed
+	 * before it had one.
+	 */
+	update_id?: string;
+	/** Why, in short. Empty in the message which closes the alert. */
+	reason: string;
 }};
 
 /** Representation of an alert in the system. */
@@ -358,7 +378,8 @@ export interface JobSettings {
 
 /**
  * The settings of the monitor itself: the disk limits every server
- * follows unless it has a rule of its own, and the fixed daily jobs.
+ * follows unless it has a rule of its own, which other alerts there
+ * are, and the fixed daily jobs.
  * 
  * Stored as a single document. Each part has its default when the
  * document, or the part, is missing.
@@ -366,6 +387,13 @@ export interface JobSettings {
 export interface MonitorSettings {
 	/** The disk limits of every server whose rule is `Global`. */
 	disk?: DiskLimits;
+	/**
+	 * Whether there is an alert when a server is offline. Each server
+	 * can be left out. Default: true
+	 */
+	alert_server_offline: boolean;
+	/** Whether there is an alert when a daily job fails. Default: true */
+	alert_job_failed: boolean;
 	/** Rotates the keys of the servers. Default: on, at `06:00`. */
 	rotate_server_keys: JobSettings;
 	/** Backs up the database. Default: on, at `01:00`. */
@@ -446,6 +474,11 @@ export interface ServerConfig {
 	 * follows (`Global`), limits of its own (`Custom`), or none (`Off`).
 	 */
 	disk_alerts?: DiskAlertRule;
+	/**
+	 * Whether there is an alert when the server is offline.
+	 * Default: true
+	 */
+	send_unreachable_alerts: boolean;
 	/** Scheduled maintenance windows during which alerts will be suppressed. */
 	maintenance_windows?: MaintenanceWindow[];
 }
@@ -3391,6 +3424,24 @@ export interface TotalGpuUsage {
 	mem_total_gb: number;
 }
 
+/** An alert which is only on or off, for all servers. */
+export enum AlertSwitch {
+	/** [MonitorSettings::alert_server_offline] */
+	ServerOffline = "ServerOffline",
+	/** [MonitorSettings::alert_job_failed] */
+	JobFailed = "JobFailed",
+}
+
+/**
+ * Turn an alert on or off. Off, its open alerts are
+ * closed without a message.
+ * Response: [MonitorSettings]
+ */
+export interface UpdateAlertSwitch {
+	alert: AlertSwitch;
+	enabled: boolean;
+}
+
 /**
  * Update the alerter at the given id, and return the updated alerter. Response: [Alerter].
  * 
@@ -3765,6 +3816,7 @@ export type WriteRequest =
 	| { type: "EndUserSessions", params: EndUserSessions }
 	| { type: "CloseAlert", params: CloseAlert }
 	| { type: "UpdateDiskLimits", params: UpdateDiskLimits }
+	| { type: "UpdateAlertSwitch", params: UpdateAlertSwitch }
 	| { type: "UpdateJob", params: UpdateJob };
 
 /** The first message a client sends on a websocket of Core. */

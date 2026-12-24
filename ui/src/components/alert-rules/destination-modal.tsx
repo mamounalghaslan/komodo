@@ -1,10 +1,12 @@
 import {
+  liveKinds,
   sameServerFilter,
   serverFilter,
   ServerFilterMode,
   withServerFilter,
 } from "@/lib/alert-destination";
 import { requestErrorMessage, useRead, useWrite } from "@/lib/hooks";
+import { fmtAlertKinds } from "@/lib/formatting";
 import { ICONS } from "@/lib/icons";
 import {
   Button,
@@ -59,6 +61,9 @@ export default function DestinationModal({
   const config = alerter?.config ?? {};
   const saved = config.endpoint;
   const savedFilter = serverFilter(config);
+  // Undefined unless it is limited to some, which only destinations
+  // from before 3.0 are.
+  const savedKinds = liveKinds(config.alert_types);
 
   const [name, setName] = useState(alerter?.name ?? "");
   // Changes before the dialog closes when only the renaming worked.
@@ -69,6 +74,7 @@ export default function DestinationModal({
     saved?.type === "Ntfy" ? (saved.params.email ?? "") : "",
   );
   const [filter, setFilter] = useState(savedFilter);
+  const [allKinds, setAllKinds] = useState(!savedKinds);
   const [error, setError] = useState<string>();
 
   const servers = useRead("ListServers", { limit: 0 }).data ?? [];
@@ -127,6 +133,7 @@ export default function DestinationModal({
         // Untouched, the lists stay as they are, with whatever they
         // name besides servers.
         ...(filterChanged ? withServerFilter(config, filter) : {}),
+        ...(savedKinds && allKinds ? { alert_types: [] } : {}),
       };
       if (!id) {
         return await create({
@@ -193,6 +200,28 @@ export default function DestinationModal({
             onChange={(e) => setEmail(e.target.value)}
           />
         )}
+        {savedKinds && (
+          <Stack gap="xs">
+            <Text size="sm" fw={500}>
+              Alerts
+            </Text>
+            <SegmentedControl
+              value={allKinds ? "All" : "Some"}
+              onChange={(kinds) => setAllKinds(kinds === "All")}
+              data={[
+                { value: "All", label: "All" },
+                { value: "Some", label: "Only some" },
+              ]}
+            />
+            {!allKinds && (
+              <Text c="dimmed" size="sm">
+                {savedKinds.length
+                  ? `Gets only: ${fmtAlertKinds(savedKinds)}.`
+                  : "Gets none: it was for alerts Komodo no longer has."}
+              </Text>
+            )}
+          </Stack>
+        )}
         <Stack gap="xs">
           <Text size="sm" fw={500}>
             Servers
@@ -230,6 +259,12 @@ export default function DestinationModal({
               ]}
               searchable
             />
+          )}
+          {filter.mode === "Only" && (
+            <Text c="dimmed" size="sm">
+              Doesn't get alerts about a failed backup or key rotation, as those
+              are about no server.
+            </Text>
           )}
         </Stack>
         {error && (

@@ -1,4 +1,7 @@
-use std::str::FromStr;
+use std::{
+  str::FromStr,
+  sync::{Mutex, OnceLock},
+};
 
 use anyhow::Context;
 use database::{
@@ -16,8 +19,8 @@ use crate::{
   state::{db_client, server_status_cache},
 };
 
-/// The disk limits and job settings, the defaults while nothing was
-/// changed.
+/// The disk limits, alerts and job settings, the defaults while
+/// nothing was changed.
 pub async fn get_monitor_settings() -> anyhow::Result<MonitorSettings>
 {
   let settings = db_client()
@@ -25,7 +28,16 @@ pub async fn get_monitor_settings() -> anyhow::Result<MonitorSettings>
     .find_one(doc! { "_id": MONITOR_SETTINGS_ID })
     .await
     .context("Failed to query db for the monitor settings")?;
-  Ok(settings.unwrap_or_default())
+  let settings = settings.unwrap_or_default();
+  *last_monitor_settings().lock().unwrap() = settings.clone();
+  Ok(settings)
+}
+
+/// The settings as they were last read, for when the database can't be
+/// reached. The jobs read them every second.
+pub fn last_monitor_settings() -> &'static Mutex<MonitorSettings> {
+  static LAST: OnceLock<Mutex<MonitorSettings>> = OnceLock::new();
+  LAST.get_or_init(Default::default)
 }
 
 /// `user`: id or username.

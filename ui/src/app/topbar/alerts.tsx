@@ -4,11 +4,12 @@ import { ActionIcon, Box, Center, Menu } from "@mantine/core";
 import { useDisclosure } from "@mantine/hooks";
 import AlertList from "@/components/alerts/list";
 import { Types } from "komodo_client";
+import { LIVE_KINDS } from "@/lib/alert-kinds";
 import { timelengthMs } from "@/lib/timelength";
 
 const QUERY: Types.ListAlerts["query"] = {
   resolved: false,
-  "data.type": "ServerDisk",
+  "data.type": { $in: LIVE_KINDS },
 };
 
 /**

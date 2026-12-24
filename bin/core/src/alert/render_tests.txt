@@ -258,6 +258,80 @@ CRITICAL 🚨
 [section mrkdwn]
 https://komodo.example.com/servers/server-id
 
+=== ServerUnreachable | Ok, deleted or not monitored ===
+--- ntfy, Pushover
+OK ✅ | web-1 is no longer monitored
+https://komodo.example.com/servers/server-id
+--- Discord
+OK ✅ | **web-1** is **no longer monitored**
+https://komodo.example.com/servers/server-id
+--- Slack text
+OK ✅ | *web-1* is *no longer monitored*
+--- Slack blocks
+[header plain_text]
+OK ✅
+[section mrkdwn]
+*web-1* is *no longer monitored*
+[section mrkdwn]
+https://komodo.example.com/servers/server-id
+
+=== JobFailed | Critical, backup ===
+--- ntfy, Pushover
+CRITICAL 🚨 | Database backup failed ❌
+reason: Failed to create backup folder
+https://komodo.example.com/updates/update-id
+--- Discord
+CRITICAL 🚨 | **Database backup** **failed** ❌
+reason: Failed to create backup folder
+https://komodo.example.com/updates/update-id
+--- Slack text
+CRITICAL 🚨 | *Database backup* *failed* ❌
+--- Slack blocks
+[header plain_text]
+CRITICAL 🚨
+[section mrkdwn]
+*Database backup* *failed* ❌
+reason: Failed to create backup folder
+[section mrkdwn]
+https://komodo.example.com/updates/update-id
+
+=== JobFailed | Critical, key rotation without an Update ===
+--- ntfy, Pushover
+CRITICAL 🚨 | Key rotation failed ❌
+reason: Failed to query to db
+https://komodo.example.com/updates
+--- Discord
+CRITICAL 🚨 | **Key rotation** **failed** ❌
+reason: Failed to query to db
+https://komodo.example.com/updates
+--- Slack text
+CRITICAL 🚨 | *Key rotation* *failed* ❌
+--- Slack blocks
+[header plain_text]
+CRITICAL 🚨
+[section mrkdwn]
+*Key rotation* *failed* ❌
+reason: Failed to query to db
+[section mrkdwn]
+https://komodo.example.com/updates
+
+=== JobFailed | Ok ===
+--- ntfy, Pushover
+OK ✅ | Database backup is working again
+https://komodo.example.com/updates/update-id
+--- Discord
+OK ✅ | **Database backup** is **working** again
+https://komodo.example.com/updates/update-id
+--- Slack text
+OK ✅ | *Database backup* is *working* again
+--- Slack blocks
+[header plain_text]
+OK ✅
+[section mrkdwn]
+*Database backup* is *working* again
+[section mrkdwn]
+https://komodo.example.com/updates/update-id
+
 === ServerDockerUnavailable | Ok, region ===
 --- ntfy, Pushover
 OK ✅ | Docker on web-1 (us-east-1) lists the containers again

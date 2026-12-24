@@ -3,9 +3,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
+  kindsWhenSwitchedOn,
+  liveKinds,
   sameServerFilter,
   serverFilter,
-  withDiskAlerts,
   withServerFilter,
 } from "./alert-destination.ts";
 
@@ -68,11 +69,30 @@ test("the order of the servers is no change", () => {
   );
 });
 
-test("a destination limited to other kinds also gets disk alerts", () => {
-  assert.deepEqual(withDiskAlerts([]), []);
-  assert.deepEqual(withDiskAlerts(["ServerDisk"]), ["ServerDisk"]);
-  assert.deepEqual(withDiskAlerts(["BuildFailed"]), [
-    "BuildFailed",
-    "ServerDisk",
+test("a limited destination gets the live kinds of its list", () => {
+  // Not limited.
+  assert.equal(liveKinds(undefined), undefined);
+  assert.equal(liveKinds([]), undefined);
+  assert.deepEqual(liveKinds(["ServerDisk"]), ["ServerDisk"]);
+  assert.deepEqual(liveKinds(["ServerUnreachable", "ServerCpu"]), [
+    "ServerUnreachable",
   ]);
+  // Always in the order of the names, whatever the order of the list.
+  assert.deepEqual(liveKinds(["JobFailed", "ServerDisk"]), [
+    "ServerDisk",
+    "JobFailed",
+  ]);
+  assert.deepEqual(liveKinds(["BuildFailed"]), []);
+});
+
+test("a destination without a live kind is for all once switched on", () => {
+  assert.deepEqual(kindsWhenSwitchedOn(["BuildFailed", "ServerCpu"]), []);
+  for (const kinds of [
+    undefined,
+    [],
+    ["ServerDisk"],
+    ["ServerCpu", "ServerUnreachable"],
+  ]) {
+    assert.equal(kindsWhenSwitchedOn(kinds), kinds);
+  }
 });

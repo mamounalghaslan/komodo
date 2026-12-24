@@ -1,9 +1,10 @@
 import { useAlertDetails } from "@/components/alerts/details";
 import AlertLevel from "@/components/alerts/level";
-import HistoryTarget from "@/components/history-target";
+import AlertTarget from "@/components/alerts/target";
 import AlertRules from "@/components/alert-rules";
-import { alertName, DISK_ALERT } from "@/lib/alert-kinds";
+import { LIVE_KINDS } from "@/lib/alert-kinds";
 import { alertLevelIntention } from "@/lib/color";
+import { fmtAlertKind } from "@/lib/formatting";
 import { useRead, useSetTitle, useTabParam } from "@/lib/hooks";
 import { ICONS } from "@/lib/icons";
 import { Group, Pagination, Stack, Text } from "@mantine/core";
@@ -12,7 +13,6 @@ import { Types } from "komodo_client";
 import {
   DataTable,
   fmtDateWithMinutes,
-  fmtUpperCamelcase,
   LabelledSwitch,
   MobileFriendlyTabs,
   Page,
@@ -27,7 +27,7 @@ export default function Alerts() {
     <Page
       title="Alerts"
       icon={ICONS.Alert}
-      description="Disks filling up, on any server."
+      description="Disks filling up, servers offline, and failed jobs."
       mb="30vh"
     >
       <MobileFriendlyTabs
@@ -51,14 +51,14 @@ function AlertHistory() {
   // Versions before 3.0 also had alerts about CPU, memory, containers
   // and more. A new installation has none, and doesn't hear of them.
   const hasOlderKinds = !!useRead("ListAlerts", {
-    query: { "data.type": { $ne: DISK_ALERT } },
+    query: { "data.type": { $nin: LIVE_KINDS } },
   }).data?.alerts.length;
 
   const { data, isPending } = useRead(
     "ListAlerts",
     {
       query: {
-        "data.type": olderKinds ? undefined : DISK_ALERT,
+        "data.type": olderKinds ? undefined : { $in: LIVE_KINDS },
         resolved: onlyOpen ? false : undefined,
       },
       page,
@@ -96,29 +96,24 @@ function AlertHistory() {
         onRowClick={(row) => row._id?.$oid && openDetails(row._id.$oid)}
         columns={[
           {
-            // The older kinds are also about other things.
-            header: olderKinds ? "Target" : "Server",
-            cell: ({ row }) => (
-              <HistoryTarget
-                target={row.original.target}
-                name={alertName(row.original.data)}
-              />
-            ),
-          },
-          olderKinds && {
             header: "Kind",
-            cell: ({ row }) => fmtUpperCamelcase(row.original.data.type),
+            cell: ({ row }) => fmtAlertKind(row.original.data.type),
+          },
+          {
+            // A server, or a job.
+            header: "Target",
+            cell: ({ row }) => <AlertTarget alert={row.original} />,
           },
           {
             header: "Disk",
             cell: ({ row }) =>
-              row.original.data.type === DISK_ALERT &&
+              row.original.data.type === "ServerDisk" &&
               row.original.data.data.path,
           },
           {
             header: "Usage",
             cell: ({ row }) =>
-              row.original.data.type === DISK_ALERT && (
+              row.original.data.type === "ServerDisk" && (
                 <DiskUsage disk={row.original.data.data} />
               ),
           },

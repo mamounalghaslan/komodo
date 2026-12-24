@@ -22,6 +22,8 @@ use crate::{
   auth::{self, KomodoAuthImpl, accounts},
   config::core_config,
   helpers::status::NotFound,
+  jobs,
+  monitor::job_finished,
   network, resource,
   state::db_client,
 };
@@ -113,6 +115,10 @@ async fn in_progress_update_cleanup() {
       return;
     }
   };
+  let interrupted_jobs = jobs::interrupted_runs()
+    .await
+    .inspect_err(|e| error!("{e:#}"))
+    .unwrap_or_default();
   if let Err(e) = db_client()
     .updates
     .update_many(
@@ -132,6 +138,9 @@ async fn in_progress_update_cleanup() {
     error!(
       "Failed to clean up in progress updates on startup | {e:?}"
     )
+  }
+  for (job, update) in interrupted_jobs {
+    job_finished(job, Ok(update)).await;
   }
 }
 
@@ -187,10 +196,11 @@ async fn open_alert_cleanup() {
 }
 
 /// The Server of an open alert of a kind the monitoring derives again
-/// (its disks) or used to (its other states): the startup cleanup
-/// resolves it when that Server is gone, as nothing would resolve it
-/// then. None for every other open alert, which is left open until an
-/// admin closes it: eg. one a feature removed since opened.
+/// (its disks, that it is offline) or used to (its other states): the
+/// startup cleanup resolves it when that Server is gone, as nothing
+/// would resolve it then. None for every other open alert, which is
+/// left open until an admin closes it: eg. one a feature removed since
+/// opened.
 fn monitored_server(alert: &Alert) -> Option<&str> {
   use AlertDataVariant::*;
   match AlertDataVariant::from(&alert.data) {
@@ -200,7 +210,8 @@ fn monitored_server(alert: &Alert) -> Option<&str> {
     | ServerMem
     | ServerDisk
     | ServerVersionMismatch => {}
-    None | Test | Removed => return Option::None,
+    // The next successful run of the job resolves its alert.
+    None | Test | JobFailed | Removed => return Option::None,
   };
   match &alert.target {
     ResourceTarget::Server(id) => Some(id),
@@ -381,6 +392,7 @@ mod tests {
       name: String::from("web-1"),
       region: None,
       err: None,
+      unwatched: false,
     };
     assert_eq!(
       monitored_server(&alert(server(), unreachable())),

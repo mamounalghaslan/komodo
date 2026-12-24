@@ -1,4 +1,6 @@
 import { Types } from "komodo_client";
+import { fmtUpperCamelcase } from "mogh_ui";
+import { liveKindName } from "@/lib/alert-kinds";
 import { isContainerUnhealthy } from "@/lib/color";
 import { fmtTimeOfDay } from "@/lib/timezone";
 
@@ -15,6 +17,16 @@ export function fmtResourceType(type: string) {
     return "Resource Sync";
   }
   return type;
+}
+
+/** Also for the kinds of alert older versions had. */
+export function fmtAlertKind(kind: string) {
+  return liveKindName(kind) ?? fmtUpperCamelcase(kind);
+}
+
+/** Kinds of alert within a sentence, eg. "disk usage and job failed". */
+export function fmtAlertKinds(kinds: string[]) {
+  return kinds.map((kind) => fmtAlertKind(kind).toLowerCase()).join(" and ");
 }
 
 /**

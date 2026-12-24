@@ -4,7 +4,9 @@ use typeshare::typeshare;
 
 use crate::{
   api::write::KomodoWriteRequest,
-  entities::monitor_settings::{JobKind, MonitorSettings},
+  entities::monitor_settings::{
+    AlertSwitch, JobKind, MonitorSettings,
+  },
 };
 
 //
@@ -24,6 +26,21 @@ pub struct UpdateDiskLimits {
   pub warning: f64,
   /// Usage percentage which makes it CRITICAL: at most 100.
   pub critical: f64,
+}
+
+//
+
+/// Turn an alert on or off. Off, its open alerts are
+/// closed without a message.
+/// Response: [MonitorSettings]
+#[typeshare]
+#[derive(Debug, Clone, Serialize, Deserialize, Resolve)]
+#[empty_traits(KomodoWriteRequest)]
+#[response(MonitorSettings)]
+#[error(mogh_error::Error)]
+pub struct UpdateAlertSwitch {
+  pub alert: AlertSwitch,
+  pub enabled: bool,
 }
 
 //

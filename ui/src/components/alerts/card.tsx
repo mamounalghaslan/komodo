@@ -1,12 +1,12 @@
 import { BoxProps, Flex, FlexProps, Group, Stack } from "@mantine/core";
 import { Types } from "komodo_client";
 import { AlertTriangle, Check } from "lucide-react";
-import { fmtDate, fmtUpperCamelcase } from "mogh_ui";
+import { fmtDate } from "mogh_ui";
 import { ICONS } from "@/lib/icons";
 import { useAlertDetails } from "./details";
 import AlertLevel from "./level";
-import HistoryTarget from "@/components/history-target";
-import { alertName } from "@/lib/alert-kinds";
+import AlertTarget from "./target";
+import { fmtAlertKind } from "@/lib/formatting";
 import { hexColorByIntention } from "mogh_ui";
 
 export default function AlertCard({
@@ -28,7 +28,7 @@ export default function AlertCard({
     <Flex justify="space-between" fz={{ base: "sm", lg: "md" }} {...flexProps}>
       <Group wrap="nowrap" gap="xs">
         <Icon alert={alert} />
-        {fmtUpperCamelcase(alert.data.type)}
+        {fmtAlertKind(alert.data.type)}
       </Group>
       <Group c="dimmed" wrap="nowrap" gap="xs">
         <ICONS.Calendar size="1rem" />
@@ -60,11 +60,7 @@ export default function AlertCard({
         <FirstRow />
         <Flex justify="space-between" c="dimmed">
           <Group gap="xs">
-            <HistoryTarget
-              target={alert.target}
-              name={alertName(alert.data)}
-              onClick={_onClick}
-            />
+            <AlertTarget alert={alert} onClick={_onClick} />
           </Group>
           <AlertLevel level={alert.level} />
         </Flex>

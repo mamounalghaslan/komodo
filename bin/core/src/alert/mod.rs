@@ -18,6 +18,7 @@ use crate::{
   encryption::{self, ALERTER_ENDPOINT_URL},
   helpers::maintenance::is_in_maintenance,
   resource,
+  state::all_resources_cache,
 };
 
 use self::content::{AlertContent, Markup};
@@ -90,17 +91,27 @@ pub async fn send_alerts(alerts: &[Alert]) {
     return;
   }
 
-  let Ok(alerters) = resource::list_all_resources_skipping_invalid::<
-    Alerter,
-  >(doc! { "config.enabled": true })
-  .await
-  .inspect_err(|e| {
-    error!(
-      "ERROR sending alerts | failed to get alerters from db | {e:#}"
+  let alerters =
+    match resource::list_all_resources_skipping_invalid::<Alerter>(
+      doc! { "config.enabled": true },
     )
-  }) else {
-    return;
-  };
+    .await
+    {
+      Ok(alerters) => alerters,
+      // An alert can be about just that: a backup which failed as the
+      // database went away. The disabled ones are filtered below.
+      Err(e) => {
+        error!(
+          "Failed to get the alerters from db, sending to the last known ones | {e:#}"
+        );
+        all_resources_cache()
+          .load()
+          .alerters
+          .values()
+          .cloned()
+          .collect()
+      }
+    };
 
   let ts = komodo_timestamp();
   // Each Alerter's share of the alerts, after its filters.
@@ -691,7 +702,7 @@ fn url_targets(urls: &[&str]) -> Vec<String> {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
   use std::{
     sync::atomic::{AtomicUsize, Ordering},
     time::Instant,
@@ -837,18 +848,66 @@ mod tests {
 
   const OK: &str = "HTTP/1.1 200 OK\r\ncontent-length: 0\r\nconnection: close\r\n\r\n";
 
-  struct TestEndpoint {
-    url: String,
+  pub(crate) struct TestEndpoint {
+    pub url: String,
     /// The requests, in the order they arrived.
-    requests: Arc<Mutex<Vec<String>>>,
+    pub requests: Arc<Mutex<Vec<String>>>,
     /// The most requests it had in flight at once.
     max_in_flight: Arc<AtomicUsize>,
+  }
+
+  impl TestEndpoint {
+    /// The alerts sent to it, as a Custom endpoint, once there are
+    /// `count`.
+    pub async fn sent(&self, count: usize) -> Vec<Alert> {
+      for _ in 0..100 {
+        if self.requests.lock().unwrap().len() >= count {
+          break;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+      }
+      // One too many would come right after.
+      tokio::time::sleep(Duration::from_millis(100)).await;
+      let requests = self.requests.lock().unwrap();
+      assert_eq!(requests.len(), count);
+      requests
+        .iter()
+        .map(|request| {
+          let (_, body) = request.split_once("\r\n\r\n").unwrap();
+          serde_json::from_str(body).unwrap()
+        })
+        .collect()
+    }
+  }
+
+  /// Stores an enabled Alerter which sends to `url`.
+  pub(crate) async fn insert_alerter(
+    url: &str,
+    config: impl FnOnce(&mut AlerterConfig),
+  ) {
+    let mut alerter = Alerter {
+      id: database::bson::oid::ObjectId::new().to_hex(),
+      name: url.to_string(),
+      ..Default::default()
+    };
+    let url =
+      encryption::seal(url, ALERTER_ENDPOINT_URL, &alerter.id)
+        .unwrap();
+    alerter.config.enabled = true;
+    alerter.config.endpoint =
+      AlerterEndpoint::Custom(CustomAlerterEndpoint { url });
+    config(&mut alerter.config);
+    crate::state::db_client()
+      .alerters
+      .insert_one(&alerter)
+      .await
+      .unwrap();
   }
 
   /// An endpoint on localhost answering each request, one connection
   /// per request, after `delay`, with the next of `responses`, then
   /// with [OK].
-  async fn test_endpoint(
+  pub(crate) async fn test_endpoint(
     responses: Vec<&'static str>,
     delay: Duration,
   ) -> TestEndpoint {

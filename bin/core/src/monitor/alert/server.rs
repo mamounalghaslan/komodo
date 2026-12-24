@@ -3,7 +3,7 @@ use std::{collections::HashMap, path::PathBuf, sync::OnceLock};
 use komodo_client::entities::{
   ResourceTarget,
   alert::{Alert, AlertData, SeverityLevel},
-  monitor_settings::{DiskLimits, disk_limits},
+  monitor_settings::{DiskLimits, MonitorSettings, disk_limits},
   optional_string,
   server::{Server, ServerState},
   stats::SingleDiskUsage,
@@ -12,8 +12,9 @@ use komodo_client::entities::{
 use crate::{
   helpers::maintenance::is_in_maintenance,
   monitor::alert::{
-    AlertBuffer, OpenDiskAlerts, SendAlerts, open_new_alerts,
-    resolve_alerts, update_alerts,
+    AlertBuffer, AlertChanges, OpenAlerts, offline,
+    offline::OfflineSince, open_new_alerts, resolve_alerts,
+    update_alerts,
   },
   state::{CachedServerStatus, server_status_cache},
 };
@@ -29,21 +30,12 @@ fn alert_buffer() -> &'static AlertBuffer {
   BUFFER.get_or_init(AlertBuffer::default)
 }
 
-/// What a poll does with the disk alerts.
-#[derive(Default)]
-struct AlertChanges {
-  /// New ones, all sent.
-  open: Vec<Alert>,
-  /// Open ones with a new level or usage.
-  update: Vec<(Alert, SendAlerts)>,
-  close: Vec<(Alert, SendAlerts)>,
-}
-
 pub async fn alert_servers(
   ts: i64,
   servers: HashMap<String, Server>,
-  open_alerts: &OpenDiskAlerts,
-  global: &DiskLimits,
+  open_alerts: &OpenAlerts,
+  offline_since: &OfflineSince,
+  settings: &MonitorSettings,
 ) {
   let mut changes = AlertChanges::default();
 
@@ -55,11 +47,29 @@ pub async fn alert_servers(
       ts,
       server,
       &status,
-      disk_limits(&server.config.disk_alerts, global),
-      open_alerts.get(&ResourceTarget::Server(server.id.clone())),
+      disk_limits(&server.config.disk_alerts, &settings.disk),
+      open_alerts
+        .disks
+        .get(&ResourceTarget::Server(server.id.clone())),
       alert_buffer(),
       &mut changes,
     );
+    offline::check_server(
+      ts,
+      server,
+      &status,
+      settings.alert_server_offline,
+      open_alerts.offline.get(&server.id),
+      offline_since,
+      &mut changes,
+    );
+  }
+
+  // Opened just as the server was deleted, which closed the others.
+  for (server_id, alert) in &open_alerts.offline {
+    if !servers.contains_key(server_id) {
+      changes.close.push((offline::of_deleted(alert), true));
+    }
   }
 
   tokio::join!(
@@ -226,6 +236,8 @@ mod tests {
     monitor_settings::DiskAlertRule, server::PeripheryInformation,
     stats::SystemStats,
   };
+
+  use crate::monitor::alert::SendAlerts;
 
   use super::*;
 

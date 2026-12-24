@@ -6,7 +6,7 @@ use axum_extra::{TypedHeader, headers::ContentType};
 use formatting::format_serror;
 use komodo_client::{
   api::execute::*,
-  entities::{update::Update, user::User},
+  entities::{monitor_settings::JobKind, update::Update, user::User},
 };
 use mogh_error::JsonString;
 use mogh_error::{Json, Variant};
@@ -22,6 +22,8 @@ use crate::{
     status::marked_status,
     update::{find_update, handle_resolve_result, update_update},
   },
+  jobs::job_of,
+  monitor::job_finished,
 };
 
 mod alerter;
@@ -125,6 +127,7 @@ pub fn inner_handler(
     spawn_execution_task(
       task_id,
       update.id.clone(),
+      job_of(&request),
       task(task_id, request, user, update.clone(), disk_work),
     );
 
@@ -136,11 +139,13 @@ pub fn inner_handler(
 /// continues running after the caller returns, and another task
 /// which watches it: an error or a panic of the execution task is
 /// logged to the Update, which is finalized (the execution task
-/// can't do that itself, it errored out).
-fn spawn_execution_task<T: Send + 'static>(
+/// can't do that itself, it errored out). A run of a `job` is told to
+/// its alert.
+fn spawn_execution_task(
   task_id: Uuid,
   update_id: String,
-  execution: impl Future<Output = anyhow::Result<T>> + Send + 'static,
+  job: Option<JobKind>,
+  execution: impl Future<Output = anyhow::Result<String>> + Send + 'static,
 ) {
   let handle = tokio::spawn(execution);
   tokio::spawn(async move {
@@ -155,7 +160,14 @@ fn spawn_execution_task<T: Send + 'static>(
         "Spawn Error",
         format!("{e:#?}"),
       ),
-      _ => return,
+      Ok(Ok(update)) => {
+        if let Some(job) = job {
+          let update = serde_json::from_str(&update)
+            .context("Failed to read the finished Update");
+          job_finished(job, update).await;
+        }
+        return;
+      }
     };
     warn!(
       api = "Execute",
@@ -163,28 +175,27 @@ fn spawn_execution_task<T: Send + 'static>(
       "{warning}",
     );
     let res = async {
-      // Nothing to do if update was never actually created,
-      // which is the case when the id is empty.
-      if update_id.is_empty() {
-        return Ok(());
-      }
       let mut update = find_update(&update_id)
         .await
         .context("Failed to query to db")?
         .context("No Update exists with given id")?;
       update.push_error_log(stage, error);
       update.finalize();
-      update_update(update).await
+      update_update(update.clone()).await?;
+      anyhow::Ok(update)
     }
     .await;
 
-    if let Err(e) = res {
+    if let Err(e) = &res {
       warn!(
         api = "Execute",
         task_id = task_id.to_string(),
         update_id,
         "Failed to modify Update with task error log | {e:#}"
       );
+    }
+    if let Some(job) = job {
+      job_finished(job, res).await;
     }
   });
 }

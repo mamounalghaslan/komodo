@@ -6,7 +6,7 @@ use typeshare::typeshare;
 
 use crate::entities::{I64, MongoId};
 
-use super::{_Serror, ResourceTarget};
+use super::{_Serror, ResourceTarget, monitor_settings::JobKind};
 
 /// Representation of an alert in the system.
 #[typeshare]
@@ -80,6 +80,10 @@ pub enum AlertData {
     region: Option<String>,
     /// The error data
     err: Option<_Serror>,
+    /// Only in the message which closes the alert: the server didn't
+    /// answer again, it was deleted or is no longer monitored.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    unwatched: bool,
   },
 
   /// A server's Periphery answers, but Docker on it doesn't list the
@@ -150,6 +154,18 @@ pub enum AlertData {
     server_version: String,
     /// The core version
     core_version: String,
+  },
+
+  /// A run of a daily job failed, whether the schedule or an admin
+  /// started it.
+  JobFailed {
+    /// The job
+    job: JobKind,
+    /// The Update with the logs of the run, unless the run failed
+    /// before it had one.
+    update_id: Option<String>,
+    /// Why, in short. Empty in the message which closes the alert.
+    reason: String,
   },
 
   /// An alert of a kind this version doesn't have, kept as it was

@@ -309,6 +309,12 @@ async fn fill(db: &database::Client) {
     ("mixed", true, vec![], vec!["Server", "Stack"]),
     ("off", false, vec![], vec!["Stack"]),
     ("off builds", false, vec!["BuildFailed"], vec![]),
+    (
+      "offline",
+      true,
+      vec!["ServerCpu", "ServerUnreachable"],
+      vec![],
+    ),
     ("stacks", true, vec![], vec!["Stack"]),
   ] {
     let targets = resources
@@ -358,6 +364,7 @@ async fn fill(db: &database::Client) {
     ("ServerDisk", false),
     ("ServerCpu", false),
     ("StackStateChange", false),
+    ("ServerUnreachable", false),
     ("ServerCpu", true),
   ] {
     insert(
@@ -518,6 +525,7 @@ async fn alerters_are_limited_to_servers() {
     ("mixed", true, vec![server("1")]),
     ("off", false, vec![]),
     ("off builds", false, vec![]),
+    ("offline", true, vec![]),
     ("stacks", false, vec![]),
   ] {
     let alerter = named(&db, "Alerter", name).await;
@@ -651,6 +659,7 @@ async fn open_alerts_and_onboarding_keys_are_closed() {
       (false, None),
       (true, Some(now)),
       (true, Some(now)),
+      (true, Some(now)),
       (true, Some(1_700_000_000_001)),
     ]
   );
@@ -683,6 +692,7 @@ Alert destinations which are off and have no server left to be limited to: once 
 Alert destinations whose address now holds the values of the Variables and secrets it referred to: refers, refers to config
 Alert destinations which can't be reached, as their address refers to a Variable or secret Komodo couldn't read: set their address again: refers to nothing
 Open alerts marked resolved, as Komodo no longer checks for them: ServerCpu, StackStateChange
+Open alerts about offline servers marked resolved. A server which is still offline gets a new one after 3 minutes.
 Keys for adding servers switched off (connected servers stay connected): (without a name), first
 Server templates, which Komodo no longer shows or connects to (they are kept in the database, set 'template' to false there to get one back): blueprint
 Alert destinations which were templates, and are now like every other: refers

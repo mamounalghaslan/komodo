@@ -213,7 +213,7 @@ export default function ServerConfig({
             },
           },
         ],
-        "disk alerts": [
+        alerts: [
           {
             label: "Disk",
             labelHidden: true,
@@ -229,6 +229,17 @@ export default function ServerConfig({
                   error={update.disk_alerts && error}
                 />
               ),
+            },
+          },
+          {
+            label: "Offline",
+            labelHidden: true,
+            fields: {
+              send_unreachable_alerts: {
+                label: "Server offline",
+                description:
+                  "Send an alert when this server didn't answer for 3 minutes, unless this is off for all servers on the Alerts page.",
+              },
             },
           },
           {

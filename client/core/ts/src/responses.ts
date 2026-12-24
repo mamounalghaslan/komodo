@@ -87,6 +87,7 @@ export type WriteResponses = {
 
   // ==== SETTINGS ====
   UpdateDiskLimits: Types.MonitorSettings;
+  UpdateAlertSwitch: Types.MonitorSettings;
   UpdateJob: Types.MonitorSettings;
 };
 

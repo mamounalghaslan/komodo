@@ -11,6 +11,7 @@ use ::slack::types::OwnedBlock;
 use komodo_client::entities::{
   _Serror,
   alert::{Alert, AlertData, SeverityLevel},
+  monitor_settings::JobKind,
 };
 
 use super::content::AlertContent;
@@ -180,6 +181,7 @@ fn cases() -> Vec<(&'static str, Alert)> {
           name: s("web-1"),
           region: some("us-east-1"),
           err: None,
+          unwatched: false,
         },
       ),
     ),
@@ -192,6 +194,7 @@ fn cases() -> Vec<(&'static str, Alert)> {
           name: s("web-1"),
           region: some("us-east-1"),
           err: error(),
+          unwatched: false,
         },
       ),
     ),
@@ -214,6 +217,7 @@ fn cases() -> Vec<(&'static str, Alert)> {
               })
               .collect(),
           }),
+          unwatched: false,
         },
       ),
     ),
@@ -226,6 +230,53 @@ fn cases() -> Vec<(&'static str, Alert)> {
           name: s("web-1"),
           region: None,
           err: None,
+          unwatched: false,
+        },
+      ),
+    ),
+    (
+      "ServerUnreachable | Ok, deleted or not monitored",
+      alert(
+        OK,
+        AlertData::ServerUnreachable {
+          id: s("server-id"),
+          name: s("web-1"),
+          region: None,
+          err: None,
+          unwatched: true,
+        },
+      ),
+    ),
+    (
+      "JobFailed | Critical, backup",
+      alert(
+        CRITICAL,
+        AlertData::JobFailed {
+          job: JobKind::BackupDatabase,
+          update_id: some("update-id"),
+          reason: s("Failed to create backup folder"),
+        },
+      ),
+    ),
+    (
+      "JobFailed | Critical, key rotation without an Update",
+      alert(
+        CRITICAL,
+        AlertData::JobFailed {
+          job: JobKind::RotateServerKeys,
+          update_id: None,
+          reason: s("Failed to query to db"),
+        },
+      ),
+    ),
+    (
+      "JobFailed | Ok",
+      alert(
+        OK,
+        AlertData::JobFailed {
+          job: JobKind::BackupDatabase,
+          update_id: some("update-id"),
+          reason: s(""),
         },
       ),
     ),

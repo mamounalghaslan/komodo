@@ -17,6 +17,7 @@ use std::borrow::Cow;
 use komodo_client::entities::{
   _Serror, ResourceTargetVariant,
   alert::{Alert, AlertData, SeverityLevel},
+  monitor_settings::JobKind,
   resource_link,
 };
 
@@ -78,9 +79,16 @@ impl AlertContent {
         name,
         region,
         err,
+        unwatched,
       } => {
         let server = server(name, region);
         match level {
+          SeverityLevel::Ok if *unwatched => {
+            AlertContent::with_level(
+              level,
+              server.text(" is ").bold("no longer monitored"),
+            )
+          }
           SeverityLevel::Ok => AlertContent::with_level(
             level,
             server.text(" is now ").bold("connected"),
@@ -223,6 +231,35 @@ impl AlertContent {
             .bold(format!("{total_gb:.1} GiB")),
         )
         .link(link_to(ResourceTargetVariant::Server, id))
+      }
+
+      AlertData::JobFailed {
+        job,
+        update_id,
+        reason,
+      } => {
+        let job = bold(match job {
+          JobKind::RotateServerKeys => "Key rotation",
+          JobKind::BackupDatabase => "Database backup",
+        });
+        match level {
+          SeverityLevel::Ok => AlertContent::with_level(
+            level,
+            job.text(" is ").bold("working").text(" again"),
+          ),
+          _ => AlertContent::with_level(
+            level,
+            job.text(" ").bold("failed").text(" ❌"),
+          ),
+        }
+        .level_header()
+        .detail(
+          (!reason.is_empty()).then(|| text("reason: ").text(reason)),
+        )
+        .link(match update_id {
+          Some(id) => format!("{host}/updates/{id}"),
+          None => link_to(ResourceTargetVariant::System, ""),
+        })
       }
     };
     Some(content)

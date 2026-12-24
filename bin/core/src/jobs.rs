@@ -3,8 +3,9 @@
 //! how a run went is in the Updates of the execution each one runs,
 //! the same one "Run now" runs.
 
-use anyhow::Context;
-use database::mungos::mongodb::bson::doc;
+use anyhow::{Context, anyhow};
+use database::mungos::mongodb::bson::{Document, doc};
+use formatting::format_serror;
 use jiff::{Timestamp, tz::TimeZone};
 use komodo_client::{
   api::execute::{BackupCoreDatabase, RotateAllServerKeys},
@@ -13,7 +14,7 @@ use komodo_client::{
     monitor_settings::{
       JobKind, JobListItem, JobRun, JobSettings, MonitorSettings,
     },
-    update::UpdateStatus,
+    update::{Update, UpdateStatus},
     user::system_user,
   },
 };
@@ -22,11 +23,33 @@ use crate::{
   api::execute::{ExecuteRequest, run_inline},
   config::core_config,
   helpers::{query::get_monitor_settings, timezone::named_timezone},
+  monitor::job_finished,
   state::db_client,
 };
 
 const JOBS: [JobKind; 2] =
   [JobKind::RotateServerKeys, JobKind::BackupDatabase];
+
+/// The job which the execution is a run of, if any.
+pub fn job_of(request: &ExecuteRequest) -> Option<JobKind> {
+  match request {
+    ExecuteRequest::RotateAllServerKeys(_) => {
+      Some(JobKind::RotateServerKeys)
+    }
+    ExecuteRequest::BackupCoreDatabase(_) => {
+      Some(JobKind::BackupDatabase)
+    }
+    _ => None,
+  }
+}
+
+/// The operation of the Updates of a job's runs.
+fn operation(job: JobKind) -> Operation {
+  match job {
+    JobKind::RotateServerKeys => Operation::RotateAllServerKeys,
+    JobKind::BackupDatabase => Operation::BackupCoreDatabase,
+  }
+}
 
 fn job_settings(
   settings: &MonitorSettings,
@@ -159,42 +182,81 @@ pub fn spawn_jobs() {
   });
 }
 
-/// One scheduled run. A run which fails is recorded in its Update.
+/// One scheduled run. A run which fails is recorded in its Update, and
+/// has an alert.
 async fn run(job: JobKind) {
   let user = system_user();
-  let res = match job {
-    JobKind::RotateServerKeys => {
-      run_inline(
-        RotateAllServerKeys {},
-        ExecuteRequest::RotateAllServerKeys,
-        user,
-      )
-      .await
+  // On its own task, so that a panic counts as a failed run.
+  let run = tokio::spawn(async move {
+    match job {
+      JobKind::RotateServerKeys => {
+        run_inline(
+          RotateAllServerKeys {},
+          ExecuteRequest::RotateAllServerKeys,
+          user,
+        )
+        .await
+      }
+      JobKind::BackupDatabase => {
+        run_inline(
+          BackupCoreDatabase {},
+          ExecuteRequest::BackupCoreDatabase,
+          user,
+        )
+        .await
+      }
     }
-    JobKind::BackupDatabase => {
-      run_inline(
-        BackupCoreDatabase {},
-        ExecuteRequest::BackupCoreDatabase,
-        user,
-      )
-      .await
-    }
-  };
-  if let Err(e) = res {
+  });
+  let res = run.await.unwrap_or_else(|e| {
+    Err(
+      anyhow::Error::from(e).context("The run stopped unexpectedly"),
+    )
+  });
+  if let Err(e) = &res {
     error!("The scheduled run of {job:?} failed | {e:#}");
   }
+  job_finished(job, res).await;
+}
+
+/// The runs which were in progress as Core stopped, by their Updates.
+/// To be read at startup, before those are finalized.
+pub async fn interrupted_runs()
+-> anyhow::Result<Vec<(JobKind, Update)>> {
+  let mut runs = Vec::new();
+  for job in JOBS {
+    let update = db_client()
+      .updates
+      .clone_with_type::<Document>()
+      .find_one(doc! {
+        "operation": operation(job).as_ref(),
+        "status": UpdateStatus::InProgress.as_ref(),
+      })
+      .sort(doc! { "start_ts": -1 })
+      .projection(doc! { "_id": 1 })
+      .await
+      .context("Failed to query db for interrupted runs of a job")?;
+    let Some(update) = update else {
+      continue;
+    };
+    let e = anyhow!("Komodo was stopped during the run");
+    let mut update = Update {
+      id: update.get_object_id("_id")?.to_hex(),
+      ..Default::default()
+    };
+    update
+      .push_error_log("Komodo shutdown", format_serror(&e.into()));
+    update.finalize();
+    runs.push((job, update));
+  }
+  Ok(runs)
 }
 
 /// The latest finished run of the job, however it was started.
 async fn last_run(job: JobKind) -> anyhow::Result<Option<JobRun>> {
-  let operation = match job {
-    JobKind::RotateServerKeys => Operation::RotateAllServerKeys,
-    JobKind::BackupDatabase => Operation::BackupCoreDatabase,
-  };
   let update = db_client()
     .updates
     .find_one(doc! {
-      "operation": operation.as_ref(),
+      "operation": operation(job).as_ref(),
       "status": UpdateStatus::Complete.as_ref(),
     })
     .sort(doc! { "start_ts": -1 })
@@ -237,7 +299,7 @@ mod tests {
   use database::mungos::mongodb::bson::oid::ObjectId;
   use komodo_client::{
     api::write::{UpdateDiskLimits, UpdateJob},
-    entities::update::Update,
+    entities::alert::AlertData,
   };
   use mogh_resolver::Resolve;
   use reqwest::StatusCode;
@@ -428,6 +490,37 @@ mod tests {
       last_run(JobKind::RotateServerKeys).await.unwrap().unwrap();
     assert!(!failed.success);
     assert_ne!(failed.update_id, ran.update_id);
+    let alert = db.alerts.find_one(doc! {}).await.unwrap().unwrap();
+    let AlertData::JobFailed { job, update_id, .. } = alert.data
+    else {
+      panic!("expected JobFailed, got {:?}", alert.data);
+    };
+    assert_eq!(job, JobKind::RotateServerKeys);
+    assert_eq!(update_id, Some(failed.update_id));
+    // Started by hand, it closes the alert.
+    crate::api::execute::inner_handler(
+      ExecuteRequest::RotateAllServerKeys(RotateAllServerKeys {}),
+      system_user().to_owned(),
+    )
+    .await
+    .unwrap();
+    let mut open = 1;
+    for _ in 0..100 {
+      let filter = doc! { "resolved": false };
+      open = db.alerts.count_documents(filter).await.unwrap();
+      if open == 0 {
+        break;
+      }
+      tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    }
+    assert_eq!(open, 0);
+
+    // The backup which was in progress as Core stopped.
+    let [(job, update)] =
+      interrupted_runs().await.unwrap().try_into().unwrap();
+    assert_eq!(job, JobKind::BackupDatabase);
+    assert_eq!(update.id, running.id);
+    assert!(!update.success);
 
     // Changing a job keeps the disk limits and the other job.
     let admin = WriteArgs {
