@@ -76,6 +76,46 @@ class Folders(unittest.TestCase):
 		self.make("komodo/keys")
 		self.assertEqual(self.folders()[1], "tegu")
 
+	def test_the_other_cases_of_the_agent(self):
+		"""The rest of what the tests of `pick_root` in periphery.rs cover."""
+		new, old, link, keys = (f"{self.home}/{name}" for name in ["tegu", "komodo", "link", "with-keys"])
+		def picks(first, second, expected):
+			self.assertEqual(setup.pick_directory(first, second), expected, (first, second))
+		# A file is no folder.
+		open(old, "w").close()
+		picks(new, old, new)
+		os.remove(old)
+		os.mkdir(old)
+		open(new, "w").close()
+		picks(new, old, old)
+		os.remove(new)
+		os.rmdir(old)
+		os.mkdir(new)
+		picks(new, old, new)
+		# The old folder, or its keys, can't be looked at.
+		os.makedirs(f"{keys}/keys")
+		os.symlink(old, old)
+		picks(new, old, old)
+		picks(keys, old, keys)
+		os.remove(old)
+		os.mkdir(old)
+		os.symlink(f"{old}/keys", f"{old}/keys")
+		picks(keys, old, keys)
+		# Below a file nothing can be looked at, and it isn't "not found".
+		open(f"{self.home}/file", "w").close()
+		unknown, missing = f"{self.home}/file/folder", f"{self.home}/missing"
+		picks(missing, unknown, unknown)
+		picks(unknown, missing, unknown)
+		# A link to a disk which isn't mounted, then mounted.
+		os.symlink(f"{self.home}/disk", link)
+		picks(missing, link, link)
+		picks(keys, link, keys)
+		os.mkdir(f"{self.home}/disk")
+		picks(missing, link, link)
+		picks(new, link, new)
+		os.mkdir(f"{link}/keys")
+		picks(new, link, link)
+
 	def test_a_folder_which_leads_nowhere_stops_the_installer(self):
 		self.make("there")
 		os.symlink(f"{self.home}/disk", f"{self.home}/link")

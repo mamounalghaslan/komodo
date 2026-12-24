@@ -350,6 +350,9 @@ pub fn cannot_look_at(path: &Path) -> Option<std::io::Error> {
 /// What can't be told: a folder which is the empty mount point of a
 /// disk which isn't mounted. It looks like any other empty folder, so
 /// with both there and no keys in either, `new` counts.
+///
+/// The installer has the same rule: `pick_directory` and `has_keys`
+/// in scripts/setup-periphery.py.
 fn pick_root(new: &Path, old: &Path) -> PathBuf {
   let exists =
     |path: &Path| path.is_dir() || cannot_look_at(path).is_some();

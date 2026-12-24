@@ -188,6 +188,7 @@ def directory_exists(path):
 	except OSError:
 		return True
 
+# The agent has the same rule: `pick_root` in client/core/rs/src/entities/config/periphery.rs.
 def pick_directory(new, old):
 	"""`new`, unless only `old` exists, or both do and only `old` holds a 'keys'
 	directory: an agent installed by Komodo 2.4 keeps its folder, with the keys
