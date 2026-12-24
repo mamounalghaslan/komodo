@@ -4,14 +4,14 @@ use database::mungos::{
   find::find_collect,
   mongodb::{bson::doc, options::FindOptions},
 };
-use komodo_client::{
+use mogh_resolver::Resolve;
+use tegu_client::{
   api::read::{
     GetUsername, GetUsernameResponse, ListLoginRecords,
     ListLoginRecordsResponse,
   },
   entities::user::admin_service_user,
 };
-use mogh_resolver::Resolve;
 
 use crate::{
   helpers::{

@@ -321,7 +321,7 @@ mod tests {
   #[tokio::test]
   async fn what_a_backup_misses_is_read_back() {
     let dir = std::env::temp_dir()
-      .join(format!("komodo-skipped-test-{}", std::process::id()));
+      .join(format!("tegu-skipped-test-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     assert_eq!(read_skipped(&dir).await.unwrap(), None);
     let skipped = ["[Tag]: 1", "[User]: 2"].map(String::from);
@@ -336,7 +336,7 @@ mod tests {
   #[tokio::test]
   async fn only_dated_folders_are_backups() {
     let dir = std::env::temp_dir()
-      .join(format!("komodo-backup-folders-{}", std::process::id()));
+      .join(format!("tegu-backup-folders-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     for name in [
       "2026-10-01_01-00-00",

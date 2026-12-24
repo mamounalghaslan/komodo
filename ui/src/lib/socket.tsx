@@ -1,11 +1,11 @@
 import { atom, useAtom } from "jotai";
 import { ReactNode, useCallback, useEffect, useMemo, useRef } from "react";
 import { QueryKey, useQueryClient } from "@tanstack/react-query";
-import { Types } from "komodo_client";
+import { Types } from "tegu_client";
 import {
   useInvalidate,
   useIsAuthenticated,
-  komodo_client,
+  tegu_client,
   useRead,
   useUser,
   useUserRecheck,
@@ -137,7 +137,7 @@ export const WebsocketProvider = ({ children }: { children: ReactNode }) => {
       // make a copy of the count to not change.
       const count = ws.count;
       let timeout = -1;
-      const socket = komodo_client().get_update_websocket({
+      const socket = tegu_client().get_update_websocket({
         on_login: () => {
           console.info(count, "| Logged into Update websocket");
           setWs((ws) => ({ ...ws, connected: true }));

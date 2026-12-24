@@ -12,7 +12,9 @@ use database::mungos::{
   },
 };
 use futures_util::future::{try_join, try_join_all};
-use komodo_client::{
+use mogh_resolver::Resolve;
+use serde::Deserialize;
+use tegu_client::{
   api::read::{GetUpdate, ListUpdates, ListUpdatesResponse},
   entities::{
     ResourceTarget,
@@ -20,8 +22,6 @@ use komodo_client::{
     user::User,
   },
 };
-use mogh_resolver::Resolve;
-use serde::Deserialize;
 
 use crate::{
   helpers::{
@@ -337,7 +337,7 @@ mod tests {
   /// one in the last scan or alert. Written as raw documents, so it
   /// holds as the types are removed.
   #[tokio::test]
-  #[ignore = "needs a throwaway MongoDB at KOMODO_TEST_MONGO_URI"]
+  #[ignore = "needs a throwaway MongoDB at TEGU_TEST_MONGO_URI"]
   async fn removed_targets_show_their_old_name() {
     let db =
       crate::state::init_test_db_client("removed_target_names").await;

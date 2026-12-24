@@ -5,7 +5,6 @@ use std::{
 };
 
 use anyhow::{Context, anyhow};
-use komodo_client::entities::NoData;
 use mogh_pki::{
   EncodedKeyPair, PkiKind, RotatableKeyPair, pq::HybridPublicKey,
 };
@@ -16,6 +15,7 @@ use periphery_client::api::keys::{
   CommitPrivateKeyRotation, CommitPrivateKeyRotationResponse,
   PrepareCorePublicKeyRotation, RotateCorePublicKey,
 };
+use tegu_client::entities::NoData;
 
 use crate::{
   config::periphery_config,
@@ -769,7 +769,7 @@ mod tests {
 
   /// The directory of a test [run_in_namespace] runs, in its mount
   /// namespace.
-  const MOUNT_TEST_DIR: &str = "KOMODO_PERIPHERY_KEY_MOUNT_TEST_DIR";
+  const MOUNT_TEST_DIR: &str = "TEGU_PERIPHERY_KEY_MOUNT_TEST_DIR";
 
   /// K-C-1: a key file which is a single file mount Periphery can't
   /// write (eg. a docker secret mounted read-only into a writable

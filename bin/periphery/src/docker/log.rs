@@ -12,13 +12,13 @@ use std::{
 use anyhow::{Context, anyhow};
 use bollard::{container::LogOutput, query_parameters::LogsOptions};
 use futures_util::{Stream, TryStreamExt as _};
-use komodo_client::entities::{
-  SearchCombinator, komodo_timestamp, update::Log,
-};
 use periphery_client::api::container::{
   GetContainerLog, GetContainerLogSearch, check_search_terms,
 };
 use regex::bytes::{Regex, RegexBuilder};
+use tegu_client::entities::{
+  SearchCombinator, tegu_timestamp, update::Log,
+};
 use tokio::{
   sync::{Semaphore, mpsc},
   time::{Instant, timeout_at},
@@ -88,7 +88,7 @@ impl DockerClient {
     }: GetContainerLog,
     limit: Duration,
   ) -> Log {
-    let start_ts = komodo_timestamp();
+    let start_ts = tegu_timestamp();
     let (mut stdout, mut stderr) =
       (Capture::default(), Capture::default());
     let read = async {
@@ -121,7 +121,7 @@ impl DockerClient {
     limit: Duration,
     searches: &Arc<Semaphore>,
   ) -> Log {
-    let start_ts = komodo_timestamp();
+    let start_ts = tegu_timestamp();
     let (Searched { found, notes }, searched) =
       match self.search(request, limit, searches).await {
         Ok(searched) => searched,
@@ -246,7 +246,7 @@ fn into_log(
     stderr,
     success: read.is_ok(),
     start_ts,
-    end_ts: komodo_timestamp(),
+    end_ts: tegu_timestamp(),
   }
 }
 

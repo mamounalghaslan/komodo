@@ -9,7 +9,7 @@ import { containerColumns } from "./container-columns";
 import { Section, SectionProps } from "mogh_ui";
 import { ShowHideButton } from "mogh_ui";
 import { Group } from "@mantine/core";
-import { Types } from "komodo_client";
+import { Types } from "tegu_client";
 import { SearchInput } from "mogh_ui";
 
 export interface ContainersSectionProps extends SectionProps {

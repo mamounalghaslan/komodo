@@ -6,7 +6,7 @@
 // No `@/` imports: `node --test src/lib/targets.test.mjs` loads this
 // file directly.
 
-import type { Types } from "komodo_client";
+import type { Types } from "tegu_client";
 
 export type TargetType = Types.ResourceTarget["type"];
 

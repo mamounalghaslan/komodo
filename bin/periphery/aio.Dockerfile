@@ -12,7 +12,7 @@ COPY ./client/core/rs ./client/core/rs
 COPY ./client/periphery ./client/periphery
 COPY ./bin ./bin
 ARG TARGETARCH
-RUN bash ./bin/compile.sh komodo_periphery periphery
+RUN bash ./bin/compile.sh tegu_periphery periphery
 
 # Final Image
 FROM docker.io/library/debian:trixie-slim

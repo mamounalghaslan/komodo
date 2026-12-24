@@ -13,15 +13,15 @@ use std::{
 
 use anyhow::{Context, anyhow};
 use futures_util::{StreamExt, TryStreamExt, stream};
-use komodo_client::entities::{
-  disk_scan::{DiskItemKind, DockerDisk, ImageOrigin},
-  stats::SingleDiskUsage,
-};
 use periphery_client::api::disk::{
   ALREADY_RUNNING, ScanDiskResponse,
 };
 use reqwest::{Method, StatusCode};
 use serde::{Deserialize, de::DeserializeOwned};
+use tegu_client::entities::{
+  disk_scan::{DiskItemKind, DockerDisk, ImageOrigin},
+  stats::SingleDiskUsage,
+};
 use tokio::sync::{Mutex, MutexGuard};
 
 use crate::{state::stats_client, stats::BYTES_PER_GB};
@@ -1218,10 +1218,10 @@ mod tests {
   /// Compares a scan with what the daemon itself counts as unused,
   /// and prints it, to be held against `docker system df -v`.
   #[tokio::test]
-  #[ignore = "needs a throwaway Docker daemon at KOMODO_TEST_DOCKER_HOST"]
+  #[ignore = "needs a throwaway Docker daemon at TEGU_TEST_DOCKER_HOST"]
   async fn a_scan_agrees_with_docker() {
     let _alone = lock_docker();
-    let host = std::env::var("KOMODO_TEST_DOCKER_HOST").unwrap();
+    let host = std::env::var("TEGU_TEST_DOCKER_HOST").unwrap();
     let scan = scan_host(&host).await.unwrap();
     println!("{host}\ndisk: {:?}", scan.disk);
     for item in &scan.items {

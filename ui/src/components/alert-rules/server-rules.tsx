@@ -14,7 +14,7 @@ import {
 import { ICONS } from "@/lib/icons";
 import ResourceLink from "@/resources/link";
 import { Button, Group, Table, Text } from "@mantine/core";
-import { Types } from "komodo_client";
+import { Types } from "tegu_client";
 import { hexColorByIntention, Section } from "mogh_ui";
 import { useState } from "react";
 

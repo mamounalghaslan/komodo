@@ -1,10 +1,10 @@
-use komodo_client::entities::{
+use mogh_resolver::Resolve;
+use serde::{Deserialize, Serialize};
+use tegu_client::entities::{
   docker::DockerLists,
   server::PeripheryInformation,
   stats::{SystemInformation, SystemStats},
 };
-use mogh_resolver::Resolve;
-use serde::{Deserialize, Serialize};
 
 /// This is the data Core uses to update all Server-related status caches.
 #[derive(Debug, Clone, Serialize, Deserialize, Resolve)]

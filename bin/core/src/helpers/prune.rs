@@ -3,7 +3,7 @@ use async_timing_util::{
   ONE_DAY_MS, Timelength, unix_timestamp_ms, wait_until_timelength,
 };
 use database::mungos::mongodb::{Collection, bson::doc};
-use komodo_client::entities::alert::Alert;
+use tegu_client::entities::alert::Alert;
 
 use crate::{config::core_config, state::db_client};
 
@@ -141,12 +141,12 @@ async fn prune_updates() -> anyhow::Result<()> {
 
 #[cfg(test)]
 mod tests {
-  use komodo_client::entities::alert::AlertData;
+  use tegu_client::entities::alert::AlertData;
 
   use super::*;
 
   #[tokio::test]
-  #[ignore = "needs a throwaway MongoDB at KOMODO_TEST_MONGO_URI"]
+  #[ignore = "needs a throwaway MongoDB at TEGU_TEST_MONGO_URI"]
   async fn retention_counts_from_resolution() {
     let db =
       crate::helpers::index_use::live_database("alert_retention")

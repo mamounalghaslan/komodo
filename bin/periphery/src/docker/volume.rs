@@ -1,5 +1,5 @@
 use bollard::query_parameters::ListVolumesOptions;
-use komodo_client::entities::docker::{
+use tegu_client::entities::docker::{
   Topology, container::ContainerListItem, volume::*,
 };
 

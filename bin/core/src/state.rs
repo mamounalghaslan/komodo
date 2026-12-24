@@ -2,12 +2,12 @@ use std::sync::{Arc, OnceLock};
 
 use anyhow::{Context, anyhow};
 use arc_swap::ArcSwap;
-use komodo_client::entities::{
+use mogh_cache::CloneCache;
+use tegu_client::entities::{
   docker::DockerLists,
   server::{PeripheryInformation, ServerState},
   stats::{SystemInformation, SystemStats},
 };
-use mogh_cache::CloneCache;
 
 use crate::{
   config::core_config,
@@ -30,7 +30,7 @@ pub fn db_client() -> &'static database::Client {
 
 /// For an ignored test running Core's own code (which reads
 /// [db_client]) against the throwaway MongoDB at
-/// `KOMODO_TEST_MONGO_URI`: a database of its own (`name`, emptied
+/// `TEGU_TEST_MONGO_URI`: a database of its own (`name`, emptied
 /// first) with Komodo's collections and indexes. The client is bound
 /// to the runtime of the test which makes it (its connections end
 /// with it), so one test of a run does this: it panics when the

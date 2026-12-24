@@ -3,7 +3,7 @@
 // No `@/` imports: `node --test src/lib/disk.test.mjs` loads this file
 // directly.
 
-import type { Types } from "komodo_client";
+import type { Types } from "tegu_client";
 
 const KB = 1024;
 const MB = KB * 1024;

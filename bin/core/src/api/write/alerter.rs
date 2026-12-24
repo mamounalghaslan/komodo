@@ -1,8 +1,8 @@
-use komodo_client::{
+use mogh_resolver::Resolve;
+use tegu_client::{
   api::write::*,
   entities::{alerter::Alerter, update::Update},
 };
-use mogh_resolver::Resolve;
 
 use crate::resource;
 

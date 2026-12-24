@@ -1,5 +1,4 @@
 use axum::{Extension, Router, routing::get};
-use komodo_client::entities::user::User;
 use mogh_error::{
   HideServerErrorDetailsLayer, Json, ServerErrorDetail,
   hide_server_error_details,
@@ -8,9 +7,10 @@ use mogh_server::{
   cors::cors_layer, session::memory_session_layer,
   ui::serve_static_ui,
 };
+use tegu_client::entities::user::User;
 
 use crate::{
-  auth::{self, KomodoAuthImpl},
+  auth::{self, TeguAuthImpl},
   config::core_config,
 };
 
@@ -26,7 +26,7 @@ pub fn app() -> Router {
     .route("/version", get(|| async { env!("CARGO_PKG_VERSION") }))
     .nest(
       "/auth",
-      mogh_auth_server::api::router::<KomodoAuthImpl>()
+      mogh_auth_server::api::router::<TeguAuthImpl>()
         .layer(hide_auth_server_errors()),
     )
     .nest("/user", user_router())
@@ -124,7 +124,7 @@ mod tests {
       let user = User {
         id: String::from("6566c4fbc3e5d8a7a6a9f0e1"),
         username: String::from("locked-out"),
-        passkey: komodo_client::entities::user::UserPasskeyConfig {
+        passkey: tegu_client::entities::user::UserPasskeyConfig {
           passkey: Some(serde_json::json!(1)),
           created_at: 1,
         },
@@ -228,7 +228,7 @@ mod tests {
   #[tokio::test]
   async fn the_security_headers_are_on_every_answer() {
     let policy = "default-src 'self'; object-src 'none'";
-    let config = komodo_client::entities::config::core::CoreConfig {
+    let config = tegu_client::entities::config::core::CoreConfig {
       content_security_policy: policy.to_string(),
       ..Default::default()
     };

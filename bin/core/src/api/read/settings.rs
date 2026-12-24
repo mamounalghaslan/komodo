@@ -1,9 +1,9 @@
 use jiff::Timestamp;
-use komodo_client::api::read::{
+use mogh_resolver::Resolve;
+use tegu_client::api::read::{
   GetMonitorSettings, GetMonitorSettingsResponse, ListJobs,
   ListJobsResponse,
 };
-use mogh_resolver::Resolve;
 
 use crate::{helpers::query::get_monitor_settings, jobs};
 

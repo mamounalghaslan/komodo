@@ -1,11 +1,11 @@
 use encoding::{EncodedJsonMessage, EncodedResponse};
-use komodo_client::entities::stats::SystemProcess;
 use mogh_resolver::Resolve;
 use periphery_client::api::{
   container::*, disk::*, docker::*, keys::*, poll::*, stats::*, *,
 };
 use serde::{Deserialize, Serialize};
 use strum::EnumDiscriminants;
+use tegu_client::entities::stats::SystemProcess;
 use uuid::Uuid;
 
 use crate::state::stats_client;

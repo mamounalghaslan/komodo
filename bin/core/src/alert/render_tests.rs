@@ -2,13 +2,13 @@
 //! it, to `render_tests.txt`.
 //!
 //! After an intended change to the alert text, regenerate the file
-//! with `UPDATE_ALERT_TEXT=1 cargo test -p komodo_core --bin core --
+//! with `UPDATE_ALERT_TEXT=1 cargo test -p tegu_core --bin core --
 //! alert::render_tests` and review its diff.
 
 use std::fmt::Write as _;
 
 use ::slack::types::OwnedBlock;
-use komodo_client::entities::{
+use tegu_client::entities::{
   _Serror,
   alert::{Alert, AlertData, SeverityLevel},
   monitor_settings::JobKind,

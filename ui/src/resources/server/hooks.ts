@@ -1,5 +1,5 @@
 import { atomWithStorage, useRead } from "@/lib/hooks";
-import { Types } from "komodo_client";
+import { Types } from "tegu_client";
 import { useAtom } from "jotai";
 import { useServer } from ".";
 

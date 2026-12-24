@@ -4,15 +4,15 @@ use anyhow::Context;
 use axum::{Extension, Router, extract::Path, routing::post};
 use axum_extra::{TypedHeader, headers::ContentType};
 use formatting::format_serror;
-use komodo_client::{
-  api::execute::*,
-  entities::{monitor_settings::JobKind, update::Update, user::User},
-};
 use mogh_error::JsonString;
 use mogh_error::{Json, Variant};
 use mogh_resolver::Resolve;
 use serde::{Deserialize, Serialize};
 use strum::{Display, EnumDiscriminants};
+use tegu_client::{
+  api::execute::*,
+  entities::{monitor_settings::JobKind, update::Update, user::User},
+};
 use typeshare::typeshare;
 use uuid::Uuid;
 

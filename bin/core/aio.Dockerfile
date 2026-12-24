@@ -10,7 +10,7 @@ COPY ./client/core/rs ./client/core/rs
 COPY ./client/periphery ./client/periphery
 COPY ./bin ./bin
 ARG TARGETARCH
-RUN bash ./bin/compile.sh komodo_core core
+RUN bash ./bin/compile.sh tegu_core core
 
 # Build UI (the same files for every architecture)
 FROM --platform=$BUILDPLATFORM docker.io/library/node:26-alpine AS ui-builder

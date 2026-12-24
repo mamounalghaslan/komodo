@@ -7,14 +7,14 @@ use crate::entities::{
   alerter::{Alerter, AlerterListItem, AlerterQuery, AlerterSortBy},
 };
 
-use super::KomodoReadRequest;
+use super::TeguReadRequest;
 
 //
 
 /// List alerters matching optional query. Response: [ListAlertersResponse].
 #[typeshare]
 #[derive(Serialize, Deserialize, Debug, Clone, Default, Resolve)]
-#[empty_traits(KomodoReadRequest)]
+#[empty_traits(TeguReadRequest)]
 #[response(ListAlertersResponse)]
 #[error(mogh_error::Error)]
 pub struct ListAlerters {
@@ -56,7 +56,7 @@ pub type ListAlertersResponse = Vec<AlerterListItem>;
 /// List full alerters matching optional query. Response: [ListFullAlertersResponse].
 #[typeshare]
 #[derive(Serialize, Deserialize, Debug, Clone, Default, Resolve)]
-#[empty_traits(KomodoReadRequest)]
+#[empty_traits(TeguReadRequest)]
 #[response(ListFullAlertersResponse)]
 #[error(mogh_error::Error)]
 pub struct ListFullAlerters {

@@ -7,7 +7,7 @@ use crate::entities::{
   update::Update,
 };
 
-use super::KomodoWriteRequest;
+use super::TeguWriteRequest;
 
 //
 
@@ -15,7 +15,7 @@ use super::KomodoWriteRequest;
 /// Response: [Server]
 #[typeshare]
 #[derive(Serialize, Deserialize, Debug, Clone, Resolve)]
-#[empty_traits(KomodoWriteRequest)]
+#[empty_traits(TeguWriteRequest)]
 #[response(Server)]
 #[error(mogh_error::Error)]
 pub struct DeleteServer {
@@ -33,7 +33,7 @@ pub struct DeleteServer {
 /// Fields changed elsewhere meanwhile (another tab) are kept.
 #[typeshare]
 #[derive(Serialize, Deserialize, Debug, Clone, Resolve)]
-#[empty_traits(KomodoWriteRequest)]
+#[empty_traits(TeguWriteRequest)]
 #[response(Server)]
 #[error(mogh_error::Error)]
 pub struct UpdateServer {
@@ -49,7 +49,7 @@ pub struct UpdateServer {
 /// Response: [Update].
 #[typeshare]
 #[derive(Serialize, Deserialize, Debug, Clone, Resolve)]
-#[empty_traits(KomodoWriteRequest)]
+#[empty_traits(TeguWriteRequest)]
 #[response(Update)]
 #[error(mogh_error::Error)]
 pub struct RenameServer {
@@ -86,7 +86,7 @@ pub struct RenameServer {
 /// Response: [Update]
 #[typeshare]
 #[derive(Serialize, Deserialize, Debug, Clone, Resolve)]
-#[empty_traits(KomodoWriteRequest)]
+#[empty_traits(TeguWriteRequest)]
 #[response(Update)]
 #[error(mogh_error::Error)]
 pub struct UpdateServerPublicKey {
@@ -109,7 +109,7 @@ pub struct UpdateServerPublicKey {
 /// Response: [Update]
 #[typeshare]
 #[derive(Serialize, Deserialize, Debug, Clone, Resolve)]
-#[empty_traits(KomodoWriteRequest)]
+#[empty_traits(TeguWriteRequest)]
 #[response(Update)]
 #[error(mogh_error::Error)]
 pub struct RotateServerKeys {

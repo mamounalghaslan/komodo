@@ -6,16 +6,16 @@ use std::{
 
 use clap::Parser;
 use colored::Colorize;
-use komodo_client::entities::{
+use mogh_config::{
+  ConfigLoader, EnvSource, Loaded, LoaderDebug, LoaderEnv,
+  LoaderSettings, UnknownKey,
+};
+use tegu_client::entities::{
   config::{
     periphery::{CliArgs, PeripheryConfig},
     removed,
   },
   logger::LogLevel,
-};
-use mogh_config::{
-  ConfigLoader, EnvSource, Loaded, LoaderDebug, LoaderEnv,
-  LoaderSettings, UnknownKey,
 };
 
 mod env;
@@ -296,7 +296,7 @@ mod tests {
   #[tokio::test]
   async fn key_compute_refuses_the_key_on_the_command_line() {
     use clap::CommandFactory as _;
-    use komodo_client::entities::config::periphery::Command;
+    use tegu_client::entities::config::periphery::Command;
     let cli = CliArgs::command();
     let compute = cli
       .find_subcommand("key")
@@ -375,7 +375,7 @@ mod tests {
       let (config, _) = load_periphery_config(&args, vars).unwrap();
       let logging = config
         .logging
-        .with_app(komodo_client::entities::logger::LOG_APP);
+        .with_app(tegu_client::entities::logger::LOG_APP);
       (
         logging.opentelemetry_service_name(),
         logging.opentelemetry_scope_name(),

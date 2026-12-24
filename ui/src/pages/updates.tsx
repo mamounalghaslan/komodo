@@ -15,7 +15,7 @@ import {
   Page,
 } from "mogh_ui";
 import { ActionIcon, Group, Stack, Text } from "@mantine/core";
-import { Types } from "komodo_client";
+import { Types } from "tegu_client";
 import { keepPreviousData } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { useSearchParams } from "react-router-dom";

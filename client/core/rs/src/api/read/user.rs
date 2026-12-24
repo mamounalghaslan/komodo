@@ -4,7 +4,7 @@ use typeshare::typeshare;
 
 use crate::entities::login_record::LoginRecord;
 
-use super::KomodoReadRequest;
+use super::TeguReadRequest;
 
 //
 
@@ -12,7 +12,7 @@ use super::KomodoReadRequest;
 /// Response: [ListLoginRecordsResponse]
 #[typeshare]
 #[derive(Serialize, Deserialize, Debug, Clone, Default, Resolve)]
-#[empty_traits(KomodoReadRequest)]
+#[empty_traits(TeguReadRequest)]
 #[response(ListLoginRecordsResponse)]
 #[error(mogh_error::Error)]
 pub struct ListLoginRecords {
@@ -39,7 +39,7 @@ pub struct ListLoginRecordsResponse {
 /// Response: [GetUsernameResponse]
 #[typeshare]
 #[derive(Serialize, Deserialize, Debug, Clone, Resolve)]
-#[empty_traits(KomodoReadRequest)]
+#[empty_traits(TeguReadRequest)]
 #[response(GetUsernameResponse)]
 #[error(mogh_error::Error)]
 pub struct GetUsername {

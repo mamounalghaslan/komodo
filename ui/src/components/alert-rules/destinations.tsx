@@ -16,7 +16,7 @@ import {
   Switch,
   Text,
 } from "@mantine/core";
-import { Types } from "komodo_client";
+import { Types } from "tegu_client";
 import { Section } from "mogh_ui";
 import { useState } from "react";
 import DestinationModal, { DESTINATION_TYPES } from "./destination-modal";

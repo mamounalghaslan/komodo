@@ -9,7 +9,7 @@ import {
 } from "react-router-dom";
 import { Center, Loader, Stack, Text } from "@mantine/core";
 import { LoadingScreen, useAuthState, useResetOnUserChange } from "mogh_ui";
-import { type RequestError } from "komodo_client";
+import { type RequestError } from "tegu_client";
 import { isRefusedToken, sendableJwt, useJwt, useUser } from "@/lib/hooks";
 import App from "@/app";
 import ResourceNotFound from "@/resources/not-found";

@@ -14,14 +14,14 @@ use database::mungos::{
   },
 };
 use futures_util::future::try_join_all;
-use komodo_client::entities::{
+use serde::{Deserialize, de::DeserializeOwned};
+use tegu_client::entities::{
   disk_scan::{
     DiskItemKind, DiskScan, DiskScanPoint, DiskScanSummary,
     DiskTotals, FailedDiskScan,
   },
-  komodo_timestamp,
+  tegu_timestamp,
 };
-use serde::{Deserialize, de::DeserializeOwned};
 
 use crate::state::db_client;
 
@@ -285,7 +285,7 @@ pub async fn mark_deleted(
   if items.is_empty() {
     return Ok(());
   }
-  let now = komodo_timestamp();
+  let now = tegu_timestamp();
   let mut set = Document::new();
   for index in items {
     set.insert(format!("items.{index}.deleted_at"), now);

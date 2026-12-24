@@ -1,10 +1,10 @@
 //! The disk scan and cleanup of a Server, see [crate::disk].
 
-use komodo_client::{
+use mogh_resolver::Resolve;
+use tegu_client::{
   api::execute::{CleanDisk, ScanDisk},
   entities::{disk_scan::DiskScan, server::Server, update::Update},
 };
-use mogh_resolver::Resolve;
 use uuid::Uuid;
 
 use crate::{
@@ -176,10 +176,10 @@ impl Resolve<ExecuteArgs> for CleanDisk {
 #[cfg(test)]
 mod tests {
   use database::mungos::mongodb::bson::oid::ObjectId;
-  use komodo_client::{
+  use serde_json::json;
+  use tegu_client::{
     api::execute::CleanDiskItem, entities::disk_scan::DiskItemKind,
   };
-  use serde_json::json;
 
   use crate::state::init_test_db_client;
 
@@ -188,7 +188,7 @@ mod tests {
   /// A key rotation can end between reading the server and reserving
   /// it. The server as it was before has the old key.
   #[tokio::test]
-  #[ignore = "needs a throwaway MongoDB at KOMODO_TEST_MONGO_URI"]
+  #[ignore = "needs a throwaway MongoDB at TEGU_TEST_MONGO_URI"]
   async fn the_server_is_read_after_it_is_reserved() {
     crate::encryption::init_test_keys();
     let db = init_test_db_client("disk_reserved_server").await;

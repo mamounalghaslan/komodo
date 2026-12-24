@@ -12,7 +12,11 @@ use database::mungos::{
   find::find_collect,
   mongodb::{bson::doc, options::FindOptions},
 };
-use komodo_client::{
+use mogh_error::AddStatusCode;
+use mogh_resolver::Resolve;
+use periphery_client::api as periphery;
+use reqwest::StatusCode;
+use tegu_client::{
   api::read::*,
   entities::{
     server::{
@@ -21,10 +25,6 @@ use komodo_client::{
     stats::{MinimalSystemStats, SystemInformation, SystemProcess},
   },
 };
-use mogh_error::AddStatusCode;
-use mogh_resolver::Resolve;
-use periphery_client::api as periphery;
-use reqwest::StatusCode;
 use tokio::sync::Mutex;
 
 use crate::{
@@ -330,7 +330,7 @@ mod tests {
     time::Duration,
   };
 
-  use komodo_client::entities::stats::SingleDiskUsage;
+  use tegu_client::entities::stats::SingleDiskUsage;
 
   use super::*;
 

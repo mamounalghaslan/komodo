@@ -1,10 +1,10 @@
-use komodo_client::entities::docker::{
+use mogh_resolver::Resolve;
+use serde::{Deserialize, Serialize};
+use tegu_client::entities::docker::{
   image::{Image, ImageHistoryResponseItem},
   network::Network,
   volume::Volume,
 };
-use mogh_resolver::Resolve;
-use serde::{Deserialize, Serialize};
 
 // =====
 // IMAGE

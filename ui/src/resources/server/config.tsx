@@ -14,7 +14,7 @@ import {
 } from "@/components/disk-rule";
 import { useFullServer } from ".";
 import { ReactNode, useEffect, useState } from "react";
-import { Types } from "komodo_client";
+import { Types } from "tegu_client";
 import { Config, ConfigInput, ConfigItem, ConfigList } from "mogh_ui";
 import { ConfirmButton } from "mogh_ui";
 import { ICONS } from "@/lib/icons";

@@ -1,6 +1,6 @@
 use std::{collections::HashMap, time::Duration};
 
-use komodo_client::entities::{
+use tegu_client::entities::{
   ResourceTarget, alerter::Alerter, resource::Resource,
   server::Server,
 };

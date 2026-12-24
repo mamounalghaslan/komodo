@@ -1,7 +1,7 @@
 import { useUpdateDetails } from "@/components/updates/details";
 import { requestErrorMessage, useExecute, waitForUpdate } from "@/lib/hooks";
 import { notifications } from "@mantine/notifications";
-import { Types } from "komodo_client";
+import { Types } from "tegu_client";
 import { useState } from "react";
 
 /** The executions of the monitor which answer with one Update. */

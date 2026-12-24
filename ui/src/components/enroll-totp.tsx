@@ -13,7 +13,7 @@ import {
   TextInput,
 } from "@mantine/core";
 import { notifications } from "@mantine/notifications";
-import { MoghAuth } from "komodo_client";
+import { MoghAuth } from "tegu_client";
 import { Check, Copy, RotateCcwKey, Trash } from "lucide-react";
 import {
   ConfirmModal,

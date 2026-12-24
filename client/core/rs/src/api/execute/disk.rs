@@ -4,7 +4,7 @@ use typeshare::typeshare;
 
 use crate::entities::{disk_scan::DiskItemKind, update::Update};
 
-use super::KomodoExecuteRequest;
+use super::TeguExecuteRequest;
 
 //
 
@@ -18,7 +18,7 @@ use super::KomodoExecuteRequest;
 #[derive(
   Serialize, Deserialize, Debug, Clone, PartialEq, Resolve,
 )]
-#[empty_traits(KomodoExecuteRequest)]
+#[empty_traits(TeguExecuteRequest)]
 #[response(Update)]
 #[error(mogh_error::Error)]
 pub struct ScanDisk {
@@ -39,7 +39,7 @@ pub struct ScanDisk {
 #[derive(
   Serialize, Deserialize, Debug, Clone, PartialEq, Resolve,
 )]
-#[empty_traits(KomodoExecuteRequest)]
+#[empty_traits(TeguExecuteRequest)]
 #[response(Update)]
 #[error(mogh_error::Error)]
 pub struct CleanDisk {

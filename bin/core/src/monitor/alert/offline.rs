@@ -4,11 +4,12 @@ use std::{collections::HashMap, sync::Mutex};
 
 use anyhow::Context as _;
 use database::mungos::{find::find_collect, mongodb::bson::doc};
-use komodo_client::entities::{
+use tegu_client::entities::{
   _Serror, ResourceTarget,
   alert::{Alert, AlertData, SeverityLevel},
-  komodo_timestamp, optional_string,
+  optional_string,
   server::{Server, ServerState},
+  tegu_timestamp,
 };
 
 use crate::{
@@ -201,7 +202,7 @@ pub async fn server_deleted(server: &Server) -> anyhow::Result<()> {
     .await
     .context("Failed to get the open alerts of the server from db")?;
 
-  let ts = komodo_timestamp();
+  let ts = tegu_timestamp();
   alerts
     .update_many(
       open,
@@ -226,7 +227,7 @@ pub async fn server_deleted(server: &Server) -> anyhow::Result<()> {
 
 #[cfg(test)]
 mod tests {
-  use komodo_client::entities::{
+  use tegu_client::entities::{
     MaintenanceScheduleType, MaintenanceWindow,
   };
 
@@ -497,14 +498,14 @@ mod tests {
   }
 
   #[tokio::test]
-  #[ignore = "needs a throwaway MongoDB at KOMODO_TEST_MONGO_URI"]
+  #[ignore = "needs a throwaway MongoDB at TEGU_TEST_MONGO_URI"]
   async fn close_alert_ends_the_messages_of_an_outage() {
     use std::{sync::Arc, time::Duration};
 
-    use komodo_client::{
+    use mogh_resolver::Resolve as _;
+    use tegu_client::{
       api::write::CloseAlert, entities::user::system_user,
     };
-    use mogh_resolver::Resolve as _;
 
     use crate::{
       alert::tests::{insert_alerter, test_endpoint},

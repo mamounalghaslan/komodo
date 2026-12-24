@@ -2,7 +2,7 @@
 //! [Operation] and [ResourceTarget], and the in progress Update made
 //! for it.
 
-use komodo_client::entities::{
+use tegu_client::entities::{
   Operation, ResourceTarget, alerter::Alerter, server::Server,
   update::Update, user::User,
 };

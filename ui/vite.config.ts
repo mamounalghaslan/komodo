@@ -29,13 +29,13 @@ const CONFIG: UserConfig = {
   plugins: [plainEditors(), react()],
   resolve: {
     alias: [{ find: "@", replacement: src }],
-    // One copy of each package shared with mogh_ui and komodo_client,
+    // One copy of each package shared with mogh_ui and tegu_client,
     // also while they are linked (npm link / file:), whose own
     // node_modules would otherwise be used for their imports
     // (vite.config.test.mjs checks the list against their manifests).
     // This matters most for mogh_auth_client: its `LOGIN_TOKENS` store
     // keeps this tab's current user in memory, so the app,
-    // komodo_client and mogh_ui have to share the one instance.
+    // tegu_client and mogh_ui have to share the one instance.
     dedupe: [
       "@mantine/core",
       "@mantine/form",
@@ -102,7 +102,7 @@ export default defineConfig(({ mode }) => {
   // server), read without changing process.env. Vite puts every
   // VITE_* of process.env into the bundle, so loading
   // `.env.development` into process.env (as this config did) baked the
-  // dev VITE_KOMODO_HOST into production builds: their users then sent
+  // dev VITE_TEGU_HOST into production builds: their users then sent
   // their logins and requests to that host.
   const env = loadEnv(mode, process.cwd(), "");
   return {

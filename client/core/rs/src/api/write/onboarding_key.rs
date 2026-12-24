@@ -4,7 +4,7 @@ use typeshare::typeshare;
 
 use crate::entities::onboarding_key::OnboardingKey;
 
-use super::KomodoWriteRequest;
+use super::TeguWriteRequest;
 
 //
 
@@ -17,7 +17,7 @@ use super::KomodoWriteRequest;
 /// as part of the onboarding flow.
 #[typeshare]
 #[derive(Serialize, Deserialize, Debug, Clone, Resolve)]
-#[empty_traits(KomodoWriteRequest)]
+#[empty_traits(TeguWriteRequest)]
 #[response(CreateOnboardingKeyResponse)]
 #[error(mogh_error::Error)]
 pub struct CreateOnboardingKey {

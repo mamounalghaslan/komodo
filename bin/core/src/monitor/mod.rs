@@ -4,13 +4,13 @@ use async_timing_util::{
   Timelength, get_timelength_in_ms, wait_until_timelength,
 };
 use futures_util::{StreamExt as _, stream::FuturesUnordered};
-use komodo_client::entities::{
-  server::{Server, ServerState},
-  stats::SystemStats,
-};
 use mogh_cache::{CacheEntry, TimeoutCache};
 use mogh_error::Serror;
 use periphery_client::api::{self, poll::PollStatusResponse};
+use tegu_client::entities::{
+  server::{Server, ServerState},
+  stats::SystemStats,
+};
 use tokio::sync::OwnedMutexGuard;
 
 use crate::{
@@ -316,7 +316,7 @@ fn filter_volumes(
 #[cfg(test)]
 mod tests {
   use database::mungos::mongodb::bson::doc;
-  use komodo_client::entities::{
+  use tegu_client::entities::{
     docker::{DockerLists, container::ContainerListItem},
     stats::SystemStats,
   };
@@ -330,7 +330,7 @@ mod tests {
   /// recorded like any other's. An agent without any Docker reports
   /// no error.
   #[tokio::test]
-  #[ignore = "needs a throwaway MongoDB at KOMODO_TEST_MONGO_URI"]
+  #[ignore = "needs a throwaway MongoDB at TEGU_TEST_MONGO_URI"]
   async fn stats_are_recorded_without_docker() {
     let db =
       crate::state::init_test_db_client("poll_without_docker").await;

@@ -12,7 +12,7 @@ import {
   TextInput,
 } from "@mantine/core";
 import { notifications } from "@mantine/notifications";
-import { MoghAuth } from "komodo_client";
+import { MoghAuth } from "tegu_client";
 import { Lock, LogOut, Save } from "lucide-react";
 import {
   ConfirmButton,

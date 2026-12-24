@@ -6,7 +6,7 @@ use crate::entities::disk_scan::{
   DiskScan, DiskScanPoint, DiskScanSummary,
 };
 
-use super::KomodoReadRequest;
+use super::TeguReadRequest;
 
 //
 
@@ -18,7 +18,7 @@ use super::KomodoReadRequest;
 /// left out, of the totals too.
 #[typeshare]
 #[derive(Serialize, Deserialize, Debug, Clone, Resolve)]
-#[empty_traits(KomodoReadRequest)]
+#[empty_traits(TeguReadRequest)]
 #[response(ListLatestDiskScansResponse)]
 #[error(mogh_error::Error)]
 pub struct ListLatestDiskScans {}
@@ -36,7 +36,7 @@ pub type ListLatestDiskScansResponse = Vec<DiskScan>;
 /// has them.
 #[typeshare]
 #[derive(Serialize, Deserialize, Debug, Clone, Resolve)]
-#[empty_traits(KomodoReadRequest)]
+#[empty_traits(TeguReadRequest)]
 #[response(ListDiskScanSummariesResponse)]
 #[error(mogh_error::Error)]
 pub struct ListDiskScanSummaries {}
@@ -50,7 +50,7 @@ pub type ListDiskScanSummariesResponse = Vec<DiskScanSummary>;
 /// measured. Response: [ListDiskScanHistoryResponse].
 #[typeshare]
 #[derive(Serialize, Deserialize, Debug, Clone, Resolve)]
-#[empty_traits(KomodoReadRequest)]
+#[empty_traits(TeguReadRequest)]
 #[response(ListDiskScanHistoryResponse)]
 #[error(mogh_error::Error)]
 pub struct ListDiskScanHistory {

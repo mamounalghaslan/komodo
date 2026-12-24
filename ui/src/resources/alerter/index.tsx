@@ -1,7 +1,7 @@
 import { useListItem } from "@/lib/hooks";
 import { ICONS } from "@/lib/icons";
 import { RequiredResourceComponents } from "..";
-import { Types } from "komodo_client";
+import { Types } from "tegu_client";
 import { hexColorByIntention } from "mogh_ui";
 
 /** Alert destinations. They are edited under Alerts, and have no page. */

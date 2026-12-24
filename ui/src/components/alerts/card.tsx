@@ -7,7 +7,7 @@ import {
   Text,
   UnstyledButton,
 } from "@mantine/core";
-import { Types } from "komodo_client";
+import { Types } from "tegu_client";
 import { AlertTriangle, Check } from "lucide-react";
 import { fmtDate } from "mogh_ui";
 import { ICONS } from "@/lib/icons";

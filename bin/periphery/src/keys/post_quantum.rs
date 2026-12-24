@@ -5,11 +5,11 @@ use std::{
 
 use anyhow::Context;
 use arc_swap::ArcSwap;
-use komodo_client::entities::config::periphery::PeripheryConfig;
 use mogh_pki::{
   PkiKind, SpkiPublicKey,
   pq::{HybridPublicKey, PqFingerprint},
 };
+use tegu_client::entities::config::periphery::PeripheryConfig;
 
 use super::pins::{is_missing, resolve_pin_path};
 

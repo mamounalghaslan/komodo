@@ -1,6 +1,6 @@
-use komodo_client::entities::NoData;
 use mogh_resolver::Resolve;
 use serde::{Deserialize, Serialize};
+use tegu_client::entities::NoData;
 
 //
 

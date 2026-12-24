@@ -33,7 +33,7 @@ import {
   Text,
   TextInput,
 } from "@mantine/core";
-import { Types } from "komodo_client";
+import { Types } from "tegu_client";
 import { ReactNode, useState } from "react";
 import { Risk } from "./item";
 

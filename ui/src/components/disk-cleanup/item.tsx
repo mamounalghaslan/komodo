@@ -1,7 +1,7 @@
 import { imageText } from "@/lib/disk";
 import { ICONS } from "@/lib/icons";
 import { Badge } from "@mantine/core";
-import { Types } from "komodo_client";
+import { Types } from "tegu_client";
 
 const KIND_ICONS = {
   [Types.DiskItemKind.Container]: ICONS.Container,

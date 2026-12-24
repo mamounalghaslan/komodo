@@ -18,17 +18,17 @@ use database::{
 };
 use formatting::format_serror;
 use futures_util::{TryStreamExt, future::join_all};
-use komodo_client::entities::{
-  Operation, ResourceTarget, ResourceTargetVariant, komodo_timestamp,
-  resource::{AddFilters, Resource, ResourceQuery},
-  to_general_name,
-  update::Update,
-  user::User,
-};
 use mogh_error::AddStatusCodeError;
 use partial_derive2::{Diff, MaybeNone, PartialDiff};
 use reqwest::StatusCode;
 use serde::{Serialize, de::DeserializeOwned};
+use tegu_client::entities::{
+  Operation, ResourceTarget, ResourceTargetVariant,
+  resource::{AddFilters, Resource, ResourceQuery},
+  tegu_timestamp, to_general_name,
+  update::Update,
+  user::User,
+};
 
 use self::config_toml::config_toml;
 use crate::{
@@ -60,12 +60,10 @@ pub use server::{
 
 /// Implement on each Komodo resource for common methods
 /// A resource of type `T`, as the database and the caches hold it.
-pub type CachedResource<T> = Resource<
-  <T as KomodoResource>::Config,
-  <T as KomodoResource>::Info,
->;
+pub type CachedResource<T> =
+  Resource<<T as TeguResource>::Config, <T as TeguResource>::Info>;
 
-pub trait KomodoResource {
+pub trait TeguResource {
   type ListItem: Serialize + Send;
   type Config: Clone
     + Default
@@ -101,7 +99,7 @@ pub trait KomodoResource {
 
   fn coll() -> &'static Collection<Resource<Self::Config, Self::Info>>;
 
-  /// What a document of [KomodoResource::coll] has to match, for Core
+  /// What a document of [TeguResource::coll] has to match, for Core
   /// to know the resource at all. Every query for resources which
   /// aren't given by their id adds it, see [known].
   fn known_filter() -> Document {
@@ -137,7 +135,7 @@ pub trait KomodoResource {
   }
 
   /// The secrets present (`Some`) in a partial config,
-  /// as [KomodoResource::config_secrets].
+  /// as [TeguResource::config_secrets].
   fn partial_config_secrets(
     _config: &mut Self::PartialConfig,
   ) -> Vec<(FieldId, &mut String)> {
@@ -161,7 +159,7 @@ pub trait KomodoResource {
   /// Run right before a new resource with `info` is stored, and the
   /// lock it returns is held until it is: for a rule about the stored
   /// resources which no unique index keeps, so two creates at once
-  /// can't both pass it. Not held for [KomodoResource::post_create].
+  /// can't both pass it. Not held for [TeguResource::post_create].
   async fn pre_insert(
     _info: &Self::Info,
     _user: &User,
@@ -231,8 +229,8 @@ pub trait KomodoResource {
 // Methods
 
 /// The `filter` for only those resources Core knows
-/// ([KomodoResource::known_filter]).
-pub fn known<T: KomodoResource>(
+/// ([TeguResource::known_filter]).
+pub fn known<T: TeguResource>(
   filter: impl Into<Option<Document>>,
 ) -> Document {
   let mut filter = filter.into().unwrap_or_default();
@@ -246,7 +244,7 @@ pub fn known<T: KomodoResource>(
 
 /// The resource the request names by its id or name: `404` when
 /// there is none, `400` for an empty name / id (which names nothing).
-pub async fn get<T: KomodoResource>(
+pub async fn get<T: TeguResource>(
   id_or_name: &str,
 ) -> anyhow::Result<Resource<T::Config, T::Info>> {
   if id_or_name.is_empty() {
@@ -264,7 +262,7 @@ pub async fn get<T: KomodoResource>(
     })
 }
 
-fn empty_name_or_id<T: KomodoResource>() -> String {
+fn empty_name_or_id<T: TeguResource>() -> String {
   format!("Cannot find {} with empty name / id", T::resource_type())
 }
 
@@ -273,7 +271,7 @@ fn empty_name_or_id<T: KomodoResource>() -> String {
 // ======
 
 /// The full resources, sorted by name.
-pub async fn list_all_resources<T: KomodoResource>(
+pub async fn list_all_resources<T: TeguResource>(
   filters: impl Into<Option<Document>>,
   limit: impl Into<Option<i64>>,
   skip: impl Into<Option<u64>>,
@@ -289,7 +287,7 @@ pub async fn list_all_resources<T: KomodoResource>(
     })
 }
 
-pub struct ListItemsQueryOptions<T: KomodoResource> {
+pub struct ListItemsQueryOptions<T: TeguResource> {
   pub limit: u64,
   pub page: u64,
   pub sort_desc: bool,
@@ -305,7 +303,7 @@ pub struct ListItemsQueryOptions<T: KomodoResource> {
 /// caches rather than stored on the database, so they cannot be part
 /// of the db query.
 /// Stops pulling from the cursor as soon as the page is full.
-pub async fn list_items<T: KomodoResource>(
+pub async fn list_items<T: TeguResource>(
   query: ResourceQuery<T::QuerySpecifics>,
   ListItemsQueryOptions {
     limit,
@@ -411,7 +409,7 @@ pub type InMemoryListItemSortFn<I> =
   Box<dyn Fn(&I, &I) -> std::cmp::Ordering + Send>;
 
 /// The list items of the resources matching `query`, sorted by name.
-pub async fn list_for_query<T: KomodoResource>(
+pub async fn list_for_query<T: TeguResource>(
   query: ResourceQuery<T::QuerySpecifics>,
 ) -> anyhow::Result<Vec<T::ListItem>> {
   let mut filters = Document::new();
@@ -424,7 +422,7 @@ pub async fn list_for_query<T: KomodoResource>(
 }
 
 /// The full resources matching `query`, sorted by name.
-pub async fn list_full<T: KomodoResource>(
+pub async fn list_full<T: TeguResource>(
   query: ResourceQuery<T::QuerySpecifics>,
   limit: impl Into<Option<i64>>,
   skip: impl Into<Option<u64>>,
@@ -436,13 +434,10 @@ pub async fn list_full<T: KomodoResource>(
 
 pub type IdResourceMap<T> = HashMap<
   String,
-  Resource<
-    <T as KomodoResource>::Config,
-    <T as KomodoResource>::Info,
-  >,
+  Resource<<T as TeguResource>::Config, <T as TeguResource>::Info>,
 >;
 
-pub async fn get_id_to_resource_map<T: KomodoResource>()
+pub async fn get_id_to_resource_map<T: TeguResource>()
 -> anyhow::Result<IdResourceMap<T>> {
   let res = list_all_resources_skipping_invalid::<T>(None)
     .await?
@@ -458,9 +453,7 @@ pub async fn get_id_to_resource_map<T: KomodoResource>()
 /// deserialize (hand edited, or written by a newer Core before a
 /// downgrade) is logged and skipped: failing the whole read would stop
 /// the loop for every resource of the type, on every tick.
-pub async fn list_all_resources_skipping_invalid<
-  T: KomodoResource,
->(
+pub async fn list_all_resources_skipping_invalid<T: TeguResource>(
   filter: impl Into<Option<Document>>,
 ) -> anyhow::Result<Vec<Resource<T::Config, T::Info>>> {
   let mut cursor = T::coll()
@@ -510,7 +503,7 @@ fn deserialize_or_skip<T: DeserializeOwned>(
 // CREATE
 // =======
 
-pub async fn create<T: KomodoResource>(
+pub async fn create<T: TeguResource>(
   name: &str,
   mut config: T::PartialConfig,
   info: Option<T::Info>,
@@ -544,7 +537,7 @@ pub async fn create<T: KomodoResource>(
     );
   }
 
-  let start_ts = komodo_timestamp();
+  let start_ts = tegu_timestamp();
 
   // Redacted secrets (eg. from a copied or exported config)
   // carry no value to create with.
@@ -628,7 +621,7 @@ pub async fn create<T: KomodoResource>(
 // UPDATE
 // =======
 
-pub async fn update<T: KomodoResource>(
+pub async fn update<T: TeguResource>(
   id_or_name: &str,
   mut config: T::PartialConfig,
   user: &User,
@@ -722,7 +715,7 @@ pub async fn update<T: KomodoResource>(
 /// The resource an update answers with, whether it changed anything
 /// or not: as Get<Resource> returns it, its config secrets opened.
 /// The UI writes the response straight into its Get<Resource> cache.
-fn update_response<T: KomodoResource>(
+fn update_response<T: TeguResource>(
   mut resource: Resource<T::Config, T::Info>,
 ) -> Resource<T::Config, T::Info> {
   secrets::open_or_redact::<T>(&mut resource);
@@ -739,7 +732,7 @@ impl ResourceMetaUpdate {
   }
 }
 
-pub async fn update_meta<T: KomodoResource>(
+pub async fn update_meta<T: TeguResource>(
   id_or_name: &str,
   meta: ResourceMetaUpdate,
 ) -> anyhow::Result<()> {
@@ -775,7 +768,7 @@ fn meta_set(description: Option<String>) -> Document {
 // RENAME
 // =======
 
-pub async fn rename<T: KomodoResource>(
+pub async fn rename<T: TeguResource>(
   id_or_name: &str,
   name: &str,
   user: &User,
@@ -810,8 +803,8 @@ pub async fn rename<T: KomodoResource>(
 }
 
 /// The name a resource of type `T` is renamed to:
-/// [KomodoResource::validated_name], then [check_new_name] (`400`).
-pub fn validated_new_name<T: KomodoResource>(
+/// [TeguResource::validated_name], then [check_new_name] (`400`).
+pub fn validated_new_name<T: TeguResource>(
   name: &str,
 ) -> anyhow::Result<String> {
   let name = T::validated_name(name);
@@ -826,7 +819,7 @@ pub fn validated_new_name<T: KomodoResource>(
 /// is no server failure ([conflict_on_duplicate]). The caller reloads
 /// the all resources cache once its rename is done
 /// ([refresh_all_resources_cache]).
-pub async fn write_name<T: KomodoResource>(
+pub async fn write_name<T: TeguResource>(
   id: &str,
   name: &str,
 ) -> anyhow::Result<()> {
@@ -867,7 +860,7 @@ async fn write_name_in(
       doc! { "_id": id },
       doc! { "$set": {
         "name": name,
-        "updated_at": komodo_timestamp(),
+        "updated_at": tegu_timestamp(),
       } },
     )
     .await
@@ -891,7 +884,7 @@ fn type_name(resource_type: ResourceTargetVariant) -> &'static str {
 
 /// The refusal (`409`) of a name which another resource, the one with
 /// the document `holder`, has. A server template of 2.4 is listed
-/// nowhere ([KomodoResource::known_filter]), so it is told apart.
+/// nowhere ([TeguResource::known_filter]), so it is told apart.
 fn name_taken(
   resource_type: ResourceTargetVariant,
   name: &str,
@@ -913,7 +906,7 @@ fn name_taken(
 /// The error of a write refused as the resource is busy: an action
 /// Komodo runs on it is in progress (eg. a disk cleanup). `409`, a retry
 /// once it finishes goes through.
-fn busy<T: KomodoResource>() -> anyhow::Error {
+fn busy<T: TeguResource>() -> anyhow::Error {
   conflict(format!(
     "{} busy: an action on it is in progress, try again once it finishes",
     T::resource_type()
@@ -921,7 +914,7 @@ fn busy<T: KomodoResource>() -> anyhow::Error {
 }
 
 /// The name a resource is created or renamed with, after
-/// [KomodoResource::validated_name], can't be empty (eg. only spaces),
+/// [TeguResource::validated_name], can't be empty (eg. only spaces),
 /// or a valid ObjectId: the id or name lookups would take it for an id.
 pub fn check_new_name(name: &str) -> anyhow::Result<()> {
   if name.is_empty() {
@@ -941,7 +934,7 @@ pub fn check_new_name(name: &str) -> anyhow::Result<()> {
 // DELETE
 // =======
 
-pub async fn delete<T: KomodoResource>(
+pub async fn delete<T: TeguResource>(
   id_or_name: &str,
   user: &User,
 ) -> anyhow::Result<Resource<T::Config, T::Info>> {
@@ -1007,7 +1000,7 @@ pub async fn delete<T: KomodoResource>(
 /// Takes the deleted resource out of every Alerter's resource
 /// filters ([AlerterSweep]). Returns a line for each Alerter it
 /// disabled, for the delete's Update.
-async fn delete_from_alerters<T: KomodoResource>(
+async fn delete_from_alerters<T: TeguResource>(
   id: &str,
 ) -> Vec<String> {
   match delete_from_alerters_in(
@@ -1254,9 +1247,9 @@ mod tests {
   /// Alerters whitelisting only it (named in the result), narrows the
   /// other whitelists and the blacklists, and leaves the rest alone.
   #[tokio::test]
-  #[ignore = "needs a throwaway MongoDB at KOMODO_TEST_MONGO_URI"]
+  #[ignore = "needs a throwaway MongoDB at TEGU_TEST_MONGO_URI"]
   async fn deleted_resources_never_widen_an_alerter_on_mongodb() {
-    use komodo_client::entities::alerter::{Alerter, AlerterConfig};
+    use tegu_client::entities::alerter::{Alerter, AlerterConfig};
     let db =
       crate::helpers::index_use::live_database("alerter_sweep").await;
     let client =
@@ -1372,7 +1365,7 @@ mod tests {
 
   #[test]
   fn documents_which_do_not_deserialize_are_skipped() {
-    use komodo_client::entities::alerter::Alerter;
+    use tegu_client::entities::alerter::Alerter;
     let alerter = Alerter {
       id: ObjectId::new().to_hex(),
       name: String::from("ops"),
@@ -1398,7 +1391,7 @@ mod tests {
   /// without a query.
   #[tokio::test]
   async fn empty_names_are_bad_requests() {
-    use komodo_client::entities::server::Server;
+    use tegu_client::entities::server::Server;
     let status = |e: anyhow::Error| {
       crate::helpers::status::marked_status(e.into()).status
     };
@@ -1412,7 +1405,7 @@ mod tests {
 
   #[test]
   fn a_busy_resource_is_a_conflict() {
-    use komodo_client::entities::server::Server;
+    use tegu_client::entities::server::Server;
     let e = crate::helpers::status::marked_status(
       busy::<Server>().context("Failed to update Server").into(),
     );
@@ -1434,7 +1427,7 @@ mod tests {
   /// opened.
   #[test]
   fn update_responses_open_the_secrets() {
-    use komodo_client::entities::alerter::{
+    use tegu_client::entities::alerter::{
       Alerter, AlerterConfig, AlerterEndpoint, SlackAlerterEndpoint,
     };
     crate::encryption::init_test_keys();
@@ -1465,7 +1458,7 @@ mod tests {
   /// an ObjectId (`400`).
   #[test]
   fn new_names_are_validated_by_type() {
-    use komodo_client::entities::server::Server;
+    use tegu_client::entities::server::Server;
     assert_eq!(
       validated_new_name::<Server>(" web app ").unwrap(),
       "web app"
@@ -1484,9 +1477,9 @@ mod tests {
   /// error), the resource keeps its name; a free name is written
   /// with `updated_at`.
   #[tokio::test]
-  #[ignore = "needs a throwaway MongoDB at KOMODO_TEST_MONGO_URI"]
+  #[ignore = "needs a throwaway MongoDB at TEGU_TEST_MONGO_URI"]
   async fn renames_refuse_taken_names_on_mongodb() {
-    use komodo_client::entities::server::Server;
+    use tegu_client::entities::server::Server;
     let db =
       crate::helpers::index_use::live_database("rename_write").await;
     let client =

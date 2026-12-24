@@ -6,20 +6,20 @@ use database::mungos::{
   mongodb::bson::{doc, oid::ObjectId, to_bson, to_document},
 };
 use futures_util::future::join_all;
-use komodo_client::entities::{
+use mogh_auth_server::middleware::verify_api_key_secret_async;
+use tegu_client::entities::{
   ResourceTarget,
   alert::{Alert, AlertDataVariant},
   config::core::CoreConfig,
-  komodo_timestamp,
   server::{PartialServerConfig, Server, ServerInfo},
+  tegu_timestamp,
   update::Log,
   user::system_user,
 };
-use mogh_auth_server::middleware::verify_api_key_secret_async;
 
 use crate::{
   api::write::server::create_server,
-  auth::{self, KomodoAuthImpl, accounts},
+  auth::{self, TeguAuthImpl, accounts},
   config::core_config,
   helpers::status::NotFound,
   jobs,
@@ -129,7 +129,7 @@ async fn in_progress_update_cleanup() {
         "$set": {
           "status": "Complete",
           "success": false,
-          "end_ts": komodo_timestamp(),
+          "end_ts": tegu_timestamp(),
         },
         "$push": {
           "logs": log
@@ -187,7 +187,7 @@ async fn open_alert_cleanup() {
       doc! { "_id": { "$in": to_update_ids } },
       doc! { "$set": {
         "resolved": true,
-        "resolved_ts": komodo_timestamp()
+        "resolved_ts": tegu_timestamp()
       } },
     )
     .await
@@ -309,7 +309,7 @@ async fn is_example_init_admin_password(
 ) -> bool {
   // The public bcrypt verification, run off the async runtime.
   verify_api_key_secret_async(
-    &KomodoAuthImpl,
+    &TeguAuthImpl,
     EXAMPLE_INIT_ADMIN_PASSWORD.to_string(),
     Some(hashed_password.to_string()),
   )
@@ -374,7 +374,7 @@ async fn v2_init_missing_server_info() {
 
 #[cfg(test)]
 mod tests {
-  use komodo_client::entities::{
+  use tegu_client::entities::{
     alert::AlertData,
     update::{Update, UpdateStatus},
   };
@@ -385,7 +385,7 @@ mod tests {
 
   /// Without an end, the UI shows an update as ongoing.
   #[tokio::test]
-  #[ignore = "needs a throwaway MongoDB at KOMODO_TEST_MONGO_URI"]
+  #[ignore = "needs a throwaway MongoDB at TEGU_TEST_MONGO_URI"]
   async fn an_interrupted_update_failed_and_has_an_end() {
     let db = init_test_db_client("startup_interrupted").await;
     let update = |status, success, end_ts| Update {
@@ -400,7 +400,7 @@ mod tests {
     let done = update(UpdateStatus::Complete, true, Some(2000));
     db.updates.insert_many([&interrupted, &done]).await.unwrap();
 
-    let started = komodo_timestamp();
+    let started = tegu_timestamp();
     in_progress_update_cleanup().await;
     let stored = async |id: &str| {
       db.updates
@@ -414,7 +414,7 @@ mod tests {
     assert!(!interrupted.success);
     assert_eq!(interrupted.logs.len(), 1);
     let end_ts = interrupted.end_ts.expect("no end");
-    assert!((started..=komodo_timestamp()).contains(&end_ts));
+    assert!((started..=tegu_timestamp()).contains(&end_ts));
     let done = stored(&done.id).await;
     assert!(done.success && done.logs.is_empty());
     assert_eq!(done.end_ts, Some(2000));

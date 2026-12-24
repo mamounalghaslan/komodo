@@ -1,7 +1,7 @@
 // Run with `npm test` (builds first): the tests use the built client.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { KomodoClient } from "../dist/lib.js";
+import { TeguClient } from "../dist/lib.js";
 
 /**
  * Connects with a WebSocket which answers the login with `replies`, as
@@ -31,7 +31,7 @@ async function connect(replies, url = "http://komodo.test") {
   };
   const told = [];
   try {
-    const client = KomodoClient(url, { type: "jwt", params: { jwt: "J-jwt" } });
+    const client = TeguClient(url, { type: "jwt", params: { jwt: "J-jwt" } });
     const socket = await new Promise((resolve) => {
       const socket = client.get_update_websocket({
         on_login: () => told.push(["login"]),

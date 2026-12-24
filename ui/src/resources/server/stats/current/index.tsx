@@ -3,7 +3,7 @@ import { Section } from "mogh_ui";
 import { StatBar } from "mogh_ui";
 import { usagePercent } from "@/lib/stats";
 import { Group, Stack } from "@mantine/core";
-import { Types } from "komodo_client";
+import { Types } from "tegu_client";
 import { useServerThresholds } from "@/resources/server/hooks";
 import { ServerLoadAverage } from "./load-average";
 import ServerNetworkUsage from "./network-usage";

@@ -5,7 +5,7 @@ import { Section } from "mogh_ui";
 import { ShowHideButton } from "mogh_ui";
 import { Group, Text } from "@mantine/core";
 import { useLocalStorage } from "@mantine/hooks";
-import { Types } from "komodo_client";
+import { Types } from "tegu_client";
 
 /** The Server's GPUs, each with its current usage. Nothing without a GPU. */
 export default function ServerGpus({

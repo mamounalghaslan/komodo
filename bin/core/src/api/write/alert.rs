@@ -1,10 +1,10 @@
 use anyhow::Context;
 use database::mungos::mongodb::bson::doc;
-use komodo_client::{
-  api::write::CloseAlert,
-  entities::{NoData, komodo_timestamp},
-};
 use mogh_resolver::Resolve;
+use tegu_client::{
+  api::write::CloseAlert,
+  entities::{NoData, tegu_timestamp},
+};
 
 use crate::{
   api::write::WriteArgs,
@@ -31,7 +31,7 @@ impl Resolve<WriteArgs> for CloseAlert {
         doc! { "_id": request_object_id(&self.id)? },
         doc! { "$set": {
           "resolved": true,
-          "resolved_ts": komodo_timestamp()
+          "resolved_ts": tegu_timestamp()
         } },
       )
       .await

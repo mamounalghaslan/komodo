@@ -3,7 +3,7 @@ import { ICONS } from "@/lib/icons";
 import { fmtResourceType } from "@/lib/formatting";
 import ResourceLink, { SystemTarget } from "@/resources/link";
 import { Group, Text } from "@mantine/core";
-import { Types } from "komodo_client";
+import { Types } from "tegu_client";
 import { ReactNode } from "react";
 
 /**

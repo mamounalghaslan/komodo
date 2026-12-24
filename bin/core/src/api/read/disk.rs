@@ -1,5 +1,6 @@
 use anyhow::Context;
-use komodo_client::{
+use mogh_resolver::Resolve;
+use tegu_client::{
   api::read::{
     ListDiskScanHistory, ListDiskScanHistoryResponse,
     ListDiskScanSummaries, ListDiskScanSummariesResponse,
@@ -7,7 +8,6 @@ use komodo_client::{
   },
   entities::server::Server,
 };
-use mogh_resolver::Resolve;
 
 use crate::{disk::store, resource};
 

@@ -7,14 +7,14 @@ use crate::entities::{
   update::Update,
 };
 
-use super::KomodoWriteRequest;
+use super::TeguWriteRequest;
 
 //
 
 /// Create an alerter. Response: [Alerter].
 #[typeshare]
 #[derive(Serialize, Deserialize, Debug, Clone, Resolve)]
-#[empty_traits(KomodoWriteRequest)]
+#[empty_traits(TeguWriteRequest)]
 #[response(Alerter)]
 #[error(mogh_error::Error)]
 pub struct CreateAlerter {
@@ -31,7 +31,7 @@ pub struct CreateAlerter {
 /// Response: [Alerter]
 #[typeshare]
 #[derive(Serialize, Deserialize, Debug, Clone, Resolve)]
-#[empty_traits(KomodoWriteRequest)]
+#[empty_traits(TeguWriteRequest)]
 #[response(Alerter)]
 #[error(mogh_error::Error)]
 pub struct DeleteAlerter {
@@ -48,7 +48,7 @@ pub struct DeleteAlerter {
 /// (another tab) are kept.
 #[typeshare]
 #[derive(Serialize, Deserialize, Debug, Clone, Resolve)]
-#[empty_traits(KomodoWriteRequest)]
+#[empty_traits(TeguWriteRequest)]
 #[response(Alerter)]
 #[error(mogh_error::Error)]
 pub struct UpdateAlerter {
@@ -64,7 +64,7 @@ pub struct UpdateAlerter {
 /// Response: [Update].
 #[typeshare]
 #[derive(Serialize, Deserialize, Debug, Clone, Resolve)]
-#[empty_traits(KomodoWriteRequest)]
+#[empty_traits(TeguWriteRequest)]
 #[response(Update)]
 #[error(mogh_error::Error)]
 pub struct RenameAlerter {

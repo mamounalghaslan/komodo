@@ -5,21 +5,21 @@ use std::collections::{BTreeSet, HashMap};
 
 use anyhow::anyhow;
 use formatting::format_serror;
-use komodo_client::{
-  api::execute::CleanDiskItem,
-  entities::{
-    disk_scan::{DiskItem, DiskItemKind, DiskScan, DiskTotals},
-    komodo_timestamp,
-    server::{Server, ServerActionState},
-    update::{Log, Update},
-  },
-};
 use mogh_resolver::HasResponse;
 use periphery_client::api::disk::{
   ALREADY_RUNNING, CleanDisk, CleanDiskResponse, CleanItem,
   CleanOutcome, CleanResult, ScanDisk, ScanDiskResponse,
 };
 use serde::{Serialize, de::DeserializeOwned};
+use tegu_client::{
+  api::execute::CleanDiskItem,
+  entities::{
+    disk_scan::{DiskItem, DiskItemKind, DiskScan, DiskTotals},
+    server::{Server, ServerActionState},
+    tegu_timestamp,
+    update::{Log, Update},
+  },
+};
 
 use crate::{
   helpers::{
@@ -174,7 +174,7 @@ pub async fn scan(
   run_id: String,
   update: &mut Update,
 ) {
-  let started_at = komodo_timestamp();
+  let started_at = tegu_timestamp();
   let res =
     ask_agent(server, ScanDisk {}).await.map_err(|e| match e {
       NoAnswer::OldAgent => {
@@ -187,7 +187,7 @@ pub async fn scan(
     server_id: server.id.clone(),
     server_name: server.name.clone(),
     started_at,
-    finished_at: Some(komodo_timestamp()),
+    finished_at: Some(tegu_timestamp()),
     ..Default::default()
   };
   match res {

@@ -1,8 +1,8 @@
 //! The secrets embedded in resource configs (alerter endpoint urls),
 //! which are stored encrypted.
 //! Each resource type lists them with
-//! [KomodoResource::config_secrets] /
-//! [KomodoResource::partial_config_secrets].
+//! [TeguResource::config_secrets] /
+//! [TeguResource::partial_config_secrets].
 //!
 //! The secrets stay encrypted in every resource read from the
 //! database. Code which needs the plaintext (sending alerts) decrypts
@@ -13,15 +13,15 @@
 //! and creates clear it.
 
 use database::encryption::{FieldId, REDACTED};
-use komodo_client::entities::resource::Resource;
+use tegu_client::entities::resource::Resource;
 use zeroize::Zeroizing;
 
 use crate::encryption;
 
-use super::KomodoResource;
+use super::TeguResource;
 
 /// Encrypts the secrets of a config before it is written.
-pub fn seal_config<T: KomodoResource>(
+pub fn seal_config<T: TeguResource>(
   id: &str,
   config: &mut T::Config,
 ) -> anyhow::Result<()> {
@@ -30,7 +30,7 @@ pub fn seal_config<T: KomodoResource>(
 
 /// Encrypts the secrets present in a partial
 /// config before it is written.
-pub fn seal_partial_config<T: KomodoResource>(
+pub fn seal_partial_config<T: TeguResource>(
   id: &str,
   config: &mut T::PartialConfig,
 ) -> anyhow::Result<()> {
@@ -54,7 +54,7 @@ fn seal_all(
 /// stored, so it still compares equal to itself: a diff or
 /// redacted restore against it leaves the stored value
 /// untouched, while a new value replaces it.
-pub fn open_config<T: KomodoResource>(
+pub fn open_config<T: TeguResource>(
   id: &str,
   config: &mut T::Config,
 ) {
@@ -74,7 +74,7 @@ pub fn open_config<T: KomodoResource>(
 /// Decrypts the secrets of a resource read from the database, for an
 /// api response. A secret which fails to decrypt is logged and
 /// redacted.
-pub fn open_or_redact<T: KomodoResource>(
+pub fn open_or_redact<T: TeguResource>(
   resource: &mut Resource<T::Config, T::Info>,
 ) {
   let id = &resource.id;
@@ -93,14 +93,14 @@ pub fn open_or_redact<T: KomodoResource>(
 }
 
 /// [open_or_redact] for each of `resources`.
-pub fn open_or_redact_list<T: KomodoResource>(
+pub fn open_or_redact_list<T: TeguResource>(
   resources: &mut [Resource<T::Config, T::Info>],
 ) {
   resources.iter_mut().for_each(open_or_redact::<T>);
 }
 
 /// Replaces the non empty secrets with [REDACTED].
-pub fn redact_config<T: KomodoResource>(config: &mut T::Config) {
+pub fn redact_config<T: TeguResource>(config: &mut T::Config) {
   for (_, value) in T::config_secrets(config) {
     redact(value);
   }
@@ -108,7 +108,7 @@ pub fn redact_config<T: KomodoResource>(config: &mut T::Config) {
 
 /// Replaces the non empty secrets present in a partial config with
 /// [REDACTED].
-pub fn redact_partial_config<T: KomodoResource>(
+pub fn redact_partial_config<T: TeguResource>(
   config: &mut T::PartialConfig,
 ) {
   for (_, value) in T::partial_config_secrets(config) {
@@ -124,7 +124,7 @@ fn redact(value: &mut String) {
 
 /// The partial config as JSON with its secrets redacted,
 /// eg. for tracing fields.
-pub fn redacted_partial_json<T: KomodoResource>(
+pub fn redacted_partial_json<T: TeguResource>(
   config: &T::PartialConfig,
 ) -> String {
   let mut config = config.clone();
@@ -134,7 +134,7 @@ pub fn redacted_partial_json<T: KomodoResource>(
 
 /// Clears [REDACTED] secrets, which carry no value for a new resource
 /// (eg. copied from one whose secret fails to decrypt).
-pub fn clear_redacted_partial<T: KomodoResource>(
+pub fn clear_redacted_partial<T: TeguResource>(
   config: &mut T::PartialConfig,
 ) {
   for (_, value) in T::partial_config_secrets(config) {
@@ -148,7 +148,7 @@ pub fn clear_redacted_partial<T: KomodoResource>(
 /// value (from the config with its secrets opened), so they are
 /// unchanged. Cleared when there is no current value for the field
 /// (eg. the Alerter's endpoint type changes).
-pub fn restore_redacted_partial<T: KomodoResource>(
+pub fn restore_redacted_partial<T: TeguResource>(
   config: &mut T::PartialConfig,
   current_opened: &T::Config,
 ) {
@@ -172,7 +172,7 @@ pub fn restore_redacted_partial<T: KomodoResource>(
 /// The names of the secrets in a partial config (eg. an update diff)
 /// which differ from the current (opened) config: the redacted tomls
 /// don't show their changes.
-pub fn changed_secrets<T: KomodoResource>(
+pub fn changed_secrets<T: TeguResource>(
   config: &mut T::PartialConfig,
   current_opened: &T::Config,
 ) -> Vec<&'static str> {
@@ -202,7 +202,7 @@ pub fn secret_name(field: FieldId) -> &'static str {
 
 #[cfg(test)]
 mod tests {
-  use komodo_client::entities::{
+  use tegu_client::entities::{
     alerter::{
       Alerter, AlerterConfig, AlerterEndpoint, CustomAlerterEndpoint,
       DiscordAlerterEndpoint, NtfyAlerterEndpoint,
@@ -216,7 +216,7 @@ mod tests {
 
   const ID: &str = "65f0c0ffee65f0c0ffee65f0";
 
-  fn fields_of<T: KomodoResource>(
+  fn fields_of<T: TeguResource>(
     mut config: T::Config,
   ) -> Vec<FieldId> {
     T::config_secrets(&mut config)
@@ -225,7 +225,7 @@ mod tests {
       .collect()
   }
 
-  fn partial_fields_of<T: KomodoResource>(
+  fn partial_fields_of<T: TeguResource>(
     mut config: T::PartialConfig,
   ) -> Vec<FieldId> {
     T::partial_config_secrets(&mut config)
@@ -234,9 +234,7 @@ mod tests {
       .collect()
   }
 
-  fn secrets_of<T: KomodoResource>(
-    config: &T::Config,
-  ) -> Vec<String> {
+  fn secrets_of<T: TeguResource>(config: &T::Config) -> Vec<String> {
     let mut config = config.clone();
     T::config_secrets(&mut config)
       .into_iter()
@@ -244,7 +242,7 @@ mod tests {
       .collect()
   }
 
-  fn partial_secrets_of<T: KomodoResource>(
+  fn partial_secrets_of<T: TeguResource>(
     config: &T::PartialConfig,
   ) -> Vec<String> {
     let mut config = config.clone();
@@ -421,7 +419,7 @@ mod tests {
   fn seal_open_round_trip_per_resource_type() {
     encryption::init_test_keys();
 
-    fn round_trip<T: KomodoResource>(config: T::Config) {
+    fn round_trip<T: TeguResource>(config: T::Config) {
       let plain = secrets_of::<T>(&config);
       assert!(plain.iter().all(|value| !value.is_empty()));
 

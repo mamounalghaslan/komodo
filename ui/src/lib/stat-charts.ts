@@ -4,7 +4,7 @@
 // No `@/` imports: `node --test src/lib/stat-charts.test.mjs` loads
 // this file directly.
 
-import type { Types } from "komodo_client";
+import type { Types } from "tegu_client";
 import { usagePercent } from "./stats.ts";
 import { timelengthMs } from "./timelength.ts";
 

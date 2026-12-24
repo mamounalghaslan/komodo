@@ -3,7 +3,7 @@ import ResourceLink from "@/resources/link";
 import { DataTableFeatures, fmtRateBytes, SortableHeader } from "mogh_ui";
 import { ColumnDef } from "@tanstack/react-table";
 import { BoxProps, Group, Text } from "@mantine/core";
-import { Types } from "komodo_client";
+import { Types } from "tegu_client";
 import { useServerThresholds } from "@/resources/server/hooks";
 import { StatCell } from "mogh_ui";
 import { DiskCell, GpuCell } from "./device-cells";

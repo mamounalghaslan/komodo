@@ -6,13 +6,13 @@ use database::{
   end_sessions_set,
   mungos::{by_id::update_one_by_id, mongodb::bson::doc},
 };
-use komodo_client::{
-  api::write::*,
-  entities::{NoData, ResourceTargetVariant, komodo_timestamp},
-};
 use mogh_error::AddStatusCodeError;
 use mogh_resolver::Resolve;
 use reqwest::StatusCode;
+use tegu_client::{
+  api::write::*,
+  entities::{NoData, ResourceTargetVariant, tegu_timestamp},
+};
 
 use crate::{helpers::query::get_user, state::db_client};
 
@@ -98,7 +98,7 @@ impl Resolve<WriteArgs> for SetLastSeenUpdate {
       &db_client().users,
       &user.id,
       database::mungos::update::Update::Set(doc! {
-        "last_update_view": komodo_timestamp()
+        "last_update_view": tegu_timestamp()
       }),
       None,
     )

@@ -1,6 +1,6 @@
 import { InfoCard } from "mogh_ui";
 import { Group, Stack, Text } from "@mantine/core";
-import { Types } from "komodo_client";
+import { Types } from "tegu_client";
 import { fmtRateBytes } from "mogh_ui";
 
 export default function ServerNetworkUsage({

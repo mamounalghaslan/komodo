@@ -15,10 +15,6 @@ use database::{
   bson::{doc, oid::ObjectId},
   mungos::by_id::update_one_by_id,
 };
-use komodo_client::entities::{
-  komodo_timestamp,
-  user::{NewUserParams, User, UserConfig, admin_service_user},
-};
 use mogh_auth_client::api::manage::CreateApiKey;
 use mogh_auth_server::{
   AuthImpl, CredentialChange, DynFuture, Login,
@@ -31,6 +27,10 @@ use mogh_auth_server::{
 };
 use mogh_error::{AddStatusCode, AddStatusCodeError, StatusCode};
 use mogh_rate_limit::RateLimiter;
+use tegu_client::entities::{
+  tegu_timestamp,
+  user::{NewUserParams, User, UserConfig, admin_service_user},
+};
 
 use crate::{
   config::core_config,
@@ -201,7 +201,7 @@ fn resolve_session(
         .uncounted(),
     );
   };
-  let claims = KomodoAuthImpl
+  let claims = TeguAuthImpl
     .jwt_provider()
     .decode_claims(&jwt)
     .status_code(StatusCode::UNAUTHORIZED)?;
@@ -267,7 +267,7 @@ fn check_credential_user_id(user_id: &str) -> mogh_error::Result<()> {
 }
 
 /// Authenticates the requests of `router` with the auth server's
-/// `authenticate_request` ([KomodoAuthImpl::handle_request_authentication]).
+/// `authenticate_request` ([TeguAuthImpl::handle_request_authentication]).
 /// Every router of authenticated requests goes through this.
 ///
 /// Its failures count against the auth rate limit, except the
@@ -278,7 +278,7 @@ fn check_credential_user_id(user_id: &str) -> mogh_error::Result<()> {
 pub fn authenticated(router: axum::Router) -> axum::Router {
   router.layer(axum::middleware::from_fn(
     mogh_auth_server::middleware::authenticate_request::<
-      KomodoAuthImpl,
+      TeguAuthImpl,
       true,
     >,
   ))
@@ -327,7 +327,7 @@ async fn insert_admin(
     config: UserConfig::Local {
       password: hashed_password,
     },
-    updated_at: komodo_timestamp(),
+    updated_at: tegu_timestamp(),
   });
   let user_id = db_client()
     .users
@@ -351,7 +351,7 @@ pub async fn create_init_admin(
   username: &str,
   password: &str,
 ) -> anyhow::Result<()> {
-  let auth = KomodoAuthImpl;
+  let auth = TeguAuthImpl;
   auth.validate_username(username).map_err(|e| e.error)?;
   auth.validate_new_username(username).map_err(|e| e.error)?;
   validate_password(password)?;
@@ -463,9 +463,9 @@ pub(crate) async fn login_user(
   }
 }
 
-pub struct KomodoAuthImpl;
+pub struct TeguAuthImpl;
 
-impl AuthImpl for KomodoAuthImpl {
+impl AuthImpl for TeguAuthImpl {
   fn new() -> Self {
     Self
   }
@@ -628,7 +628,7 @@ impl AuthImpl for KomodoAuthImpl {
   ) -> DynFuture<mogh_error::Result<String>> {
     Box::pin(async move {
       let _first_user = FIRST_USER_LOCK.lock().await;
-      if !no_users_exist || !KomodoAuthImpl.no_users_exist().await? {
+      if !no_users_exist || !TeguAuthImpl.no_users_exist().await? {
         return Err(registration_disabled());
       }
       insert_admin(username, hashed_password).await
@@ -724,7 +724,7 @@ impl AuthImpl for KomodoAuthImpl {
         doc! {
           "$set": {
             "passkey.passkey": passkey,
-            "passkey.created_at": komodo_timestamp()
+            "passkey.created_at": tegu_timestamp()
           }
         }
       } else {
@@ -798,7 +798,7 @@ impl AuthImpl for KomodoAuthImpl {
         doc! {
           "$set": {
             "totp.secret": totp_secret,
-            "totp.confirmed_at": komodo_timestamp(),
+            "totp.confirmed_at": tegu_timestamp(),
             "totp.recovery_codes": recovery_codes,
           }
         },
@@ -1028,8 +1028,8 @@ mod tests {
   /// forgotten script would lock everyone behind the ip out.
   #[tokio::test]
   async fn refusals_which_are_no_guesses_are_not_counted() {
-    use komodo_client::entities::user::UserSessions;
     use mogh_rate_limit::WithFailureRateLimit as _;
+    use tegu_client::entities::user::UserSessions;
     let limiter = RateLimiter::new(false, 2, Duration::from_secs(60));
     let ended = User {
       sessions: UserSessions {
@@ -1139,12 +1139,12 @@ mod tests {
   #[test]
   fn built_in_usernames_are_refused_for_new_names_only() {
     for name in ["System", "Procedure", "Action"] {
-      let e = KomodoAuthImpl.validate_new_username(name).unwrap_err();
+      let e = TeguAuthImpl.validate_new_username(name).unwrap_err();
       assert_eq!(e.status, StatusCode::BAD_REQUEST, "{name}");
-      KomodoAuthImpl.validate_username(name).unwrap();
+      TeguAuthImpl.validate_username(name).unwrap();
     }
     for name in ["system", "action-runner", "ci-bot"] {
-      KomodoAuthImpl.validate_new_username(name).unwrap();
+      TeguAuthImpl.validate_new_username(name).unwrap();
     }
   }
 

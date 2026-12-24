@@ -7,7 +7,6 @@ use std::{
 
 use anyhow::Context;
 use colored::Colorize;
-use komodo_client::entities::config::{core::CoreConfig, removed};
 use mogh_config::{
   ConfigLoader, EnvSource, Loaded, LoaderEnv, LoaderSettings,
   UnknownKey,
@@ -17,6 +16,7 @@ use mogh_pki::{
   pq::HybridPublicKey,
 };
 use serde_json::{Map, Value};
+use tegu_client::entities::config::{core::CoreConfig, removed};
 
 mod env;
 mod km_file;
@@ -452,7 +452,7 @@ mod tests {
   impl TestDir {
     fn new(name: &str) -> TestDir {
       let path = std::env::temp_dir().join(format!(
-        "komodo_core_config_test_{}_{name}",
+        "tegu_core_config_test_{}_{name}",
         std::process::id()
       ));
       let _ = std::fs::remove_dir_all(&path);

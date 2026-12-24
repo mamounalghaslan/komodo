@@ -11,7 +11,7 @@ import {
   Text,
   TextInput,
 } from "@mantine/core";
-import { Types } from "komodo_client";
+import { Types } from "tegu_client";
 import { useState } from "react";
 import { DataTable, SortableHeader } from "mogh_ui";
 import { Calendar, CalendarDays, Clock } from "lucide-react";

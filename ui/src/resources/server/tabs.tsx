@@ -2,7 +2,7 @@ import { serverVersionMismatch } from "@/lib/server-version";
 import TabsView, { ViewTab } from "@/components/tabs-view";
 import { useRead } from "@/lib/hooks";
 import { useServer } from ".";
-import { Types } from "komodo_client";
+import { Types } from "tegu_client";
 import { serverStateIntention } from "@/lib/color";
 import ServerConfig from "./config";
 import { ICONS } from "@/lib/icons";

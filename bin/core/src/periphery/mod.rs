@@ -220,8 +220,8 @@ impl<T: Clone + Send + Sync + 'static> Drop for RegisteredChannel<T> {
 
 #[cfg(test)]
 mod tests {
-  use komodo_client::entities::server::Server;
   use periphery_client::api;
+  use tegu_client::entities::server::Server;
 
   use crate::{
     connection::{PeripheryConnection, RELOGIN_BUDGET},
@@ -638,7 +638,7 @@ mod tests {
   #[tokio::test]
   async fn requests_register_on_the_connection_they_send_on() {
     let id = format!("server-{}", Uuid::new_v4());
-    let server = komodo_client::entities::server::Server {
+    let server = tegu_client::entities::server::Server {
       id: id.clone(),
       ..Default::default()
     };

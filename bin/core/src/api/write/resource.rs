@@ -1,11 +1,11 @@
 use anyhow::anyhow;
-use komodo_client::{
-  api::write::{UpdateResourceMeta, UpdateResourceMetaResponse},
-  entities::{ResourceTarget, alerter::Alerter, server::Server},
-};
 use mogh_error::AddStatusCodeError;
 use mogh_resolver::Resolve;
 use reqwest::StatusCode;
+use tegu_client::{
+  api::write::{UpdateResourceMeta, UpdateResourceMetaResponse},
+  entities::{ResourceTarget, alerter::Alerter, server::Server},
+};
 
 use crate::resource::{self, ResourceMetaUpdate};
 

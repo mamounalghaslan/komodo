@@ -1,6 +1,6 @@
 use database::encryption::FieldId;
 use database::mungos::mongodb::Collection;
-use komodo_client::entities::{
+use tegu_client::entities::{
   Operation, ResourceTarget, ResourceTargetVariant,
   alert::{AlertDataVariant, ListedAlertType},
   alerter::{
@@ -22,7 +22,7 @@ use crate::{
 
 use super::secrets::open_config;
 
-impl super::KomodoResource for Alerter {
+impl super::TeguResource for Alerter {
   type Config = AlerterConfig;
   type PartialConfig = PartialAlerterConfig;
   type ConfigDiff = AlerterConfigDiff;

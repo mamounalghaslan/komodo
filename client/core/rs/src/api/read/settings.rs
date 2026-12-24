@@ -6,7 +6,7 @@ use crate::entities::monitor_settings::{
   JobListItem, MonitorSettings,
 };
 
-use super::KomodoReadRequest;
+use super::TeguReadRequest;
 
 //
 
@@ -15,7 +15,7 @@ use super::KomodoReadRequest;
 /// Response: [GetMonitorSettingsResponse].
 #[typeshare]
 #[derive(Serialize, Deserialize, Debug, Clone, Resolve)]
-#[empty_traits(KomodoReadRequest)]
+#[empty_traits(TeguReadRequest)]
 #[response(GetMonitorSettingsResponse)]
 #[error(mogh_error::Error)]
 pub struct GetMonitorSettings {}
@@ -29,7 +29,7 @@ pub type GetMonitorSettingsResponse = MonitorSettings;
 /// Response: [ListJobsResponse].
 #[typeshare]
 #[derive(Serialize, Deserialize, Debug, Clone, Resolve)]
-#[empty_traits(KomodoReadRequest)]
+#[empty_traits(TeguReadRequest)]
 #[response(ListJobsResponse)]
 #[error(mogh_error::Error)]
 pub struct ListJobs {}

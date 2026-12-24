@@ -1,9 +1,9 @@
-use komodo_client::entities::{
+use mogh_resolver::Resolve;
+use periphery_client::api::container::*;
+use tegu_client::entities::{
   docker::container::{Container, ContainerStats},
   update::Log,
 };
-use mogh_resolver::Resolve;
-use periphery_client::api::container::*;
 
 use crate::state::connected_docker_client;
 

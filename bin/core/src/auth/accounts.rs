@@ -9,7 +9,7 @@ use std::{
 use anyhow::Context as _;
 use database::bson::{Document, doc, from_document, oid::ObjectId};
 use futures_util::TryStreamExt as _;
-use komodo_client::entities::user::{User, UserConfig};
+use tegu_client::entities::user::{User, UserConfig};
 
 use crate::{config::core_config, state::db_client};
 

@@ -1,10 +1,10 @@
 use axum::{Extension, Router, extract::Path, routing::post};
-use komodo_client::{api::read::*, entities::user::User};
 use mogh_error::Response;
 use mogh_error::{Json, Variant};
 use mogh_resolver::Resolve;
 use serde::{Deserialize, Serialize};
 use strum::{Display, EnumDiscriminants};
+use tegu_client::{api::read::*, entities::user::User};
 use typeshare::typeshare;
 use uuid::Uuid;
 

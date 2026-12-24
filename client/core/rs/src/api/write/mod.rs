@@ -14,4 +14,4 @@ pub use server::*;
 pub use settings::*;
 pub use user::*;
 
-pub trait KomodoWriteRequest: mogh_resolver::HasResponse {}
+pub trait TeguWriteRequest: mogh_resolver::HasResponse {}

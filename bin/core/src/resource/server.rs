@@ -5,8 +5,9 @@ use database::mungos::mongodb::{
   Collection,
   bson::{Bson, Document, doc, oid::ObjectId},
 };
-use komodo_client::entities::{
-  Operation, ResourceTarget, ResourceTargetVariant, komodo_timestamp,
+use periphery_client::api;
+use tegu_client::entities::{
+  Operation, ResourceTarget, ResourceTargetVariant,
   monitor_settings::DiskAlertRule,
   optional_string,
   resource::Resource,
@@ -15,10 +16,10 @@ use komodo_client::entities::{
     ServerInfo, ServerListItem, ServerListItemInfo,
     ServerQuerySpecifics,
   },
+  tegu_timestamp,
   update::Update,
   user::{User, system_user},
 };
-use periphery_client::api;
 
 use crate::{
   disk,
@@ -34,7 +35,7 @@ use crate::{
   },
 };
 
-impl super::KomodoResource for Server {
+impl super::TeguResource for Server {
   type Config = ServerConfig;
   type PartialConfig = PartialServerConfig;
   type ConfigDiff = ServerConfigDiff;
@@ -100,7 +101,7 @@ impl super::KomodoResource for Server {
         disk_alerts: server.config.disk_alerts,
         in_maintenance: is_in_maintenance(
           &server.config.maintenance_windows,
-          komodo_timestamp(),
+          tegu_timestamp(),
         ),
         core_count: system_info.and_then(|i| i.core_count),
         logical_core_count: system_info
@@ -140,7 +141,7 @@ impl super::KomodoResource for Server {
       .get()?;
     state.scanning_disk = false;
     state.rotating_keys = false;
-    Ok(komodo_client::busy::Busy::busy(&state))
+    Ok(tegu_client::busy::Busy::busy(&state))
   }
 
   // CREATE
@@ -1119,9 +1120,9 @@ mod tests {
   /// it. That it is no longer offline is told, also to a destination
   /// which was only for this server.
   #[tokio::test]
-  #[ignore = "needs a throwaway MongoDB at KOMODO_TEST_MONGO_URI"]
+  #[ignore = "needs a throwaway MongoDB at TEGU_TEST_MONGO_URI"]
   async fn deleting_a_server_closes_only_its_open_alerts() {
-    use komodo_client::entities::{
+    use tegu_client::entities::{
       alert::{Alert, AlertData},
       user::system_user,
     };
@@ -1172,7 +1173,7 @@ mod tests {
       })
       .await
       .unwrap();
-    let started = komodo_timestamp();
+    let started = tegu_timestamp();
     // While the database doesn't let them close, nothing says so.
     let closing_is_refused = async |refused: bool| {
       let validator = if refused {
@@ -1229,17 +1230,17 @@ mod tests {
   /// connects to it nowhere, and leaves its document alone. Its name
   /// stays taken, with an error which says by what.
   #[tokio::test]
-  #[ignore = "needs a throwaway MongoDB at KOMODO_TEST_MONGO_URI"]
+  #[ignore = "needs a throwaway MongoDB at TEGU_TEST_MONGO_URI"]
   async fn templates_are_no_servers_on_mongodb() {
     use crate::{
       api::write::{WriteArgs, server::create_server},
       helpers::status::marked_status,
       resource,
     };
-    use komodo_client::{
+    use mogh_resolver::Resolve as _;
+    use tegu_client::{
       api::write::UpdateResourceMeta, entities::user::system_user,
     };
-    use mogh_resolver::Resolve as _;
 
     crate::encryption::init_test_keys();
     let db =
@@ -1341,7 +1342,7 @@ mod tests {
     };
     let custom = |warning, critical| {
       DiskAlertRule::Custom(
-        komodo_client::entities::monitor_settings::DiskLimits {
+        tegu_client::entities::monitor_settings::DiskLimits {
           warning,
           critical,
         },
@@ -2451,7 +2452,7 @@ mod tests {
   /// Periphery dropped clears it only while it is the pending one,
   /// and leaves the Server's key; a newer rotation's next key stays.
   #[tokio::test]
-  #[ignore = "needs a throwaway MongoDB at KOMODO_TEST_MONGO_URI"]
+  #[ignore = "needs a throwaway MongoDB at TEGU_TEST_MONGO_URI"]
   async fn dropped_next_keys_are_dropped_on_mongodb() {
     let db = crate::helpers::index_use::live_database(
       "server_dropped_next_keys",
@@ -2509,7 +2510,7 @@ mod tests {
   /// doesn't have is found whether its field is empty or missing (a
   /// Server stored before v2.4 has none of the newer fields).
   #[tokio::test]
-  #[ignore = "needs a throwaway MongoDB at KOMODO_TEST_MONGO_URI"]
+  #[ignore = "needs a throwaway MongoDB at TEGU_TEST_MONGO_URI"]
   async fn the_next_key_is_stored_on_the_keys_read_on_mongodb() {
     let db = crate::helpers::index_use::live_database(
       "server_store_pending",
@@ -2618,7 +2619,7 @@ mod tests {
   /// meanwhile stays, and the key is saved once it is decided on the
   /// keys the Server has now.
   #[tokio::test]
-  #[ignore = "needs a throwaway MongoDB at KOMODO_TEST_MONGO_URI"]
+  #[ignore = "needs a throwaway MongoDB at TEGU_TEST_MONGO_URI"]
   async fn a_key_is_saved_on_the_keys_read_on_mongodb() {
     use crate::connection::{LoginKeyStore as _, ServerKeys};
     let db =
@@ -2681,7 +2682,7 @@ mod tests {
   /// key, and a key nobody has are free. Servers sharing a key
   /// already are left as they are.
   #[tokio::test]
-  #[ignore = "needs a throwaway MongoDB at KOMODO_TEST_MONGO_URI"]
+  #[ignore = "needs a throwaway MongoDB at TEGU_TEST_MONGO_URI"]
   async fn taken_keys_are_refused_on_mongodb() {
     let db =
       crate::helpers::index_use::live_database("server_keys").await;
@@ -2810,7 +2811,7 @@ mod tests {
   async fn a_periphery_before_v2_4_is_not_asked_to_rotate() {
     use std::{sync::Arc, time::Duration};
 
-    use komodo_client::entities::server::{
+    use tegu_client::entities::server::{
       PeripheryInformation, ServerState,
     };
 

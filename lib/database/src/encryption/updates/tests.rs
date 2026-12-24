@@ -1374,13 +1374,13 @@ fn a_report_names_the_first_updates_refused() {
   assert_eq!(total.refused_updates.len(), REFUSED_IDS);
 }
 
-/// The throwaway MongoDB at `KOMODO_TEST_MONGO_URI`, a database of
+/// The throwaway MongoDB at `TEGU_TEST_MONGO_URI`, a database of
 /// its own dropped first.
 async fn live_updates(
   name: &str,
 ) -> (mungos::mongodb::Database, Collection<Document>) {
-  let uri = std::env::var("KOMODO_TEST_MONGO_URI").expect(
-    "KOMODO_TEST_MONGO_URI: the throwaway MongoDB the ignored tests run against",
+  let uri = std::env::var("TEGU_TEST_MONGO_URI").expect(
+    "TEGU_TEST_MONGO_URI: the throwaway MongoDB the ignored tests run against",
   );
   let db = mungos::mongodb::Client::with_uri_str(&uri)
     .await
@@ -1430,16 +1430,16 @@ fn picked_ids(all: &[Document], picked: Picked<'_>) -> Vec<ObjectId> {
     .collect()
 }
 
-/// On a real MongoDB (a throwaway one at `KOMODO_TEST_MONGO_URI`):
+/// On a real MongoDB (a throwaway one at `TEGU_TEST_MONGO_URI`):
 /// Updates sealed under key A, a change to B brings them under B
 /// (the filters pick what [Picked::picks] picks), a second change to
 /// C (with only B kept as the previous key, A discarded) leaves every
 /// text readable. Also one with megabytes of output, whose rewrap
 /// writes a few hundred bytes.
 #[tokio::test]
-#[ignore = "needs a throwaway MongoDB at KOMODO_TEST_MONGO_URI"]
+#[ignore = "needs a throwaway MongoDB at TEGU_TEST_MONGO_URI"]
 async fn changed_keys_keep_updates_readable_on_mongodb() {
-  let (db, updates) = live_updates("komodo_test_update_rewrap").await;
+  let (db, updates) = live_updates("tegu_test_update_rewrap").await;
   let a = keys(1, &[]);
   let ids = (0..5).map(|_| ObjectId::new()).collect::<Vec<_>>();
   let mut docs = ids
@@ -1527,17 +1527,16 @@ async fn changed_keys_keep_updates_readable_on_mongodb() {
   db.drop().await.unwrap();
 }
 
-/// On a real MongoDB (a throwaway one at `KOMODO_TEST_MONGO_URI`):
+/// On a real MongoDB (a throwaway one at `TEGU_TEST_MONGO_URI`):
 /// the filter of the startup pass picks what [Picked::picks] picks,
 /// the pass seals the Updates written before 2.4 (one of 15.5 MiB
 /// whole, in one statement), a log pushed in plaintext and the ones
 /// under a previous key, every text reads back, and a second pass
 /// finds nothing.
 #[tokio::test]
-#[ignore = "needs a throwaway MongoDB at KOMODO_TEST_MONGO_URI"]
+#[ignore = "needs a throwaway MongoDB at TEGU_TEST_MONGO_URI"]
 async fn the_history_is_sealed_on_mongodb() {
-  let (db, updates) =
-    live_updates("komodo_test_update_history").await;
+  let (db, updates) = live_updates("tegu_test_update_history").await;
   let a = keys(1, &[]);
   let b = keys(2, &[1]);
   let mut docs = (0..5)
@@ -1703,16 +1702,16 @@ async fn found(
   updates.count_documents(filter.clone()).await.unwrap() == 1
 }
 
-/// On a real MongoDB (a throwaway one at `KOMODO_TEST_MONGO_URI`):
+/// On a real MongoDB (a throwaway one at `TEGU_TEST_MONGO_URI`):
 /// a head pin matches the stored text, and not one changed within
 /// the head, as [filter_matches] tells: the escaping holds in the
 /// server's regex for metacharacters, line breaks, backslashes,
 /// non-ASCII text (also across the cut), and a NUL (which ends the
 /// head; at the start the head is empty and matches any string).
 #[tokio::test]
-#[ignore = "needs a throwaway MongoDB at KOMODO_TEST_MONGO_URI"]
+#[ignore = "needs a throwaway MongoDB at TEGU_TEST_MONGO_URI"]
 async fn pins_match_on_mongodb() {
-  let (db, updates) = live_updates("komodo_test_update_pins").await;
+  let (db, updates) = live_updates("tegu_test_update_pins").await;
   let filler = "z".repeat(PIN_BYTES);
   let sealed = keys(1, &[]).seal(&output(4096), "komodo:x").unwrap();
   let texts = [
@@ -1763,15 +1762,15 @@ async fn pins_match_on_mongodb() {
   db.drop().await.unwrap();
 }
 
-/// On a real MongoDB (a throwaway one at `KOMODO_TEST_MONGO_URI`):
+/// On a real MongoDB (a throwaway one at `TEGU_TEST_MONGO_URI`):
 /// the pins of the sealed texts match as [filter_matches] tells. The
 /// key layer by its bytes, also after the statement's own write; that
 /// nothing is sealed yet by `null`, for a missing field and a null,
 /// and no longer once the texts are sealed.
 #[tokio::test]
-#[ignore = "needs a throwaway MongoDB at KOMODO_TEST_MONGO_URI"]
+#[ignore = "needs a throwaway MongoDB at TEGU_TEST_MONGO_URI"]
 async fn sealed_pins_match_on_mongodb() {
-  let (db, updates) = live_updates("komodo_test_update_sealed").await;
+  let (db, updates) = live_updates("tegu_test_update_sealed").await;
   let a = keys(1, &[]);
   let b = keys(2, &[1]);
   let id = ObjectId::new();
@@ -1836,7 +1835,7 @@ async fn sealed_pins_match_on_mongodb() {
   db.drop().await.unwrap();
 }
 
-/// On a real MongoDB (a throwaway one at `KOMODO_TEST_MONGO_URI`):
+/// On a real MongoDB (a throwaway one at `TEGU_TEST_MONGO_URI`):
 /// the two Updates of before 2.4 a pass could be refused for. One of
 /// almost 16 MiB of output which repeats nothing is sealed (texts
 /// compress some, whatever they hold). One of tens of thousands of
@@ -1845,9 +1844,9 @@ async fn sealed_pins_match_on_mongodb() {
 /// refuse it, and the pass names it, leaves it as it is and goes on
 /// with the next Update; later servers take it.
 #[tokio::test]
-#[ignore = "needs a throwaway MongoDB at KOMODO_TEST_MONGO_URI"]
+#[ignore = "needs a throwaway MongoDB at TEGU_TEST_MONGO_URI"]
 async fn updates_at_the_limits_are_sealed_or_named_on_mongodb() {
-  let (db, updates) = live_updates("komodo_test_update_limits").await;
+  let (db, updates) = live_updates("tegu_test_update_limits").await;
   let keys = keys(2, &[]);
   let large = ObjectId::new();
   let many = ObjectId::new();

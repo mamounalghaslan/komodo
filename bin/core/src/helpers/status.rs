@@ -305,12 +305,12 @@ mod tests {
   /// an insert, an insert of several, and a rename through mungos' by
   /// id helper (the driver error under its context).
   #[tokio::test]
-  #[ignore = "needs a throwaway MongoDB at KOMODO_TEST_MONGO_URI"]
+  #[ignore = "needs a throwaway MongoDB at TEGU_TEST_MONGO_URI"]
   async fn duplicate_keys_are_409_on_mongodb() {
     use database::mungos::{
       by_id::update_one_by_id, mongodb::bson::doc,
     };
-    use komodo_client::entities::server::Server;
+    use tegu_client::entities::server::Server;
     let db =
       crate::helpers::index_use::live_database("duplicate_keys")
         .await;

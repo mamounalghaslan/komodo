@@ -7,7 +7,7 @@ use crate::entities::{
   update::{Update, UpdateListItem},
 };
 
-use super::KomodoReadRequest;
+use super::TeguReadRequest;
 
 //
 
@@ -15,7 +15,7 @@ use super::KomodoReadRequest;
 /// Response: [Update].
 #[typeshare]
 #[derive(Serialize, Deserialize, Debug, Clone, Resolve)]
-#[empty_traits(KomodoReadRequest)]
+#[empty_traits(TeguReadRequest)]
 #[response(GetUpdateResponse)]
 #[error(mogh_error::Error)]
 pub struct GetUpdate {
@@ -32,7 +32,7 @@ pub type GetUpdateResponse = Update;
 /// More recent updates will be returned first.
 #[typeshare]
 #[derive(Serialize, Deserialize, Debug, Clone, Resolve)]
-#[empty_traits(KomodoReadRequest)]
+#[empty_traits(TeguReadRequest)]
 #[response(ListUpdatesResponse)]
 #[error(mogh_error::Error)]
 pub struct ListUpdates {

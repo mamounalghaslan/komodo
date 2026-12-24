@@ -348,7 +348,7 @@ mod tests {
   impl TestDir {
     fn new(name: &str) -> TestDir {
       let path = std::env::temp_dir().join(format!(
-        "komodo-backup-test-{name}-{}",
+        "tegu-backup-test-{name}-{}",
         std::process::id()
       ));
       let _ = std::fs::remove_dir_all(&path);

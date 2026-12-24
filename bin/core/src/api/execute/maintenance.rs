@@ -4,7 +4,8 @@ use anyhow::{Context, anyhow};
 use database::mungos::find::find_collect;
 use formatting::{bold, format_serror};
 use futures_util::{StreamExt, stream::FuturesOrdered};
-use komodo_client::{
+use mogh_resolver::Resolve;
+use tegu_client::{
   api::execute::{
     BackupCoreDatabase, RotateAllServerKeys, RotateCoreKeys,
   },
@@ -14,7 +15,6 @@ use komodo_client::{
     update::Update,
   },
 };
-use mogh_resolver::Resolve;
 
 use crate::{
   api::execute::ExecuteArgs,

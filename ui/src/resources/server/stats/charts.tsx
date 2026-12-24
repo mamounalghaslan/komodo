@@ -12,7 +12,7 @@ import {
 } from "@/lib/stat-charts";
 import { useStatsGranularity } from "@/resources/server/hooks";
 import { Select } from "@mantine/core";
-import { Types } from "komodo_client";
+import { Types } from "tegu_client";
 import { Download, Upload } from "lucide-react";
 import { fmtSizeBytes } from "mogh_ui";
 import { ReactNode } from "react";

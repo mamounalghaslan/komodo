@@ -2,9 +2,9 @@
 
 use std::collections::HashMap;
 
-use komodo_client::entities::{
+use tegu_client::entities::{
   disk_scan::{DiskItem, DiskItemKind, ImageOrigin},
-  komodo_timestamp,
+  tegu_timestamp,
 };
 
 use crate::docker::COMPOSE_PROJECT_LABEL;
@@ -111,7 +111,7 @@ pub fn is_in_use(container: &ContainerDetail) -> bool {
 pub fn may_start_soon(container: &ContainerDetail) -> bool {
   container.state == "created"
     && container.created_at.is_none_or(|created_at| {
-      komodo_timestamp() - created_at < START_LIMIT_MS
+      tegu_timestamp() - created_at < START_LIMIT_MS
     })
 }
 
@@ -506,7 +506,7 @@ mod tests {
       )
     };
     let ago =
-      |minutes: i64| Some(komodo_timestamp() - minutes * 60 * 1000);
+      |minutes: i64| Some(tegu_timestamp() - minutes * 60 * 1000);
     // Nor is its image. The clock may have been set back.
     for created_at in [ago(0), ago(59), ago(-5), None] {
       assert_eq!(found("created", created_at), (0, 0));

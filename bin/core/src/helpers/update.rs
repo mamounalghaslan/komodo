@@ -17,12 +17,12 @@ use database::{
   },
 };
 use formatting::format_serror;
-use komodo_client::entities::{
-  Operation, ResourceTarget, Version, komodo_timestamp,
+use serde::Deserialize;
+use tegu_client::entities::{
+  Operation, ResourceTarget, Version, tegu_timestamp,
   update::{Update, UpdateListItem, UpdateStatus},
   user::User,
 };
-use serde::Deserialize;
 
 use crate::{encryption, state::db_client};
 
@@ -34,7 +34,7 @@ pub fn make_update(
   user: &User,
 ) -> Update {
   Update {
-    start_ts: komodo_timestamp(),
+    start_ts: tegu_timestamp(),
     target: target.into(),
     operation,
     operator: user.id.clone(),
@@ -500,7 +500,7 @@ mod tests {
     atomic::{AtomicBool, Ordering},
   };
 
-  use komodo_client::entities::update::Log;
+  use tegu_client::entities::update::Log;
 
   use super::*;
 
@@ -897,7 +897,7 @@ mod tests {
   /// whole, also over a document which still held texts in their own
   /// places.
   #[tokio::test]
-  #[ignore = "needs a throwaway MongoDB at KOMODO_TEST_MONGO_URI"]
+  #[ignore = "needs a throwaway MongoDB at TEGU_TEST_MONGO_URI"]
   async fn inserted_updates_are_sealed_on_mongodb() {
     crate::encryption::init_test_keys();
     let db =

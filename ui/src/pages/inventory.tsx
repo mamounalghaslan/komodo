@@ -13,7 +13,7 @@ import { cleanupLink, imageLink, volumeLink } from "@/lib/links";
 import ResourceLink from "@/resources/link";
 import { Badge, Group, MultiSelect, Stack, Text } from "@mantine/core";
 import { useQueries } from "@tanstack/react-query";
-import { Types } from "komodo_client";
+import { Types } from "tegu_client";
 import {
   DataTable,
   filterBySplit,

@@ -4,7 +4,7 @@ import { useListItem, useRead } from "@/lib/hooks";
 import { ICONS } from "@/lib/icons";
 import { Wrench } from "lucide-react";
 import { RequiredResourceComponents } from "..";
-import { Types } from "komodo_client";
+import { Types } from "tegu_client";
 import { CopyButton, hexColorByIntention } from "mogh_ui";
 import ServerVersion from "./version";
 import { Box, Group, HoverCard, Text } from "@mantine/core";

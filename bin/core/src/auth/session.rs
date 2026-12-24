@@ -19,8 +19,8 @@
 //! The sessions of an account which can no longer log in are refused
 //! before this, by [super::authenticate_session].
 //!
-//! [UserSessions::valid_after]: komodo_client::entities::user::UserSessions::valid_after
-//! [UserSessions::kept]: komodo_client::entities::user::UserSessions::kept
+//! [UserSessions::valid_after]: tegu_client::entities::user::UserSessions::valid_after
+//! [UserSessions::kept]: tegu_client::entities::user::UserSessions::kept
 
 use std::fmt;
 
@@ -30,9 +30,9 @@ use database::{
   end_sessions_set,
   mungos::by_id::update_one_by_id,
 };
-use komodo_client::entities::user::User;
 use mogh_error::{AddStatusCodeError as _, StatusCode};
 use sha2::{Digest as _, Sha256};
+use tegu_client::entities::user::User;
 
 use crate::state::db_client;
 
@@ -141,7 +141,7 @@ fn end_other_sessions_set(kept_jwt: Option<&str>) -> Document {
 
 #[cfg(test)]
 mod tests {
-  use komodo_client::entities::user::UserSessions;
+  use tegu_client::entities::user::UserSessions;
 
   use super::*;
 

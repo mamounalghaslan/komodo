@@ -185,7 +185,7 @@ mod tests {
   use std::{ffi::OsString, path::Path};
 
   use clap::Parser as _;
-  use komodo_client::entities::{
+  use tegu_client::entities::{
     Timelength,
     config::{
       periphery::{CliArgs, PeripheryConfig},
@@ -205,7 +205,7 @@ mod tests {
   impl TestDir {
     fn new(name: &str) -> TestDir {
       let path = std::env::temp_dir().join(format!(
-        "komodo_periphery_env_test_{}_{name}",
+        "tegu_periphery_env_test_{}_{name}",
         std::process::id()
       ));
       let _ = std::fs::remove_dir_all(&path);

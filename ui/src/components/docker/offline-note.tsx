@@ -1,5 +1,5 @@
 import { Text } from "@mantine/core";
-import { Types } from "komodo_client";
+import { Types } from "tegu_client";
 
 /** Names the offline ones of the `servers`: a list leaves their items out. */
 export default function OfflineNote({

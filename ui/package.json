@@ -1,5 +1,5 @@
 {
-  "name": "komodo-ui",
+  "name": "tegu-ui",
   "private": true,
   "version": "3.0.0",
   "license": "GPL-3.0-or-later",
@@ -25,7 +25,6 @@
     "ansi-to-html": "^0.7.2",
     "jotai": "^3.1.0",
     "jotai-family": "^1.1.0",
-    "komodo_client": "file:../client/core/ts",
     "lucide-react": "^1.89.0",
     "mogh_auth_client": "^12.1.0",
     "mogh_ui": "^7.1.2",
@@ -33,7 +32,8 @@
     "react-dom": "^19.3.1",
     "react-router-dom": "^7.18.7",
     "recharts": "^3.11.3",
-    "sanitize-html": "^2.18.2"
+    "sanitize-html": "^2.18.2",
+    "tegu_client": "file:../client/core/ts"
   },
   "devDependencies": {
     "@types/node": "^26.6.12",

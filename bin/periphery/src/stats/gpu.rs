@@ -6,11 +6,11 @@ use std::{
   time::{Duration, Instant},
 };
 
-use komodo_client::entities::stats::SingleGpuUsage;
 use nvml_wrapper::{
   Device, Nvml, enum_wrappers::device::TemperatureSensor,
   error::NvmlError,
 };
+use tegu_client::entities::stats::SingleGpuUsage;
 
 use super::BYTES_PER_GB;
 

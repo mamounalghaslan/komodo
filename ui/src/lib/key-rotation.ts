@@ -3,7 +3,7 @@
 // No `@/` imports: `node --test src/lib/key-rotation.test.mjs` loads
 // this file directly.
 
-import type { Types } from "komodo_client";
+import type { Types } from "tegu_client";
 
 /** The log of a rotation, of one server or of all of them. */
 const STAGE = "Rotate Server Keys";

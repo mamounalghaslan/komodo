@@ -7,7 +7,7 @@ use anyhow::{Context, anyhow};
 use database::mungos::mongodb::bson::{Document, doc};
 use formatting::format_serror;
 use jiff::{Timestamp, tz::TimeZone};
-use komodo_client::{
+use tegu_client::{
   api::execute::{BackupCoreDatabase, RotateAllServerKeys},
   entities::{
     Operation,
@@ -333,12 +333,12 @@ pub async fn list_jobs(
 #[cfg(test)]
 mod tests {
   use database::mungos::mongodb::bson::oid::ObjectId;
-  use komodo_client::{
+  use mogh_resolver::Resolve;
+  use reqwest::StatusCode;
+  use tegu_client::{
     api::write::{UpdateDiskLimits, UpdateJob},
     entities::alert::AlertData,
   };
-  use mogh_resolver::Resolve;
-  use reqwest::StatusCode;
 
   use crate::api::write::WriteArgs;
 
@@ -468,7 +468,7 @@ mod tests {
 
   /// The run which is in progress tells how the job went.
   #[tokio::test]
-  #[ignore = "needs a throwaway MongoDB at KOMODO_TEST_MONGO_URI"]
+  #[ignore = "needs a throwaway MongoDB at TEGU_TEST_MONGO_URI"]
   async fn a_second_run_is_refused_without_an_alert() {
     crate::encryption::init_test_keys();
     let db = crate::state::init_test_db_client("second_run").await;
@@ -519,7 +519,7 @@ mod tests {
   }
 
   #[tokio::test]
-  #[ignore = "needs a throwaway MongoDB at KOMODO_TEST_MONGO_URI"]
+  #[ignore = "needs a throwaway MongoDB at TEGU_TEST_MONGO_URI"]
   async fn last_run_comes_from_the_updates() {
     crate::encryption::init_test_keys();
     let db = crate::state::init_test_db_client("fixed_jobs").await;

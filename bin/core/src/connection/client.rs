@@ -1,8 +1,8 @@
 use std::time::Duration;
 
 use anyhow::{Context, anyhow};
-use komodo_client::entities::server::Server;
 use periphery_client::CONNECTION_RETRY_SECONDS;
+use tegu_client::entities::server::Server;
 use transport::{
   auth::{
     AddressConnectionIdentifiers, ClientLoginFlow,

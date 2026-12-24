@@ -1,9 +1,9 @@
-use komodo_client::entities::{
+use mogh_error::Serror;
+use tegu_client::entities::{
   docker::DockerLists,
   server::{PeripheryInformation, Server, ServerState},
   stats::{SystemInformation, SystemStats},
 };
-use mogh_error::Serror;
 
 use crate::state::{CachedServerStatus, server_status_cache};
 

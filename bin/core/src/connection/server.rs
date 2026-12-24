@@ -12,12 +12,6 @@ use axum::{
   response::Response,
 };
 use database::mungos::mongodb::bson::{doc, oid::ObjectId};
-use komodo_client::entities::{
-  komodo_timestamp,
-  onboarding_key::OnboardingKey,
-  server::{PartialServerConfig, Server},
-  user::system_user,
-};
 use mogh_auth_server::request_ip::{RequestIp, TrustedProxies};
 use mogh_error::{AddStatusCode, AddStatusCodeError};
 use mogh_pki::{
@@ -28,6 +22,12 @@ use mogh_rate_limit::{RateLimiter, WithFailureRateLimit as _};
 use periphery_client::{
   api::PeripheryConnectionQuery,
   transport::{EncodedTransportMessage, LoginMessage},
+};
+use tegu_client::entities::{
+  onboarding_key::OnboardingKey,
+  server::{PartialServerConfig, Server},
+  tegu_timestamp,
+  user::system_user,
 };
 use tracing::Instrument;
 use transport::{
@@ -49,7 +49,7 @@ use crate::{
   config::{core_config, core_keys},
   helpers::{query::id_or_name_filter, refusal::Refusal},
   monitor::refresh_server_cache,
-  resource::{self, KomodoResource},
+  resource::{self, TeguResource},
   state::{db_client, periphery_connections},
 };
 
@@ -836,7 +836,7 @@ impl PublicKeyValidator for OnboardingKeyValidator {
       onboarding_key,
       &public_key,
       self.server_exists,
-      komodo_timestamp(),
+      tegu_timestamp(),
     )
   }
 }
@@ -936,7 +936,7 @@ pub(crate) mod tests {
     },
   };
 
-  use komodo_client::api::write::CreateOnboardingKey;
+  use tegu_client::api::write::CreateOnboardingKey;
 
   use super::super::tests::FakeKeys;
   use super::*;
@@ -1842,13 +1842,13 @@ pub(crate) mod tests {
   /// and an agent keeps the one it was added with. It has its own key,
   /// and no onboarding key matters for a Server which exists.
   #[tokio::test]
-  #[ignore = "needs a throwaway MongoDB at KOMODO_TEST_MONGO_URI"]
+  #[ignore = "needs a throwaway MongoDB at TEGU_TEST_MONGO_URI"]
   async fn an_agent_with_a_disabled_onboarding_key_still_connects() {
     let db =
       crate::state::init_test_db_client("disabled_onboarding_key")
         .await;
     let core = generated();
-    let now = komodo_timestamp();
+    let now = tegu_timestamp();
     let unused = OnboardingKey {
       enabled: true,
       expires: now + 60_000,
@@ -1910,7 +1910,7 @@ pub(crate) mod tests {
   }
 
   #[tokio::test]
-  #[ignore = "needs a throwaway MongoDB at KOMODO_TEST_MONGO_URI"]
+  #[ignore = "needs a throwaway MongoDB at TEGU_TEST_MONGO_URI"]
   async fn an_onboarding_key_works_once_and_expires_after_a_day() {
     use mogh_resolver::Resolve as _;
 
@@ -1920,7 +1920,7 @@ pub(crate) mod tests {
     let args = crate::api::write::WriteArgs {
       user: system_user().to_owned(),
     };
-    let before = komodo_timestamp();
+    let before = tegu_timestamp();
     let created = CreateOnboardingKey {
       name: String::from("rack 1"),
     }
@@ -1941,7 +1941,7 @@ pub(crate) mod tests {
 
     let day = 24 * 60 * 60 * 1000;
     assert!(key.expires >= before + day);
-    assert!(key.expires <= komodo_timestamp() + day);
+    assert!(key.expires <= tegu_timestamp() + day);
     let at = |now: i64| {
       check_onboarding_key(key.clone(), &proved, false, now)
     };

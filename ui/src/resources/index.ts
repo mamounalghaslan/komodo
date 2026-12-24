@@ -1,4 +1,4 @@
-import { Types } from "komodo_client";
+import { Types } from "tegu_client";
 import React from "react";
 import { ServerComponents } from "./server";
 import { AlerterComponents } from "./alerter";

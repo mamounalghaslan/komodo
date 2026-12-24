@@ -1,5 +1,5 @@
 import { NumberInput, SegmentedControl } from "@mantine/core";
-import { Types } from "komodo_client";
+import { Types } from "tegu_client";
 
 export type DiskRuleMode = Types.DiskAlertRule["type"];
 

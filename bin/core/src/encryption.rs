@@ -877,7 +877,7 @@ mod tests {
   impl Scratch {
     fn new() -> Scratch {
       let dir = std::env::temp_dir().join(format!(
-        "komodo-encryption-test-{}",
+        "tegu-encryption-test-{}",
         uuid::Uuid::new_v4()
       ));
       std::fs::create_dir_all(&dir).unwrap();

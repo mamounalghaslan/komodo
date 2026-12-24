@@ -1,8 +1,8 @@
-use komodo_client::{
+use mogh_resolver::Resolve;
+use tegu_client::{
   api::read::*,
   entities::alerter::{Alerter, AlerterListItem, AlerterSortBy},
 };
-use mogh_resolver::Resolve;
 
 use crate::resource;
 

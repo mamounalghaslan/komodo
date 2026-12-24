@@ -97,7 +97,7 @@ function withNote(error: unknown, note: string): unknown {
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
-/** The credentials of `KomodoClient`: a login token (`auth.login`). */
+/** The credentials of `TeguClient`: a login token (`auth.login`). */
 export type InitOptions = { type: "jwt"; params: { jwt: string } };
 
 export type ClientState = {
@@ -112,7 +112,7 @@ const UPDATE_WS_PATH = "/ws/update";
  * (eg. `https://komodo.example.com/`): it is trimmed, the paths
  * start with one.
  */
-export function KomodoClient(url: string, options: InitOptions) {
+export function TeguClient(url: string, options: InitOptions) {
   url = url.replace(/\/+$/, "");
   const state: ClientState = { jwt: options.params.jwt };
 
@@ -304,7 +304,7 @@ export function KomodoClient(url: string, options: InitOptions) {
      * Call the `/auth` api.
      *
      * ```
-     * const { jwt } = await komodo.auth.login("LoginLocalUser", {
+     * const { jwt } = await tegu.auth.login("LoginLocalUser", {
      *   username: "test-user",
      *   password: "test-pass"
      * });
@@ -315,7 +315,7 @@ export function KomodoClient(url: string, options: InitOptions) {
      * Get the current (calling) user.
      *
      * ```
-     * const user = await komodo.getUser();
+     * const user = await tegu.getUser();
      * ```
      */
     getUser,
@@ -323,7 +323,7 @@ export function KomodoClient(url: string, options: InitOptions) {
      * Call the `/read` api.
      *
      * ```
-     * const server = await komodo.read("GetServer", {
+     * const server = await tegu.read("GetServer", {
      *   server: "my-server"
      * });
      * ```
@@ -333,7 +333,7 @@ export function KomodoClient(url: string, options: InitOptions) {
      * Call the `/write` api.
      *
      * ```
-     * const server = await komodo.write("UpdateServer", {
+     * const server = await tegu.write("UpdateServer", {
      *   id: "my-server",
      *   config: {
      *     enabled: true
@@ -346,7 +346,7 @@ export function KomodoClient(url: string, options: InitOptions) {
      * Call the `/execute` api.
      *
      * ```
-     * const update = await komodo.execute("TestAlerter", {
+     * const update = await tegu.execute("TestAlerter", {
      *   alerter: "my-alerter"
      * });
      * ```
@@ -363,7 +363,7 @@ export function KomodoClient(url: string, options: InitOptions) {
      * `timeout_ms` (default 24 hours), rejecting with a [RequestError] with `status: 0`.
      *
      * ```
-     * const update = await komodo.poll_update_until_complete(id, { timeout_ms: 600_000 });
+     * const update = await tegu.poll_update_until_complete(id, { timeout_ms: 600_000 });
      * ```
      */
     poll_update_until_complete,

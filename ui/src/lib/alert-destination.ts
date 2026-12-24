@@ -3,7 +3,7 @@
 // No `@/` imports: `node --test src/lib/alert-destination.test.mjs`
 // loads this file directly.
 
-import type { Types } from "komodo_client";
+import type { Types } from "tegu_client";
 import { LIVE_KINDS, type LiveKind } from "./alert-kinds.ts";
 
 /**

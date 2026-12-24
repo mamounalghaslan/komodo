@@ -1,6 +1,6 @@
 use std::{collections::HashMap, path::PathBuf, sync::OnceLock};
 
-use komodo_client::entities::{
+use tegu_client::entities::{
   ResourceTarget,
   alert::{Alert, AlertData, SeverityLevel},
   monitor_settings::{DiskLimits, MonitorSettings, disk_limits},
@@ -234,7 +234,7 @@ fn disk_data(server: &Server, disk: &SingleDiskUsage) -> AlertData {
 
 #[cfg(test)]
 mod tests {
-  use komodo_client::entities::{
+  use tegu_client::entities::{
     MaintenanceScheduleType, MaintenanceWindow,
     monitor_settings::DiskAlertRule, server::PeripheryInformation,
     stats::SystemStats,

@@ -4,7 +4,7 @@ use typeshare::typeshare;
 
 use crate::entities::{I64, MongoDocument, U64, alert::Alert};
 
-use super::KomodoReadRequest;
+use super::TeguReadRequest;
 
 //
 
@@ -12,7 +12,7 @@ use super::KomodoReadRequest;
 /// Response: [ListAlertsResponse].
 #[typeshare]
 #[derive(Serialize, Deserialize, Debug, Clone, Default, Resolve)]
-#[empty_traits(KomodoReadRequest)]
+#[empty_traits(TeguReadRequest)]
 #[response(ListAlertsResponse)]
 #[error(mogh_error::Error)]
 pub struct ListAlerts {
@@ -62,7 +62,7 @@ pub struct ListAlertsResponse {
 /// Get an alert: Response: [Alert].
 #[typeshare]
 #[derive(Serialize, Deserialize, Debug, Clone, Resolve)]
-#[empty_traits(KomodoReadRequest)]
+#[empty_traits(TeguReadRequest)]
 #[response(GetAlertResponse)]
 #[error(mogh_error::Error)]
 pub struct GetAlert {

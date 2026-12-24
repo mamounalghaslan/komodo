@@ -3,7 +3,7 @@ import { useRead } from "@/lib/hooks";
 import { useServer } from ".";
 import { Group, HoverCard, Text } from "@mantine/core";
 import { ICONS } from "@/lib/icons";
-import { Types } from "komodo_client";
+import { Types } from "tegu_client";
 import { hexColorByIntention } from "mogh_ui";
 
 export default function ServerVersion({ id }: { id: string }) {

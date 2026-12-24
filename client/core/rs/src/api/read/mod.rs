@@ -22,7 +22,7 @@ pub use user::*;
 
 use crate::entities::{Timelength, U64};
 
-pub trait KomodoReadRequest: HasResponse {}
+pub trait TeguReadRequest: HasResponse {}
 
 //
 
@@ -30,7 +30,7 @@ pub trait KomodoReadRequest: HasResponse {}
 /// Response: [GetVersionResponse].
 #[typeshare]
 #[derive(Serialize, Deserialize, Debug, Clone, Resolve)]
-#[empty_traits(KomodoReadRequest)]
+#[empty_traits(TeguReadRequest)]
 #[response(GetVersionResponse)]
 #[error(mogh_error::Error)]
 pub struct GetVersion {}
@@ -49,7 +49,7 @@ pub struct GetVersionResponse {
 /// Response: [GetCoreInfoResponse].
 #[typeshare]
 #[derive(Serialize, Deserialize, Debug, Clone, Resolve)]
-#[empty_traits(KomodoReadRequest)]
+#[empty_traits(TeguReadRequest)]
 #[response(GetCoreInfoResponse)]
 #[error(mogh_error::Error)]
 pub struct GetCoreInfo {}

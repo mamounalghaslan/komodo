@@ -3,7 +3,10 @@ use database::{
   MONITOR_SETTINGS_ID,
   mungos::mongodb::bson::{doc, to_bson},
 };
-use komodo_client::{
+use mogh_error::AddStatusCodeError;
+use mogh_resolver::Resolve;
+use reqwest::StatusCode;
+use tegu_client::{
   api::write::{UpdateAlertSwitch, UpdateDiskLimits, UpdateJob},
   entities::{
     Operation, ResourceTarget,
@@ -13,9 +16,6 @@ use komodo_client::{
     user::User,
   },
 };
-use mogh_error::AddStatusCodeError;
-use mogh_resolver::Resolve;
-use reqwest::StatusCode;
 
 use crate::{
   helpers::{

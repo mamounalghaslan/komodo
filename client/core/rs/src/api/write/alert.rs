@@ -2,7 +2,7 @@ use mogh_resolver::Resolve;
 use serde::{Deserialize, Serialize};
 use typeshare::typeshare;
 
-use crate::{api::write::KomodoWriteRequest, entities::NoData};
+use crate::{api::write::TeguWriteRequest, entities::NoData};
 
 //
 
@@ -10,7 +10,7 @@ use crate::{api::write::KomodoWriteRequest, entities::NoData};
 /// Response: [NoData]
 #[typeshare]
 #[derive(Debug, Clone, Serialize, Deserialize, Resolve)]
-#[empty_traits(KomodoWriteRequest)]
+#[empty_traits(TeguWriteRequest)]
 #[response(NoData)]
 #[error(mogh_error::Error)]
 pub struct CloseAlert {

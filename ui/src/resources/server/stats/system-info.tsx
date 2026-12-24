@@ -1,6 +1,6 @@
 import { DataTable } from "mogh_ui";
 import { Section } from "mogh_ui";
-import { Types } from "komodo_client";
+import { Types } from "tegu_client";
 import { useRead } from "@/lib/hooks";
 import { useIsServerAvailable } from "../hooks";
 import { ICONS } from "@/lib/icons";

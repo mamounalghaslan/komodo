@@ -1,6 +1,5 @@
 use anyhow::Context;
 use axum::{Extension, Router, extract::Path, routing::post};
-use komodo_client::{api::write::*, entities::user::User};
 use mogh_auth_server::{
   AuthImpl,
   middleware::{AuthenticatedAt, require_recent_login},
@@ -10,11 +9,12 @@ use mogh_resolver::Resolve;
 use serde::{Deserialize, Serialize};
 use strum::Display;
 use strum::EnumDiscriminants;
+use tegu_client::{api::write::*, entities::user::User};
 use typeshare::typeshare;
 use uuid::Uuid;
 
 use crate::{
-  auth::{KomodoAuthImpl, authenticated},
+  auth::{TeguAuthImpl, authenticated},
   helpers::status::marked_status,
 };
 
@@ -102,7 +102,7 @@ async fn handler(
   AuthenticatedAt(authenticated_at): AuthenticatedAt,
   Json(request): Json<WriteRequest>,
 ) -> mogh_error::Result<axum::response::Response> {
-  check_recent_login(&KomodoAuthImpl, &request, authenticated_at)?;
+  check_recent_login(&TeguAuthImpl, &request, authenticated_at)?;
   let res = tokio::spawn(task(request, user))
     .await
     .context("failure in spawned task");

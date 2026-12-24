@@ -1,7 +1,7 @@
 import { useCanWrite, useRead, useWrite } from "@/lib/hooks";
 import { ICONS } from "@/lib/icons";
 import { Stack, Switch } from "@mantine/core";
-import { Types } from "komodo_client";
+import { Types } from "tegu_client";
 import { Section } from "mogh_ui";
 
 /** The alerts which are only on or off. */

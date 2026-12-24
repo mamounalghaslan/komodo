@@ -13,14 +13,14 @@ use crate::entities::{
   },
 };
 
-use super::KomodoReadRequest;
+use super::TeguReadRequest;
 
 //
 
 /// Get a specific server. Response: [Server].
 #[typeshare]
 #[derive(Serialize, Deserialize, Debug, Clone, Resolve)]
-#[empty_traits(KomodoReadRequest)]
+#[empty_traits(TeguReadRequest)]
 #[response(Server)]
 #[error(mogh_error::Error)]
 pub struct GetServer {
@@ -37,7 +37,7 @@ pub type GetServerResponse = Server;
 /// List servers matching optional query. Response: [ListServersResponse].
 #[typeshare]
 #[derive(Serialize, Deserialize, Debug, Clone, Default, Resolve)]
-#[empty_traits(KomodoReadRequest)]
+#[empty_traits(TeguReadRequest)]
 #[response(ListServersResponse)]
 #[error(mogh_error::Error)]
 pub struct ListServers {
@@ -79,7 +79,7 @@ pub type ListServersResponse = Vec<ServerListItem>;
 /// Get current action state for the servers. Response: [ServerActionState].
 #[typeshare]
 #[derive(Serialize, Deserialize, Debug, Clone, Resolve)]
-#[empty_traits(KomodoReadRequest)]
+#[empty_traits(TeguReadRequest)]
 #[response(ServerActionState)]
 #[error(mogh_error::Error)]
 pub struct GetServerActionState {
@@ -97,7 +97,7 @@ pub type GetServerActionStateResponse = ServerActionState;
 /// Response: [SystemInformation].
 #[typeshare]
 #[derive(Serialize, Deserialize, Debug, Clone, Resolve)]
-#[empty_traits(KomodoReadRequest)]
+#[empty_traits(TeguReadRequest)]
 #[response(GetSystemInformationResponse)]
 #[error(mogh_error::Error)]
 pub struct GetSystemInformation {
@@ -118,7 +118,7 @@ pub type GetSystemInformationResponse = SystemInformation;
 /// to keep it up to date.
 #[typeshare]
 #[derive(Serialize, Deserialize, Debug, Clone, Resolve)]
-#[empty_traits(KomodoReadRequest)]
+#[empty_traits(TeguReadRequest)]
 #[response(GetSystemStatsResponse)]
 #[error(mogh_error::Error)]
 pub struct GetSystemStats {
@@ -140,7 +140,7 @@ pub type GetSystemStatsResponse = SystemStats;
 /// to keep it up to date.
 #[typeshare]
 #[derive(Serialize, Deserialize, Debug, Clone, Resolve)]
-#[empty_traits(KomodoReadRequest)]
+#[empty_traits(TeguReadRequest)]
 #[response(ListSystemProcessesResponse)]
 #[error(mogh_error::Error)]
 pub struct ListSystemProcesses {
@@ -158,7 +158,7 @@ pub type ListSystemProcessesResponse = Vec<SystemProcess>;
 /// Response: [GetHistoricalServerStatsResponse].
 #[typeshare]
 #[derive(Serialize, Deserialize, Debug, Clone, Resolve)]
-#[empty_traits(KomodoReadRequest)]
+#[empty_traits(TeguReadRequest)]
 #[response(GetHistoricalServerStatsResponse)]
 #[error(mogh_error::Error)]
 pub struct GetHistoricalServerStats {

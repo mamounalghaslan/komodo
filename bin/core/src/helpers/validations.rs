@@ -7,7 +7,7 @@ use crate::config::core_config;
 
 /// Validate passwords: mogh_auth_server's rules (at most 72 bytes,
 /// bcrypt ignores the rest) with Core's own minimum,
-/// [CoreConfig::min_password_length][komodo_client::entities::config::core::CoreConfig::min_password_length].
+/// [CoreConfig::min_password_length][tegu_client::entities::config::core::CoreConfig::min_password_length].
 /// Usernames are validated with mogh_auth_server's `validations` as
 /// they are.
 pub fn validate_password(password: &str) -> anyhow::Result<()> {

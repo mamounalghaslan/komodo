@@ -4,7 +4,7 @@ use typeshare::typeshare;
 
 use crate::entities::{NoData, ResourceTarget};
 
-use super::KomodoWriteRequest;
+use super::TeguWriteRequest;
 
 //
 
@@ -14,7 +14,7 @@ use super::KomodoWriteRequest;
 /// Response: [NoData].
 #[typeshare]
 #[derive(Serialize, Deserialize, Debug, Clone, Resolve)]
-#[empty_traits(KomodoWriteRequest)]
+#[empty_traits(TeguWriteRequest)]
 #[response(UpdateResourceMetaResponse)]
 #[error(mogh_error::Error)]
 pub struct UpdateResourceMeta {

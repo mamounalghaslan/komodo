@@ -90,7 +90,7 @@ pub fn to_general_name(name: &str) -> String {
 }
 
 /// Unix timestamp in milliseconds as i64
-pub fn komodo_timestamp() -> i64 {
+pub fn tegu_timestamp() -> i64 {
   unix_timestamp_ms() as i64
 }
 

@@ -4,7 +4,7 @@ use anyhow::Context;
 use bollard::query_parameters::{
   InspectContainerOptions, ListContainersOptions,
 };
-use komodo_client::entities::docker::{container::*, *};
+use tegu_client::entities::docker::{container::*, *};
 
 use crate::state::container_stats;
 

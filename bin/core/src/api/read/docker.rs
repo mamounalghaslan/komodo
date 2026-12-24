@@ -1,7 +1,9 @@
 use std::cmp;
 
 use anyhow::Context as _;
-use komodo_client::{
+use mogh_resolver::Resolve;
+use periphery_client::api as periphery;
+use tegu_client::{
   api::read::*,
   entities::{
     docker::{
@@ -15,8 +17,6 @@ use komodo_client::{
     update::Log,
   },
 };
-use mogh_resolver::Resolve;
-use periphery_client::api as periphery;
 
 use crate::{
   api::read::{ReadArgs, list_limit},
@@ -513,7 +513,7 @@ mod tests {
   /// image it was made from when the tag moves on.
   #[test]
   fn images_and_volumes_name_what_uses_them() {
-    use komodo_client::entities::docker::{
+    use tegu_client::entities::docker::{
       image::ImageListItem, volume::VolumeListItem,
     };
     let server = Server {

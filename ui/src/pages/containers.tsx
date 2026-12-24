@@ -5,7 +5,7 @@ import {
   useSetTitle,
 } from "@/lib/hooks";
 import { keepPreviousData } from "@tanstack/react-query";
-import { Types } from "komodo_client";
+import { Types } from "tegu_client";
 import { ICONS } from "@/lib/icons";
 import { DataTable } from "mogh_ui";
 import { Page } from "mogh_ui";

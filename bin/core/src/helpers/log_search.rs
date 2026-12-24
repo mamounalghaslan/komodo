@@ -1,7 +1,7 @@
 //! The search terms of a log search (SearchContainerLog), as Core
 //! sends them to Periphery.
 
-use komodo_client::entities::SearchCombinator;
+use tegu_client::entities::SearchCombinator;
 
 /// The `terms` as sent to Periphery, and as they were typed if that
 /// is not the same.

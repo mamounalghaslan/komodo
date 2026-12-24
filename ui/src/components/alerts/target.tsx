@@ -1,7 +1,7 @@
 import HistoryTarget from "@/components/history-target";
 import { alertName } from "@/lib/alert-kinds";
 import { SystemTarget } from "@/resources/link";
-import { Types } from "komodo_client";
+import { Types } from "tegu_client";
 
 /** What an alert is about: mostly a server, or one of the daily jobs. */
 export default function AlertTarget({

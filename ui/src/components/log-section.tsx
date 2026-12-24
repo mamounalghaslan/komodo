@@ -15,7 +15,7 @@ import {
 } from "@mantine/core";
 import { useLocalStorage } from "@mantine/hooks";
 import { notifications } from "@mantine/notifications";
-import { Types } from "komodo_client";
+import { Types } from "tegu_client";
 import { useState } from "react";
 
 export interface LogTarget {

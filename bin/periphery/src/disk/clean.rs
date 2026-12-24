@@ -8,12 +8,12 @@
 use std::{cmp::Reverse, collections::BTreeSet, time::Duration};
 
 use anyhow::{Context, anyhow};
-use komodo_client::entities::disk_scan::DiskItemKind;
 use periphery_client::api::disk::{
   CleanDiskResponse, CleanItem, CleanOutcome, CleanResult,
 };
 use reqwest::{Method, StatusCode};
 use serde::Deserialize;
+use tegu_client::entities::disk_scan::DiskItemKind;
 
 use super::{
   DockerApi, DockerInfo, RUNNING,
@@ -1055,7 +1055,7 @@ mod tests {
   /// it depends on are healthy.
   #[tokio::test]
   async fn a_container_created_just_now_is_not_deleted() {
-    let now = komodo_client::entities::komodo_timestamp() / 1000;
+    let now = tegu_client::entities::tegu_timestamp() / 1000;
     let clean = async |state: &'static str, created: Value| {
       let id = "c".repeat(64);
       let container = item(DiskItemKind::Container, &id);
@@ -1326,9 +1326,8 @@ mod tests {
 
     async fn run_locked(test: impl AsyncFnOnce(&TestDocker)) {
       // No default: that could be a Docker with real data.
-      let host = std::env::var("KOMODO_TEST_DOCKER_HOST").expect(
-        "KOMODO_TEST_DOCKER_HOST must name a throwaway Docker",
-      );
+      let host = std::env::var("TEGU_TEST_DOCKER_HOST")
+        .expect("TEGU_TEST_DOCKER_HOST must name a throwaway Docker");
       assert!(
         host.starts_with("tcp://"),
         "The throwaway Docker is at a tcp:// address, not at '{host}'"
@@ -1602,7 +1601,7 @@ mod tests {
   use DiskItemKind::{BuildCache, CiCache, Container, Image};
 
   #[tokio::test]
-  #[ignore = "needs a throwaway Docker daemon at KOMODO_TEST_DOCKER_HOST"]
+  #[ignore = "needs a throwaway Docker daemon at TEGU_TEST_DOCKER_HOST"]
   async fn a_container_started_after_the_scan_survives() {
     TestDocker::run(async |docker| {
       let image = docker.image().await;
@@ -1619,7 +1618,7 @@ mod tests {
 
   /// As compose leaves it until what it depends on is healthy.
   #[tokio::test]
-  #[ignore = "needs a throwaway Docker daemon at KOMODO_TEST_DOCKER_HOST"]
+  #[ignore = "needs a throwaway Docker daemon at TEGU_TEST_DOCKER_HOST"]
   async fn a_container_created_just_now_survives_with_its_image() {
     TestDocker::run(async |docker| {
       let image = docker.image().await;
@@ -1644,7 +1643,7 @@ mod tests {
   }
 
   #[tokio::test]
-  #[ignore = "needs a throwaway Docker daemon at KOMODO_TEST_DOCKER_HOST"]
+  #[ignore = "needs a throwaway Docker daemon at TEGU_TEST_DOCKER_HOST"]
   async fn an_image_with_two_tags_in_use_keeps_both_tags() {
     TestDocker::run(async |docker| {
       let image = docker.image().await;
@@ -1670,7 +1669,7 @@ mod tests {
   }
 
   #[tokio::test]
-  #[ignore = "needs a throwaway Docker daemon at KOMODO_TEST_DOCKER_HOST"]
+  #[ignore = "needs a throwaway Docker daemon at TEGU_TEST_DOCKER_HOST"]
   async fn an_image_goes_with_all_its_tags() {
     TestDocker::run(async |docker| {
       let image = docker.image().await;
@@ -1692,7 +1691,7 @@ mod tests {
   }
 
   #[tokio::test]
-  #[ignore = "needs a throwaway Docker daemon at KOMODO_TEST_DOCKER_HOST"]
+  #[ignore = "needs a throwaway Docker daemon at TEGU_TEST_DOCKER_HOST"]
   async fn an_image_goes_after_the_ones_built_on_it() {
     TestDocker::run(async |docker| {
       let base = docker.image().await;
@@ -1720,7 +1719,7 @@ mod tests {
 
   /// Docker would delete it with the image built on it.
   #[tokio::test]
-  #[ignore = "needs a throwaway Docker daemon at KOMODO_TEST_DOCKER_HOST"]
+  #[ignore = "needs a throwaway Docker daemon at TEGU_TEST_DOCKER_HOST"]
   async fn an_untagged_image_nobody_selected_survives() {
     TestDocker::run(async |docker| {
       let base = docker.image().await;
@@ -1742,7 +1741,7 @@ mod tests {
   /// Docker 29 deletes a mounted image when asked by its id, and the
   /// only trace of the mount is a tag which another image has now.
   #[tokio::test]
-  #[ignore = "needs a throwaway Docker daemon at KOMODO_TEST_DOCKER_HOST"]
+  #[ignore = "needs a throwaway Docker daemon at TEGU_TEST_DOCKER_HOST"]
   async fn an_image_mounted_under_a_moved_tag_survives() {
     // Meanwhile no image can be deleted there.
     let _alone = lock_docker();
@@ -1785,7 +1784,7 @@ mod tests {
   }
 
   #[tokio::test]
-  #[ignore = "needs a throwaway Docker daemon at KOMODO_TEST_DOCKER_HOST"]
+  #[ignore = "needs a throwaway Docker daemon at TEGU_TEST_DOCKER_HOST"]
   async fn a_volume_recreated_under_the_same_name_survives() {
     TestDocker::run(async |docker| {
       let old = docker.volume("data").await;
@@ -1806,7 +1805,7 @@ mod tests {
   }
 
   #[tokio::test]
-  #[ignore = "needs a throwaway Docker daemon at KOMODO_TEST_DOCKER_HOST"]
+  #[ignore = "needs a throwaway Docker daemon at TEGU_TEST_DOCKER_HOST"]
   async fn a_volume_attached_to_a_stopped_container_survives() {
     TestDocker::run(async |docker| {
       let image = docker.image().await;
@@ -1825,7 +1824,7 @@ mod tests {
   }
 
   #[tokio::test]
-  #[ignore = "needs a throwaway Docker daemon at KOMODO_TEST_DOCKER_HOST"]
+  #[ignore = "needs a throwaway Docker daemon at TEGU_TEST_DOCKER_HOST"]
   async fn containers_go_before_the_images_they_block() {
     TestDocker::run(async |docker| {
       let image = docker.image().await;
@@ -1858,7 +1857,7 @@ mod tests {
   }
 
   #[tokio::test]
-  #[ignore = "needs a throwaway Docker daemon at KOMODO_TEST_DOCKER_HOST"]
+  #[ignore = "needs a throwaway Docker daemon at TEGU_TEST_DOCKER_HOST"]
   async fn deleting_a_container_keeps_its_volumes() {
     TestDocker::run(async |docker| {
       let image = docker.image().await;
@@ -1887,7 +1886,7 @@ mod tests {
   }
 
   #[tokio::test]
-  #[ignore = "needs a throwaway Docker daemon at KOMODO_TEST_DOCKER_HOST"]
+  #[ignore = "needs a throwaway Docker daemon at TEGU_TEST_DOCKER_HOST"]
   async fn one_refusal_does_not_stop_the_rest() {
     TestDocker::run(async |docker| {
       let image = docker.image().await;
@@ -1933,7 +1932,7 @@ mod tests {
   }
 
   #[tokio::test]
-  #[ignore = "needs a throwaway Docker daemon at KOMODO_TEST_DOCKER_HOST"]
+  #[ignore = "needs a throwaway Docker daemon at TEGU_TEST_DOCKER_HOST"]
   async fn something_already_deleted_is_already_gone() {
     TestDocker::run(async |docker| {
       let image = docker.image().await;
@@ -1964,7 +1963,7 @@ mod tests {
   /// Clears the build cache of the throwaway Docker: no other test
   /// may rely on it.
   #[tokio::test]
-  #[ignore = "needs a throwaway Docker daemon at KOMODO_TEST_DOCKER_HOST"]
+  #[ignore = "needs a throwaway Docker daemon at TEGU_TEST_DOCKER_HOST"]
   async fn the_build_cache_goes() {
     TestDocker::run(async |docker| {
       let dockerfile = b"FROM scratch\nCOPY Dockerfile /\n";

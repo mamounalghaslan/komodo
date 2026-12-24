@@ -20,7 +20,7 @@ import {
   Text,
   TextInput,
 } from "@mantine/core";
-import { Types } from "komodo_client";
+import { Types } from "tegu_client";
 import { ConfirmButton } from "mogh_ui";
 import { useState } from "react";
 

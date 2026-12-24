@@ -21,7 +21,7 @@ use database::{
 };
 use futures_util::TryStreamExt as _;
 use jiff::{SignedDuration, Timestamp, tz::TimeZone};
-use komodo_client::entities::{
+use tegu_client::entities::{
   Operation,
   config::DatabaseConfig,
   logger::LOG_APP,
@@ -595,7 +595,7 @@ fn restore_terminal() {
 #[cfg(test)]
 mod tests {
   use database::mungos::mongodb::bson::from_document;
-  use komodo_client::entities::{komodo_timestamp, update::Update};
+  use tegu_client::entities::{tegu_timestamp, update::Update};
 
   use super::*;
   use crate::helpers::index_use::live_database;
@@ -606,7 +606,7 @@ mod tests {
   impl TestDir {
     fn new(name: &str) -> TestDir {
       let path = std::env::temp_dir().join(format!(
-        "komodo_core_recovery_test_{}_{name}",
+        "tegu_core_recovery_test_{}_{name}",
         std::process::id()
       ));
       let _ = std::fs::remove_dir_all(&path);
@@ -624,7 +624,7 @@ mod tests {
   /// The config of the database [live_database] gives for `name`.
   fn config(db: &Database) -> DatabaseConfig {
     DatabaseConfig {
-      uri: std::env::var("KOMODO_TEST_MONGO_URI").unwrap(),
+      uri: std::env::var("TEGU_TEST_MONGO_URI").unwrap(),
       db_name: db.name().to_string(),
       ..Default::default()
     }
@@ -672,7 +672,7 @@ mod tests {
   }
 
   #[tokio::test]
-  #[ignore = "needs a throwaway MongoDB at KOMODO_TEST_MONGO_URI"]
+  #[ignore = "needs a throwaway MongoDB at TEGU_TEST_MONGO_URI"]
   async fn restore_refuses_a_database_with_data() {
     let source = live_database("refuse_source").await;
     let target = live_database("refuse_target").await;
@@ -700,7 +700,7 @@ mod tests {
   }
 
   #[tokio::test]
-  #[ignore = "needs a throwaway MongoDB at KOMODO_TEST_MONGO_URI"]
+  #[ignore = "needs a throwaway MongoDB at TEGU_TEST_MONGO_URI"]
   async fn restore_brings_back_every_document() {
     let source = live_database("every_source").await;
     let target = live_database("every_target").await;
@@ -743,13 +743,13 @@ mod tests {
   /// start of Core would call it failed. That is right for any other
   /// which was interrupted, also for an earlier backup.
   #[tokio::test]
-  #[ignore = "needs a throwaway MongoDB at KOMODO_TEST_MONGO_URI"]
+  #[ignore = "needs a throwaway MongoDB at TEGU_TEST_MONGO_URI"]
   async fn only_the_restored_backup_itself_was_successful() {
     let source = live_database("backup_source").await;
     let target = live_database("backup_target").await;
     let running = |operation: Operation, seconds_ago: i64| Update {
       operation,
-      start_ts: komodo_timestamp() - seconds_ago * 1000,
+      start_ts: tegu_timestamp() - seconds_ago * 1000,
       logs: vec![Log::simple("Started", String::new())],
       status: UpdateStatus::InProgress,
       ..Default::default()
@@ -840,7 +840,7 @@ mod tests {
   }
 
   #[tokio::test]
-  #[ignore = "needs a throwaway MongoDB at KOMODO_TEST_MONGO_URI"]
+  #[ignore = "needs a throwaway MongoDB at TEGU_TEST_MONGO_URI"]
   async fn restore_takes_the_current_server_keys() {
     let source = live_database("keys_source").await;
     let target = live_database("keys_target").await;
@@ -952,7 +952,7 @@ mod tests {
   /// Whoever uses such a database all the same has its servers
   /// connected.
   #[tokio::test]
-  #[ignore = "needs a throwaway MongoDB at KOMODO_TEST_MONGO_URI"]
+  #[ignore = "needs a throwaway MongoDB at TEGU_TEST_MONGO_URI"]
   async fn a_damaged_backup_gets_the_current_server_keys() {
     let source = live_database("damaged_source").await;
     let target = live_database("damaged_target").await;
@@ -1030,7 +1030,7 @@ mod tests {
   /// A mistyped `--keys-from` is an empty database, not an error:
   /// it has to be said, as does a database which can't be read.
   #[tokio::test]
-  #[ignore = "needs a throwaway MongoDB at KOMODO_TEST_MONGO_URI"]
+  #[ignore = "needs a throwaway MongoDB at TEGU_TEST_MONGO_URI"]
   async fn a_keys_database_without_servers_is_warned_about() {
     let db = live_database("keys_typo").await;
     let (keys, warning) = current_keys(&config(&db)).await;
@@ -1054,7 +1054,7 @@ mod tests {
   }
 
   #[tokio::test]
-  #[ignore = "needs a throwaway MongoDB at KOMODO_TEST_MONGO_URI"]
+  #[ignore = "needs a throwaway MongoDB at TEGU_TEST_MONGO_URI"]
   async fn the_last_admin_is_not_disabled() {
     let db = live_database("last_admin").await;
     let local =
@@ -1103,7 +1103,7 @@ mod tests {
   }
 
   #[tokio::test]
-  #[ignore = "needs a throwaway MongoDB at KOMODO_TEST_MONGO_URI"]
+  #[ignore = "needs a throwaway MongoDB at TEGU_TEST_MONGO_URI"]
   async fn set_password_ends_sessions() {
     let db = live_database("set_password").await;
     insert(

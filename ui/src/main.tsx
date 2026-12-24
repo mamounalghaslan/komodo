@@ -31,8 +31,8 @@ try {
   // storage unavailable
 }
 
-export const KOMODO_BASE_URL =
-  import.meta.env.VITE_KOMODO_HOST || location.origin;
+export const TEGU_BASE_URL =
+  import.meta.env.VITE_TEGU_HOST || location.origin;
 const client = new QueryClient({
   defaultOptions: { queries: { retry: false } },
 });
@@ -40,7 +40,7 @@ const client = new QueryClient({
 // Also the ones mogh_ui shows, about the login and the account.
 Object.assign(notifications, { show: withPlainErrors(notifications.show) });
 
-setAuthUrl(KOMODO_BASE_URL + "/auth");
+setAuthUrl(TEGU_BASE_URL + "/auth");
 
 ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
   <React.StrictMode>

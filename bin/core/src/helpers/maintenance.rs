@@ -5,7 +5,7 @@ use jiff::{
   civil::{Date, DateTime, Time, Weekday},
   tz::TimeZone,
 };
-use komodo_client::entities::{
+use tegu_client::entities::{
   DayOfWeek, MaintenanceScheduleType, MaintenanceWindow,
 };
 

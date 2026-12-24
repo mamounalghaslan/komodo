@@ -4,10 +4,10 @@ use database::mungos::{
   find::find_collect,
   mongodb::{bson::doc, options::FindOptions},
 };
-use komodo_client::api::read::{
+use mogh_resolver::Resolve;
+use tegu_client::api::read::{
   GetAlert, GetAlertResponse, ListAlerts, ListAlertsResponse,
 };
-use mogh_resolver::Resolve;
 
 use crate::{
   helpers::status::{NotFoundContext as _, request_object_id},

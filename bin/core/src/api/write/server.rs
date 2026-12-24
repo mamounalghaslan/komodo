@@ -1,6 +1,10 @@
 use anyhow::{Context, anyhow};
 use formatting::bold;
-use komodo_client::{
+use mogh_error::{AddStatusCode, AddStatusCodeError};
+use mogh_pki::{PkiKind, pq::HybridPublicKey};
+use mogh_resolver::Resolve;
+use reqwest::StatusCode;
+use tegu_client::{
   api::write::*,
   entities::{
     Operation,
@@ -9,10 +13,6 @@ use komodo_client::{
     user::User,
   },
 };
-use mogh_error::{AddStatusCode, AddStatusCodeError};
-use mogh_pki::{PkiKind, pq::HybridPublicKey};
-use mogh_resolver::Resolve;
-use reqwest::StatusCode;
 
 use crate::{
   config::periphery_public_keys,
@@ -537,7 +537,7 @@ fn push_rotation_log(
 mod tests {
   use mogh_pki::EncodedKeyPair;
 
-  use komodo_client::entities::server::PartialServerConfig;
+  use tegu_client::entities::server::PartialServerConfig;
 
   use super::*;
 
@@ -867,11 +867,11 @@ mod tests {
   /// come one after the other. Before, each looked for a Server with
   /// the key before any of them was stored, and all were created.
   #[tokio::test]
-  #[ignore = "needs a throwaway MongoDB at KOMODO_TEST_MONGO_URI"]
+  #[ignore = "needs a throwaway MongoDB at TEGU_TEST_MONGO_URI"]
   async fn servers_created_at_once_share_no_key_on_mongodb() {
     use database::mungos::mongodb::bson::doc;
     use futures_util::future::join_all;
-    use komodo_client::entities::user::system_user;
+    use tegu_client::entities::user::system_user;
 
     crate::encryption::init_test_keys();
     let db =

@@ -8,8 +8,8 @@ import {
   Text,
   UnstyledButton,
 } from "@mantine/core";
-import { Types } from "komodo_client";
-import { UpdateStatus } from "komodo_client/dist/types";
+import { Types } from "tegu_client";
+import { UpdateStatus } from "tegu_client/dist/types";
 import { Check, Minus, X } from "lucide-react";
 import { fmtOperation, fmtVersion } from "@/lib/formatting";
 import { versionIsNone } from "@/lib/utils";

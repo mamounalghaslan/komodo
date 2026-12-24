@@ -13,7 +13,13 @@ use encoding::{
   CastBytes as _, Decode as _, Encode as _, EncodedChannel,
   EncodedJsonMessage, EncodedResponse, Response, WithChannel,
 };
-use komodo_client::{
+use mogh_error::StatusCode;
+use mogh_resolver::Resolve;
+use periphery_client::transport::{
+  ResponseMessage, TransportMessage,
+};
+use serde_json::{Value, json};
+use tegu_client::{
   api::{execute, read, write},
   entities::{
     Operation,
@@ -26,12 +32,6 @@ use komodo_client::{
     user::{User, system_user},
   },
 };
-use mogh_error::StatusCode;
-use mogh_resolver::Resolve;
-use periphery_client::transport::{
-  ResponseMessage, TransportMessage,
-};
-use serde_json::{Value, json};
 
 use crate::{
   api::{
@@ -276,7 +276,7 @@ async fn latest() -> Vec<DiskScan> {
 
 async fn history(
   server: Option<&Server>,
-) -> Vec<komodo_client::entities::disk_scan::DiskScanPoint> {
+) -> Vec<tegu_client::entities::disk_scan::DiskScanPoint> {
   read::ListDiskScanHistory {
     server: server.map(|server| server.id.clone()),
   }
@@ -324,7 +324,7 @@ async fn scanned_server(
 }
 
 #[tokio::test]
-#[ignore = "needs a throwaway MongoDB at KOMODO_TEST_MONGO_URI"]
+#[ignore = "needs a throwaway MongoDB at TEGU_TEST_MONGO_URI"]
 async fn a_failed_scan_keeps_the_last_good_one() {
   let (server, agent, good) = scanned_server("disk_failed").await;
   assert_eq!(good.run_id, RUN);
@@ -361,7 +361,7 @@ async fn a_failed_scan_keeps_the_last_good_one() {
 }
 
 #[tokio::test]
-#[ignore = "needs a throwaway MongoDB at KOMODO_TEST_MONGO_URI"]
+#[ignore = "needs a throwaway MongoDB at TEGU_TEST_MONGO_URI"]
 async fn the_summary_has_the_total_and_the_last_failure() {
   let (server, agent, scan) = scanned_server("disk_summary").await;
   // Never scanned: left out.
@@ -406,7 +406,7 @@ async fn the_summary_has_the_total_and_the_last_failure() {
 
 /// The dashboard asks for them, and a scan can be megabytes.
 #[tokio::test]
-#[ignore = "needs a throwaway MongoDB at KOMODO_TEST_MONGO_URI"]
+#[ignore = "needs a throwaway MongoDB at TEGU_TEST_MONGO_URI"]
 async fn the_summary_reads_no_whole_scan() {
   use database::bson::Document;
   init("disk_summary_size").await;
@@ -442,7 +442,7 @@ async fn the_summary_reads_no_whole_scan() {
 }
 
 #[tokio::test]
-#[ignore = "needs a throwaway MongoDB at KOMODO_TEST_MONGO_URI"]
+#[ignore = "needs a throwaway MongoDB at TEGU_TEST_MONGO_URI"]
 async fn a_server_whose_only_scan_failed_has_a_summary() {
   init("disk_summary_failed").await;
   let server = server("web-1").await;
@@ -456,7 +456,7 @@ async fn a_server_whose_only_scan_failed_has_a_summary() {
 }
 
 #[tokio::test]
-#[ignore = "needs a throwaway MongoDB at KOMODO_TEST_MONGO_URI"]
+#[ignore = "needs a throwaway MongoDB at TEGU_TEST_MONGO_URI"]
 async fn scans_are_never_overwritten() {
   let (server, agent, first) =
     scanned_server("disk_overwritten").await;
@@ -470,7 +470,7 @@ async fn scans_are_never_overwritten() {
     points
       .into_iter()
       .map(
-        |point: komodo_client::entities::disk_scan::DiskScanPoint| {
+        |point: tegu_client::entities::disk_scan::DiskScanPoint| {
           point.bytes
         },
       )
@@ -485,7 +485,7 @@ async fn scans_are_never_overwritten() {
 }
 
 #[tokio::test]
-#[ignore = "needs a throwaway MongoDB at KOMODO_TEST_MONGO_URI"]
+#[ignore = "needs a throwaway MongoDB at TEGU_TEST_MONGO_URI"]
 async fn cleaned_items_leave_the_current_numbers_but_not_the_history()
 {
   let (server, agent, scan) = scanned_server("disk_cleaned").await;
@@ -546,7 +546,7 @@ async fn cleaned_items_leave_the_current_numbers_but_not_the_history()
 }
 
 #[tokio::test]
-#[ignore = "needs a throwaway MongoDB at KOMODO_TEST_MONGO_URI"]
+#[ignore = "needs a throwaway MongoDB at TEGU_TEST_MONGO_URI"]
 async fn items_not_in_the_scan_are_refused() {
   use DiskItemKind::*;
   let (server, agent, old) = scanned_server("disk_refused").await;
@@ -606,7 +606,7 @@ async fn items_not_in_the_scan_are_refused() {
 /// The agent decides by the tags and the creation time whether an
 /// item is still the one of the scan.
 #[tokio::test]
-#[ignore = "needs a throwaway MongoDB at KOMODO_TEST_MONGO_URI"]
+#[ignore = "needs a throwaway MongoDB at TEGU_TEST_MONGO_URI"]
 async fn the_agent_gets_the_items_as_the_scan_stored_them() {
   let (server, agent, scan) = scanned_server("disk_as_stored").await;
   agent.will(Answer::Ok(json!({ "results": [] })));
@@ -631,7 +631,7 @@ async fn the_agent_gets_the_items_as_the_scan_stored_them() {
 }
 
 #[tokio::test]
-#[ignore = "needs a throwaway MongoDB at KOMODO_TEST_MONGO_URI"]
+#[ignore = "needs a throwaway MongoDB at TEGU_TEST_MONGO_URI"]
 async fn a_second_scan_is_refused_while_one_runs() {
   let (server, agent, scan) = scanned_server("disk_second").await;
   let busy = async || {
@@ -688,7 +688,7 @@ async fn action_state(server: &Server) -> ServerActionState {
 
 /// A double click: the second gets the 409 and leaves no Update.
 #[tokio::test]
-#[ignore = "needs a throwaway MongoDB at KOMODO_TEST_MONGO_URI"]
+#[ignore = "needs a throwaway MongoDB at TEGU_TEST_MONGO_URI"]
 async fn of_two_requests_at_once_one_is_refused() {
   let (server, agent, mut scan) =
     scanned_server("disk_at_once").await;
@@ -729,7 +729,7 @@ async fn of_two_requests_at_once_one_is_refused() {
 
 /// Every refusal gives the server back.
 #[tokio::test]
-#[ignore = "needs a throwaway MongoDB at KOMODO_TEST_MONGO_URI"]
+#[ignore = "needs a throwaway MongoDB at TEGU_TEST_MONGO_URI"]
 async fn a_refused_cleanup_leaves_the_server_free() {
   let (server, _agent, scan) = scanned_server("disk_free").await;
   for items in [vec![], vec![(DiskItemKind::Image, "other")]] {
@@ -740,7 +740,7 @@ async fn a_refused_cleanup_leaves_the_server_free() {
 }
 
 #[tokio::test]
-#[ignore = "needs a throwaway MongoDB at KOMODO_TEST_MONGO_URI"]
+#[ignore = "needs a throwaway MongoDB at TEGU_TEST_MONGO_URI"]
 async fn a_running_cleanup_keeps_the_server_for_itself() {
   let (server, agent, scan) =
     scanned_server("disk_cleanup_runs").await;
@@ -795,7 +795,7 @@ async fn save_region(server: &Server) -> anyhow::Result<Server> {
 /// A scan only reads. But a rotation would end the connection it
 /// answers on, and a deleted server has nobody to ask.
 #[tokio::test]
-#[ignore = "needs a throwaway MongoDB at KOMODO_TEST_MONGO_URI"]
+#[ignore = "needs a throwaway MongoDB at TEGU_TEST_MONGO_URI"]
 async fn settings_can_be_saved_during_a_scan() {
   let (server, agent, _) = scanned_server("disk_scan_runs").await;
   *agent.hold.lock().unwrap() = true;
@@ -851,7 +851,7 @@ async fn settings_can_be_saved_during_a_scan() {
 /// would lose its answer, and go on at the agent for up to half an
 /// hour.
 #[tokio::test]
-#[ignore = "needs a throwaway MongoDB at KOMODO_TEST_MONGO_URI"]
+#[ignore = "needs a throwaway MongoDB at TEGU_TEST_MONGO_URI"]
 async fn nothing_starts_during_a_key_rotation() {
   let (server, agent, scan) = scanned_server("disk_rotation").await;
   agent.will(Answer::Err("not in this test"));
@@ -888,7 +888,7 @@ async fn nothing_starts_during_a_key_rotation() {
 
 /// The browser went away before its request was answered.
 #[tokio::test]
-#[ignore = "needs a throwaway MongoDB at KOMODO_TEST_MONGO_URI"]
+#[ignore = "needs a throwaway MongoDB at TEGU_TEST_MONGO_URI"]
 async fn a_dropped_request_leaves_the_server_free() {
   let (server, agent, scan) = scanned_server("disk_dropped").await;
   let state = action_states()
@@ -915,7 +915,7 @@ async fn a_dropped_request_leaves_the_server_free() {
 }
 
 #[tokio::test]
-#[ignore = "needs a throwaway MongoDB at KOMODO_TEST_MONGO_URI"]
+#[ignore = "needs a throwaway MongoDB at TEGU_TEST_MONGO_URI"]
 async fn deleted_servers_leave_the_latest_scans() {
   let (server, ..) = scanned_server("disk_deleted_server").await;
   db_client()
@@ -929,7 +929,7 @@ async fn deleted_servers_leave_the_latest_scans() {
 }
 
 #[tokio::test]
-#[ignore = "needs a throwaway MongoDB at KOMODO_TEST_MONGO_URI"]
+#[ignore = "needs a throwaway MongoDB at TEGU_TEST_MONGO_URI"]
 async fn renamed_servers_show_their_new_name() {
   let (server, ..) = scanned_server("disk_renamed_server").await;
   db_client()
@@ -944,7 +944,7 @@ async fn renamed_servers_show_their_new_name() {
 }
 
 #[tokio::test]
-#[ignore = "needs a throwaway MongoDB at KOMODO_TEST_MONGO_URI"]
+#[ignore = "needs a throwaway MongoDB at TEGU_TEST_MONGO_URI"]
 async fn a_skipped_item_fails_the_update() {
   use DiskItemKind::*;
   let (server, agent, scan) = scanned_server("disk_skipped").await;
@@ -999,7 +999,7 @@ async fn a_skipped_item_fails_the_update() {
 
 /// The agent goes on deleting without Core.
 #[tokio::test]
-#[ignore = "needs a throwaway MongoDB at KOMODO_TEST_MONGO_URI"]
+#[ignore = "needs a throwaway MongoDB at TEGU_TEST_MONGO_URI"]
 async fn a_lost_connection_leaves_the_cleanup_unknown() {
   let (server, agent, scan) = scanned_server("disk_lost").await;
   let request =
@@ -1033,7 +1033,7 @@ async fn a_lost_connection_leaves_the_cleanup_unknown() {
 
 /// Eg. one which Core lost the connection to.
 #[tokio::test]
-#[ignore = "needs a throwaway MongoDB at KOMODO_TEST_MONGO_URI"]
+#[ignore = "needs a throwaway MongoDB at TEGU_TEST_MONGO_URI"]
 async fn an_agent_which_is_busy_deleted_nothing() {
   let (server, agent, scan) = scanned_server("disk_busy_agent").await;
   agent.will(Answer::Err(ALREADY_RUNNING));
@@ -1052,7 +1052,7 @@ async fn an_agent_which_is_busy_deleted_nothing() {
 }
 
 #[tokio::test]
-#[ignore = "needs a throwaway MongoDB at KOMODO_TEST_MONGO_URI"]
+#[ignore = "needs a throwaway MongoDB at TEGU_TEST_MONGO_URI"]
 async fn an_old_agent_gets_a_clear_message() {
   let (server, agent, scan) = scanned_server("disk_old_agent").await;
   // As 2.4.0 answers.
@@ -1090,7 +1090,7 @@ async fn an_old_agent_gets_a_clear_message() {
 
 /// These don't answer what they don't know, so they aren't asked.
 #[tokio::test]
-#[ignore = "needs a throwaway MongoDB at KOMODO_TEST_MONGO_URI"]
+#[ignore = "needs a throwaway MongoDB at TEGU_TEST_MONGO_URI"]
 async fn an_agent_before_2_4_gets_the_same_message() {
   let (server, agent, scan) = scanned_server("disk_older").await;
   periphery_connections()
@@ -1123,7 +1123,7 @@ async fn an_agent_before_2_4_gets_the_same_message() {
 
 /// Eg. written by a later version with a new kind of item.
 #[tokio::test]
-#[ignore = "needs a throwaway MongoDB at KOMODO_TEST_MONGO_URI"]
+#[ignore = "needs a throwaway MongoDB at TEGU_TEST_MONGO_URI"]
 async fn an_unreadable_scan_does_not_hide_the_others() {
   use database::bson::Document;
   let (first, _agent, good) = scanned_server("disk_unreadable").await;
@@ -1150,7 +1150,7 @@ async fn an_unreadable_scan_does_not_hide_the_others() {
 
 /// The chart shows the others.
 #[tokio::test]
-#[ignore = "needs a throwaway MongoDB at KOMODO_TEST_MONGO_URI"]
+#[ignore = "needs a throwaway MongoDB at TEGU_TEST_MONGO_URI"]
 async fn an_unreadable_scan_does_not_fail_the_history() {
   use database::bson::Document;
   init("disk_unreadable_history").await;
@@ -1184,7 +1184,7 @@ async fn an_unreadable_scan_does_not_fail_the_history() {
 /// The documents can be megabytes, and there is one for every scan
 /// ever made.
 #[tokio::test]
-#[ignore = "needs a throwaway MongoDB at KOMODO_TEST_MONGO_URI"]
+#[ignore = "needs a throwaway MongoDB at TEGU_TEST_MONGO_URI"]
 async fn the_history_reads_no_document() {
   init("disk_history_plan").await;
   let scans = (0..300).map(|i| DiskScan {
@@ -1233,7 +1233,7 @@ async fn the_history_reads_no_document() {
 
 /// MongoDB stores no document over 16 MB.
 #[tokio::test]
-#[ignore = "needs a throwaway MongoDB at KOMODO_TEST_MONGO_URI"]
+#[ignore = "needs a throwaway MongoDB at TEGU_TEST_MONGO_URI"]
 async fn a_scan_which_cannot_be_stored_fails_its_update() {
   let (server, agent, good) = scanned_server("disk_too_large").await;
   agent.will(Answer::Ok(json!({
@@ -1254,7 +1254,7 @@ async fn a_scan_which_cannot_be_stored_fails_its_update() {
 
 /// Fields added later are missing in the scans stored before.
 #[tokio::test]
-#[ignore = "needs a throwaway MongoDB at KOMODO_TEST_MONGO_URI"]
+#[ignore = "needs a throwaway MongoDB at TEGU_TEST_MONGO_URI"]
 async fn a_scan_document_without_new_fields_loads() {
   use database::bson::Document;
   init("disk_old_document").await;

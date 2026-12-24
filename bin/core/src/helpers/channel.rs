@@ -1,6 +1,6 @@
 use std::sync::OnceLock;
 
-use komodo_client::entities::update::UpdateListItem;
+use tegu_client::entities::update::UpdateListItem;
 use tokio::sync::{Mutex, broadcast};
 
 pub fn update_channel() -> &'static BroadcastChannel<UpdateListItem> {

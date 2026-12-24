@@ -37,7 +37,7 @@ test("mogh_ui loads its editor where plain text takes its place", () => {
   }
 });
 
-// mogh_ui and komodo_client may be linked (`file:`):
+// mogh_ui and tegu_client may be linked (`file:`):
 // their imports then resolve from their own node_modules, unless the
 // package is deduped. Two copies of react / Mantine / react-query break
 // the hooks and contexts, two of mogh_auth_client split the store of
@@ -50,7 +50,7 @@ test("every package the app shares with a linked package is deduped", async () =
     ...Object.keys(packageJson.devDependencies ?? {}),
   ]);
   const missing = [];
-  for (const linked of ["mogh_ui", "mogh_auth_client", "komodo_client"]) {
+  for (const linked of ["mogh_ui", "mogh_auth_client", "tegu_client"]) {
     const manifest = JSON.parse(
       readFileSync(
         path.join(dir, "node_modules", linked, "package.json"),

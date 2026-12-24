@@ -1,6 +1,6 @@
 import { CSSProperties } from "react";
 import { UsableResource } from "@/resources";
-import { Types } from "komodo_client";
+import { Types } from "tegu_client";
 import { RowSelectionState } from "@tanstack/react-table";
 import { Crumb } from "mogh_ui";
 

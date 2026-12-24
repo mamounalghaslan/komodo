@@ -329,8 +329,8 @@ pub fn unix_ms(time: &str) -> Option<i64> {
 
 #[cfg(test)]
 mod tests {
-  use komodo_client::entities::disk_scan::{DiskItem, DiskItemKind};
   use serde_json::json;
+  use tegu_client::entities::disk_scan::{DiskItem, DiskItemKind};
 
   use super::{
     super::classify::{ContainerDetail, waste},

@@ -6,11 +6,11 @@ use axum::{
   extract::ws::{self, WebSocket},
   routing::get,
 };
-use komodo_client::ws::WsLoginMessage;
 use mogh_auth_server::RequestAuthentication;
 use mogh_error::{AddStatusCode, AddStatusCodeError};
 use mogh_rate_limit::WithFailureRateLimit;
 use reqwest::StatusCode;
+use tegu_client::ws::WsLoginMessage;
 
 use crate::auth::{
   GENERAL_RATE_LIMITER, authenticate_session, session::Session,

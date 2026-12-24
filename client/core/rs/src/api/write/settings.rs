@@ -3,7 +3,7 @@ use serde::{Deserialize, Serialize};
 use typeshare::typeshare;
 
 use crate::{
-  api::write::KomodoWriteRequest,
+  api::write::TeguWriteRequest,
   entities::monitor_settings::{
     AlertSwitch, JobKind, MonitorSettings,
   },
@@ -17,7 +17,7 @@ use crate::{
 /// Response: [MonitorSettings]
 #[typeshare]
 #[derive(Debug, Clone, Serialize, Deserialize, Resolve)]
-#[empty_traits(KomodoWriteRequest)]
+#[empty_traits(TeguWriteRequest)]
 #[response(MonitorSettings)]
 #[error(mogh_error::Error)]
 pub struct UpdateDiskLimits {
@@ -35,7 +35,7 @@ pub struct UpdateDiskLimits {
 /// Response: [MonitorSettings]
 #[typeshare]
 #[derive(Debug, Clone, Serialize, Deserialize, Resolve)]
-#[empty_traits(KomodoWriteRequest)]
+#[empty_traits(TeguWriteRequest)]
 #[response(MonitorSettings)]
 #[error(mogh_error::Error)]
 pub struct UpdateAlertSwitch {
@@ -50,7 +50,7 @@ pub struct UpdateAlertSwitch {
 /// Response: [MonitorSettings]
 #[typeshare]
 #[derive(Debug, Clone, Serialize, Deserialize, Resolve)]
-#[empty_traits(KomodoWriteRequest)]
+#[empty_traits(TeguWriteRequest)]
 #[response(MonitorSettings)]
 #[error(mogh_error::Error)]
 pub struct UpdateJob {

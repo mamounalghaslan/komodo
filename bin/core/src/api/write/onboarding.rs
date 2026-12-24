@@ -1,11 +1,11 @@
 use anyhow::Context;
 use database::mungos::mongodb::bson::doc;
-use komodo_client::{
-  api::write::{CreateOnboardingKey, CreateOnboardingKeyResponse},
-  entities::{komodo_timestamp, onboarding_key::OnboardingKey},
-};
 use mogh_pki::{EncodedKeyPair, PkiKind};
 use mogh_resolver::Resolve;
+use tegu_client::{
+  api::write::{CreateOnboardingKey, CreateOnboardingKeyResponse},
+  entities::{onboarding_key::OnboardingKey, tegu_timestamp},
+};
 
 use crate::{api::write::WriteArgs, state::db_client};
 
@@ -35,7 +35,7 @@ impl Resolve<WriteArgs> for CreateOnboardingKey {
       .map(|fingerprint| fingerprint.into_inner())
       .unwrap_or_default();
     let private_key = pair.private().to_string();
-    let created_at = komodo_timestamp();
+    let created_at = tegu_timestamp();
     let onboarding_key = OnboardingKey {
       public_key: pair.public.into_inner(),
       post_quantum,

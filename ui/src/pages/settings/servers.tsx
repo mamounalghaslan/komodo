@@ -12,7 +12,7 @@ import { useRunAndReport } from "@/lib/run-and-report";
 import ResourceLink from "@/resources/link";
 import { Group, Stack, Switch, Table, Text } from "@mantine/core";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Types } from "komodo_client";
+import { Types } from "tegu_client";
 import { ConfirmModal, CopyText, fmtDateWithMinutes } from "mogh_ui";
 import AddServer from "./add-server";
 

@@ -5,8 +5,8 @@ extern crate tracing;
 
 use anyhow::{Context as _, anyhow};
 use clap::Parser as _;
-use komodo_client::entities::logger::LOG_APP;
 use mogh_server::axum_server::Handle;
+use tegu_client::entities::logger::LOG_APP;
 use tracing::Instrument;
 
 use crate::config::{core_config, core_keys};

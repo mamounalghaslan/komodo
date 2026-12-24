@@ -471,8 +471,8 @@ mod tests {
   /// the file Periphery records these keys in.
   #[tokio::test]
   async fn a_refused_post_quantum_key_names_where_it_is_pinned() {
-    use komodo_client::entities::config::periphery::PeripheryConfig;
     use mogh_pki::{EncodedKeyPair, PkiKind};
+    use tegu_client::entities::config::periphery::PeripheryConfig;
 
     let root = test_dir("connection_pinned_in");
     let core = EncodedKeyPair::generate(PkiKind::Mutual).unwrap();
@@ -526,8 +526,8 @@ mod tests {
   #[tokio::test]
   async fn a_core_is_refused_while_the_recorded_keys_are_unreadable()
   {
-    use komodo_client::entities::config::periphery::PeripheryConfig;
     use mogh_pki::{EncodedKeyPair, PkiKind};
+    use tegu_client::entities::config::periphery::PeripheryConfig;
 
     let root = test_dir("connection_unreadable");
     std::fs::create_dir_all(root.join("keys")).unwrap();

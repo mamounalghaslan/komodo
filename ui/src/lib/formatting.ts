@@ -1,4 +1,4 @@
-import { Types } from "komodo_client";
+import { Types } from "tegu_client";
 import { fmtUpperCamelcase } from "mogh_ui";
 import { liveKindName } from "@/lib/alert-kinds";
 import { isContainerUnhealthy } from "@/lib/color";

@@ -14,10 +14,8 @@
 use std::sync::{Arc, Mutex};
 
 use anyhow::anyhow;
-use komodo_client::{
-  busy::Busy, entities::server::ServerActionState,
-};
 use mogh_cache::CloneCache;
+use tegu_client::{busy::Busy, entities::server::ServerActionState};
 
 #[derive(Default)]
 pub struct ActionStates {

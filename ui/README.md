@@ -4,8 +4,8 @@ Komodo UI uses NPM + Vite + React + Mantine UI
 
 ## Setup Dev Environment
 
-The UI depends on the local package `komodo_client` located at `/client/core/ts`.
-It is declared as `"komodo_client": "file:../client/core/ts"`, so `npm install`
+The UI depends on the local package `tegu_client` located at `/client/core/ts`.
+It is declared as `"tegu_client": "file:../client/core/ts"`, so `npm install`
 symlinks it — but it must be built first, since the UI consumes its `dist`.
 
 The following command should setup everything up (run with /ui as working directory):
@@ -17,7 +17,7 @@ cd ../../../ui && npm install
 
 You can make a new file `.env.development` (gitignored) which holds:
 ```sh
-VITE_KOMODO_HOST=http://localhost:9120
+VITE_TEGU_HOST=http://localhost:9120
 ```
 You can point it to any Komodo host you like.
 Only the dev server (`npm run dev`) reads it: a build (`npm run build`)

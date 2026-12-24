@@ -1,5 +1,5 @@
 [package]
-name = "komodo_periphery"
+name = "tegu_periphery"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -13,7 +13,7 @@ path = "src/main.rs"
 
 [dependencies]
 # local
-komodo_client = { workspace = true, features = ["periphery"] }
+tegu_client = { workspace = true, features = ["periphery"] }
 periphery_client.workspace = true
 mogh_server.workspace = true
 mogh_secret_file.workspace = true

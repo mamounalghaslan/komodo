@@ -1,11 +1,11 @@
 //! Every login is recorded as a [LoginRecord], in its own collection
 //! rather than as an Update.
 
-use komodo_client::entities::{
-  komodo_timestamp,
-  login_record::{LoginRecord, LoginRecordKind, LoginSecondFactor},
-};
 use mogh_auth_server::{Login, SecondFactor};
+use tegu_client::entities::{
+  login_record::{LoginRecord, LoginRecordKind, LoginSecondFactor},
+  tegu_timestamp,
+};
 
 use crate::state::db_client;
 
@@ -14,7 +14,7 @@ use crate::state::db_client;
 /// (TOTP step, recovery code) may have been consumed.
 /// All are logins with the password, the only kind there is.
 pub async fn record_login(login: Login) {
-  let ts = komodo_timestamp();
+  let ts = tegu_timestamp();
   let second_factor =
     login
       .second_factor

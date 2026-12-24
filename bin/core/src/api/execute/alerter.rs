@@ -1,13 +1,13 @@
 use formatting::format_serror;
-use komodo_client::{
+use mogh_resolver::Resolve;
+use tegu_client::{
   api::execute::TestAlerter,
   entities::{
     alert::{Alert, AlertData, SeverityLevel},
     alerter::Alerter,
-    komodo_timestamp,
+    tegu_timestamp,
   },
 };
-use mogh_resolver::Resolve;
 
 use crate::{
   alert::{AlertSendResult, send_alert_to_alerter},
@@ -43,7 +43,7 @@ impl Resolve<ExecuteArgs> for TestAlerter {
 
     let mut update = update.clone();
 
-    let ts = komodo_timestamp();
+    let ts = tegu_timestamp();
 
     let alert = Alert {
       id: Default::default(),

@@ -5,11 +5,11 @@ use std::{
 
 use anyhow::{Context, anyhow};
 use arc_swap::ArcSwap;
-use komodo_client::entities::config::periphery::PeripheryConfig;
 use mogh_pki::{
   EncodedKeyPair, PkiKind, RotatableKeyPair, SpkiPublicKey,
   pq::{HybridPublicKey, PinVerdict},
 };
+use tegu_client::entities::config::periphery::PeripheryConfig;
 use tokio::sync::Mutex;
 
 use crate::config::periphery_config;

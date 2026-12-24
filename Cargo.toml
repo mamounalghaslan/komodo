@@ -15,7 +15,7 @@ repository = "https://github.com/moghtech/komodo"
 
 [workspace.dependencies]
 # LOCAL
-komodo_client = { path = "client/core/rs" }
+tegu_client = { path = "client/core/rs" }
 periphery_client = { path = "client/periphery/rs" }
 formatting = { path = "lib/formatting" }
 transport = { path = "lib/transport" }

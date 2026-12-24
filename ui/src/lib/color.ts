@@ -1,4 +1,4 @@
-import { Types } from "komodo_client";
+import { Types } from "tegu_client";
 import { ColorIntention } from "mogh_ui";
 
 export function serverStateIntention(

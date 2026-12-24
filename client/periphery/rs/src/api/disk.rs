@@ -1,9 +1,9 @@
-use komodo_client::entities::{
+use mogh_resolver::Resolve;
+use serde::{Deserialize, Serialize};
+use tegu_client::entities::{
   I64,
   disk_scan::{DiskItem, DiskItemKind, DockerDisk},
 };
-use mogh_resolver::Resolve;
-use serde::{Deserialize, Serialize};
 
 /// The error of a [ScanDisk] or [CleanDisk] which was refused because
 /// another one runs: nothing was scanned or deleted. Core tells it from

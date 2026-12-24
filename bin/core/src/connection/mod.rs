@@ -17,10 +17,6 @@ use encoding::{
   CastBytes as _, Decode as _, Encode as _, EncodedJsonMessage,
   EncodedResponse, WithChannel,
 };
-use komodo_client::entities::{
-  optional_str,
-  server::{Server, ServerInfo, ServerListItem},
-};
 use mogh_cache::CloneCache;
 use mogh_error::{Serror, serror_into_anyhow_error};
 use mogh_pki::{
@@ -29,6 +25,10 @@ use mogh_pki::{
 };
 use periphery_client::transport::{
   EncodedTransportMessage, ResponseMessage, TransportMessage,
+};
+use tegu_client::entities::{
+  optional_str,
+  server::{Server, ServerInfo, ServerListItem},
 };
 use tokio::sync::RwLock;
 use tokio_util::sync::CancellationToken;

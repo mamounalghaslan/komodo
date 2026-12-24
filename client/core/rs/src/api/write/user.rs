@@ -4,7 +4,7 @@ use typeshare::typeshare;
 
 use crate::entities::{NoData, ResourceTarget};
 
-use super::KomodoWriteRequest;
+use super::TeguWriteRequest;
 
 //
 
@@ -12,7 +12,7 @@ use super::KomodoWriteRequest;
 /// Response: [NoData].
 #[typeshare]
 #[derive(Serialize, Deserialize, Debug, Clone, Resolve)]
-#[empty_traits(KomodoWriteRequest)]
+#[empty_traits(TeguWriteRequest)]
 #[response(PushRecentlyViewedResponse)]
 #[error(mogh_error::Error)]
 pub struct PushRecentlyViewed {
@@ -30,7 +30,7 @@ pub type PushRecentlyViewedResponse = NoData;
 /// Response: [NoData]
 #[typeshare]
 #[derive(Serialize, Deserialize, Debug, Clone, Resolve)]
-#[empty_traits(KomodoWriteRequest)]
+#[empty_traits(TeguWriteRequest)]
 #[response(SetLastSeenUpdateResponse)]
 #[error(mogh_error::Error)]
 pub struct SetLastSeenUpdate {}
@@ -46,7 +46,7 @@ pub type SetLastSeenUpdateResponse = NoData;
 /// Response: [NoData].
 #[typeshare]
 #[derive(Serialize, Deserialize, Debug, Clone, Resolve)]
-#[empty_traits(KomodoWriteRequest)]
+#[empty_traits(TeguWriteRequest)]
 #[response(EndUserSessionsResponse)]
 #[error(mogh_error::Error)]
 pub struct EndUserSessions {}

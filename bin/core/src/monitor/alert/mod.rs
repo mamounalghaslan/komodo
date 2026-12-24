@@ -12,12 +12,12 @@ use database::mungos::{
   find::find_collect,
   mongodb::bson::{doc, oid::ObjectId, to_bson},
 };
-use komodo_client::entities::{
+use tegu_client::entities::{
   ResourceTarget,
   alert::{Alert, AlertData, SeverityLevel},
-  komodo_timestamp,
   server::Server,
   stats::SingleDiskUsage,
+  tegu_timestamp,
 };
 
 use database::utils::check_bulk_write_result;
@@ -338,7 +338,7 @@ async fn resolve_alerts(alerts: &[(Alert, SendAlerts)]) {
         doc! {
           "$set": {
             "resolved": true,
-            "resolved_ts": komodo_timestamp()
+            "resolved_ts": tegu_timestamp()
           }
         },
       )
@@ -346,7 +346,7 @@ async fn resolve_alerts(alerts: &[(Alert, SendAlerts)]) {
       // Not resolved, so not notified: the next tick tries again.
       .context("failed to resolve alerts on db")?;
 
-    let ts = komodo_timestamp();
+    let ts = tegu_timestamp();
 
     let closed = alerts
       .iter()
@@ -380,7 +380,7 @@ mod tests {
   /// the server refuses comes back in the reply of a command which
   /// succeeds, which the check reports.
   #[tokio::test]
-  #[ignore = "needs a throwaway MongoDB at KOMODO_TEST_MONGO_URI"]
+  #[ignore = "needs a throwaway MongoDB at TEGU_TEST_MONGO_URI"]
   async fn refused_alert_updates_are_reported_on_mongodb() {
     let db =
       crate::helpers::index_use::live_database("alert_updates").await;
@@ -453,12 +453,13 @@ mod tests {
   /// The rules as an admin changes them, on a real MongoDB: refused
   /// ones change nothing, others apply from the next poll.
   #[tokio::test]
-  #[ignore = "needs a throwaway MongoDB at KOMODO_TEST_MONGO_URI"]
+  #[ignore = "needs a throwaway MongoDB at TEGU_TEST_MONGO_URI"]
   async fn rule_changes_apply_at_the_next_poll() {
     use database::{
       MONITOR_SETTINGS_ID, mungos::mongodb::bson::Document,
     };
-    use komodo_client::{
+    use mogh_resolver::Resolve;
+    use tegu_client::{
       api::write::{UpdateDiskLimits, UpdateServer},
       entities::{
         Operation,
@@ -468,7 +469,6 @@ mod tests {
         user::User,
       },
     };
-    use mogh_resolver::Resolve;
 
     use crate::{
       api::write::WriteArgs,
@@ -534,7 +534,7 @@ mod tests {
         server_status_cache()
           .insert(id.to_hex(), status.into())
           .await;
-        check_alerts(komodo_timestamp()).await;
+        check_alerts(tegu_timestamp()).await;
       }
     };
 

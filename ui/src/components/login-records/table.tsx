@@ -2,7 +2,7 @@ import { useRead } from "@/lib/hooks";
 import { ICONS } from "@/lib/icons";
 import { Group, Pagination, Text } from "@mantine/core";
 import { keepPreviousData } from "@tanstack/react-query";
-import { Types } from "komodo_client";
+import { Types } from "tegu_client";
 import { DataTable, fmtDateWithMinutes, Section } from "mogh_ui";
 import { useState } from "react";
 

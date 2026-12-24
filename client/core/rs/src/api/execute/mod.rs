@@ -8,4 +8,4 @@ pub use alerter::*;
 pub use disk::*;
 pub use maintenance::*;
 
-pub trait KomodoExecuteRequest: HasResponse {}
+pub trait TeguExecuteRequest: HasResponse {}

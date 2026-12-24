@@ -1,6 +1,6 @@
 use anyhow::Context as _;
-use komodo_client::entities::{JsonValue, user::User};
 use mogh_auth_server::{passkey::Passkey, user::AuthUserImpl};
+use tegu_client::entities::{JsonValue, user::User};
 use zeroize::Zeroizing;
 
 use crate::encryption::{
@@ -152,7 +152,7 @@ impl AuthUserImpl for AuthUser {
 
 #[cfg(test)]
 mod tests {
-  use komodo_client::entities::user::UserConfig;
+  use tegu_client::entities::user::UserConfig;
 
   use super::*;
 

@@ -4,7 +4,7 @@ use typeshare::typeshare;
 
 use crate::entities::update::Update;
 
-use super::KomodoExecuteRequest;
+use super::TeguExecuteRequest;
 
 //
 
@@ -20,7 +20,7 @@ use super::KomodoExecuteRequest;
 #[derive(
   Debug, Clone, PartialEq, Serialize, Deserialize, Resolve,
 )]
-#[empty_traits(KomodoExecuteRequest)]
+#[empty_traits(TeguExecuteRequest)]
 #[response(Update)]
 #[error(mogh_error::Error)]
 pub struct BackupCoreDatabase {}
@@ -33,7 +33,7 @@ pub struct BackupCoreDatabase {}
 #[derive(
   Debug, Clone, PartialEq, Serialize, Deserialize, Resolve,
 )]
-#[empty_traits(KomodoExecuteRequest)]
+#[empty_traits(TeguExecuteRequest)]
 #[response(Update)]
 #[error(mogh_error::Error)]
 pub struct RotateAllServerKeys {}
@@ -56,7 +56,7 @@ pub struct RotateAllServerKeys {}
 #[derive(
   Debug, Clone, PartialEq, Serialize, Deserialize, Resolve,
 )]
-#[empty_traits(KomodoExecuteRequest)]
+#[empty_traits(TeguExecuteRequest)]
 #[response(Update)]
 #[error(mogh_error::Error)]
 pub struct RotateCoreKeys {

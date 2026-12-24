@@ -1,11 +1,11 @@
-import { KOMODO_BASE_URL } from "@/main";
-import { KomodoClient, MoghAuth, Types } from "komodo_client";
+import { TEGU_BASE_URL } from "@/main";
+import { TeguClient, MoghAuth, Types } from "tegu_client";
 import {
   type ExecuteResponses,
   type ReadResponses,
   type RequestError,
   type WriteResponses,
-} from "komodo_client";
+} from "tegu_client";
 import {
   QueryClient,
   UseMutationOptions,
@@ -49,8 +49,8 @@ import { handleWriteError } from "@/lib/write-error";
 import { DockerResourceType } from "@/components/docker";
 
 /** A client sending `jwt`, by default this tab's current token. */
-export function komodo_client(jwt = MoghAuth.LOGIN_TOKENS.jwt()) {
-  return KomodoClient(KOMODO_BASE_URL, {
+export function tegu_client(jwt = MoghAuth.LOGIN_TOKENS.jwt()) {
+  return TeguClient(TEGU_BASE_URL, {
     type: "jwt",
     params: { jwt },
   });
@@ -187,10 +187,10 @@ function useTokenDoubted() {
  * Core refuses it (see [doubts]).
  */
 function sendWithToken<T>(
-  send: (client: ReturnType<typeof komodo_client>) => Promise<T>,
+  send: (client: ReturnType<typeof tegu_client>) => Promise<T>,
 ): Promise<T> {
   const jwt = MoghAuth.LOGIN_TOKENS.jwt();
-  return send(komodo_client(jwt)).catch((e) => {
+  return send(tegu_client(jwt)).catch((e) => {
     if (MoghAuth.isTokenRefusal(e) && sendableJwt(jwt)) {
       setDoubtedJwt(jwt);
     }
@@ -234,7 +234,7 @@ const USER_QUERY = {
     // every try: a retry may run after a sign out (eg. in another tab).
     const jwt = MoghAuth.LOGIN_TOKENS.jwt();
     if (!sendableJwt(jwt)) return Promise.reject(NOT_SENT);
-    return komodo_client(jwt)
+    return tegu_client(jwt)
       .getUser()
       .then((user) => {
         if (getDoubtedJwt() === jwt) setDoubtedJwt(undefined);

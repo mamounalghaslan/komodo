@@ -29,12 +29,12 @@ use std::path::Path;
 
 use anyhow::{Context as _, anyhow};
 use futures_util::future::join_all;
-use komodo_client::entities::server::{Server, ServerState};
 use mogh_pki::RotatableKeyPair;
 use periphery_client::api::keys::{
   AbortCorePublicKeyRotation, CommitCorePublicKeyRotation,
   PrepareCorePublicKeyRotation,
 };
+use tegu_client::entities::server::{Server, ServerState};
 
 use crate::{config::pinned_public_key, helpers::periphery_client};
 
@@ -479,7 +479,7 @@ mod tests {
       use std::sync::atomic::{AtomicUsize, Ordering};
       static NEXT: AtomicUsize = AtomicUsize::new(0);
       let path = std::env::temp_dir().join(format!(
-        "komodo_core_secrets_test_{}_{}_{name}",
+        "tegu_core_secrets_test_{}_{}_{name}",
         std::process::id(),
         NEXT.fetch_add(1, Ordering::Relaxed)
       ));

@@ -1,6 +1,6 @@
 use anyhow::{Context, anyhow};
 use bollard::Docker;
-use komodo_client::entities::docker::*;
+use tegu_client::entities::docker::*;
 
 pub mod image;
 pub mod stats;
@@ -210,7 +210,7 @@ mod tests {
   #[tokio::test]
   async fn inspects_refuse_names_leaving_the_path_segment() {
     let socket = std::env::temp_dir().join(format!(
-      "komodo-not-a-docker-socket-{}",
+      "tegu-not-a-docker-socket-{}",
       std::process::id()
     ));
     std::fs::write(&socket, "").unwrap();

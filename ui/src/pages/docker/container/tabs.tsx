@@ -1,6 +1,6 @@
 import { ColorIntention } from "mogh_ui";
 import TabsView, { ViewTab } from "@/components/tabs-view";
-import { Types } from "komodo_client";
+import { Types } from "tegu_client";
 import { ICONS } from "@/lib/icons";
 import LogSection from "@/components/log-section";
 import InspectSection from "@/components/inspect-section";

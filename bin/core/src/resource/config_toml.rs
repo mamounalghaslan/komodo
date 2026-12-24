@@ -5,16 +5,16 @@
 
 use anyhow::Context;
 use indexmap::IndexMap;
-use komodo_client::entities::ResourceTarget;
 use partial_derive2::PartialDiff;
 use serde_json::Value;
+use tegu_client::entities::ResourceTarget;
 
 use crate::{
   helpers::all_resources::AllResourcesById,
   state::all_resources_cache,
 };
 
-use super::{CachedResource, KomodoResource, secrets::redact_config};
+use super::{CachedResource, TeguResource, secrets::redact_config};
 
 const TOML_OPTIONS: toml_pretty::Options = toml_pretty::Options {
   tab: "  ",
@@ -27,7 +27,7 @@ const TOML_OPTIONS: toml_pretty::Options = toml_pretty::Options {
 /// The name and description of the `resource` (its config contents
 /// opened), and the config fields which differ from the defaults,
 /// with the secrets redacted.
-pub async fn config_toml<T: KomodoResource>(
+pub async fn config_toml<T: TeguResource>(
   resource: &CachedResource<T>,
 ) -> anyhow::Result<String> {
   let mut config = resource.config.clone();
@@ -76,7 +76,7 @@ fn name_targets(
 
 #[cfg(test)]
 mod tests {
-  use komodo_client::entities::{
+  use tegu_client::entities::{
     alerter::{
       Alerter, AlerterConfig, AlerterEndpoint, SlackAlerterEndpoint,
     },

@@ -8,7 +8,7 @@ import { useServer } from "@/resources/server";
 import { ICONS } from "@/lib/icons";
 import { Section } from "mogh_ui";
 import { Center, Loader, Text } from "@mantine/core";
-import { Types } from "komodo_client";
+import { Types } from "tegu_client";
 import { useParams } from "react-router-dom";
 import { DataTable } from "mogh_ui";
 import DockerLabelsSection from "@/components/docker/labels-section";

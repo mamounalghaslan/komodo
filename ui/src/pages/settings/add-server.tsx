@@ -18,7 +18,7 @@ import {
 } from "@mantine/core";
 import { useDisclosure } from "@mantine/hooks";
 import { CopyButton, HoldOpen, RevealOnce, useHoldOpen } from "mogh_ui";
-import { MoghAuth } from "komodo_client";
+import { MoghAuth } from "tegu_client";
 import { ReactNode, useEffect, useState } from "react";
 
 /** A file, setting or command within a sentence. */

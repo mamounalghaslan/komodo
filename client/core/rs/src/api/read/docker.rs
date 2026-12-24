@@ -19,7 +19,7 @@ use crate::entities::{
   update::Log,
 };
 
-use super::KomodoReadRequest;
+use super::TeguReadRequest;
 
 //
 
@@ -27,7 +27,7 @@ use super::KomodoReadRequest;
 /// Response: [ListAllContainersResponse].
 #[typeshare]
 #[derive(Serialize, Deserialize, Debug, Clone, Resolve)]
-#[empty_traits(KomodoReadRequest)]
+#[empty_traits(TeguReadRequest)]
 #[response(ListAllContainersResponse)]
 #[error(mogh_error::Error)]
 pub struct ListAllContainers {
@@ -78,7 +78,7 @@ pub type ListAllContainersResponse = Vec<ContainerListItem>;
 /// Response: [ListContainersResponse].
 #[typeshare]
 #[derive(Serialize, Deserialize, Debug, Clone, Resolve)]
-#[empty_traits(KomodoReadRequest)]
+#[empty_traits(TeguReadRequest)]
 #[response(ListContainersResponse)]
 #[error(mogh_error::Error)]
 pub struct ListContainers {
@@ -98,7 +98,7 @@ pub type ListContainersResponse = Vec<ContainerListItem>;
 /// it.
 #[typeshare]
 #[derive(Serialize, Deserialize, Debug, Clone, Resolve)]
-#[empty_traits(KomodoReadRequest)]
+#[empty_traits(TeguReadRequest)]
 #[response(InspectContainerResponse)]
 #[error(mogh_error::Error)]
 pub struct InspectContainer {
@@ -120,7 +120,7 @@ pub type InspectContainerResponse = Container;
 /// Note. This call will hit the underlying server directly for most up to date log.
 #[typeshare]
 #[derive(Serialize, Deserialize, Debug, Clone, Resolve)]
-#[empty_traits(KomodoReadRequest)]
+#[empty_traits(TeguReadRequest)]
 #[response(GetContainerLogResponse)]
 #[error(mogh_error::Error)]
 pub struct GetContainerLog {
@@ -157,7 +157,7 @@ pub type GetContainerLogResponse = Log;
 /// Note. This call will hit the underlying server directly for most up to date log.
 #[typeshare]
 #[derive(Serialize, Deserialize, Debug, Clone, Resolve)]
-#[empty_traits(KomodoReadRequest)]
+#[empty_traits(TeguReadRequest)]
 #[response(SearchContainerLogResponse)]
 #[error(mogh_error::Error)]
 pub struct SearchContainerLog {
@@ -192,7 +192,7 @@ pub type SearchContainerLogResponse = Log;
 /// List the container networks on the server. Response: [ListNetworksResponse].
 #[typeshare]
 #[derive(Serialize, Deserialize, Debug, Clone, Resolve)]
-#[empty_traits(KomodoReadRequest)]
+#[empty_traits(TeguReadRequest)]
 #[response(ListNetworksResponse)]
 #[error(mogh_error::Error)]
 pub struct ListNetworks {
@@ -209,7 +209,7 @@ pub type ListNetworksResponse = Vec<NetworkListItem>;
 /// Inspect a container network on the server. Response: [InspectNetworkResponse].
 #[typeshare]
 #[derive(Serialize, Deserialize, Debug, Clone, Resolve)]
-#[empty_traits(KomodoReadRequest)]
+#[empty_traits(TeguReadRequest)]
 #[response(InspectNetworkResponse)]
 #[error(mogh_error::Error)]
 pub struct InspectNetwork {
@@ -229,7 +229,7 @@ pub type InspectNetworkResponse = Network;
 /// Response: [ListImagesResponse].
 #[typeshare]
 #[derive(Serialize, Deserialize, Debug, Clone, Resolve)]
-#[empty_traits(KomodoReadRequest)]
+#[empty_traits(TeguReadRequest)]
 #[response(ListImagesResponse)]
 #[error(mogh_error::Error)]
 pub struct ListImages {
@@ -247,7 +247,7 @@ pub type ListImagesResponse = Vec<ImageListItem>;
 /// reached is left out. Response: [ListAllImagesResponse].
 #[typeshare]
 #[derive(Serialize, Deserialize, Debug, Clone, Resolve)]
-#[empty_traits(KomodoReadRequest)]
+#[empty_traits(TeguReadRequest)]
 #[response(ListAllImagesResponse)]
 #[error(mogh_error::Error)]
 pub struct ListAllImages {}
@@ -260,7 +260,7 @@ pub type ListAllImagesResponse = Vec<ServerImageListItem>;
 /// Inspect a container image on the server. Response: [Image].
 #[typeshare]
 #[derive(Serialize, Deserialize, Debug, Clone, Resolve)]
-#[empty_traits(KomodoReadRequest)]
+#[empty_traits(TeguReadRequest)]
 #[response(InspectImageResponse)]
 #[error(mogh_error::Error)]
 pub struct InspectImage {
@@ -279,7 +279,7 @@ pub type InspectImageResponse = Image;
 /// Get image history from the server. Response: [ListImageHistoryResponse].
 #[typeshare]
 #[derive(Serialize, Deserialize, Debug, Clone, Resolve)]
-#[empty_traits(KomodoReadRequest)]
+#[empty_traits(TeguReadRequest)]
 #[response(ListImageHistoryResponse)]
 #[error(mogh_error::Error)]
 pub struct ListImageHistory {
@@ -299,7 +299,7 @@ pub type ListImageHistoryResponse = Vec<ImageHistoryResponseItem>;
 /// Response: [ListVolumesResponse].
 #[typeshare]
 #[derive(Serialize, Deserialize, Debug, Clone, Resolve)]
-#[empty_traits(KomodoReadRequest)]
+#[empty_traits(TeguReadRequest)]
 #[response(ListVolumesResponse)]
 #[error(mogh_error::Error)]
 pub struct ListVolumes {
@@ -317,7 +317,7 @@ pub type ListVolumesResponse = Vec<VolumeListItem>;
 /// reached is left out. Response: [ListAllVolumesResponse].
 #[typeshare]
 #[derive(Serialize, Deserialize, Debug, Clone, Resolve)]
-#[empty_traits(KomodoReadRequest)]
+#[empty_traits(TeguReadRequest)]
 #[response(ListAllVolumesResponse)]
 #[error(mogh_error::Error)]
 pub struct ListAllVolumes {}
@@ -330,7 +330,7 @@ pub type ListAllVolumesResponse = Vec<ServerVolumeListItem>;
 /// Inspect a container volume on the server. Response: [Volume].
 #[typeshare]
 #[derive(Serialize, Deserialize, Debug, Clone, Resolve)]
-#[empty_traits(KomodoReadRequest)]
+#[empty_traits(TeguReadRequest)]
 #[response(InspectVolumeResponse)]
 #[error(mogh_error::Error)]
 pub struct InspectVolume {

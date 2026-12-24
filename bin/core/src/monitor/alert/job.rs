@@ -5,11 +5,11 @@ use database::{
   bson::{doc, oid::ObjectId, to_bson},
   mungos::find::find_collect,
 };
-use komodo_client::entities::{
+use tegu_client::entities::{
   ResourceTarget,
   alert::{Alert, AlertData, SeverityLevel},
-  komodo_timestamp,
   monitor_settings::JobKind,
+  tegu_timestamp,
   update::{Log, Update},
 };
 use tokio::sync::Mutex;
@@ -75,7 +75,7 @@ pub async fn job_finished(job: JobKind, run: anyhow::Result<Update>) {
   };
   let new = Alert {
     id: ObjectId::new().to_hex(),
-    ts: komodo_timestamp(),
+    ts: tegu_timestamp(),
     level: SeverityLevel::Critical,
     target: ResourceTarget::system(),
     data: data.clone(),
@@ -165,7 +165,7 @@ mod tests {
 
   use anyhow::anyhow;
   use database::mungos::mongodb::bson::doc;
-  use komodo_client::entities::{
+  use tegu_client::entities::{
     ResourceTarget,
     alert::{Alert, AlertData, AlertDataVariant, SeverityLevel},
   };
@@ -257,11 +257,11 @@ mod tests {
   }
 
   async fn switch(enabled: bool) {
-    use komodo_client::{
+    use mogh_resolver::Resolve as _;
+    use tegu_client::{
       api::write::UpdateAlertSwitch,
       entities::{monitor_settings::AlertSwitch, user::system_user},
     };
-    use mogh_resolver::Resolve as _;
     let settings = UpdateAlertSwitch {
       alert: AlertSwitch::JobFailed,
       enabled,
@@ -276,7 +276,7 @@ mod tests {
   }
 
   #[tokio::test]
-  #[ignore = "needs a throwaway MongoDB at KOMODO_TEST_MONGO_URI"]
+  #[ignore = "needs a throwaway MongoDB at TEGU_TEST_MONGO_URI"]
   async fn a_failed_job_has_one_alert_until_it_succeeds() {
     use JobKind::{BackupDatabase, RotateServerKeys};
 

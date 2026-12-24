@@ -5,7 +5,7 @@ import { useServerThresholds } from "@/resources/server/hooks";
 import { ServerNameCell } from "@/resources/server/table/stats";
 import { Button, Group, Loader, Table, Text } from "@mantine/core";
 import { useQueries } from "@tanstack/react-query";
-import { Types } from "komodo_client";
+import { Types } from "tegu_client";
 import { fmtDateWithMinutes, hexColorByIntention } from "mogh_ui";
 import { KeyboardEvent, ReactNode } from "react";
 

@@ -1,7 +1,7 @@
 // No `@/` imports, and only types from the client:
 // `node --test src/lib/alert-destination.test.mjs` loads this file.
 
-import type { Types } from "komodo_client";
+import type { Types } from "tegu_client";
 
 type Kind = Types.AlertData["type"];
 

@@ -8,7 +8,7 @@ use database::{
   MONITOR_SETTINGS_ID,
   mungos::mongodb::bson::{Document, doc, oid::ObjectId},
 };
-use komodo_client::entities::{
+use tegu_client::entities::{
   monitor_settings::MonitorSettings,
   server::{Server, ServerState},
   user::{User, admin_service_user},

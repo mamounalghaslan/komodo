@@ -1,10 +1,10 @@
-use komodo_client::entities::docker::{
+use mogh_resolver::Resolve;
+use periphery_client::api::docker::*;
+use tegu_client::entities::docker::{
   image::{Image, ImageHistoryResponseItem},
   network::Network,
   volume::Volume,
 };
-use mogh_resolver::Resolve;
-use periphery_client::api::docker::*;
 
 use crate::state::connected_docker_client;
 

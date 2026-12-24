@@ -912,22 +912,22 @@ mod tests {
     assert_eq!(filter.get(codes.field.path), Some(&value));
   }
 
-  /// On a real MongoDB (a throwaway one at `KOMODO_TEST_MONGO_URI`):
+  /// On a real MongoDB (a throwaway one at `TEGU_TEST_MONGO_URI`):
   /// the sweep seals, and after a change of the key rewraps, a value
   /// of megabytes (an alerter url of 9 MiB), which MongoDB 4.4 and
   /// 7.0 refused to write while the filter held the whole value next
   /// to its sealed form.
   #[tokio::test]
-  #[ignore = "needs a throwaway MongoDB at KOMODO_TEST_MONGO_URI"]
+  #[ignore = "needs a throwaway MongoDB at TEGU_TEST_MONGO_URI"]
   async fn large_values_are_swept_on_mongodb() {
     use crate::bson::oid::ObjectId;
-    let uri = std::env::var("KOMODO_TEST_MONGO_URI").expect(
-      "KOMODO_TEST_MONGO_URI: the throwaway MongoDB the ignored tests run against",
+    let uri = std::env::var("TEGU_TEST_MONGO_URI").expect(
+      "TEGU_TEST_MONGO_URI: the throwaway MongoDB the ignored tests run against",
     );
     let db = mungos::mongodb::Client::with_uri_str(&uri)
       .await
       .unwrap()
-      .database("komodo_test_sweep_large");
+      .database("tegu_test_sweep_large");
     db.drop().await.unwrap();
     let client = Client::from_database(db.clone()).await.unwrap();
     let part = "https://hooks.example/";

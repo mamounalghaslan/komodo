@@ -6,8 +6,8 @@
 //!
 //! [live_database] gives each `#[ignore]`d test a database of its own.
 //! Run them with
-//! `KOMODO_TEST_MONGO_URI=mongodb://127.0.0.1:27017 cargo test -p
-//! komodo_core -- --ignored`, against a throwaway server (eg.
+//! `TEGU_TEST_MONGO_URI=mongodb://127.0.0.1:27017 cargo test -p
+//! tegu_core -- --ignored`, against a throwaway server (eg.
 //! `docker run --rm --ulimit nofile=64000:64000 -p
 //! 127.0.0.1:27017:27017 mongo`). The server needs the high open file
 //! limit: each test makes a database of its own with Komodo's
@@ -120,15 +120,15 @@ fn sorted_along(
 }
 
 /// A database of its own on the throwaway MongoDB at
-/// `KOMODO_TEST_MONGO_URI`, emptied first.
+/// `TEGU_TEST_MONGO_URI`, emptied first.
 pub async fn live_database(name: &str) -> Database {
-  let uri = std::env::var("KOMODO_TEST_MONGO_URI").expect(
-    "KOMODO_TEST_MONGO_URI: the throwaway MongoDB the ignored tests run against",
+  let uri = std::env::var("TEGU_TEST_MONGO_URI").expect(
+    "TEGU_TEST_MONGO_URI: the throwaway MongoDB the ignored tests run against",
   );
   let client = Client::with_uri_str(&uri)
     .await
-    .expect("Failed to connect to KOMODO_TEST_MONGO_URI");
-  let db = client.database(&format!("komodo_test_{name}"));
+    .expect("Failed to connect to TEGU_TEST_MONGO_URI");
+  let db = client.database(&format!("tegu_test_{name}"));
   db.drop().await.expect("Failed to empty the test database");
   db
 }
@@ -152,7 +152,7 @@ pub async fn insert_unwritable(db: &Database, collection: &str) {
 
 #[cfg(test)]
 mod tests {
-  use komodo_client::entities::update::Update;
+  use tegu_client::entities::update::Update;
 
   use super::*;
 

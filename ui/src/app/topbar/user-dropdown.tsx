@@ -2,7 +2,7 @@ import { clearLocalDrafts } from "@/lib/utils";
 import { useUser } from "@/lib/hooks";
 import { ICONS } from "@/lib/icons";
 import { Button, Menu, Text } from "@mantine/core";
-import { MoghAuth } from "komodo_client";
+import { MoghAuth } from "tegu_client";
 import { LogOut } from "lucide-react";
 import { Link } from "react-router-dom";
 

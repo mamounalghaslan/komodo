@@ -577,7 +577,7 @@ mod tests {
 
   fn temp_dir(name: &str) -> PathBuf {
     let dir = std::env::temp_dir()
-      .join(format!("komodo-restore-{name}-{}", std::process::id()));
+      .join(format!("tegu-restore-{name}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
     dir
@@ -586,10 +586,10 @@ mod tests {
   /// The others are restored. After text which isn't UTF-8 nothing
   /// more is read.
   #[tokio::test]
-  #[ignore = "needs a throwaway MongoDB at KOMODO_TEST_MONGO_URI"]
+  #[ignore = "needs a throwaway MongoDB at TEGU_TEST_MONGO_URI"]
   async fn a_line_which_is_not_restored_is_named() {
-    let uri = std::env::var("KOMODO_TEST_MONGO_URI").expect(
-      "KOMODO_TEST_MONGO_URI: the throwaway MongoDB the ignored tests run against",
+    let uri = std::env::var("TEGU_TEST_MONGO_URI").expect(
+      "TEGU_TEST_MONGO_URI: the throwaway MongoDB the ignored tests run against",
     );
     let client =
       mungos::mongodb::Client::with_uri_str(&uri).await.unwrap();
@@ -607,7 +607,7 @@ mod tests {
       ("no_text", b"\xff", &["a"], no_text),
     ] {
       let db =
-        client.database(&format!("komodo_test_restore_line_{name}"));
+        client.database(&format!("tegu_test_restore_line_{name}"));
       db.drop().await.unwrap();
       let dir = temp_dir(name);
       let folder = dir.join("2026-12-01_01-00-00");
@@ -634,14 +634,14 @@ mod tests {
 
   /// A batch stops at the first document which can't be written.
   #[tokio::test]
-  #[ignore = "needs a throwaway MongoDB at KOMODO_TEST_MONGO_URI"]
+  #[ignore = "needs a throwaway MongoDB at TEGU_TEST_MONGO_URI"]
   async fn the_documents_of_a_failed_batch_are_counted() {
-    let uri = std::env::var("KOMODO_TEST_MONGO_URI").expect(
-      "KOMODO_TEST_MONGO_URI: the throwaway MongoDB the ignored tests run against",
+    let uri = std::env::var("TEGU_TEST_MONGO_URI").expect(
+      "TEGU_TEST_MONGO_URI: the throwaway MongoDB the ignored tests run against",
     );
     let client =
       mungos::mongodb::Client::with_uri_str(&uri).await.unwrap();
-    let db = client.database("komodo_test_restore_batch");
+    let db = client.database("tegu_test_restore_batch");
     db.drop().await.unwrap();
     // An index, without documents, is still an empty database.
     db.run_command(doc! {
@@ -687,15 +687,15 @@ mod tests {
   /// takes in one write. MongoDB 9 takes 32 MB, so there this passes
   /// with larger batches too.
   #[tokio::test]
-  #[ignore = "needs a throwaway MongoDB at KOMODO_TEST_MONGO_URI"]
+  #[ignore = "needs a throwaway MongoDB at TEGU_TEST_MONGO_URI"]
   async fn a_large_document_after_small_ones_is_restored() {
-    let uri = std::env::var("KOMODO_TEST_MONGO_URI").expect(
-      "KOMODO_TEST_MONGO_URI: the throwaway MongoDB the ignored tests run against",
+    let uri = std::env::var("TEGU_TEST_MONGO_URI").expect(
+      "TEGU_TEST_MONGO_URI: the throwaway MongoDB the ignored tests run against",
     );
     let db = mungos::mongodb::Client::with_uri_str(&uri)
       .await
       .unwrap()
-      .database("komodo_test_restore_large");
+      .database("tegu_test_restore_large");
     db.drop().await.unwrap();
 
     const MB: usize = 1024 * 1024;

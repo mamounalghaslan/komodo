@@ -1,6 +1,6 @@
 use anyhow::anyhow;
 use futures_util::{StreamExt, stream::FuturesUnordered};
-use komodo_client::entities::{
+use tegu_client::entities::{
   config::periphery::Command, logger::LOG_APP,
 };
 use tokio::task::JoinHandle;
@@ -178,7 +178,7 @@ async fn flush_traces() {
 
 #[cfg(test)]
 mod tests {
-  use komodo_client::entities::config::periphery::PeripheryConfig;
+  use tegu_client::entities::config::periphery::PeripheryConfig;
 
   use super::*;
 

@@ -7,7 +7,7 @@ import {
 } from "@/lib/stat-charts";
 import { useStatsGranularity } from "@/resources/server/hooks";
 import { Group, Stack, Text } from "@mantine/core";
-import { Types } from "komodo_client";
+import { Types } from "tegu_client";
 import { useMemo } from "react";
 import {
   CartesianGrid,

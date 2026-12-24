@@ -24,7 +24,7 @@ struct TestDir(PathBuf);
 impl TestDir {
   fn new(name: &str) -> TestDir {
     let path = std::env::temp_dir().join(format!(
-      "komodo_core_upgrade_test_{}_{name}",
+      "tegu_core_upgrade_test_{}_{name}",
       std::process::id()
     ));
     let _ = std::fs::remove_dir_all(&path);
@@ -421,7 +421,7 @@ async fn fill(db: &database::Client) {
 }
 
 #[tokio::test]
-#[ignore = "needs a throwaway MongoDB at KOMODO_TEST_MONGO_URI"]
+#[ignore = "needs a throwaway MongoDB at TEGU_TEST_MONGO_URI"]
 async fn servers_get_their_disk_rule() {
   let (db, dir) = database("servers").await;
   fill(&db).await;
@@ -480,7 +480,7 @@ async fn servers_get_their_disk_rule() {
 }
 
 #[tokio::test]
-#[ignore = "needs a throwaway MongoDB at KOMODO_TEST_MONGO_URI"]
+#[ignore = "needs a throwaway MongoDB at TEGU_TEST_MONGO_URI"]
 async fn jobs_take_over_from_the_procedures() {
   let (db, dir) = database("jobs").await;
   fill(&db).await;
@@ -512,7 +512,7 @@ async fn jobs_take_over_from_the_procedures() {
 }
 
 #[tokio::test]
-#[ignore = "needs a throwaway MongoDB at KOMODO_TEST_MONGO_URI"]
+#[ignore = "needs a throwaway MongoDB at TEGU_TEST_MONGO_URI"]
 async fn alerters_are_limited_to_servers() {
   let (db, dir) = database("alerters").await;
   fill(&db).await;
@@ -551,7 +551,7 @@ async fn alerters_are_limited_to_servers() {
 }
 
 #[tokio::test]
-#[ignore = "needs a throwaway MongoDB at KOMODO_TEST_MONGO_URI"]
+#[ignore = "needs a throwaway MongoDB at TEGU_TEST_MONGO_URI"]
 async fn addresses_get_the_values_they_refer_to() {
   let (db, dir) = database("addresses").await;
   fill(&db).await;
@@ -614,7 +614,7 @@ async fn addresses_get_the_values_they_refer_to() {
 
 /// Without a reference the config files aren't read again.
 #[tokio::test]
-#[ignore = "needs a throwaway MongoDB at KOMODO_TEST_MONGO_URI"]
+#[ignore = "needs a throwaway MongoDB at TEGU_TEST_MONGO_URI"]
 async fn config_secrets_are_read_only_when_needed() {
   let (db, dir) = database("config_secrets").await;
   fill(&db).await;
@@ -637,7 +637,7 @@ async fn config_secrets_are_read_only_when_needed() {
 }
 
 #[tokio::test]
-#[ignore = "needs a throwaway MongoDB at KOMODO_TEST_MONGO_URI"]
+#[ignore = "needs a throwaway MongoDB at TEGU_TEST_MONGO_URI"]
 async fn open_alerts_and_onboarding_keys_are_closed() {
   let (db, dir) = database("closed").await;
   fill(&db).await;
@@ -671,7 +671,7 @@ async fn open_alerts_and_onboarding_keys_are_closed() {
 }
 
 #[tokio::test]
-#[ignore = "needs a throwaway MongoDB at KOMODO_TEST_MONGO_URI"]
+#[ignore = "needs a throwaway MongoDB at TEGU_TEST_MONGO_URI"]
 async fn the_summary_names_what_changed() {
   let (db, dir) = database("summary").await;
   fill(&db).await;
@@ -710,7 +710,7 @@ Service users, which can't be used any more (they are kept in the database): bot
 }
 
 #[tokio::test]
-#[ignore = "needs a throwaway MongoDB at KOMODO_TEST_MONGO_URI"]
+#[ignore = "needs a throwaway MongoDB at TEGU_TEST_MONGO_URI"]
 async fn nothing_else_changes() {
   let (db, dir) = database("nothing_else").await;
   fill(&db).await;
@@ -801,7 +801,7 @@ async fn nothing_else_changes() {
 }
 
 #[tokio::test]
-#[ignore = "needs a throwaway MongoDB at KOMODO_TEST_MONGO_URI"]
+#[ignore = "needs a throwaway MongoDB at TEGU_TEST_MONGO_URI"]
 async fn running_twice_changes_nothing() {
   let (db, dir) = database("twice").await;
   fill(&db).await;
@@ -841,7 +841,7 @@ async fn running_twice_changes_nothing() {
 }
 
 #[tokio::test]
-#[ignore = "needs a throwaway MongoDB at KOMODO_TEST_MONGO_URI"]
+#[ignore = "needs a throwaway MongoDB at TEGU_TEST_MONGO_URI"]
 async fn an_interrupted_upgrade_continues() {
   let (whole, whole_dir) = database("whole").await;
   let (db, dir) = database("interrupted").await;
@@ -929,7 +929,7 @@ async fn an_interrupted_upgrade_continues() {
 }
 
 #[tokio::test]
-#[ignore = "needs a throwaway MongoDB at KOMODO_TEST_MONGO_URI"]
+#[ignore = "needs a throwaway MongoDB at TEGU_TEST_MONGO_URI"]
 async fn a_backup_that_fails_stops_the_upgrade() {
   let (db, dir) = database("backup_fails").await;
   fill(&db).await;
@@ -956,7 +956,7 @@ async fn a_backup_that_fails_stops_the_upgrade() {
 }
 
 #[tokio::test]
-#[ignore = "needs a throwaway MongoDB at KOMODO_TEST_MONGO_URI"]
+#[ignore = "needs a throwaway MongoDB at TEGU_TEST_MONGO_URI"]
 async fn a_backup_missing_a_document_stops_the_upgrade() {
   let (db, dir) = database("backup_skips").await;
   fill(&db).await;
@@ -1011,7 +1011,7 @@ async fn only_unfinished_backups_are_removed() {
 
 /// Two Cores started together: one upgrades, the other waits for it.
 #[tokio::test(flavor = "multi_thread")]
-#[ignore = "needs a throwaway MongoDB at KOMODO_TEST_MONGO_URI"]
+#[ignore = "needs a throwaway MongoDB at TEGU_TEST_MONGO_URI"]
 async fn two_cores_upgrade_once() {
   let (db, dir) = database("two_cores").await;
   fill(&db).await;
@@ -1046,7 +1046,7 @@ async fn two_cores_upgrade_once() {
 }
 
 #[tokio::test]
-#[ignore = "needs a throwaway MongoDB at KOMODO_TEST_MONGO_URI"]
+#[ignore = "needs a throwaway MongoDB at TEGU_TEST_MONGO_URI"]
 async fn the_claim_of_a_crashed_core_runs_out() {
   let (db, dir) = database("crashed").await;
   fill(&db).await;
@@ -1068,7 +1068,7 @@ async fn the_claim_of_a_crashed_core_runs_out() {
 
 /// A Core which hung for so long that another one took over.
 #[tokio::test]
-#[ignore = "needs a throwaway MongoDB at KOMODO_TEST_MONGO_URI"]
+#[ignore = "needs a throwaway MongoDB at TEGU_TEST_MONGO_URI"]
 async fn a_core_which_lost_the_claim_changes_nothing() {
   let (db, dir) = database("lost_claim").await;
   fill(&db).await;
@@ -1106,7 +1106,7 @@ async fn a_core_which_lost_the_claim_changes_nothing() {
 }
 
 #[tokio::test]
-#[ignore = "needs a throwaway MongoDB at KOMODO_TEST_MONGO_URI"]
+#[ignore = "needs a throwaway MongoDB at TEGU_TEST_MONGO_URI"]
 async fn a_new_database_is_only_recorded() {
   let (db, dir) = database("new").await;
   // Not even the backups folder has to be there.
@@ -1134,7 +1134,7 @@ async fn a_new_database_is_only_recorded() {
 /// Core opens the database without touching the collections it no
 /// longer has a type for, and creates none of them.
 #[tokio::test]
-#[ignore = "needs a throwaway MongoDB at KOMODO_TEST_MONGO_URI"]
+#[ignore = "needs a throwaway MongoDB at TEGU_TEST_MONGO_URI"]
 async fn old_collections_are_not_touched() {
   let old = ["Tag", "Variable"];
   let db = live_database("upgrade_old_collections").await;

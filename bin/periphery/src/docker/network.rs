@@ -1,7 +1,7 @@
 use bollard::query_parameters::{
   InspectNetworkOptions, ListNetworksOptions,
 };
-use komodo_client::entities::docker::{
+use tegu_client::entities::docker::{
   container::ContainerListItem, network::*,
 };
 

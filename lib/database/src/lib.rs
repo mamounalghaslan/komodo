@@ -1,7 +1,18 @@
 use std::str::FromStr;
 
 use anyhow::{Context, anyhow};
-use komodo_client::entities::{
+use mongo_indexed::{Document, Indexed};
+use mungos::{
+  by_id::update_one_by_id,
+  init::MongoBuilder,
+  mongodb::{
+    Collection, Database, IndexModel,
+    bson::{doc, oid::ObjectId, to_bson},
+    error::ErrorKind,
+    options::IndexOptions,
+  },
+};
+use tegu_client::entities::{
   alert::Alert,
   alerter::Alerter,
   config::DatabaseConfig,
@@ -13,17 +24,6 @@ use komodo_client::entities::{
   stats::SystemStatsRecord,
   update::Update,
   user::{User, UserConfig, UserConfigVariant},
-};
-use mongo_indexed::{Document, Indexed};
-use mungos::{
-  by_id::update_one_by_id,
-  init::MongoBuilder,
-  mongodb::{
-    Collection, Database, IndexModel,
-    bson::{doc, oid::ObjectId, to_bson},
-    error::ErrorKind,
-    options::IndexOptions,
-  },
 };
 use tracing::{info, warn};
 
@@ -268,7 +268,7 @@ impl Client {
 }
 
 /// The `$set` fields which end a user's login sessions issued until
-/// now (see [UserSessions][komodo_client::entities::user::UserSessions]),
+/// now (see [UserSessions][tegu_client::entities::user::UserSessions]),
 /// except the one whose login token has the SHA-256 (hex) `keep`:
 /// the session which changed the password or 2FA.
 ///
@@ -685,20 +685,20 @@ mod tests {
     assert!(dropped_indexes("Server").is_empty());
   }
 
-  /// On a real MongoDB (a throwaway one at `KOMODO_TEST_MONGO_URI`):
+  /// On a real MongoDB (a throwaway one at `TEGU_TEST_MONGO_URI`):
   /// the startup drops the indexes an older Komodo created and no
   /// longer declares, keeps the declared ones, and starts again with
   /// nothing left to drop.
   #[tokio::test]
-  #[ignore = "needs a throwaway MongoDB at KOMODO_TEST_MONGO_URI"]
+  #[ignore = "needs a throwaway MongoDB at TEGU_TEST_MONGO_URI"]
   async fn startup_drops_the_removed_indexes_on_mongodb() {
-    let uri = std::env::var("KOMODO_TEST_MONGO_URI").expect(
-      "KOMODO_TEST_MONGO_URI: the throwaway MongoDB the ignored tests run against",
+    let uri = std::env::var("TEGU_TEST_MONGO_URI").expect(
+      "TEGU_TEST_MONGO_URI: the throwaway MongoDB the ignored tests run against",
     );
     let db = mungos::mongodb::Client::with_uri_str(&uri)
       .await
       .unwrap()
-      .database("komodo_test_startup_indexes");
+      .database("tegu_test_startup_indexes");
     db.drop().await.unwrap();
     // As an older Komodo left them.
     for (collection, keys, sparse) in [

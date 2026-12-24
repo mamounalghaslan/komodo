@@ -4,7 +4,7 @@ use strum::{AsRefStr, Display, EnumString};
 use typeshare::typeshare;
 
 use crate::entities::{
-  I64, MongoId, Operation, all_logs_success, komodo_timestamp,
+  I64, MongoId, Operation, all_logs_success, tegu_timestamp,
 };
 
 use super::{ResourceTarget, Version};
@@ -121,7 +121,7 @@ impl Update {
 
   pub fn finalize(&mut self) {
     self.success = all_logs_success(&self.logs);
-    self.end_ts = Some(komodo_timestamp());
+    self.end_ts = Some(tegu_timestamp());
     self.status = UpdateStatus::Complete;
   }
 }

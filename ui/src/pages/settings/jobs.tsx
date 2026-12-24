@@ -18,7 +18,7 @@ import {
   TextInput,
   UnstyledButton,
 } from "@mantine/core";
-import { Types } from "komodo_client";
+import { Types } from "tegu_client";
 import { fmtDateWithMinutes, StatusBadge } from "mogh_ui";
 import { useState } from "react";
 import { Link } from "react-router-dom";

@@ -3,7 +3,7 @@
 // No `@/` imports, and only types from the client:
 // `node --test src/lib/alert-facts.test.mjs` loads this file.
 
-import type { Types } from "komodo_client";
+import type { Types } from "tegu_client";
 import { fieldName } from "./config-text.ts";
 import { usagePercent } from "./stats.ts";
 

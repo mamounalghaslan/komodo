@@ -1,6 +1,6 @@
 use database::mongo_indexed::Document;
 use database::mungos::mongodb::bson::Bson;
-use komodo_client::entities::server::{Server, ServerState};
+use tegu_client::entities::server::{Server, ServerState};
 
 use crate::{
   connection::PeripheryConnectionArgs, periphery::PeripheryClient,

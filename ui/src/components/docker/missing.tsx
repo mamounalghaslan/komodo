@@ -3,7 +3,7 @@ import { ICONS } from "@/lib/icons";
 import { useServer } from "@/resources/server";
 import ResourceSubPage from "@/resources/sub-page";
 import { Text } from "@mantine/core";
-import { Types } from "komodo_client";
+import { Types } from "tegu_client";
 import { useEffect, useRef } from "react";
 import { DockerResourceType } from ".";
 

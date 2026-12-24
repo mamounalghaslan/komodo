@@ -25,7 +25,7 @@ import {
   Stack,
   Text,
 } from "@mantine/core";
-import { Types } from "komodo_client";
+import { Types } from "tegu_client";
 import { DataTable, Page, Section, SortableHeader } from "mogh_ui";
 import { SetStateAction, useCallback, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";

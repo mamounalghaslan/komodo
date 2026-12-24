@@ -10,8 +10,8 @@
 use std::ffi::OsString;
 
 use anyhow::anyhow;
-use komodo_client::entities::config::core::CoreConfig;
 use mogh_config::EnvSource;
+use tegu_client::entities::config::core::CoreConfig;
 use zeroize::Zeroizing;
 
 /// The older names of variables, still read: `(older, current)`.
@@ -141,7 +141,7 @@ pub(super) fn refuse_short_raw_key_file(
 mod tests {
   use std::{ffi::OsString, path::Path};
 
-  use komodo_client::entities::{
+  use tegu_client::entities::{
     Timelength,
     config::{core::CoreConfig, removed},
     logger::{LogLevel, StdioLogMode},
@@ -158,7 +158,7 @@ mod tests {
   impl TestDir {
     fn new(name: &str) -> TestDir {
       let path = std::env::temp_dir().join(format!(
-        "komodo_core_env_test_{}_{name}",
+        "tegu_core_env_test_{}_{name}",
         std::process::id()
       ));
       let _ = std::fs::remove_dir_all(&path);

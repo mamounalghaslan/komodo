@@ -1,11 +1,11 @@
 use anyhow::anyhow;
-use komodo_client::entities::{
+use mogh_resolver::Resolve;
+use serde::{Deserialize, Serialize};
+use tegu_client::entities::{
   SearchCombinator,
   docker::container::{Container, ContainerStats},
   update::Log,
 };
-use mogh_resolver::Resolve;
-use serde::{Deserialize, Serialize};
 
 //
 

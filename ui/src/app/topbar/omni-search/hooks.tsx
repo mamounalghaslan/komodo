@@ -11,7 +11,7 @@ import {
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { DOCKER_LINK_ICONS } from "@/components/docker/link";
-import { Types } from "komodo_client";
+import { Types } from "tegu_client";
 import { useDebounce } from "mogh_ui";
 import { keepPreviousData } from "@tanstack/react-query";
 

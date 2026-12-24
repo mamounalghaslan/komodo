@@ -98,11 +98,7 @@ impl Core {
 
 /// A token Core issued to the account when it could still log in.
 fn old_token(user_id: &str) -> String {
-  KomodoAuthImpl
-    .jwt_provider()
-    .encode_sub(user_id)
-    .unwrap()
-    .jwt
+  TeguAuthImpl.jwt_provider().encode_sub(user_id).unwrap().jwt
 }
 
 fn local() -> Document {
@@ -150,7 +146,7 @@ async fn disable(user_id: &str) {
 /// The accounts of an old database besides the super admin: what an
 /// admin could do changes nothing, nor does a token from before.
 #[tokio::test]
-#[ignore = "needs a throwaway MongoDB at KOMODO_TEST_MONGO_URI"]
+#[ignore = "needs a throwaway MongoDB at TEGU_TEST_MONGO_URI"]
 async fn only_the_super_admin_logs_in() {
   let core = Core::start("only_the_super_admin_logs_in").await;
   let owner = doc! { "super_admin": true, "admin": true };
@@ -205,7 +201,7 @@ async fn only_the_super_admin_logs_in() {
 }
 
 #[tokio::test]
-#[ignore = "needs a throwaway MongoDB at KOMODO_TEST_MONGO_URI"]
+#[ignore = "needs a throwaway MongoDB at TEGU_TEST_MONGO_URI"]
 async fn without_a_super_admin_an_enabled_admin_logs_in() {
   let core =
     Core::start("without_a_super_admin_an_enabled_admin").await;
@@ -239,7 +235,7 @@ async fn without_a_super_admin_an_enabled_admin_logs_in() {
 /// An old install can still have the setting which switched the login
 /// with a password off, in its config file and its environment.
 #[tokio::test]
-#[ignore = "needs a throwaway MongoDB at KOMODO_TEST_MONGO_URI"]
+#[ignore = "needs a throwaway MongoDB at TEGU_TEST_MONGO_URI"]
 async fn an_old_local_auth_setting_locks_nobody_out() {
   let file = std::env::temp_dir()
     .join(format!("{}.config.toml", ObjectId::new()));
@@ -274,7 +270,7 @@ async fn an_old_local_auth_setting_locks_nobody_out() {
 /// who has the password learns there is one, and nobody gets in
 /// without it.
 #[tokio::test]
-#[ignore = "needs a throwaway MongoDB at KOMODO_TEST_MONGO_URI"]
+#[ignore = "needs a throwaway MongoDB at TEGU_TEST_MONGO_URI"]
 async fn an_unreadable_second_factor_shows_and_opens_nothing() {
   crate::encryption::init_test_keys();
   let core = Core::start("an_unreadable_second_factor").await;
@@ -356,7 +352,7 @@ async fn an_unreadable_second_factor_shows_and_opens_nothing() {
 /// factor which can't be read: only who has the password learns that
 /// something is wrong, and nobody gets in.
 #[tokio::test]
-#[ignore = "needs a throwaway MongoDB at KOMODO_TEST_MONGO_URI"]
+#[ignore = "needs a throwaway MongoDB at TEGU_TEST_MONGO_URI"]
 async fn an_unreadable_admin_shows_and_opens_nothing() {
   let core = Core::start("an_unreadable_admin").await;
   let owner = doc! { "super_admin": true, "admin": true };
@@ -445,7 +441,7 @@ async fn an_unreadable_admin_shows_and_opens_nothing() {
 /// Nothing in the answer tells which account exists, or whose
 /// password was right.
 #[tokio::test]
-#[ignore = "needs a throwaway MongoDB at KOMODO_TEST_MONGO_URI"]
+#[ignore = "needs a throwaway MongoDB at TEGU_TEST_MONGO_URI"]
 async fn a_non_admin_with_the_right_password_is_refused() {
   let core = Core::start("a_non_admin_with_the_right_password").await;
   let owner = doc! { "super_admin": true, "admin": true };
@@ -493,7 +489,7 @@ async fn a_non_admin_with_the_right_password_is_refused() {
 /// The api keys and login providers of 2.4 are still stored, and
 /// nobody gets in with them.
 #[tokio::test]
-#[ignore = "needs a throwaway MongoDB at KOMODO_TEST_MONGO_URI"]
+#[ignore = "needs a throwaway MongoDB at TEGU_TEST_MONGO_URI"]
 async fn api_keys_and_external_logins_are_refused() {
   let core = Core::start("api_keys_and_external_logins").await;
   let mut owner = doc! { "super_admin": true, "admin": true };
@@ -620,7 +616,7 @@ async fn api_keys_and_external_logins_are_refused() {
 /// The admin only ever used GitHub: Core says at every start how to
 /// get in, and following it works.
 #[tokio::test]
-#[ignore = "needs a throwaway MongoDB at KOMODO_TEST_MONGO_URI"]
+#[ignore = "needs a throwaway MongoDB at TEGU_TEST_MONGO_URI"]
 async fn no_usable_password_is_logged_with_the_command() {
   let core = Core::start("no_usable_password_is_logged").await;
   let owner = doc! { "super_admin": true, "admin": true };
@@ -658,7 +654,7 @@ async fn no_usable_password_is_logged_with_the_command() {
 /// Someone changing the password or 2FA because a token leaked
 /// expects it to stop working. The login which made the change stays.
 #[tokio::test]
-#[ignore = "needs a throwaway MongoDB at KOMODO_TEST_MONGO_URI"]
+#[ignore = "needs a throwaway MongoDB at TEGU_TEST_MONGO_URI"]
 async fn credential_changes_end_the_other_sessions() {
   let core = Core::start("credential_changes_end_sessions").await;
   let owner = doc! { "super_admin": true, "admin": true };
@@ -680,7 +676,7 @@ async fn credential_changes_end_the_other_sessions() {
     let current = core.token("owner").await;
     assert_ne!(other, current);
     assert_eq!(core.user_of(&other).await.0, 200, "{name}");
-    KomodoAuthImpl
+    TeguAuthImpl
       .credentials_changed(id.clone(), change, Some(current.clone()))
       .await
       .unwrap();
@@ -692,11 +688,11 @@ async fn credential_changes_end_the_other_sessions() {
 /// The first account is the admin. Whatever the login page thinks, no
 /// other signs up.
 #[tokio::test]
-#[ignore = "needs a throwaway MongoDB at KOMODO_TEST_MONGO_URI"]
+#[ignore = "needs a throwaway MongoDB at TEGU_TEST_MONGO_URI"]
 async fn sign_up_is_refused_once_an_admin_exists() {
   let core = Core::start("sign_up_is_refused").await;
   // Until the database was asked, there may be an account.
-  assert!(KomodoAuthImpl.local_registration_disabled());
+  assert!(TeguAuthImpl.local_registration_disabled());
   let warnings = Logged::at(tracing::Level::WARN);
   let _logged = tracing::subscriber::set_default(warnings.clone());
   let first_one_wins = || {
@@ -709,7 +705,7 @@ async fn sign_up_is_refused_once_an_admin_exists() {
   crate::startup::ensure_init_admin(core_config()).await;
   accounts::check_on_startup().await.unwrap();
   assert!(first_one_wins());
-  assert!(!KomodoAuthImpl.local_registration_disabled());
+  assert!(!TeguAuthImpl.local_registration_disabled());
   let sign_up = async |username: &str| {
     let body = json!({ "username": username, "password": PASSWORD });
     core.post("/auth/login/SignUpLocalUser", body).await
@@ -729,7 +725,7 @@ async fn sign_up_is_refused_once_an_admin_exists() {
   assert_eq!(log_in, LogIn::Yes);
   core.token(first).await;
 
-  assert!(KomodoAuthImpl.local_registration_disabled());
+  assert!(TeguAuthImpl.local_registration_disabled());
   let (status, body) = sign_up("three").await;
   assert_eq!(status, 401, "{body}");
   let users = &db_client().users;
@@ -741,7 +737,7 @@ async fn sign_up_is_refused_once_an_admin_exists() {
 /// The config names the admin, and Core can't create that one: a
 /// stranger who opens the page doesn't become the admin instead.
 #[tokio::test]
-#[ignore = "needs a throwaway MongoDB at KOMODO_TEST_MONGO_URI"]
+#[ignore = "needs a throwaway MongoDB at TEGU_TEST_MONGO_URI"]
 async fn nobody_signs_up_when_the_config_names_the_admin() {
   // Safety: as in [Core::start].
   unsafe {

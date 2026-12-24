@@ -14,7 +14,7 @@ use zeroize::Zeroizing;
 /// another stored form later. Defined on the client, whose
 /// deserializers leave a sealed value as it is.
 pub const SEALED_PREFIX: &str =
-  komodo_client::entities::ENCRYPTED_VALUE_PREFIX;
+  tegu_client::entities::ENCRYPTED_VALUE_PREFIX;
 
 /// Stands in for a secret in api responses. Same as the
 /// `mogh_auth` redaction, so `empty_or_redacted` treats a

@@ -9,7 +9,7 @@ use bollard::{
   query_parameters::{ListContainersOptions, StatsOptions},
 };
 use futures_util::{StreamExt as _, future::join_all};
-use komodo_client::entities::docker::container::ContainerStats;
+use tegu_client::entities::docker::container::ContainerStats;
 
 use crate::{
   config::periphery_config,

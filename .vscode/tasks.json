@@ -7,7 +7,7 @@
             "args": [
                 "run",
                 "-p",
-                "komodo_core",
+                "tegu_core",
                 "--release"
             ],
             "options": {
@@ -26,7 +26,7 @@
             "args": [
                 "build",
                 "-p",
-                "komodo_core",
+                "tegu_core",
                 "--release"
             ],
             "options": {
@@ -42,7 +42,7 @@
             "args": [
                 "run",
                 "-p",
-                "komodo_periphery",
+                "tegu_periphery",
                 "--release",
                 "--",
                 "-c",
@@ -61,7 +61,7 @@
             "args": [
                 "build",
                 "-p",
-                "komodo_periphery",
+                "tegu_periphery",
                 "--release"
             ],
             "options": {
@@ -152,7 +152,7 @@
             "problemMatcher": []
         },
         {
-            "label": "Run Komodo",
+            "label": "Run Tegu",
             "dependsOn": [
                 "Run Core",
                 "Run Periphery",

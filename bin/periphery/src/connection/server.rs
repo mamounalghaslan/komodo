@@ -415,10 +415,10 @@ async fn guard_request_by_ip(
 mod tests {
   use std::sync::atomic::{self, AtomicBool};
 
-  use komodo_client::entities::config::periphery::PeripheryConfig;
   use mogh_pki::{
     EncodedKeyPair, PkiKind, SpkiPublicKey, pq::HybridPublicKey,
   };
+  use tegu_client::entities::config::periphery::PeripheryConfig;
   use tokio::net::TcpListener;
   use tracing::{
     Level,

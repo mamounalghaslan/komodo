@@ -14,7 +14,7 @@
 
 use std::borrow::Cow;
 
-use komodo_client::entities::{
+use tegu_client::entities::{
   _Serror, ResourceTargetVariant,
   alert::{Alert, AlertData, SeverityLevel},
   monitor_settings::JobKind,

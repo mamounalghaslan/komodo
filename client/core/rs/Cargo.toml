@@ -1,5 +1,5 @@
 [package]
-name = "komodo_client"
+name = "tegu_client"
 description = "The types Komodo Core, the agent (Periphery) and the UI share"
 version.workspace = true
 edition.workspace = true

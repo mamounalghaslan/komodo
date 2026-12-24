@@ -5,9 +5,9 @@ use std::{
 
 use anyhow::Context as _;
 use arc_swap::ArcSwap;
-use komodo_client::entities::docker::container::ContainerStats;
 use mogh_cache::CloneCache;
 use periphery_client::transport::EncodedTransportMessage;
+use tegu_client::entities::docker::container::ContainerStats;
 use tokio::sync::{OnceCell, RwLock};
 use transport::channel::BufferedChannel;
 

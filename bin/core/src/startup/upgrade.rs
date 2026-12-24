@@ -26,11 +26,12 @@ use database::{
 };
 use futures_util::TryStreamExt as _;
 use jiff::{Timestamp, tz::TimeZone};
-use komodo_client::entities::{
-  Operation, ResourceTarget, komodo_timestamp,
+use tegu_client::entities::{
+  Operation, ResourceTarget,
   monitor_settings::{
     DiskAlertRule, DiskLimits, JobSettings, MonitorSettings,
   },
+  tegu_timestamp,
   update::{Log, Update, UpdateStatus},
   user::system_user,
 };
@@ -279,7 +280,7 @@ impl Upgrade<'_> {
     notes: Vec<Document>,
   ) -> anyhow::Result<()> {
     self.claim.hold().await?;
-    let mut update = doc! { "$set": { "ts": komodo_timestamp() } };
+    let mut update = doc! { "$set": { "ts": tegu_timestamp() } };
     if !notes.is_empty() {
       update
         .insert("$addToSet", doc! { "notes": { "$each": notes } });
@@ -671,7 +672,7 @@ impl Upgrade<'_> {
       .context("Failed to read from Update")?
       .is_some();
     if !written {
-      let ts = komodo_timestamp();
+      let ts = tegu_timestamp();
       let update = Update {
         id: id.to_hex(),
         operation: Operation::UpgradeDatabase,

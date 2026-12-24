@@ -1,7 +1,7 @@
 use bollard::query_parameters::{
   InspectImageOptions, ListImagesOptions,
 };
-use komodo_client::entities::docker::{
+use tegu_client::entities::docker::{
   GraphDriverData, HealthConfig, container::ContainerListItem,
   image::*,
 };

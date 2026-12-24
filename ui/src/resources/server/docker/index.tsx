@@ -2,7 +2,7 @@ import { serverVersionMismatch } from "@/lib/server-version";
 import { atom, useAtom } from "jotai";
 import { ReactNode, useMemo } from "react";
 import { useServer } from "..";
-import { Types } from "komodo_client";
+import { Types } from "tegu_client";
 import { useLocalStorage } from "@mantine/hooks";
 import { Section } from "mogh_ui";
 import { Center, Stack, Tabs, Text } from "@mantine/core";

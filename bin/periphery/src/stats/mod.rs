@@ -3,13 +3,13 @@ use std::{cmp::Ordering, time::Duration};
 use async_timing_util::{
   get_timelength_in_ms, wait_until_timelength,
 };
-use komodo_client::entities::stats::{
-  SingleDiskUsage, SystemInformation, SystemLoadAverage,
-  SystemProcess, SystemStats,
-};
 use sysinfo::{
   CpuRefreshKind, MemoryRefreshKind, ProcessRefreshKind,
   ProcessesToUpdate, RefreshKind, System, UpdateKind,
+};
+use tegu_client::entities::stats::{
+  SingleDiskUsage, SystemInformation, SystemLoadAverage,
+  SystemProcess, SystemStats,
 };
 
 use crate::{config::periphery_config, state::stats_client};

@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { MoghAuth } from "komodo_client";
+import { MoghAuth } from "tegu_client";
 import { handleWriteError } from "./write-error.ts";
 
 /**

@@ -27,7 +27,7 @@ import {
 } from "@mantine/core";
 import { useLocalStorage } from "@mantine/hooks";
 import { keepPreviousData, useQueries } from "@tanstack/react-query";
-import { Types } from "komodo_client";
+import { Types } from "tegu_client";
 import { ChartLine } from "lucide-react";
 import { InfoCard, Page, SearchInput, Section } from "mogh_ui";
 import {

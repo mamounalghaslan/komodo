@@ -7,7 +7,7 @@ repository.workspace = true
 
 [dependencies]
 # local
-komodo_client = { workspace = true, features = ["mongo"] }
+tegu_client = { workspace = true, features = ["mongo"] }
 # mogh
 mongo_indexed.workspace = true
 mungos.workspace = true

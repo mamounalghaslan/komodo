@@ -8,7 +8,7 @@ use anyhow::Context as _;
 use database::{mungos::mongodb::Database, utils};
 use formatting::format_serror;
 use jiff::{Timestamp, tz::TimeZone};
-use komodo_client::entities::{komodo_timestamp, update::Log};
+use tegu_client::entities::{tegu_timestamp, update::Log};
 
 use crate::{
   config::{backup_settings_note, core_config},
@@ -61,7 +61,7 @@ async fn backup_and_prune(
   timezone: &TimeZone,
   at: Timestamp,
 ) -> Log {
-  let start_ts = komodo_timestamp();
+  let start_ts = tegu_timestamp();
   let folder =
     backups_folder.join(utils::backup_folder_name(at, timezone));
   let backup =
@@ -112,7 +112,7 @@ async fn backup_and_prune(
     stderr,
     success,
     start_ts,
-    end_ts: komodo_timestamp(),
+    end_ts: tegu_timestamp(),
     ..Default::default()
   }
 }
@@ -163,7 +163,7 @@ mod tests {
   impl TestDir {
     fn new(name: &str) -> TestDir {
       let path = std::env::temp_dir().join(format!(
-        "komodo_core_backup_test_{}_{name}",
+        "tegu_core_backup_test_{}_{name}",
         std::process::id()
       ));
       let _ = std::fs::remove_dir_all(&path);
@@ -195,7 +195,7 @@ mod tests {
   }
 
   #[tokio::test]
-  #[ignore = "needs a throwaway MongoDB at KOMODO_TEST_MONGO_URI"]
+  #[ignore = "needs a throwaway MongoDB at TEGU_TEST_MONGO_URI"]
   async fn the_nightly_backup_is_complete_and_pruned() {
     let db = live_database("nightly_backup").await;
     for collection in ["Server", "Stats"] {

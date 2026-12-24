@@ -6,10 +6,10 @@ use std::{
 
 use anyhow::{Context, anyhow};
 use database::mungos::mongodb::bson::doc;
-use komodo_client::entities::{
+use tegu_client::entities::{
   alert::{Alert, AlertDataVariant},
   alerter::*,
-  komodo_timestamp,
+  tegu_timestamp,
 };
 use tokio::sync::{mpsc, oneshot};
 
@@ -113,7 +113,7 @@ pub async fn send_alerts(alerts: &[Alert]) {
       }
     };
 
-  let ts = komodo_timestamp();
+  let ts = tegu_timestamp();
   // Each Alerter's share of the alerts, after its filters.
   let batches = alerters.iter().filter_map(|alerter| {
     let alerts = alerts
@@ -267,8 +267,7 @@ pub async fn send_alert_to_alerter(
   alerter: &Alerter,
   alert: &Alert,
 ) -> anyhow::Result<AlertSendResult> {
-  if let Some(reason) =
-    skip_reason(alerter, alert, komodo_timestamp())
+  if let Some(reason) = skip_reason(alerter, alert, tegu_timestamp())
   {
     return Ok(AlertSendResult::Skipped(reason));
   }
@@ -729,7 +728,7 @@ pub(crate) mod tests {
     time::Instant,
   };
 
-  use komodo_client::entities::alert::AlertData;
+  use tegu_client::entities::alert::AlertData;
   use tokio::{
     io::{AsyncReadExt as _, AsyncWriteExt as _},
     net::{TcpListener, TcpStream},
@@ -751,14 +750,14 @@ pub(crate) mod tests {
   /// Alerter and every filter, which other alerts don't.
   #[test]
   fn test_alert_passes_a_disabled_or_filtering_alerter() {
-    use komodo_client::entities::ResourceTarget;
+    use tegu_client::entities::ResourceTarget;
     let mut alerter = Alerter::default();
     alerter.config.enabled = false;
     alerter.config.alert_types =
       vec![AlertDataVariant::ServerDisk.into()];
     alerter.config.resources =
       vec![ResourceTarget::Server(String::from("s1"))];
-    let ts = komodo_timestamp();
+    let ts = tegu_timestamp();
     let other = Alert {
       data: AlertData::None {},
       ..Default::default()
@@ -801,7 +800,7 @@ pub(crate) mod tests {
       data: AlertData::None {},
       ..Default::default()
     };
-    let ts = komodo_timestamp();
+    let ts = tegu_timestamp();
     assert_eq!(
       skip_reason(&alerter, &alert, ts),
       Some("the alert type is not in the Alerter's alert types")

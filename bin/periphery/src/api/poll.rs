@@ -1,12 +1,12 @@
 use anyhow::Context as _;
 use futures_util::FutureExt;
-use komodo_client::entities::{
+use mogh_resolver::Resolve;
+use periphery_client::api::poll::{PollStatus, PollStatusResponse};
+use tegu_client::entities::{
   docker::DockerLists,
   server::PeripheryInformation,
   stats::{SystemInformation, SystemStats},
 };
-use mogh_resolver::Resolve;
-use periphery_client::api::poll::{PollStatus, PollStatusResponse};
 
 use tokio::sync::RwLock;
 

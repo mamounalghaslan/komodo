@@ -256,8 +256,8 @@ pub fn is_missing(path: &Path) -> bool {
 
 #[cfg(test)]
 pub(crate) mod tests {
-  use komodo_client::entities::config::periphery::PeripheryConfig;
   use mogh_pki::EncodedKeyPair;
+  use tegu_client::entities::config::periphery::PeripheryConfig;
 
   use super::*;
   use crate::test_dir::test_dir;

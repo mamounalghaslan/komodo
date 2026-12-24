@@ -11,10 +11,10 @@ use std::{
 };
 
 use anyhow::{Context as _, anyhow};
-use komodo_client::entities::config::core::CoreConfig;
 use mogh_config::{ConfigLoader, EnvSource, LoaderSettings};
 use serde::Deserialize;
 use serde_json::{Map, Value};
+use tegu_client::entities::config::core::CoreConfig;
 
 use super::INCLUDE_FILE_NAME;
 
@@ -288,7 +288,7 @@ mod tests {
   impl TestDir {
     fn new(name: &str) -> TestDir {
       let path = std::env::temp_dir().join(format!(
-        "komodo_core_km_file_test_{}_{name}",
+        "tegu_core_km_file_test_{}_{name}",
         std::process::id()
       ));
       let _ = std::fs::remove_dir_all(&path);

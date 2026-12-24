@@ -1,7 +1,7 @@
 import { ICONS } from "@/lib/icons";
 import { StatBar } from "mogh_ui";
 import { usagePercent } from "@/lib/stats";
-import { Types } from "komodo_client";
+import { Types } from "tegu_client";
 import { useServerThresholds } from "@/resources/server/hooks";
 import { Group, Text } from "@mantine/core";
 

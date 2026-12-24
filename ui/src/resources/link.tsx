@@ -3,7 +3,7 @@ import { ResourceComponents, UsableResource, isResourceType } from ".";
 import { Group, GroupProps, Text, TextProps } from "@mantine/core";
 import { Link } from "react-router-dom";
 import { ICONS } from "@/lib/icons";
-import { Types } from "komodo_client";
+import { Types } from "tegu_client";
 
 export interface ResourceLinkProps extends TextProps {
   /**

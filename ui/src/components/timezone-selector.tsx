@@ -1,7 +1,7 @@
 import { useRead } from "@/lib/hooks";
 import { utcOffsetLabel } from "@/lib/timezone";
 import { Select, SelectProps } from "@mantine/core";
-import { Types } from "komodo_client";
+import { Types } from "tegu_client";
 import { useMemo } from "react";
 
 export interface TimezoneSelectorProps extends Omit<SelectProps, "onChange"> {
