@@ -4,10 +4,13 @@
 ##
 ##   sh scripts/check-old-name.sh
 ##
-## Upper or lower case, in the files of this repository and in their names. To let it stay in a new
-## place, add a line to the list, with the reason. Runs in CI, with GNU or BusyBox tools.
+## Upper or lower case, in the files git knows and in their names: 'git add' a new file first. To let
+## it stay in a new place, add an entry to the list, with the reason. Runs in CI, with GNU or BusyBox
+## tools.
 
 set -eu
+# Bytes, as not every file is text.
+export LC_ALL=C
 cd "$(dirname "$0")/.."
 
 work="$(mktemp -d)"
@@ -30,12 +33,34 @@ allow '.*' '(\[Komodo\]\()?https://github\.com/moghtech/komodo(">Komodo)?' \
 
 ## Docs
 
-allow 'docsite/docs/upgrade-from-2\.4\.md' '.*' \
-  'It is about the change from the old name to the new one.'
-allow 'docsite/docs/(install|connect-servers|configuration|backup-and-restore|jobs-and-keys)\.md' \
-  '-p komodo|komodo-(core|periphery)-1|KOMODO_[A-Z_]*|/etc/komodo|~/(\.config/)?komodo|read `komodo`' \
-  'What an install which came from 2.4 still has: containers, settings, folders.'
-allow 'docsite/docs/(configuration|backup-and-restore)\.md' '\| `komodo` \||name `komodo`' \
+# Only what an install of 2.4 has, and not the new images under the old name (komodo-core:3.0.0).
+allow 'docsite/docs/upgrade-from-2\.4\.md' \
+  '-p komodo|komodo/(core\.env|periphery\.env|mongo\.compose\.yaml|\*\.(yaml|env))|komodo-(core|periphery)-1|komodo_default|/etc/komodo/periphery\.config\.toml|`/etc/komodo`|~/\.config/komodo/' \
+  'The project, folders and containers of 2.4, which an upgraded install keeps.'
+allow 'docsite/docs/upgrade-from-2\.4\.md' \
+  '(COMPOSE_)?KOMODO_(BACKUPS_(PATH|FOLDER)|KEEP_UPDATES_FOR_DAYS|TITLE=Komodo|DATABASE_DB_NAME|\.\.\.)|s/KOMODO_/|\(KOMODO\|TEGU\)|komodo\.cli\.toml' \
+  'The settings of 2.4, and how to rename them.'
+allow 'docsite/docs/upgrade-from-2\.4\.md' \
+  'komodo-2\.4|komodo_2_4|ghcr\.io/moghtech/komodo-(core|periphery):2\.4\.0' \
+  'What is saved of 2.4, to go back to it, and its images.'
+allow 'docsite/docs/upgrade-from-2\.4\.md' \
+  '\| `komodo` \||`komodo` on this page|, and `komodo` if you|called `komodo`|_PASSWORD" komodo|DATABASE_ADDRESS/komodo' \
+  'The name of the project, of its folder and of the database.'
+allow 'docsite/docs/upgrade-from-2\.4\.md' \
+  'still called Komodo|tab still says Komodo|instead of `Komodo`|a schedule in Komodo|`komodo\.example\.com`' \
+  'What still says Komodo after the upgrade, or did before it.'
+allow 'docsite/docs/install\.md' '`-p komodo`|`komodo-core-1`' \
+  'What an install which came from 2.4 has instead.'
+allow 'docsite/docs/connect-servers\.md' \
+  '`komodo-periphery-1`|`/etc/komodo(/periphery\.config\.toml)?`|`~/\.config/komodo`|`~/komodo/keys`' \
+  'The same, for an agent.'
+allow 'docsite/docs/configuration\.md' '`/etc/komodo`|`KOMODO_`' 'The same, for the settings.'
+allow 'docsite/docs/backup-and-restore\.md' \
+  'read `komodo` for|`-p komodo`|`komodo-core-1`|`/etc/komodo/backups`|`KOMODO_DATABASE_DB_NAME`' \
+  'The same, for a backup.'
+allow 'docsite/docs/jobs-and-keys\.md' '`komodo-core-1`' 'The same, for a login.'
+allow 'docsite/docs/(configuration|backup-and-restore)\.md' \
+  '`TEGU_DATABASE_DB_NAME` \| `komodo` \||into the name `komodo`' \
   'The default name of the database, see below.'
 allow 'docsite/docs/(install|intro)\.md' 'Is Tegu or Komodo|if you have Komodo running' \
   'Leads those who have the old program to the upgrade.'
@@ -50,23 +75,37 @@ allow 'scripts/check-old-name\.sh' '.*' 'This script.'
 allow 'bin/core/src/config/(env|km_file)\.rs|client/core/rs/src/entities/config/removed\.rs' '.*' \
   'They read the old names of settings, and the file of the old program km.'
 allow 'bin/(core|periphery)/tests/fixtures/.*-2\.4\.toml' '.*' 'Files of 2.4, for the tests.'
-allow 'config/core\.config\.toml|client/core/rs/src/entities/config/core\.rs|bin/core/(src/config/mod|src/auth/login_tests)\.rs|bin/core/healthcheck\.sh' \
-  'KOMODO_[A-Z_]*|`?komodo\.cli' \
+allow 'config/core\.config\.toml' \
+  'KOMODO_TITLE for TEGU_TITLE|KOMODO_MONGO_\*|the older KOMODO_(PERIPHERY_PUBLIC_KEY|CLI_BACKUPS_FOLDER|CLI_MAX_BACKUPS)|`komodo\.cli\.\*`' \
   'The old names of settings.'
-allow 'bin/core/src/(main|config/mod)\.rs' 'https://(komodo\.example|example\.komodo)\.com' \
+allow 'client/core/rs/src/entities/config/core\.rs' \
+  '`KOMODO_` in place of|older variable KOMODO_CLI_(BACKUPS_FOLDER|MAX_BACKUPS)' \
+  'The same.'
+allow 'bin/core/src/config/mod\.rs' \
+  'named KOMODO_\.\.\.|"KOMODO_(CONFIG_PATHS|AWS_ACCESS_KEY_ID|\{\})"|`komodo\.cli\.\*`' \
+  'The same, in a message of Core and in tests.'
+allow 'bin/core/src/auth/login_tests\.rs' '"KOMODO_(CONFIG_PATHS|LOCAL_AUTH)"' 'The same, in a test.'
+allow 'bin/core/healthcheck\.sh' 'KOMODO_(PORT|SSL_ENABLED)' 'The same.'
+allow 'bin/core/src/(main|config/mod)\.rs' '"https://(komodo\.example|example\.komodo)\.com"' \
   'The example addresses in the settings of 2.4. Core warns when one is still set.'
-allow 'config/periphery\.config\.toml|scripts/(setup-periphery\.py|readme\.md)|client/core/rs/src/entities/config/periphery\.rs|bin/periphery/src/config/mod\.rs|ui/src/pages/settings/add-server\.tsx' \
-  '/etc/komodo|(~|\$HOME|\{home_dir\})?/(\.config/)?komodo|`komodo` in place of `tegu`|(join|contains)\("komodo"\)' \
+allow 'config/periphery\.config\.toml' 'or /etc/komodo where only|`komodo` in place of `tegu`' \
   'The folders of an agent which 2.4 installed. It keeps them, with its keys.'
+allow 'scripts/setup-periphery\.py|scripts/readme\.md' \
+  '/etc/komodo, or ~/komodo\)|"/etc/komodo"|\{home_dir\}/(\.config/)?komodo|`/etc/komodo`|`\$HOME/(\.config/)?komodo`' \
+  'The same.'
+allow 'client/core/rs/src/entities/config/periphery\.rs|bin/periphery/src/config/mod\.rs' \
+  '`/etc/komodo`|"/etc/komodo"|(join|contains)\("komodo"\)' \
+  'The same, in the code and its tests.'
+allow 'ui/src/pages/settings/add-server\.tsx' '<Named>/etc/komodo</Named>' 'The same, on the page.'
 allow 'scripts/test_setup_periphery\.py' '.*' 'Tests which of the old and new folders is used.'
 
 ## Data 2.4 stored
 
 allow 'lib/database/src/encryption/.*\.rs|bin/core/src/encryption\.rs' \
-  'komodo:|komodo-encryption-key-id-v1|still called Komodo' \
+  '["`]komodo:|"komodo-encryption-key-id-v1"|still called Komodo' \
   'Part of every encrypted value and of the id of its key. With another text, none could be read.'
 allow 'config/core\.config\.toml|client/core/rs/src/entities/config/mod\.rs' \
-  'Default: `?komodo`?\.|db_name = "komodo"|"komodo"\.to_string\(\)' \
+  'Default: (komodo\. That is the name from before|`komodo`\.)|# database\.db_name = "komodo"|"komodo"\.to_string\(\)' \
   'The default name of the database. With another one, a Core which upgrades would open an empty one.'
 allow 'bin/core/src/(auth/mod|helpers/status)\.rs' 'komodo\.(User|Server)' \
   'An error of MongoDB, with the default name of the database.'
@@ -78,14 +117,15 @@ allow 'ui/src/lib/disk\.test\.mjs' 'say Komodo|"Komodo"' 'The same text, which t
 allow 'lib/transport/src/websocket/session\.rs' 'the handshake of Komodo$' \
   'Goes on with "before v2.4" on the next line.'
 
-# With files which are new and not added yet, but not the ignored ones.
-git ls-files -co --exclude-standard >"${work}/files"
+# Separated by zero bytes, as git writes some names in another way otherwise.
+git ls-files -z >"${work}/files"
 [ -s "${work}/files" ] || { echo "No files found to check" >&2; exit 1; }
 
 # <path>:<line>:<text>, with line 0 for a path itself. No match at all isn't an error here.
+# -a: a match in a file which isn't text would only be told in other words, and not be seen below.
 {
-  sed 's/^.*$/&:0:&/' "${work}/files" | grep -i 'komodo' || true
-  tr '\n' '\0' <"${work}/files" | xargs -0 grep -Hins 'komodo' || true
+  tr '\0' '\n' <"${work}/files" | sed 's/^.*$/&:0:&/' | grep -ai 'komodo' || true
+  xargs -0 grep -aHins 'komodo' <"${work}/files" || true
 } >"${work}/found"
 
 awk '
