@@ -513,7 +513,7 @@ async fn seal_update_texts(
         announced = true;
         logged = Instant::now();
         info!(
-          "Update texts are stored in plaintext (Updates from before v2.4): encrypting them with key id {current}, in the background"
+          "Some Update texts are stored in plaintext (Updates from before v2.4, or a note which a restore or an interrupted run added): encrypting them with key id {current}, in the background"
         );
       } else if logged.elapsed() >= UPDATE_PROGRESS_INTERVAL {
         logged = Instant::now();
@@ -533,11 +533,11 @@ async fn seal_update_texts(
 /// the Updates under the current key, each Update's encrypted
 /// together as the writers store them. The ones in plaintext are
 /// encrypted (the Updates written before 2.4, also ones a restored
-/// backup brought back, and the log the startup cleanup pushes), and
-/// the ones still under a previous key (`last_encryption_key`, a key
-/// beside the key file) are rewrapped. Reads take them as they are
-/// meanwhile: plaintext as stored, the others through the key they
-/// name.
+/// backup brought back, and the logs which the startup cleanup and
+/// `core restore` push), and the ones still under a previous key
+/// (`last_encryption_key`, a key beside the key file) are rewrapped.
+/// Reads take them as they are meanwhile: plaintext as stored, the
+/// others through the key they name.
 ///
 /// Nothing records which Updates are done: each start scans them
 /// once on the database, and with nothing left to do that is all it
