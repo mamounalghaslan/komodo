@@ -208,7 +208,7 @@ fn queue_send(
     }
   };
   let e = e.context(format!(
-    "Failed to send alert to Alerter {}",
+    "Failed to send the alert to {}",
     destination.alerter_name
   ));
   match result {
@@ -277,7 +277,7 @@ pub async fn send_alert_to_alerter(
   queue_send(Arc::new(destination), alert.clone(), Some(result));
   sent.await.with_context(|| {
     format!(
-      "Failed to send alert to Alerter {} | the send queue stopped",
+      "Failed to send the alert to {} | the send queue stopped",
       alerter.name
     )
   })??;
@@ -496,7 +496,7 @@ impl Destination {
       })
     };
     resolve().with_context(|| {
-      format!("Failed to send alert to Alerter {}", alerter.name)
+      format!("Failed to send the alert to {}", alerter.name)
     })
   }
 
@@ -522,7 +522,7 @@ impl Destination {
     };
     res.with_context(|| {
       format!(
-        "Failed to send alert to {kind} Alerter {}",
+        "Failed to send the alert to {} ({kind})",
         self.alerter_name
       )
     })
@@ -547,14 +547,12 @@ async fn send_request(
   let mut response = request.send().await.map_err(|e| {
     // Not a url which can't be sent to at all.
     let unanswered = e.is_request();
-    let e = url.sanitize_error(
-      &format!("Error with request to {destination}"),
-      e.without_url(),
-    );
+    let reason =
+      url.redact(&failed_request(destination, &e.without_url()));
     if unanswered {
-      anyhow::Error::new(NoAnswerError(format!("{e:#}")))
+      anyhow::Error::new(NoAnswerError(reason))
     } else {
-      e
+      anyhow::Error::msg(reason)
     }
   })?;
   let status = response.status();
@@ -577,10 +575,33 @@ async fn send_request(
   Err(SendStatusError::error(
     status,
     format!(
-      "Failed to send message to {destination} | {status} | {text}"
+      "{destination} answered with an error | {status} | {text}"
     ),
     retry_after,
   ))
+}
+
+/// Why a request got no answer, for whoever set up the destination:
+/// what went wrong, and the innermost cause (eg. "Connection
+/// refused"), without what the http client was doing around it.
+fn failed_request(destination: &str, e: &reqwest::Error) -> String {
+  if e.is_builder() {
+    return format!(
+      "The web address for {destination} can't be used: it has to start with http:// or https://"
+    );
+  }
+  if e.is_timeout() {
+    return format!("No answer: {destination} didn't answer in time");
+  }
+  let mut cause: &dyn std::error::Error = e;
+  while let Some(source) = cause.source() {
+    cause = source;
+  }
+  if e.is_connect() {
+    format!("Can't connect to {destination}: {cause}")
+  } else {
+    format!("The request to {destination} failed: {cause}")
+  }
 }
 
 /// Reads the response body up to `limit` bytes, then stops reading.
@@ -973,7 +994,7 @@ pub(crate) mod tests {
         String::from("rate limited"),
         retry_after,
       )
-      .context("Failed to send alert to Slack Alerter a")
+      .context("Failed to send the alert to a (Slack)")
     };
     assert_eq!(
       retry_delay(&limited(Some(Duration::from_secs(3))), 1),
@@ -1059,20 +1080,29 @@ pub(crate) mod tests {
       Duration::from_millis(200),
       Duration::from_millis(200),
     );
-    for (url, retry) in [
-      (refused.as_str(), true),
-      (&silent_url, true),
-      ("ftp://127.0.0.1/SECRET", false),
-      ("SECRET", false),
+    for (url, retry, reason) in [
+      (
+        refused.as_str(),
+        true,
+        "Can't connect to the endpoint: Connection refused",
+      ),
+      (&silent_url, true, "the endpoint didn't answer in time"),
+      (
+        "ftp://127.0.0.1/SECRET",
+        false,
+        "has to start with http:// or https://",
+      ),
+      ("SECRET", false, "has to start with http:// or https://"),
     ] {
       let request = client.post(url).body("alert");
       let e = send_request(&endpoint(url), request, "the endpoint")
         .await
         .unwrap_err()
-        .context("Failed to send alert to Custom Alerter a");
+        .context("Failed to send the alert to a (Custom)");
       assert_eq!(is_retryable(&e), retry, "{url}: {e:#}");
       let text = format!("{e:#} {e:?}");
-      assert!(text.contains("Error with request to the endpoint"));
+      assert!(text.contains(reason), "{text}");
+      assert!(!text.contains("reqwest"), "{text}");
       assert!(!text.contains("SECRET"), "{text}");
     }
   }
@@ -1358,7 +1388,7 @@ pub(crate) mod tests {
     ] {
       let e =
         SendStatusError::error(status, String::from("failed"), None)
-          .context("Failed to send alert to Slack Alerter a");
+          .context("Failed to send the alert to a (Slack)");
       assert_eq!(is_retryable(&e), retry, "{status}");
     }
     // A failed request without a response, eg. a bad url.

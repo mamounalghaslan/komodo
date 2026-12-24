@@ -66,7 +66,7 @@ impl AlertContent {
 
       AlertData::Test { id, name } => AlertContent::with_level(
         level,
-        text("If you see this message, then Alerter ")
+        text("If you see this message, then the alert destination ")
           .bold(name)
           .text(" is ")
           .bold("working"),

@@ -17,6 +17,9 @@ use crate::{
 
 use super::ExecuteArgs;
 
+/// The title of the log.
+const TEST: &str = "Test alert destination";
+
 impl Resolve<ExecuteArgs> for TestAlerter {
   #[instrument(
     "TestAlerter",
@@ -56,17 +59,15 @@ impl Resolve<ExecuteArgs> for TestAlerter {
     };
 
     match send_alert_to_alerter(&alerter, &alert).await {
-      Err(e) => {
-        update.push_error_log("Test Alerter", format_serror(&e.into()))
-      }
+      Err(e) => update.push_error_log(TEST, format_serror(&e.into())),
       Ok(AlertSendResult::Skipped(reason)) => update.push_error_log(
-        "Test Alerter",
+        TEST,
         format!("The test alert was NOT sent, because {reason}."),
       ),
       Ok(AlertSendResult::Sent) => update.push_simple_log(
-        "Test Alerter",
+        TEST,
         String::from(
-          "Alert sent successfully. It should be visible at your alerting destination.",
+          "Alert sent successfully. It should be visible there.",
         ),
       ),
     };

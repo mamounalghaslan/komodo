@@ -596,10 +596,10 @@ pub async fn create<T: KomodoResource>(
   let mut update = make_update(target, T::create_operation(), user);
   update.start_ts = start_ts;
   update.push_simple_log(
-    &format!("Create {}", T::resource_type()),
+    &format!("Create {}", type_name(T::resource_type())),
     format!(
       "Created {}\nid: {}\nname: {}",
-      T::resource_type(),
+      type_name(T::resource_type()),
       resource.id,
       resource.name
     ),
@@ -792,10 +792,10 @@ pub async fn rename<T: KomodoResource>(
   write_name::<T>(&resource.id, &name).await?;
 
   update.push_simple_log(
-    &format!("Rename {}", T::resource_type()),
+    &format!("Rename {}", type_name(T::resource_type())),
     format!(
       "Renamed {ty} {id} from {prev_name} to {name}",
-      ty = T::resource_type(),
+      ty = type_name(T::resource_type()),
       id = resource.id,
       prev_name = resource.name
     ),
@@ -879,6 +879,16 @@ async fn write_name_in(
   Ok(())
 }
 
+/// What a resource is called where a person reads it.
+fn type_name(resource_type: ResourceTargetVariant) -> &'static str {
+  match resource_type {
+    ResourceTargetVariant::System => "System",
+    ResourceTargetVariant::Server => "Server",
+    ResourceTargetVariant::Alerter => "Alert destination",
+    ResourceTargetVariant::Removed => "Resource",
+  }
+}
+
 /// The refusal (`409`) of a name which another resource, the one with
 /// the document `holder`, has. A server template of 2.4 is listed
 /// nowhere ([KomodoResource::known_filter]), so it is told apart.
@@ -894,6 +904,7 @@ fn name_taken(
       "A server template of Komodo 2.4 is named '{name}'. Komodo no longer shows templates, but keeps them in the database. Take another name, or rename or delete the template there (collection 'Server')"
     ));
   }
+  let resource_type = type_name(resource_type);
   conflict(format!(
     "{resource_type} with name '{name}' already exists"
   ))
@@ -957,8 +968,12 @@ pub async fn delete<T: KomodoResource>(
   remove_from_recently_viewed(target.clone()).await;
 
   update.push_simple_log(
-    &format!("Delete {}", T::resource_type()),
-    format!("Deleted {} {}", T::resource_type(), resource.name),
+    &format!("Delete {}", type_name(T::resource_type())),
+    format!(
+      "Deleted {} {}",
+      type_name(T::resource_type()),
+      resource.name
+    ),
   );
   update.push_simple_log("Deleted Toml", toml);
 
@@ -973,7 +988,7 @@ pub async fn delete<T: KomodoResource>(
   );
   if !disabled_alerters.is_empty() {
     update.push_simple_log(
-      "Disable Alerters",
+      "Alert destinations switched off",
       disabled_alerters.join("\n"),
     );
   }
@@ -1127,12 +1142,12 @@ impl AlerterSweep {
       .and_then(|config| config.get_bool("enabled"))
       .unwrap_or_default();
     let what = if was_enabled {
-      "disabled"
+      "switched off"
     } else {
-      "kept disabled"
+      "stays off"
     };
     format!(
-      "Alerter '{name}' {what}: this {} was the only resource its whitelist alerts about, and an empty whitelist alerts about every resource. Add the resources it should alert about, then enable it again.",
+      "Alert destination '{name}' {what}: it was only for this {}, and with none left it would get the alerts of all. Choose what it is for, then switch it on again.",
       self.variant
     )
   }
@@ -1226,13 +1241,13 @@ mod tests {
     });
     assert_eq!(
       line,
-      "Alerter 'team-a-discord' disabled: this Server was the only resource its whitelist alerts about, and an empty whitelist alerts about every resource. Add the resources it should alert about, then enable it again."
+      "Alert destination 'team-a-discord' switched off: it was only for this Server, and with none left it would get the alerts of all. Choose what it is for, then switch it on again."
     );
     let line = sweep.disabled_line(&doc! {
       "name": "off",
       "config": { "enabled": false },
     });
-    assert!(line.starts_with("Alerter 'off' kept disabled: "));
+    assert!(line.starts_with("Alert destination 'off' stays off: "));
   }
 
   /// K4-4 on a real MongoDB: deleting Server `b1` disables the
@@ -1305,9 +1320,17 @@ mod tests {
     .unwrap();
     disabled.sort();
     assert_eq!(disabled.len(), 3, "{disabled:?}");
-    assert!(disabled[0].starts_with("Alerter 'off' kept disabled: "));
-    assert!(disabled[1].starts_with("Alerter 'only' disabled: "));
-    assert!(disabled[2].starts_with("Alerter 'twice' disabled: "));
+    assert!(
+      disabled[0].starts_with("Alert destination 'off' stays off: ")
+    );
+    assert!(
+      disabled[1]
+        .starts_with("Alert destination 'only' switched off: ")
+    );
+    assert!(
+      disabled[2]
+        .starts_with("Alert destination 'twice' switched off: ")
+    );
 
     let stored = async |name: &str| {
       client

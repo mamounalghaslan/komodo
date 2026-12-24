@@ -2,7 +2,7 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { diffLines, diffTexts, lineRuns, listPerLine } from "./line-diff.ts";
+import { diffLines, diffTexts, lineRuns } from "./line-diff.ts";
 
 /** The lines marked on each side. */
 const marked = (original, modified) => {
@@ -99,12 +99,4 @@ test("lines are grouped by whether they changed", () => {
     { changed: true, lines: ["b", "c"] },
     { changed: false, lines: ["d"] },
   ]);
-});
-
-test("a list on one line is shown one entry per line", () => {
-  assert.equal(listPerLine('["/a","/b"]'), '[\n  "/a",\n  "/b"\n]');
-  // Anything else stays as it is.
-  for (const text of ["[]", "[not json", "a\nb", '{"a":1}', "[1,\n2]", ""]) {
-    assert.equal(listPerLine(text), text);
-  }
 });

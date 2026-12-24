@@ -85,6 +85,7 @@ impl super::KomodoResource for Alerter {
     config: &mut Self::PartialConfig,
   ) -> anyhow::Result<()> {
     refuse_unknown_names(config, None)?;
+    refuse_bad_address(config, None)?;
     validate_config(config).await
   }
 
@@ -107,6 +108,7 @@ impl super::KomodoResource for Alerter {
   ) -> anyhow::Result<()> {
     let stored = super::get::<Alerter>(id).await?;
     refuse_unknown_names(config, Some(&stored.config))?;
+    refuse_bad_address(config, Some(&stored.config))?;
     validate_config(config).await
   }
 
@@ -159,6 +161,35 @@ fn endpoint_url(endpoint: &mut AlerterEndpoint) -> &mut String {
     | AlerterEndpoint::Pushover(PushoverAlerterEndpoint { url }) => {
       url
     }
+  }
+}
+
+/// Refuses an endpoint url which can't be sent to, rather than have
+/// the first alert fail. Never names it: it may carry credentials.
+/// What is stored as it is can stay: a url which can't be decrypted
+/// comes back as that.
+fn refuse_bad_address(
+  config: &mut PartialAlerterConfig,
+  stored: Option<&AlerterConfig>,
+) -> anyhow::Result<()> {
+  let Some(endpoint) = &mut config.endpoint else {
+    return Ok(());
+  };
+  let given = endpoint_url(endpoint);
+  if stored.is_some_and(|stored| {
+    endpoint_url(&mut stored.endpoint.clone()) == given
+  }) {
+    return Ok(());
+  }
+  let usable = url::Url::parse(given).is_ok_and(|url| {
+    matches!(url.scheme(), "http" | "https") && url.has_host()
+  });
+  if usable {
+    Ok(())
+  } else {
+    Err(bad_request(
+      "This is not a web address: it has to start with http:// or https://",
+    ))
   }
 }
 
@@ -251,6 +282,48 @@ async fn resolve_targets(
 #[cfg(test)]
 mod tests {
   use super::*;
+
+  #[test]
+  fn an_address_which_is_no_url_is_refused() {
+    let config = |url: &str| PartialAlerterConfig {
+      endpoint: Some(AlerterEndpoint::Slack(SlackAlerterEndpoint {
+        url: url.to_string(),
+      })),
+      ..Default::default()
+    };
+    for url in [
+      "https://hooks.example.com/services/T0/B0/X?a=b",
+      "http://localhost:7000",
+      "http://user:pass@10.0.0.1/topic",
+    ] {
+      refuse_bad_address(&mut config(url), None).unwrap();
+    }
+    for url in [
+      "",
+      "SECRET",
+      "hooks.example.com/SECRET",
+      "ftp://a/SECRET",
+      "http://",
+    ] {
+      let error = refuse_bad_address(&mut config(url), None)
+        .unwrap_err()
+        .to_string();
+      assert!(error.contains("not a web address"), "{error}");
+      assert!(!error.contains("SECRET"), "{error}");
+    }
+    // Nothing about the endpoint is saved.
+    refuse_bad_address(&mut Default::default(), None).unwrap();
+    // The stored one stays, eg. sealed with a key which was lost.
+    let stored = AlerterConfig {
+      endpoint: config("sealed").endpoint.unwrap(),
+      ..Default::default()
+    };
+    refuse_bad_address(&mut config("sealed"), Some(&stored)).unwrap();
+    assert!(
+      refuse_bad_address(&mut config("other"), Some(&stored))
+        .is_err()
+    );
+  }
 
   #[test]
   fn unknown_names_are_refused_unless_already_stored() {

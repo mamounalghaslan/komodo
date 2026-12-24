@@ -10,18 +10,18 @@
 
 === Test ===
 --- ntfy, Pushover
-OK ✅ | If you see this message, then Alerter ops-alerts is working
+OK ✅ | If you see this message, then the alert destination ops-alerts is working
 https://komodo.example.com/alerters/alerter-id
 --- Discord
-OK ✅ | If you see this message, then Alerter **ops-alerts** is **working**
+OK ✅ | If you see this message, then the alert destination **ops-alerts** is **working**
 https://komodo.example.com/alerters/alerter-id
 --- Slack text
-OK ✅ | If you see this message, then Alerter *ops-alerts* is *working*
+OK ✅ | If you see this message, then the alert destination *ops-alerts* is *working*
 --- Slack blocks
 [header plain_text]
 OK ✅
 [section mrkdwn]
-If you see this message, then Alerter *ops-alerts* is *working*
+If you see this message, then the alert destination *ops-alerts* is *working*
 [section mrkdwn]
 https://komodo.example.com/alerters/alerter-id
 

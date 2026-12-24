@@ -3,11 +3,12 @@ import AlertLevel from "@/components/alerts/level";
 import AlertTarget from "@/components/alerts/target";
 import AlertRules from "@/components/alert-rules";
 import { LIVE_KINDS } from "@/lib/alert-kinds";
+import { diskPercent } from "@/lib/alert-facts";
 import { alertLevelIntention } from "@/lib/color";
 import { fmtAlertKind } from "@/lib/formatting";
 import { useRead, useSetTitle, useTabParam } from "@/lib/hooks";
 import { ICONS } from "@/lib/icons";
-import { Group, Pagination, Stack, Text } from "@mantine/core";
+import { Group, Pagination, Stack, Text, UnstyledButton } from "@mantine/core";
 import { keepPreviousData } from "@tanstack/react-query";
 import { Types } from "komodo_client";
 import {
@@ -97,7 +98,12 @@ function AlertHistory() {
         columns={[
           {
             header: "Kind",
-            cell: ({ row }) => fmtAlertKind(row.original.data.type),
+            // For the keyboard: its click is the row's.
+            cell: ({ row }) => (
+              <UnstyledButton fz="inherit">
+                {fmtAlertKind(row.original.data.type)}
+              </UnstyledButton>
+            ),
           },
           {
             // A server, or a job.
@@ -152,17 +158,15 @@ function AlertHistory() {
 }
 
 function DiskUsage({
-  disk: { used_gb, total_gb },
+  disk,
 }: {
   disk: Pick<Types.SingleDiskUsage, "used_gb" | "total_gb">;
 }) {
   return (
     <Group gap="xs" wrap="nowrap">
-      <Text fw={600}>
-        {total_gb ? ((used_gb / total_gb) * 100).toFixed(0) : 0}%
-      </Text>
+      <Text fw={600}>{diskPercent(disk)}</Text>
       <Text c="dimmed" size="sm">
-        {used_gb.toFixed(0)} of {total_gb.toFixed(0)} GB
+        {disk.used_gb.toFixed(0)} of {disk.total_gb.toFixed(0)} GB
       </Text>
     </Group>
   );

@@ -3,7 +3,7 @@
 // of mogh_ui's `components/monaco/editor`, so Monaco isn't built.
 
 import { PlainDiff, PlainText } from "@/components/plain-text";
-import { listPerLine } from "@/lib/line-diff";
+import { configText } from "@/lib/config-text";
 import { Text } from "@mantine/core";
 import { MonacoDiffEditorProps, MonacoEditorProps } from "mogh_ui";
 
@@ -28,8 +28,8 @@ export function MonacoDiffEditorImpl({
 }: MonacoDiffEditorProps) {
   return (
     <PlainDiff
-      original={listPerLine(original)}
-      modified={listPerLine(modified)}
+      original={configText(original)}
+      modified={configText(modified)}
     />
   );
 }

@@ -1,4 +1,12 @@
-import { BoxProps, Flex, FlexProps, Group, Stack } from "@mantine/core";
+import {
+  BoxProps,
+  Flex,
+  FlexProps,
+  Group,
+  Stack,
+  Text,
+  UnstyledButton,
+} from "@mantine/core";
 import { Types } from "komodo_client";
 import { AlertTriangle, Check } from "lucide-react";
 import { fmtDate } from "mogh_ui";
@@ -7,6 +15,7 @@ import { useAlertDetails } from "./details";
 import AlertLevel from "./level";
 import AlertTarget from "./target";
 import { fmtAlertKind } from "@/lib/formatting";
+import { alertDisk } from "@/lib/alert-facts";
 import { hexColorByIntention } from "mogh_ui";
 
 export default function AlertCard({
@@ -23,12 +32,16 @@ export default function AlertCard({
   large?: boolean;
 }) {
   const { open: openDetails } = useAlertDetails();
+  const disk = alertDisk(alert.data);
 
   const FirstRow = (flexProps: FlexProps) => (
     <Flex justify="space-between" fz={{ base: "sm", lg: "md" }} {...flexProps}>
       <Group wrap="nowrap" gap="xs">
         <Icon alert={alert} />
-        {fmtAlertKind(alert.data.type)}
+        {/* For the keyboard: its click is the card's. */}
+        <UnstyledButton fz="inherit">
+          {fmtAlertKind(alert.data.type)}
+        </UnstyledButton>
       </Group>
       <Group c="dimmed" wrap="nowrap" gap="xs">
         <ICONS.Calendar size="1rem" />
@@ -61,6 +74,7 @@ export default function AlertCard({
         <Flex justify="space-between" c="dimmed">
           <Group gap="xs">
             <AlertTarget alert={alert} onClick={_onClick} />
+            {disk && <Text size="sm">{disk}</Text>}
           </Group>
           <AlertLevel level={alert.level} />
         </Flex>

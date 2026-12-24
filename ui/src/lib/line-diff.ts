@@ -128,16 +128,3 @@ export function lineRuns(lines: string[], changed: boolean[]) {
   });
   return runs;
 }
-
-/**
- * A list written as one line of JSON, as the Save dialog is given one,
- * with an entry per line, so that the changed entry can be told apart.
- */
-export function listPerLine(text: string) {
-  if (!text.startsWith("[") || text.includes("\n")) return text;
-  try {
-    return JSON.stringify(JSON.parse(text), null, 2);
-  } catch {
-    return text;
-  }
-}

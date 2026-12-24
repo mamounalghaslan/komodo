@@ -5,11 +5,11 @@ import ErrorBoundary from "@/components/error-boundary";
 import { ICONS } from "@/lib/icons";
 import { Clock, Link2 } from "lucide-react";
 import { CopyButton } from "mogh_ui";
-import { PlainText } from "@/components/plain-text";
 import { LoadingScreen } from "mogh_ui";
 import { atom, useAtom } from "jotai";
 import AlertTarget from "./target";
 import { fmtAlertKind } from "@/lib/formatting";
+import { alertFacts } from "@/lib/alert-facts";
 import { notifications } from "@mantine/notifications";
 import { ConfirmButton } from "mogh_ui";
 import { Link, To, useLocation, useNavigate } from "react-router-dom";
@@ -112,7 +112,13 @@ export function AlertDetailsContent({
       {/** HEADER */}
       <Group justify="space-between">
         <Text fz="h1">{fmtAlertKind(alert.data.type)}</Text>
-        <ActionIcon size="lg" variant="filled" color="red" onClick={close}>
+        <ActionIcon
+          size="lg"
+          variant="filled"
+          color="red"
+          onClick={close}
+          aria-label="Close"
+        >
           <ICONS.Clear size="1.3rem" />
         </ActionIcon>
       </Group>
@@ -156,25 +162,40 @@ export function AlertDetailsContent({
         )}
 
         {!alert.resolved && (
-          <ConfirmButton
-            icon={<ICONS.Delete size="1rem" />}
-            onClick={() => {
-              const alertId = alert._id?.$oid;
-              if (alertId) closeAlert({ id: alertId });
-            }}
-            loading={closePending}
-            confirmProps={{ variant: "filled", color: "red" }}
-          >
-            Close Alert
-          </ConfirmButton>
+          <Group>
+            <ConfirmButton
+              icon={<ICONS.Delete size="1rem" />}
+              onClick={() => {
+                const alertId = alert._id?.$oid;
+                if (alertId) closeAlert({ id: alertId });
+              }}
+              loading={closePending}
+              confirmProps={{ variant: "filled", color: "red" }}
+            >
+              Close Alert
+            </ConfirmButton>
+            <Text c="dimmed" size="sm">
+              {alert.data.type === "JobFailed"
+                ? "A new one opens when the job fails again."
+                : "A new one opens if its cause is still there."}
+            </Text>
+          </Group>
         )}
       </Stack>
 
       {/** Alert data */}
-      <PlainText
-        text={JSON.stringify(alert.data.data, undefined, 2)}
-        label="alert data"
-      />
+      <Stack gap="sm">
+        {alertFacts(alert.data).map(({ label, value }) => (
+          <Stack key={label} gap="0">
+            <Text c="dimmed" size="sm">
+              {label}
+            </Text>
+            <Text style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>
+              {value}
+            </Text>
+          </Stack>
+        ))}
+      </Stack>
     </Stack>
   );
 }
