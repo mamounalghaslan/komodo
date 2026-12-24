@@ -16,7 +16,7 @@ From a version before 2.4, upgrade to 2.4 first.
 
 ## Old and new names
 
-**You only change the image lines.** Everything else in your install keeps its old name:
+**You only change the lines for the image**, `image:` and `pull_policy:`. Everything else in your install keeps its old name:
 
 | | A new install of Tegu | Yours, after the upgrade |
 |---|---|---|
@@ -31,8 +31,11 @@ From a version before 2.4, upgrade to 2.4 first.
 
 The commands on this page have your names, the other pages those of a new install.
 
-**Always start it with `-p komodo`**, or the project name you chose yourself. Docker ties the database to that name: with `-p tegu`, it would start a
+**Start it with `-p komodo` as long as `docker ps -a` shows `komodo-core-1`.** Docker ties the database to the project's name: with `-p tegu`, it would start a
 second, empty install next to yours. If that happened, your data is still there. Run the same command with `down` instead of `up -d`, then start yours again.
+
+If you chose another project name yourself, keep that one. The install is called `tegu` only after a
+[move to another machine](backup-and-restore.md#move-to-another-machine).
 
 What you will notice:
 
@@ -165,7 +168,7 @@ Copy its own `config.toml` too, if you mount one. The keys are only for an accid
    (cd tegu-3.0.0 && grep tar SHA256SUMS | sha256sum -c && docker load -i tegu-core.tar)
    ```
 
-3. In your Compose file, change the image of `core`, and nothing else:
+3. In your Compose file, change the image of `core` and add `pull_policy: never` below it, and nothing else:
 
    ```yaml
      core:
@@ -245,8 +248,17 @@ You don't have to: `KOMODO_...` keeps working. If you want the new names, change
 settings too:
 
 ```sh
-sed -i 's/KOMODO_/TEGU_/g' komodo/core.env komodo/*.yaml
+sed -i 's/KOMODO_/TEGU_/g' komodo/core.env komodo/mongo.compose.yaml
 ```
+
+If your files have other names or are in another folder, write those. Then check them, before you start anything:
+
+```sh
+docker compose -p komodo -f komodo/mongo.compose.yaml \
+  --env-file komodo/core.env --env-file komodo/periphery.env config --quiet
+```
+
+This must print nothing. If it says that a variable is not set, or shows an error, one of the files still has the old name.
 
 Then run your `docker compose -p komodo ... up -d` command again. If your own `config.toml` uses one of them, as `${KOMODO_...}`, change it there too.
 Komodo 2.4 doesn't know the new names, so [going back](#go-back-to-24) needs the old files.
@@ -339,9 +351,14 @@ What was recorded since the upgrade stays in the 3.0.0 database and doesn't come
    docker cp komodo-2.4/keys/encryption.key komodo-core-1:/config/keys/
    ```
 
-4. Put back the settings you removed or [renamed](#rename-the-settings) since the upgrade, from the files in `komodo-2.4`: `core.env`, and `config.toml` and
-   `komodo.cli.toml` if you have them. If you renamed any, put the Compose file back too. **One of them is `local_auth`:
-   without it, 2.4 refuses the login with a password.** Then, in `core.env`, point Core at the database from step 2:
+4. Put the settings back, from the files in `komodo-2.4`: `core.env`, and `config.toml` and `komodo.cli.toml` if you have them.
+
+   - If you [renamed the settings](#rename-the-settings), put back the whole `core.env` and the Compose file.
+   - Otherwise put back what you removed since the upgrade. **One of them is `local_auth`: without it, 2.4 refuses the login with a password.**
+   - Then **delete every line in `core.env` that starts with `TEGU_`**. 2.4 ignores them, but at your next upgrade they would count more than the
+     `KOMODO_...` ones, and Core could open the old 3.0.0 database.
+
+   Then, in `core.env`, point Core at the database from step 2. 2.4 only knows this name of the setting, whatever the restore said at its end:
 
    ```sh
    KOMODO_DATABASE_DB_NAME=komodo_2_4

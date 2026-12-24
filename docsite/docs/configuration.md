@@ -18,7 +18,7 @@ both, `TEGU_` counts, and Core's log names the one it ignores. To change them, s
 |---|---|---|
 | Core | `tegu/core.env` | mount your own to `/config/config.toml` in the container |
 | Agent, container | `periphery.env` | mount your own to `/config/config.toml` in the container |
-| Agent, systemd | | `/etc/tegu/periphery.config.toml`, or in `/etc/komodo` if it came from Komodo 2.4 |
+| Agent, systemd | | `/etc/tegu/periphery.config.toml`, or in `/etc/komodo` if that is there from Komodo 2.4 |
 
 - After changing an `.env` file, run the `docker compose ... up -d` command again. `restart` doesn't read it.
 - In an `.env` file, write `$` as `$$`.

@@ -119,8 +119,8 @@ Or let Core do it: put `key.pem` and `cert.pem` in a folder, mount it to `/confi
 
 To go from one 3.x build to the next, keep your Compose file and settings, and only change the images.
 
-**Did your install come from Komodo 2.4?** Then the container is `komodo-core-1`, and you start it with your own command and `-p komodo`.
-[With `-p tegu`, Docker would start a second, empty install](upgrade-from-2.4.md#old-and-new-names).
+**Does `docker ps -a` show `komodo-core-1`?** Then your install came from Komodo 2.4: write that for `tegu-core-1`, and start it with your own command
+and `-p komodo`. [With `-p tegu`, Docker would start a second, empty install](upgrade-from-2.4.md#old-and-new-names).
 
 1. In **Settings > Jobs**, run **Back up the database**. Going back to the older build means [restoring it](backup-and-restore.md#restore-a-backup).
 2. Keep the image you have, before you load the new one. A new build of the same version takes over its name:

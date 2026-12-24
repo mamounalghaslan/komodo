@@ -119,7 +119,7 @@ Will install to paths:
 - periphery.config.toml -> `/etc/tegu/periphery.config.toml`
 - its keys -> `/etc/tegu/keys`, made by the agent itself
 
-An agent which Komodo 2.4 installed keeps `/etc/komodo` for both.
+If `/etc/komodo` is there from Komodo 2.4, both go there instead, unless `/etc/tegu` is in use already.
 
 ## User
 
@@ -142,7 +142,7 @@ Will install to paths:
 - periphery.config.toml -> `$HOME/.config/tegu/periphery.config.toml`
 - its keys -> `$HOME/tegu/keys`, made by the agent itself
 
-An agent which Komodo 2.4 installed keeps `$HOME/.config/komodo` and `$HOME/komodo`.
+If `$HOME/.config/komodo` and `$HOME/komodo` are there from Komodo 2.4, they go there instead, by the same rule.
 
 *Note*. Ensure the user running the agent has write permissions to the configured `root_directory`.
 

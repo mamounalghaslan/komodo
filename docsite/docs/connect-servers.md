@@ -42,7 +42,7 @@ This installs:
 
 - the program, `/usr/local/bin/periphery`
 - the service, `/etc/systemd/system/periphery.service`
-- the settings, `/etc/tegu/periphery.config.toml`
+- the settings, `/etc/tegu/periphery.config.toml`, or in `/etc/komodo` if that folder is there from Komodo 2.4. The script says which
 
 If the agent doesn't stay running, the script says so and shows the end of its log.
 
@@ -97,7 +97,7 @@ The column **Docker disk** on the Cleanup page stays empty for such a server.
 ### An agent that is installed already
 
 The installer doesn't change the settings of an agent that is there already, so it doesn't write the key either. To connect such an agent,
-change these lines in `/etc/tegu/periphery.config.toml` yourself, or in `/etc/komodo/periphery.config.toml` if it came from Komodo 2.4:
+change these lines in `/etc/tegu/periphery.config.toml` yourself, or in `/etc/komodo/periphery.config.toml` if that one is there from Komodo 2.4:
 
 ```toml
 core_address = "http://core-host:9120"
@@ -117,7 +117,7 @@ The server is listed as soon as its agent has connected. Then remove `onboarding
 `periphery.config.toml`, or `PERIPHERY_ONBOARDING_KEY` from `periphery.env`. The agent has a key of its own by now.
 
 If the server doesn't appear, look at the agent's log: `journalctl -u periphery`, or `docker logs periphery-periphery-1`
-(`tegu-periphery-1` for the one beside Core, or `komodo-periphery-1` if Core came from Komodo 2.4).
+(`tegu-periphery-1` for the one beside Core, or `komodo-periphery-1` if `docker ps -a` shows that).
 
 ## NVIDIA GPUs
 
@@ -191,7 +191,7 @@ server anew. If you know why, click it and confirm the new key. If you don't, fi
 
 An agent accepts only the Core it connected to first. After you moved to a Core with new keys, make it forget the old one.
 
-**If the agent came from Komodo 2.4**, write `/etc/komodo` for `/etc/tegu` in all these commands. The agent's log names its folder, after
+**If the agent uses `/etc/komodo`, from Komodo 2.4**, write that for `/etc/tegu` in all these commands. Its log names its folder, after
 `Folder of the agent`. With the wrong one, the agent keeps refusing.
 
 As root:
@@ -209,7 +209,7 @@ docker exec periphery-periphery-1 rm /config/keys/core.pub /etc/tegu/keys/core.p
 docker restart periphery-periphery-1
 ```
 
-The agent beside Core is called `tegu-periphery-1` instead, or `komodo-periphery-1` if Core came from Komodo 2.4.
+The agent beside Core is called `tegu-periphery-1` instead, or `komodo-periphery-1` if `docker ps -a` shows that.
 
 It then accepts the next Core at the address it is set to. If you gave it Core's key in `core_public_keys`, that setting still counts: change it too.
 

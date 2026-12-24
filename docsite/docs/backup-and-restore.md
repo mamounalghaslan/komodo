@@ -3,8 +3,9 @@ title: Backup and restore
 description: Where the backups are, what isn't in them, and how to get one back.
 ---
 
-**Did your install come from Komodo 2.4?** Then read `komodo` for `tegu` on this page: `-p komodo`, `komodo-core-1`, `/etc/komodo/backups`, and your
-own folder for `tegu/`. [With `-p tegu`, Docker would start a second, empty install](upgrade-from-2.4.md#old-and-new-names).
+**Does `docker ps -a` on Core's machine show `komodo-core-1`?** Then your install came from Komodo 2.4: read `komodo` for `tegu` on this page, so
+`-p komodo`, `komodo-core-1`, `/etc/komodo/backups`, and your own folder for `tegu/`.
+[With `-p tegu`, Docker would start a second, empty install](upgrade-from-2.4.md#old-and-new-names).
 
 ## The backups
 
@@ -114,6 +115,9 @@ The old database stays as it was. Delete it yourself once you are sure.
 5. Restore as in step 2 above, but into the name `komodo`. That is the default name of the database, and it is still empty, so
    `core.env` needs no change.
 6. Start everything, and confirm the servers' keys. If Core's address changed, change it in each agent's settings too.
+
+The install is called `tegu` from now on, also if it came from Komodo 2.4: `docker ps -a` shows `tegu-core-1`, and you start it with `-p tegu`. Only the
+folders named in its settings stay, such as `/etc/komodo/backups`.
 
 ## Change the encryption key
 
