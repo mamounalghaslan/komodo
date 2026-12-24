@@ -186,7 +186,7 @@ mod tests {
       )
     );
     // No Docker client: nothing to list, no error either (the
-    // Periphery info says `docker_connected: false`).
+    // agent's info says `docker_connected: false`).
     assert_eq!(docker_answer(None), (None, None));
     let (docker, docker_error) =
       docker_answer(Some(Ok(DockerLists::default())));

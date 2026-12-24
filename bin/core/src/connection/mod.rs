@@ -60,7 +60,7 @@ pub mod server;
 /// How long closing the socket of a connection which ended may take.
 const CLOSE_TIMEOUT: Duration = Duration::from_secs(5);
 
-/// How long requests to a Server wait for its Periphery to log in
+/// How long requests to a Server wait for its agent to log in
 /// again after Core ended its inbound connection, which the Server's
 /// keys no longer accepted ([PeripheryConnections::remove_stale]).
 /// The keys change at every rotation (`RotateAllServerKeys` runs
@@ -74,13 +74,13 @@ const CLOSE_TIMEOUT: Duration = Duration::from_secs(5);
 pub const RELOGIN_BUDGET: Duration = Duration::from_millis(1500);
 
 /// How long a request waits for a Server which is not connected
-/// ([PeripheryConnections::connected]): its Periphery may be about to
+/// ([PeripheryConnections::connected]): its agent may be about to
 /// connect again. 1 s, as long as before (three looks, 500 ms apart).
 const NOT_CONNECTED_WAIT: Duration = Duration::from_secs(1);
 
 /// How often [PeripheryConnections::wait_connected] looks whether the
 /// login it waits for went through: often enough that the request
-/// waiting on it goes out about when the Periphery is back.
+/// waiting on it goes out about when the agent is back.
 const LOGIN_POLL: Duration = Duration::from_millis(50);
 
 #[derive(Default)]
@@ -91,7 +91,7 @@ pub struct PeripheryConnections {
   /// cannot leave a connection running uncancelled.
   insert_lock: tokio::sync::Mutex<()>,
   /// By Server id, until when requests to the Server wait for its
-  /// Periphery to log in again ([Self::relogin_deadline]). Only Core
+  /// agent to log in again ([Self::relogin_deadline]). Only Core
   /// sets one, where it ended a connection the Server's keys no
   /// longer accept ([Self::remove_stale]): a login try never does,
   /// anyone who knows the Server's name can start one.
@@ -115,7 +115,7 @@ impl PeripheryConnections {
     self.insert_logged_in(server_id, args, None).await
   }
 
-  /// Makes the connection of `login`, a login of a Periphery which
+  /// Makes the connection of `login`, a login of an agent which
   /// connected to Core and went through, the connection of its
   /// Server, in place of the one the Server has, which is ended
   /// ([Self::insert]). The connection to run on the socket of the
@@ -125,8 +125,8 @@ impl PeripheryConnections {
   /// connections ([PeripheryConnection::new]): whoever knows the name
   /// of a Server can start a login of it, so until a login went
   /// through, the Server's connection and every other login of its
-  /// Periphery are left as they are. Two logins which went through at
-  /// about the same time come from two Peripheries with the Server's
+  /// agent are left as they are. Two logins which went through at
+  /// about the same time come from two agents with the Server's
   /// key (a connected Server refuses a login before it starts): the
   /// one which takes over last stays, and the other reconnects.
   pub async fn take_over(
@@ -203,10 +203,10 @@ impl PeripheryConnections {
     }
   }
 
-  /// [Self::insert], of a connection whose Periphery logged in with
+  /// [Self::insert], of a connection whose agent logged in with
   /// `logged_in_key` (None: no login yet). The key is the new
   /// connection's before others can find it: a request to the Server
-  /// would take a connection without it for another Periphery's
+  /// would take a connection without it for another agent's
   /// ([PeripheryConnection::serves]), and replace it.
   async fn insert_logged_in(
     &self,
@@ -262,7 +262,7 @@ impl PeripheryConnections {
   }
 
   /// Ends `stale`, an inbound connection which the keys of its Server
-  /// no longer accept, for its Periphery to log in again: requests
+  /// no longer accept, for its agent to log in again: requests
   /// to the Server wait for that until the deadline returned,
   /// [RELOGIN_BUDGET] from now ([Self::relogin_deadline]). Only for a
   /// connection Core ended as the Server's keys changed: a login try
@@ -270,7 +270,7 @@ impl PeripheryConnections {
   ///
   /// Removed only while it is the Server's connection: a login which
   /// took its place since it was read went through after it, and
-  /// stays (removed, its Periphery would log in again, and requests
+  /// stays (removed, its agent would log in again, and requests
   /// would wait for that, for nothing). None then, as no login is
   /// expected.
   pub async fn remove_stale(
@@ -310,7 +310,7 @@ impl PeripheryConnections {
   }
 
   /// Until when requests to the Server `server_id` wait for its
-  /// Periphery to log in again, after Core ended its connection
+  /// agent to log in again, after Core ended its connection
   /// ([Self::remove_stale]). None when no login is expected, or its
   /// deadline passed: a request then fails at once, as without one.
   pub fn relogin_deadline(
@@ -326,7 +326,7 @@ impl PeripheryConnections {
   }
 
   /// Waits until `deadline` for the Server `server_id` to have a
-  /// connection which is connected: while its Periphery logs in again
+  /// connection which is connected: while its agent logs in again
   /// ([Self::remove_stale]), or connects again ([Self::connected]). A
   /// login takes the Server's place only once it went through
   /// ([Self::take_over]), and a refused one can leave a connection
@@ -363,7 +363,7 @@ impl PeripheryConnections {
   /// ([Self::wait_connected]). None at all: fails at once.
   ///
   /// The Server's connection is looked up again while the request
-  /// waits: a Periphery which connects to Core logs in on a
+  /// waits: an agent which connects to Core logs in on a
   /// connection of its own, which takes the Server's place
   /// ([Self::take_over]), while the one found first never connects
   /// again.
@@ -390,7 +390,7 @@ impl PeripheryConnections {
 /// The configurable args of a connection
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct PeripheryConnectionArgs<'a> {
-  /// The Server id. Its Periphery is its identity: the key of its
+  /// The Server id. Its agent is its identity: the key of its
   /// first login is pinned on it.
   pub id: &'a str,
   pub address: Option<&'a str>,
@@ -399,7 +399,7 @@ pub struct PeripheryConnectionArgs<'a> {
   /// which takes it once when spawned. Always false for an inbound
   /// connection, which has no TLS of its own to check.
   insecure_tls: bool,
-  /// The X25519 public key Periphery is expected to have.
+  /// The X25519 public key the agent is expected to have.
   ///
   /// These four are the keys stored on the Server when the args
   /// were made: they tell whether a connection is still the Server's
@@ -408,7 +408,7 @@ pub struct PeripheryConnectionArgs<'a> {
   /// ([ServerKeys]).
   periphery_public_key: Option<&'a str>,
   /// The fingerprint of the post-quantum key pinned with
-  /// `periphery_public_key`, which Periphery has to prove too.
+  /// `periphery_public_key`, which the agent has to prove too.
   periphery_post_quantum: Option<&'a str>,
   /// The next key of a Server key rotation in progress, accepted
   /// too (see [crate::resource::rotate_server_keys]).
@@ -418,14 +418,14 @@ pub struct PeripheryConnectionArgs<'a> {
   pending_post_quantum: Option<&'a str>,
 }
 
-/// The key a Periphery logged in with ([PeripheryConnectionArgs]
+/// The key an agent logged in with ([PeripheryConnectionArgs]
 /// validated it).
 #[derive(Debug, Clone, PartialEq)]
 pub struct LoggedInKey {
-  /// The key Periphery proved to hold: its X25519 key, with the
+  /// The key the agent proved to hold: its X25519 key, with the
   /// fingerprint of its post-quantum key when it proved one.
   pub public_key: HybridPublicKey,
-  /// It is the next key of the Server's key rotation: Periphery
+  /// It is the next key of the Server's key rotation: the agent
   /// switched to it, so it becomes the Server's key.
   pub pending: bool,
 }
@@ -472,7 +472,7 @@ pub(crate) trait LoginKeyStore {
   /// `public_key` leaves: its `attempted_public_key` cleared, and,
   /// when it is the next key of its key rotation (`pending`), that
   /// key made its key ([crate::resource::promote_pending_public_key]):
-  /// Periphery switched to it, so the previous one is no longer
+  /// the agent switched to it, so the previous one is no longer
   /// accepted.
   fn logged_in(
     &self,
@@ -524,19 +524,17 @@ impl LoginKeyStore for ServerKeys {
       .servers
       .update_one(filter, update)
       .await
-      .context(
-        "Failed to pin the Periphery public key of the Server",
-      )?
+      .context("Failed to pin the agent public key of the Server")?
       .modified_count
       > 0;
     if pinned && outbound {
       info!(
-        "Server {id} logged in for the first time, pinned the key of the Periphery at its address as its Periphery public key: {}",
+        "Server {id} logged in for the first time, pinned the key of the agent at its address as its agent public key: {}",
         key.shown()
       )
     } else if pinned {
       info!(
-        "Server {id} logged in with a key of 'periphery_public_keys', pinned it as its Periphery public key: {}",
+        "Server {id} logged in with a key of 'periphery_public_keys', pinned it as its agent public key: {}",
         key.shown()
       )
     }
@@ -558,13 +556,13 @@ impl LoginKeyStore for ServerKeys {
       .update_one(filter, update)
       .await
       .context(
-        "Failed to pin the post-quantum key of the Server's Periphery",
+        "Failed to pin the post-quantum key of the Server's agent",
       )?
       .modified_count
       > 0;
     if pinned {
       info!(
-        "Periphery of Server {id} proved a post-quantum key with its public key, pinned it: {}. Its logins have to prove both from now on",
+        "The agent of Server {id} proved a post-quantum key with its public key, pinned it: {}. Its logins have to prove both from now on",
         key.shown()
       );
     }
@@ -604,11 +602,11 @@ struct ConnectionLogin<'a, S> {
 impl<S: LoginKeyStore> PublicKeyValidator for ConnectionLogin<'_, S> {
   type ValidationResult = LoggedInKey;
 
-  /// Core's first look at the key of the Periphery it connects to,
+  /// Core's first look at the key of the agent it connects to,
   /// before it sends its own: nothing is refused here. Core's public
-  /// key is no secret, and going on gets the Periphery's proof of
+  /// key is no secret, and going on gets the agent's proof of
   /// its post-quantum key. So the verdict
-  /// ([PeripheryConnectionArgs::check]) is on all the Periphery
+  /// ([PeripheryConnectionArgs::check]) is on all the agent
   /// proved, and a key it refuses is recorded as the Server's
   /// `attempted_public_key` with its post-quantum key: an admin who
   /// accepts it pins both.
@@ -677,14 +675,14 @@ impl PeripheryConnectionArgs<'_> {
     store
       .stored(self.id)
       .await
-      .context("Core failed to validate Periphery public key")?
+      .context("Core failed to validate the agent's public key")?
       .ok_or_else(|| {
         anyhow!("Server {} doesn't exist anymore", self.id)
-          .context("Core failed to validate Periphery public key")
+          .context("Core failed to validate the agent's public key")
       })
   }
 
-  /// The verdict on the key Periphery proved to hold in a login:
+  /// The verdict on the key the agent proved to hold in a login:
   /// [key_verdict] on its X25519 key, then the post-quantum key
   /// which goes with it ([PostQuantumPins]), with their side
   /// effects.
@@ -692,11 +690,11 @@ impl PeripheryConnectionArgs<'_> {
   /// A Server's login is checked against the keys stored on it now,
   /// not the ones its connection was made with. A refused key is
   /// recorded as the Server's `attempted_public_key` as it was
-  /// proved (with the post-quantum key, unless the Periphery proved
+  /// proved (with the post-quantum key, unless the agent proved
   /// none), for an admin to accept by hand, in both connection
-  /// directions. A key pinned is pinned here, once Periphery
+  /// directions. A key pinned is pinned here, once the agent
   /// proved it holds it, under [key_pin_lock] with the check that no
-  /// other Server has it. So is the post-quantum key a Periphery
+  /// other Server has it. So is the post-quantum key an agent
   /// proves the first time: from then on it has to prove both.
   pub(crate) async fn check(
     &self,
@@ -724,10 +722,10 @@ impl PeripheryConnectionArgs<'_> {
     }
     Err(
       anyhow!(
-        "The Periphery public key of Server {} keeps changing during the login: try again",
+        "The agent public key of Server {} keeps changing during the login: try again",
         self.id
       )
-      .context("Core failed to validate Periphery public key"),
+      .context("Core failed to validate the agent's public key"),
     )
   }
 
@@ -759,7 +757,7 @@ impl PeripheryConnectionArgs<'_> {
       let holder = store
         .holder(public_key, self.id)
         .await
-        .context("Core failed to validate Periphery public key")?;
+        .context("Core failed to validate the agent's public key")?;
       (Some(pin), holder)
     } else {
       (None, None)
@@ -804,7 +802,7 @@ impl PeripheryConnectionArgs<'_> {
       store.attempted(self.id, proved.to_string());
       return Err(post_quantum_key_not_proved(proved, &required));
     }
-    // The first time the Periphery of a Server proves one (also one
+    // The first time the agent of a Server proves one (also one
     // given in 'periphery_public_keys'): pinned with the Server's
     // key, as the key itself was at its first login. Its logins have
     // to prove both from then on. A key pinned right below takes it
@@ -815,7 +813,7 @@ impl PeripheryConnectionArgs<'_> {
       && !store
         .pin_post_quantum(self.id, proved_key, pending)
         .await
-        .context("Core failed to validate Periphery public key")?
+        .context("Core failed to validate the agent's public key")?
     {
       // The Server's keys changed meanwhile (set by hand, a
       // rotation, another login): this one is checked against them.
@@ -826,7 +824,7 @@ impl PeripheryConnectionArgs<'_> {
       && !store
         .pin(self.id, proved_key, self.address.is_some())
         .await
-        .context("Core failed to validate Periphery public key")?
+        .context("Core failed to validate the agent's public key")?
     {
       // The Server got a key meanwhile (set by hand, or another
       // login): this one is checked against it.
@@ -841,9 +839,9 @@ impl PeripheryConnectionArgs<'_> {
 }
 
 /// The fingerprint of the post-quantum key which `args` pin with the
-/// Periphery `public_key` a login was accepted with, if they do:
+/// agent `public_key` a login was accepted with, if they do:
 /// with the Server's key or with the next key of its rotation. The
-/// Periphery has to prove it too.
+/// agent has to prove it too.
 fn own_post_quantum_pin(
   args: PeripheryConnectionArgs<'_>,
   public_key: &str,
@@ -865,7 +863,7 @@ fn own_post_quantum_pin(
 
 /// The fingerprints given with `public_key` in the Core config's
 /// `periphery_public_keys` (`listed`): every entry of the key which
-/// has one. Where there is one, a Periphery which logs in with the
+/// has one. Where there is one, an agent which logs in with the
 /// key has to prove one of them ([PostQuantumPins]); an entry of the
 /// key without a fingerprint takes nothing off that.
 fn listed_post_quantum_pins(
@@ -880,12 +878,12 @@ fn listed_post_quantum_pins(
     .collect()
 }
 
-/// The post-quantum keys a Periphery which logged in with a public
+/// The post-quantum keys an agent which logged in with a public
 /// key is held to, by their fingerprints.
 ///
 /// The ones given with the key in the Core config's
 /// `periphery_public_keys` are the operator's word: where there are
-/// any, the Periphery has to prove one of them, and they go before
+/// any, the agent has to prove one of them, and they go before
 /// the one Core saved on the Server (which is kept as it is).
 #[derive(Debug, Clone, PartialEq)]
 struct PostQuantumPins {
@@ -921,7 +919,7 @@ enum RequiredPostQuantum {
 }
 
 impl PostQuantumPins {
-  /// The pins for the Periphery `public_key` a login with `args` was
+  /// The pins for the agent `public_key` a login with `args` was
   /// accepted with. `listed` is the Core config's
   /// `periphery_public_keys`, if set.
   fn of(
@@ -941,7 +939,7 @@ impl PostQuantumPins {
     }
   }
 
-  /// What a Periphery which proved the post-quantum key `proved`
+  /// What an agent which proved the post-quantum key `proved`
   /// (None: it proved none) had to prove instead. None when it
   /// proved what the pins require, or they require nothing.
   fn required_of(
@@ -966,7 +964,7 @@ impl PostQuantumPins {
   }
 }
 
-/// Refuses a Periphery public key which is to be saved on a Server
+/// Refuses an agent public key which is to be saved on a Server
 /// with a fingerprint the Core config contradicts: its
 /// `periphery_public_keys` (`listed`) give the key with fingerprints,
 /// and this is none of them. A login is held to the ones given there
@@ -1016,16 +1014,14 @@ fn refused_key_error(
   public_key: impl std::fmt::Display,
 ) -> anyhow::Error {
   anyhow!("{public_key} is invalid")
-    .context(
-      "Ensure public key matches configured Periphery Public Key",
-    )
-    .context("Core failed to validate Periphery public key")
+    .context("Ensure public key matches configured Agent Public Key")
+    .context("Core failed to validate the agent's public key")
 }
 
 /// The error of a login which proved a key Core accepts without the
 /// post-quantum key pinned with it (`required`). It says what was
 /// proved, where the pin comes from, and how to accept this
-/// Periphery when it is the right one: Periphery is sent it, and the
+/// agent when it is the right one: the agent is sent it, and the
 /// Server shows it.
 fn post_quantum_key_not_proved(
   proved: &HybridPublicKey,
@@ -1034,39 +1030,39 @@ fn post_quantum_key_not_proved(
   let got = match &proved.post_quantum {
     Some(other) => format!("it proved another one ({other})"),
     None => String::from(
-      "it proved none (a Periphery before v2.4, or one whose private key lost its post-quantum key)",
+      "it proved none (an agent before v2.4, or one whose private key lost its post-quantum key)",
     ),
   };
   let (pinned, fix) = match required {
     RequiredPostQuantum::WithNextKey => {
       return anyhow!(
-        "Periphery proved the public key {}, the next key of the Server's key rotation, which Core stored without a post-quantum key while the Server's key has one pinned: no login with the next key is accepted, as it would take the post-quantum key off the Server",
+        "The agent proved the public key {}, the next key of the Server's key rotation, which Core stored without a post-quantum key while the Server's key has one pinned: no login with the next key is accepted, as it would take the post-quantum key off the Server",
         proved.public_key
       )
-      .context("If this is the Server's Periphery, which switched to its next key, confirm the key it logged in with on the Server's page in Tegu (\"Invalid Pubkey\"), after comparing it with the key the Periphery logs at startup (`Public Key: ...`). If it still has its previous key, rotate the Server's key again: the next key is then stored with its post-quantum key")
-      .context("Core failed to validate Periphery public key");
+      .context("If this is the Server's agent, which switched to its next key, confirm the key it logged in with on the Server's page in Tegu (\"Invalid Pubkey\"), after comparing it with the key the agent logs at startup (`Public Key: ...`). If it still has its previous key, rotate the Server's key again: the next key is then stored with its post-quantum key")
+      .context("Core failed to validate the agent's public key");
     }
     RequiredPostQuantum::Server(pinned) => (
       format!("({pinned})"),
-      "If this is the Server's Periphery, confirm the key it logged in with on the Server's page in Tegu (\"Invalid Pubkey\"), after comparing it with the key the Periphery logs at startup (`Public Key: ...`). With the API: UpdateServerPublicKey, with 'remove_post_quantum' if it proved none",
+      "If this is the Server's agent, confirm the key it logged in with on the Server's page in Tegu (\"Invalid Pubkey\"), after comparing it with the key the agent logs at startup (`Public Key: ...`). With the API: UpdateServerPublicKey, with 'remove_post_quantum' if it proved none",
     ),
     RequiredPostQuantum::Listed(listed) => (
       format!(
         "in the Core config's 'periphery_public_keys' ({})",
         shown_fingerprints(listed)
       ),
-      "The fingerprint comes from 'periphery_public_keys' in the Core config (TEGU_PERIPHERY_PUBLIC_KEYS), which goes before the one saved on a Server: if this is the right Periphery, change the fingerprint given with its key there and restart Core",
+      "The fingerprint comes from 'periphery_public_keys' in the Core config (TEGU_PERIPHERY_PUBLIC_KEYS), which goes before the one saved on a Server: if this is the right agent, change the fingerprint given with its key there and restart Core",
     ),
   };
   anyhow!(
-    "Periphery proved the public key {}, which Core accepts, but not the post-quantum key pinned with it {pinned}: {got}",
+    "The agent proved the public key {}, which Core accepts, but not the post-quantum key pinned with it {pinned}: {got}",
     proved.public_key
   )
   .context(fix)
-  .context("Core failed to validate Periphery public key")
+  .context("Core failed to validate the agent's public key")
 }
 
-/// What Core's login gate does with the Periphery public key a
+/// What Core's login gate does with the agent public key a
 /// connection logs in with.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum KeyVerdict {
@@ -1074,12 +1070,12 @@ pub enum KeyVerdict {
   /// Accepted, and pinned on the Server ([pins_logged_in_key]).
   AcceptAndPin,
   Refuse,
-  /// Refused: it would be pinned, but another Server has the key. A
-  /// Periphery is the identity of one Server.
+  /// Refused: it would be pinned, but another Server has the key. An
+  /// agent is the identity of one Server.
   RefuseTaken,
 }
 
-/// The verdict on the Periphery `public_key` a connection with `args`
+/// The verdict on the agent `public_key` a connection with `args`
 /// logs in with. `listed` is the Core config's
 /// `periphery_public_keys`, if set. `taken`: whether another Server
 /// has the key, looked up only for a login which pins
@@ -1095,16 +1091,16 @@ pub fn key_verdict(
   {
     // The key matches expected.
     (Some(expected), _) if public_key == expected => true,
-    // The next key of a key rotation in progress: Periphery
+    // The next key of a key rotation in progress: the agent
     // switched to it, and the rotation didn't hear back.
     _ if args.pending_public_key == Some(public_key) => true,
     // Explicit auth failed.
     (Some(_), _) => false,
-    // Core -> Periphery connections with no explicit Periphery
+    // Core -> agent connections with no explicit agent
     // public key trust the key of their first login (a Server pins
     // it).
     (None, true) => true,
-    // Periphery -> Core connections with no explicit Periphery
+    // agent -> Core connections with no explicit agent
     // public key can fall back to Core config
     // `periphery_public_keys` if defined. The key it logs in with
     // is then pinned on the Server.
@@ -1125,7 +1121,7 @@ pub fn key_verdict(
 
 /// Whether a login with `args` pins the key it logged in with: a
 /// Server without a key of its own. Outbound, its first login is
-/// trusted (the Periphery answering at its address); inbound, a key
+/// trusted (the agent answering at its address); inbound, a key
 /// of the Core config's `periphery_public_keys` let it in. From then
 /// on the Server accepts only that key.
 fn pins_logged_in_key(args: PeripheryConnectionArgs<'_>) -> bool {
@@ -1138,12 +1134,12 @@ fn pins_logged_in_key(args: PeripheryConnectionArgs<'_>) -> bool {
 const KEY_TAKEN_BY: &str = "which another Server has already";
 
 /// The error of a login refused as another Server has the key
-/// (`RefuseTaken`). It names no Server, as Periphery is sent it.
+/// (`RefuseTaken`). It names no Server, as the agent is sent it.
 fn key_taken_login_error(public_key: &str) -> anyhow::Error {
   anyhow!(
-    "Periphery logged in with the public key {public_key}, {KEY_TAKEN_BY}. A Periphery is the identity of one Server, so it can't log in as this one too. If it is another host, give its Periphery a key of its own (move its key file away and restart it to generate a new one). If it is the same Periphery, use the Server which has its key."
+    "The agent logged in with the public key {public_key}, {KEY_TAKEN_BY}. An agent is the identity of one Server, so it can't log in as this one too. If it is another host, give its agent a key of its own (move its key file away and restart it to generate a new one). If it is the same agent, use the Server which has its key."
   )
-  .context("Core failed to validate Periphery public key")
+  .context("Core failed to validate the agent's public key")
 }
 
 /// The Servers whose last login was refused as another Server has the
@@ -1157,7 +1153,7 @@ fn key_holders() -> &'static CloneCache<String, String> {
 
 /// Names the Server which has the key in the error of each listed
 /// Server whose login was refused for it. The stored error names none,
-/// as Periphery is sent it.
+/// as the agent is sent it.
 pub async fn name_key_holders(servers: &mut [ServerListItem]) {
   for server in servers {
     let Some(err) = server.info.err.as_mut() else {
@@ -1251,7 +1247,7 @@ pub struct OwnedPeripheryConnectionArgs {
   pub address: Option<String>,
   /// Skip the TLS certificate check of the outbound connection.
   pub insecure_tls: bool,
-  /// The public key to expect Periphery to have.
+  /// The public key to expect the agent to have.
   /// If None, must have 'periphery_public_keys' set
   /// in Core config, or will error
   pub periphery_public_key: Option<String>,
@@ -1307,23 +1303,23 @@ pub struct PeripheryConnection {
   pub sender: Sender<EncodedTransportMessage>,
   /// Cancel the connection
   pub cancel: CancellationToken,
-  /// Whether Periphery is currently connected.
+  /// Whether the agent is currently connected.
   pub connected: AtomicBool,
   // These fields must be maintained if new connection replaces old
   // at the same server id.
   /// Stores latest connection error
   pub error: Arc<RwLock<Option<mogh_error::Serror>>>,
-  /// Forward bytes from Periphery to response channel handlers.
+  /// Forward bytes from the agent to response channel handlers.
   pub responses: Arc<ResponseChannels>,
-  /// The Periphery public key the connection logged in with: the
+  /// The agent public key the connection logged in with: the
   /// X25519 key, with the fingerprint of the post-quantum key
-  /// Periphery proved. Set as soon as the login accepted it
-  /// ([Self::check_login]). A Periphery which connects to Core logs
+  /// the agent proved. Set as soon as the login accepted it
+  /// ([Self::check_login]). An agent which connects to Core logs
   /// in on a connection of its own: the one which takes the Server's
   /// place after the login has the key from the start
   /// ([PeripheryConnections::take_over]).
   logged_in_key: std::sync::RwLock<Option<HybridPublicKey>>,
-  /// Whether the Periphery runs a version before v2.4, as its login
+  /// Whether the agent runs a version before v2.4, as its login
   /// tells: it logged in with the handshake of that version
   /// ([SessionWebsocket::legacy]). None while no login runs on the
   /// connection ([Self::handle_socket]).
@@ -1380,7 +1376,7 @@ impl PeripheryConnection {
     )
   }
 
-  /// The login of the connection's Periphery on `socket`, with Core's
+  /// The login of the connection's agent on `socket`, with Core's
   /// key, against the Server's keys in Core's database.
   pub async fn handle_login<W: Websocket, L: LoginFlow>(
     &self,
@@ -1431,12 +1427,12 @@ impl PeripheryConnection {
     Ok(())
   }
 
-  /// The verdict on the key Periphery proved in the connection's
+  /// The verdict on the key the agent proved in the connection's
   /// login ([PeripheryConnectionArgs::check]). A key it accepts is
   /// the connection's from here on, and not only once the login
   /// ended: it can have been pinned on the Server just now, and a
   /// request to the Server as it is saved since would take this for
-  /// another Periphery's connection ([Self::serves]) and replace it,
+  /// another agent's connection ([Self::serves]) and replace it,
   /// which ends the login.
   async fn check_login(
     &self,
@@ -1452,9 +1448,9 @@ impl PeripheryConnection {
     Ok(logged_in)
   }
 
-  /// The Periphery public key the connection logged in with, as it
+  /// The agent public key the connection logged in with, as it
   /// is shown and stored ([PeripheryKey]'s string form): the X25519
-  /// key Periphery proved it holds in the handshake, followed by the
+  /// key the agent proved it holds in the handshake, followed by the
   /// fingerprint of the post-quantum key it proved with it, when it
   /// proved one. None until a login accepted its key.
   pub fn proved_key(&self) -> Option<String> {
@@ -1467,21 +1463,21 @@ impl PeripheryConnection {
   }
 
   /// Whether `args` differ from the connection's only in the
-  /// Periphery public keys they accept, and accept the key the
-  /// connection logged in with: then it is that Periphery's
+  /// agent public keys they accept, and accept the key the
+  /// connection logged in with: then it is that agent's
   /// connection already, and needs no reconnect. Eg. the key pinned
   /// since the connection logged in with it (see
   /// [PeripheryConnection::handle_login]), the next key of a key
   /// rotation stored (still accepting the current one), or made the
-  /// key once Periphery logged in with it. A connection which logged
+  /// key once the agent logged in with it. A connection which logged
   /// in with a key no longer accepted (a rotation which completed)
-  /// is replaced, which has Periphery log in with its new key.
+  /// is replaced, which has the agent log in with its new key.
   ///
   /// A key pinned with a post-quantum key accepts the connection
   /// which proved that one: the one pinned at its login needs no
   /// reconnect, while a fingerprint set by hand which the connection
-  /// didn't prove (another one, or none: a Periphery before v2.4)
-  /// has Periphery log in again, against it.
+  /// didn't prove (another one, or none: an agent before v2.4)
+  /// has the agent log in again, against it.
   ///
   /// The post-quantum key is judged as at a login
   /// ([PostQuantumPins]): the fingerprints given with the key in the
@@ -1494,7 +1490,7 @@ impl PeripheryConnection {
   }
 
   /// Whether this is a connection for `args` as it is: made with
-  /// them, or by a Periphery which logged in with a key they accept
+  /// them, or by an agent which logged in with a key they accept
   /// ([Self::logged_in_key_still_accepted]). Any other is replaced.
   pub fn serves(&self, args: PeripheryConnectionArgs<'_>) -> bool {
     args.matches(&self.args)
@@ -1526,7 +1522,7 @@ impl PeripheryConnection {
       && without_keys(args).matches(without_keys(self.args.borrow()))
   }
 
-  /// Runs the connection over the socket Periphery logged in on
+  /// Runs the connection over the socket the agent logged in on
   /// until either half fails, or the connection is cancelled. Every
   /// message goes through the session of the login from here on too.
   ///
@@ -1535,7 +1531,7 @@ impl PeripheryConnection {
   /// cancels, while a send to it can wait for the kernel's TCP
   /// retransmission timeout (~15 min). The connection counts as
   /// disconnected as soon as either half fails, so requests fail fast
-  /// and an inbound Periphery reconnecting is accepted (a connected
+  /// and an inbound agent reconnecting is accepted (a connected
   /// Server refuses another login).
   pub async fn handle_socket<W: Websocket>(
     &self,
@@ -1552,12 +1548,12 @@ impl PeripheryConnection {
     };
     if legacy {
       warn!(
-        "The Periphery of Server {} runs a version before v2.4, which doesn't encrypt the connection with the keys of the login: it is protected by TLS alone. Update Periphery to v2.4 or newer.",
+        "The agent of Server {} runs a version before v2.4, which doesn't encrypt the connection with the keys of the login: it is protected by TLS alone. Update the agent to v2.4 or newer.",
         self.args.id
       );
     }
     // Before it counts as connected: a key rotation which finds it
-    // connected knows whether its Periphery can rotate.
+    // connected knows whether its agent can rotate.
     self.set_before_v2_4(Some(legacy));
 
     let cancel = self.cancel.child_token();
@@ -1639,12 +1635,12 @@ impl PeripheryConnection {
     tokio::join!(forward_writes, handle_reads);
 
     self.set_connected(false);
-    // The next login, if any, tells it again: the Periphery can be
+    // The next login, if any, tells it again: the agent can be
     // updated in between.
     self.set_before_v2_4(None);
   }
 
-  /// Whether the Periphery runs a version before v2.4, which can't
+  /// Whether the agent runs a version before v2.4, which can't
   /// rotate its keys, as the login running on the connection tells.
   /// None while no login runs on it.
   pub fn before_v2_4(&self) -> Option<bool> {
@@ -1677,7 +1673,7 @@ impl PeripheryConnection {
           let _ = response.try_send((&undelivered.error()).encode());
         }
       }
-      // Only Periphery sends responses.
+      // Only the agent sends responses.
       UndeliveredMessage::Response(_) => {}
     }
   }
@@ -1713,7 +1709,7 @@ impl PeripheryConnection {
     data: EncodedResponse<EncodedJsonMessage>,
   ) {
     // Expected after a request stopped waiting (timed out, or
-    // its future was dropped): Periphery still answers it.
+    // its future was dropped): the agent still answers it.
     let Some(response_channel) = self.responses.get(&channel).await
     else {
       debug!(
@@ -1724,7 +1720,7 @@ impl PeripheryConnection {
     match response_channel.try_send(data) {
       Ok(()) => {}
       // The request's future was dropped without removing its
-      // channel. Removed here, as Periphery always follows up a
+      // channel. Removed here, as the agent always follows up a
       // request with a ping or its response.
       Err(TrySendError::Closed) => {
         debug!(
@@ -1779,10 +1775,10 @@ impl PeripheryConnection {
 
 /// Ends the connection of `server` now when it is no connection of
 /// the Server as it is saved ([PeripheryConnection::serves]), eg. its
-/// Periphery logged in with a key which was replaced by hand since.
+/// agent logged in with a key which was replaced by hand since.
 /// What a request to the Server does before it goes out
 /// ([crate::periphery::PeripheryClient::new]), done at once: Core
-/// connects again to a Server it connects to, and a Periphery which
+/// connects again to a Server it connects to, and an agent which
 /// connects to Core is dropped and logs in again, against the keys
 /// saved now. Whether the connection was ended.
 pub async fn replace_stale_connection(server: &Server) -> bool {
@@ -1797,7 +1793,7 @@ pub async fn replace_stale_connection(server: &Server) -> bool {
     }
     if !server.config.enabled || args.address.is_some() {
       // Core connects to the Server again, or it is disabled: no
-      // login of its Periphery is waited for, and the connection the
+      // login of its agent is waited for, and the connection the
       // Server has now goes, whichever it is.
       let reconnecting = server.config.enabled
         && args
@@ -1809,7 +1805,7 @@ pub async fn replace_stale_connection(server: &Server) -> bool {
       }
       return true;
     }
-    // Its Periphery logs in again, against the keys saved now:
+    // Its agent logs in again, against the keys saved now:
     // requests to the Server wait for that, as after a request ended
     // the connection.
     if connections.remove_stale(&connection).await.is_some() {
@@ -1821,7 +1817,7 @@ pub async fn replace_stale_connection(server: &Server) -> bool {
   }
 }
 
-/// `args` without the Periphery public keys they accept, to compare
+/// `args` without the agent public keys they accept, to compare
 /// the rest.
 fn without_keys(
   args: PeripheryConnectionArgs<'_>,
@@ -1896,11 +1892,11 @@ fn spawn_promote_pending_public_key(id: String, public_key: String) {
     .await
     {
       Ok(true) => info!(
-        "Server {id} logged in with the next key of its key rotation, which is its Periphery public key from now on"
+        "Server {id} logged in with the next key of its key rotation, which is its agent public key from now on"
       ),
       Ok(false) => {}
       Err(e) => warn!(
-        "Failed to store the rotated Periphery public key of Server {id} | {e:#}"
+        "Failed to store the rotated agent public key of Server {id} | {e:#}"
       ),
     }
   });
@@ -2305,7 +2301,7 @@ mod tests {
   }
 
   /// O-K-18: while a login runs on a connection, it tells whether the
-  /// Periphery runs a version before v2.4 (it logged in with the
+  /// agent runs a version before v2.4 (it logged in with the
   /// handshake of that version), which can't rotate its keys. Once
   /// the login ended, nothing is known until the next one.
   #[tokio::test(start_paused = true)]
@@ -2361,7 +2357,7 @@ mod tests {
     }
   }
 
-  /// The post-quantum key a Periphery proves the first time is
+  /// The post-quantum key an agent proves the first time is
   /// pinned only where the Server still has that key with none
   /// pinned: with its key, or with the next key of its rotation.
   #[test]
@@ -2489,7 +2485,7 @@ mod tests {
   /// connection, which logged in with the current one, and so does
   /// making the next key the key when the connection logged in with
   /// it. Completed while the connection runs on the previous key, the
-  /// connection is replaced: Periphery logs in with its new key.
+  /// connection is replaced: the agent logs in with its new key.
   #[test]
   fn a_key_rotation_keeps_the_connections_it_still_accepts() {
     let args = |key, pending| PeripheryConnectionArgs {
@@ -2526,7 +2522,7 @@ mod tests {
     );
   }
 
-  /// K4-12, D-K7: Core's Periphery key gate over its whole table, in
+  /// K4-12, D-K7: Core's agent key gate over its whole table, in
   /// both connection directions.
   #[test]
   fn the_key_gate_refuses_every_key_it_does_not_know() {
@@ -2626,11 +2622,11 @@ mod tests {
     );
   }
 
-  /// D-K7: a Server pointed at the address of a Periphery another
-  /// Server has, its own key cleared, can't take that Periphery over:
-  /// its first login, with that Periphery's key, is refused (and
+  /// D-K7: a Server pointed at the address of an agent another
+  /// Server has, its own key cleared, can't take that agent over:
+  /// its first login, with that agent's key, is refused (and
   /// nothing pinned), while the Server with the key logs in as
-  /// before. A Periphery with a key of its own at that address is
+  /// before. An agent with a key of its own at that address is
   /// pinned.
   #[test]
   fn a_retargeted_server_cannot_take_over_a_pinned_periphery() {
@@ -2687,14 +2683,14 @@ mod tests {
     // The rest is kept.
     assert_eq!(
       err.error,
-      "Core failed to validate Periphery public key"
+      "Core failed to validate the agent's public key"
     );
   }
 
   /// The next key of a rotation is accepted as well as the Server's
-  /// key, in both connection directions: Periphery switches to it
+  /// key, in both connection directions: the agent switches to it
   /// before Core hears back. Each with the post-quantum key pinned
-  /// with it (the rotation stored the one Periphery told for its
+  /// with it (the rotation stored the one the agent told for its
   /// next key).
   #[tokio::test]
   async fn the_next_key_of_a_rotation_is_accepted() {
@@ -2745,8 +2741,8 @@ mod tests {
       assert_eq!(keys.attempted(), std::slice::from_ref(&next));
     }
 
-    // A next key stored without a post-quantum key (told by a
-    // Periphery which had none): the one the login with it proves
+    // A next key stored without a post-quantum key (told by an
+    // agent which had none): the one the login with it proves
     // is pinned with it, and comes along when it becomes the key.
     let args = server_args(None, Some("current"), Some("next"));
     let keys = FakeKeys::of(ServerInfo {
@@ -2785,7 +2781,7 @@ mod tests {
         let e = format!("{e:#}");
         assert!(
           e.contains(
-            "Periphery proved the public key next, the next key of the Server's key rotation, which Core stored without a post-quantum key while the Server's key has one pinned"
+            "The agent proved the public key next, the next key of the Server's key rotation, which Core stored without a post-quantum key while the Server's key has one pinned"
           ),
           "{e}"
         );
@@ -2814,7 +2810,7 @@ mod tests {
     }
   }
 
-  /// A Periphery is held to the post-quantum key it proved first:
+  /// An agent is held to the post-quantum key it proved first:
   /// pinned with the Server's key at that login, it has to be proved
   /// at every login after it. Whoever holds the X25519 key alone
   /// (one who broke it, a copy of the key from before v2.4) is
@@ -2829,7 +2825,7 @@ mod tests {
         public_key: "key".into(),
         ..Default::default()
       });
-      // Without a post-quantum key (a Periphery before v2.4): the
+      // Without a post-quantum key (an agent before v2.4): the
       // X25519 key alone is accepted, as before, and nothing pinned.
       for _ in 0..2 {
         let logged_in =
@@ -2871,7 +2867,7 @@ mod tests {
 
   /// The key of a Server's first login is pinned with the
   /// post-quantum key that login proved: outbound the key of the
-  /// Periphery at its address, inbound a key of
+  /// agent at its address, inbound a key of
   /// 'periphery_public_keys'.
   #[tokio::test]
   async fn the_first_login_pins_both_keys() {
@@ -2957,7 +2953,7 @@ mod tests {
   /// way it was proved, also for a Server Core connects to: with the
   /// post-quantum key, so an admin who accepts it pins both. Core's
   /// first look, at the X25519 key alone, refuses nothing: the
-  /// verdict waits for the proof. A Periphery before v2.4 proves
+  /// verdict waits for the proof. An agent before v2.4 proves
   /// none, and is recorded with its X25519 key alone.
   #[tokio::test]
   async fn a_refused_key_is_recorded_with_its_post_quantum_key() {
@@ -3016,7 +3012,7 @@ mod tests {
     let (fp, new_fp) = (fingerprint(1), fingerprint(2));
     let args = server_args(None, Some("key"), None);
     // `UpdateServerPublicKey` with the key alone, after the
-    // Periphery lost its post-quantum key and made a new one.
+    // agent lost its post-quantum key and made a new one.
     let keys = FakeKeys::of(ServerInfo {
       public_key: "key".into(),
       public_key_post_quantum: String::new(),
@@ -3103,7 +3099,7 @@ mod tests {
     assert_eq!(keys.info().public_key_post_quantum, other_fp);
   }
 
-  /// Where the post-quantum key of a Periphery is pinned: on its
+  /// Where the post-quantum key of an agent is pinned: on its
   /// Server, and with the key in 'periphery_public_keys', by every
   /// entry of the key which has a fingerprint.
   #[test]
@@ -3176,7 +3172,7 @@ mod tests {
   }
 
   /// The fingerprints given with a key in the Core config's
-  /// 'periphery_public_keys' are required of the Periphery which
+  /// 'periphery_public_keys' are required of the agent which
   /// logs in with that key: one of them, also where the key is
   /// listed without one as well.
   #[tokio::test]
@@ -3389,10 +3385,10 @@ mod tests {
     );
   }
 
-  /// A connection whose Periphery logged in with a key the Server
+  /// A connection whose agent logged in with a key the Server
   /// no longer accepts ends as soon as it is looked at
   /// ([replace_stale_connection], which a key saved by hand calls):
-  /// its Periphery logs in again, against the keys saved now. A
+  /// its agent logs in again, against the keys saved now. A
   /// connection the saved keys still accept stays.
   #[tokio::test]
   async fn a_connection_the_saved_key_no_longer_accepts_is_ended() {
@@ -3407,7 +3403,7 @@ mod tests {
       server.info.public_key_post_quantum = post_quantum.to_string();
       server
     };
-    // The connection of the Server as it is, by a Periphery which
+    // The connection of the Server as it is, by an agent which
     // proved `key.<fp>`.
     let connect = async |server: &Server| {
       let (connection, _receiver) = periphery_connections()
@@ -3443,7 +3439,7 @@ mod tests {
     assert!(!connection.cancel.is_cancelled());
 
     // Another post-quantum key, another key, or none saved: ended.
-    // O-K-1c: requests wait for the Periphery to log in again, as
+    // O-K-1c: requests wait for the agent to log in again, as
     // after a request ended the connection.
     let relogin_expected = |id: &str| {
       periphery_connections()
@@ -3467,7 +3463,7 @@ mod tests {
     }
 
     // A disabled Server which Core connects to: ended, and Core
-    // doesn't connect again. No login of a Periphery to wait for.
+    // doesn't connect again. No login of an agent to wait for.
     let id = "stale-connection-2";
     let outbound = |key: &str| {
       let mut server = server(id, key, "");
@@ -3487,14 +3483,14 @@ mod tests {
   /// connection it is given (the one a request read) only while it is
   /// the Server's. A login which took its place since then went
   /// through after it, and stays, with no login waited for: removed,
-  /// its Periphery would log in again, and requests would wait for
+  /// its agent would log in again, and requests would wait for
   /// that. The connection in its place, when stale too, goes as the
   /// stale one does.
   #[tokio::test(start_paused = true)]
   async fn only_the_stale_connection_read_is_removed() {
     let connections = PeripheryConnections::default();
     let id = String::from("server-id");
-    // The connection its Periphery logged in on with the key before a
+    // The connection its agent logged in on with the key before a
     // rotation, read by a request.
     let (stale, _receiver) = connections
       .insert(id.clone(), server_args(None, Some("previous"), None))
@@ -3529,7 +3525,7 @@ mod tests {
   /// before they end it, stays: the request goes out at once, on the
   /// connection of the login, and the key saved by hand leaves it. A
   /// login with the key from before the save is stale too, and goes
-  /// as the stale connection does: its Periphery is expected to log
+  /// as the stale connection does: its agent is expected to log
   /// in again.
   #[tokio::test(start_paused = true)]
   async fn a_login_between_the_read_and_the_removal_stays() {
@@ -3638,7 +3634,7 @@ mod tests {
   #[tokio::test]
   async fn a_login_which_pinned_a_key_is_left_to_end() {
     let fp = fingerprint(1);
-    // The first login with a post-quantum key (Core and Periphery
+    // The first login with a post-quantum key (Core and the agent
     // updated to v2.4), and the first login of a new Server.
     for key in ["key", ""] {
       let keys = FakeKeys::of(ServerInfo {
@@ -3706,7 +3702,7 @@ mod tests {
         Some(&other)
       ))
     );
-    // Logged in with the X25519 key alone (a Periphery before v2.4).
+    // Logged in with the X25519 key alone (an agent before v2.4).
     *connection.logged_in_key.write().unwrap() = Some(proved("key"));
     assert!(
       connection

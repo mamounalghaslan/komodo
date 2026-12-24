@@ -192,7 +192,7 @@ impl Resolve<ReadArgs> for GetContainerLog {
           timestamps,
         })
         .await
-        .context("failed at call to periphery")?;
+        .context("Failed to ask the agent")?;
     Ok(res)
   }
 }
@@ -224,7 +224,7 @@ impl Resolve<ReadArgs> for SearchContainerLog {
           timestamps,
         })
         .await
-        .context("failed at call to periphery")?;
+        .context("Failed to ask the agent")?;
     Ok(res)
   }
 }

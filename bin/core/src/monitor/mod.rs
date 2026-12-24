@@ -277,7 +277,7 @@ pub fn refresh_server_cache(
     let docker_error = docker_error.map(|e| {
       Serror::from(
         &anyhow::Error::msg(e)
-          .context("Periphery failed to list the Docker containers"),
+          .context("The agent failed to list the Docker containers"),
       )
     });
 
@@ -378,7 +378,7 @@ mod tests {
     db.db.drop().await.unwrap();
   }
 
-  /// A Periphery before v2.4 answers no `docker_error`.
+  /// An agent before v2.4 answers no `docker_error`.
   #[test]
   fn poll_answers_without_a_docker_error_are_read() {
     let answer = PollStatusResponse {
@@ -400,7 +400,7 @@ mod tests {
     assert!(answer.docker_error.is_none());
   }
 
-  /// A Periphery of 2.4 also answers what is gone since: the compose
+  /// An agent of 2.4 also answers what is gone since: the compose
   /// projects, and whether its terminals are off. The project of a
   /// container is on the container.
   #[test]

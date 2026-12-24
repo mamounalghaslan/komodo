@@ -58,7 +58,7 @@ test("other failed writes are shown", () => {
       status: 409,
       result: {
         error:
-          "The Periphery public key MCow... is the key of the Server 'prod' already. A Periphery is the identity of one Server: give each Periphery a key of its own",
+          "The agent public key MCow... is the key of the Server 'prod' already. An agent is the identity of one Server: give each agent a key of its own",
         trace: [],
       },
     },

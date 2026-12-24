@@ -7,9 +7,9 @@ use std::collections::HashMap;
 ///
 /// Read from `/proc/1/net/dev`: the counters of the network namespace
 /// of PID 1, which is the host's on a host install, and in the
-/// Periphery container which mounts the host's `/proc` (as the bundled
+/// agent container which mounts the host's `/proc` (as the bundled
 /// compose file does). `/sys/class/net`, which sysinfo reads, shows the
-/// container's own namespace there: its `eth0`, carrying Periphery's
+/// container's own namespace there: its `eth0`, carrying the agent's
 /// own traffic. A container without the `/proc` mount still only sees
 /// its own traffic. sysinfo is the fallback where `/proc/1/net/dev`
 /// can't be read.
@@ -68,7 +68,7 @@ impl NetworkTraffic {
 /// container sending 100 MB out was counted on its veth, on docker0 and
 /// on eth0), or which never leaves the host. Told by name: the host's
 /// `/sys/class/net` (where physical interfaces have a `device`) isn't
-/// visible from the Periphery container.
+/// visible from the agent container.
 fn is_physical(name: &str) -> bool {
   const VIRTUAL_PREFIXES: &[&str] = &[
     "lo",

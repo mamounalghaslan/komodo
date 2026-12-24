@@ -231,7 +231,7 @@ impl StatsClient {
 /// with every refresh), nothing more.
 ///
 /// `ProcessRefreshKind::everything()` also read each new process's
-/// environment, cwd, root and user (kept in Periphery's memory, the
+/// environment, cwd, root and user (kept in the agent's memory, the
 /// environment of every process on the host, never read), and since
 /// sysinfo 0.40 its GPU usage: on Linux a walk of `/proc/<pid>/fd`
 /// with a `statx` per descriptor, of every process, on every tick.

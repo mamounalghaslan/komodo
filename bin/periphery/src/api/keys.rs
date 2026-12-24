@@ -85,7 +85,7 @@ impl Resolve<crate::api::Args> for CommitPrivateKeyRotation {
 /// itself), with nothing written: a key given inline, and a key file
 /// which can't be rotated where it is ([not_rotatable_key_file]: one
 /// under /run/secrets/, a read-only directory, a single file mount
-/// Periphery can't write). Core skips the Server then, rather than
+/// the agent can't write). Core skips the Server then, rather than
 /// failing on it at every rotation (a key file in a read-only secret
 /// mount was a key given inline before v2.4, which was skipped).
 ///
@@ -112,7 +112,7 @@ fn begin_rotation(
         return Err(e);
       };
       let reason = format!(
-        "Periphery can't write beside its key file {path:?} ({blocked}), where a key rotation writes the next key, so its key isn't rotated. Keep the key file in a directory Periphery can write to, to rotate it"
+        "The agent can't write beside its key file {path:?} ({blocked}), where a key rotation writes the next key, so its key isn't rotated. Keep the key file in a directory the agent can write to, to rotate it"
       );
       log_not_rotatable(&reason);
       return not_rotated(keys, Some(reason));
@@ -163,9 +163,9 @@ fn public_key_for_core(
 /// A key file which turns out not to be replaceable at the switch
 /// (one [not_rotatable_key_file] couldn't tell, eg. without a
 /// `/proc/self/mountinfo`) aborts the rotation: the next key is
-/// removed, Periphery keeps its key, and the answer says why, for
+/// removed, the agent keeps its key, and the answer says why, for
 /// Core to drop the next key it stored. Its next rotations are
-/// skipped until Periphery restarts.
+/// skipped until the agent restarts.
 fn commit_rotation(
   keys: &RotatableKeyPair,
   public_key: &str,
@@ -181,7 +181,7 @@ fn commit_rotation(
       || (named.is_post_quantum() && named != candidate)
     {
       return Err(anyhow!(
-        "{named} is not the next key of this Periphery's key rotation, {candidate}: begin the rotation again"
+        "{named} is not the next key of this agent's key rotation, {candidate}: begin the rotation again"
       ));
     }
     if let Err(e) = rotation.commit() {
@@ -192,7 +192,7 @@ fn commit_rotation(
         && let Some(path) = keys.path()
       {
         let reason = format!(
-          "Periphery couldn't put its next key in place of its key file {path:?} ({blocked}), so its key isn't rotated: the rotation was aborted, and Periphery keeps its key. Keep the key file in a directory Periphery can write to (not a read-only single file mount), to rotate it"
+          "The agent couldn't put its next key in place of its key file {path:?} ({blocked}), so its key isn't rotated: the rotation was aborted, and the agent keeps its key. Keep the key file in a directory the agent can write to (not a read-only single file mount), to rotate it"
         );
         drop_candidate(keys);
         uncommittable_key_files()
@@ -221,8 +221,8 @@ fn commit_rotation(
 /// Why the key file at `path` (resolved) can't be rotated where it
 /// is, when that is known before anything is written: it is under
 /// /run/secrets/ ([docker_secret_key_file]), its commit failed since
-/// Periphery started ([commit_rotation]), or it is a single file
-/// mount Periphery can't write ([unwritable_mount]).
+/// the agent started ([commit_rotation]), or it is a single file
+/// mount the agent can't write ([unwritable_mount]).
 fn not_rotatable_key_file(path: &Path) -> Option<String> {
   if let Some(reason) = docker_secret_key_file(path) {
     log_not_rotatable(&reason);
@@ -252,7 +252,7 @@ const DOCKER_SECRETS: &str = "/run/secrets";
 /// too), and root writes it either way. A rotation would go through,
 /// and the next start would bring back the previous key, which Core
 /// no longer accepts after the rotation: Core would lose this
-/// Periphery.
+/// agent.
 ///
 /// This is mogh_pki's rule from 4.2.1 (`under_docker_secrets`: the
 /// resolved path, by its components, so `/run/secrets2` is another
@@ -264,13 +264,13 @@ const DOCKER_SECRETS: &str = "/run/secrets";
 fn docker_secret_key_file(path: &Path) -> Option<String> {
   path.starts_with(DOCKER_SECRETS).then(|| {
     format!(
-      "Periphery's key file {path:?} is under {DOCKER_SECRETS}/, where Docker puts secrets, so its key isn't rotated: it may be a copy of a secret, which Docker Compose writes again at each start of the container, and that copy would bring back the previous key, which Core no longer accepts after the rotation. Rotate the secret itself (put a new private key in it, and give Core its public key in place of the previous one), or keep the key file in a directory which persists, outside {DOCKER_SECRETS}/, to rotate it"
+      "The agent's key file {path:?} is under {DOCKER_SECRETS}/, where Docker puts secrets, so its key isn't rotated: it may be a copy of a secret, which Docker Compose writes again at each start of the container, and that copy would bring back the previous key, which Core no longer accepts after the rotation. Rotate the secret itself (put a new private key in it, and give Core its public key in place of the previous one), or keep the key file in a directory which persists, outside {DOCKER_SECRETS}/, to rotate it"
     )
   })
 }
 
 /// The key files whose rotation couldn't be committed, with why, kept
-/// until Periphery restarts: their next rotations are skipped, rather
+/// until the agent restarts: their next rotations are skipped, rather
 /// than written beside them and aborted again at every one.
 fn uncommittable_key_files()
 -> &'static Mutex<HashMap<PathBuf, String>> {
@@ -332,7 +332,7 @@ fn blocked_write(e: &anyhow::Error) -> Option<&std::io::Error> {
 }
 
 /// Why the key file at `path` (resolved) is a single file mount which
-/// Periphery can't write, eg. a docker secret mounted read-only into a
+/// the agent can't write, eg. a docker secret mounted read-only into a
 /// directory which is writable. A rotation writes its next key beside
 /// the key file, and then renames it onto the key file, or writes it
 /// in place where that is refused (mogh_secret_file): a mount point
@@ -359,7 +359,7 @@ fn unwritable_mount(path: &Path) -> Option<String> {
   // truncate), and the error is the one an in place write would get.
   let e = std::fs::OpenOptions::new().write(true).open(path).err()?;
   Some(format!(
-    "Periphery's key file {path:?} is a single file mount it can't write ({e}), so its key isn't rotated: a rotation can neither replace the file nor write it in place. Mount a directory Periphery can write to for the key file instead, to rotate it"
+    "The agent's key file {path:?} is a single file mount it can't write ({e}), so its key isn't rotated: a rotation can neither replace the file nor write it in place. Mount a directory the agent can write to for the key file instead, to rotate it"
   ))
 }
 
@@ -430,7 +430,7 @@ impl Resolve<crate::api::Args> for RotateCorePublicKey {
     args: &crate::api::Args,
   ) -> anyhow::Result<NoData> {
     // Checked before it is pinned: a pin file which doesn't load
-    // stops Periphery at every start.
+    // stops the agent at every start.
     let public_key =
       HybridPublicKey::parse(PkiKind::Mutual, &self.public_key)
         .context("Invalid Core public key")?;
@@ -561,7 +561,7 @@ mod tests {
 
   use super::*;
 
-  /// A key pair in a key file of its own, as Periphery's default.
+  /// A key pair in a key file of its own, as the agent's default.
   fn key_file(name: &str) -> (TestDir, String) {
     let dir = test_dir(&format!("key_rotation_{name}"));
     let spec =
@@ -581,12 +581,12 @@ mod tests {
       HybridPublicKey::parse(PkiKind::Mutual, public_key).unwrap();
     assert!(
       public_key.is_post_quantum(),
-      "a key Periphery generates has a post-quantum key"
+      "a key the agent generates has a post-quantum key"
     );
     public_key.public_key.into_inner()
   }
 
-  /// Periphery keeps its key until the commit: a begin whose response
+  /// The agent keeps its key until the commit: a begin whose response
   /// is lost, or a Core which never commits (its database write
   /// failed), leave it logging in with the key Core has, also after
   /// a restart. The commit switches, in memory and in the key file.
@@ -637,7 +637,7 @@ mod tests {
     commit_rotation(&keys, &begun.next_public_key).unwrap();
     assert_eq!(keys.load().public.as_str(), next_key);
     assert_eq!(load(&spec).load().public.as_str(), next_key);
-    // The key Periphery switched to proves the post-quantum key
+    // The key the agent switched to proves the post-quantum key
     // the begin named.
     assert_eq!(
       hybrid_public_key(&load(&spec).load()).unwrap().to_string(),
@@ -661,7 +661,7 @@ mod tests {
     );
   }
 
-  /// A Periphery restarted between the phases still holds the next
+  /// An agent restarted between the phases still holds the next
   /// key Core stored, and commits it.
   #[test]
   fn a_restart_between_the_phases_keeps_the_next_key() {
@@ -720,7 +720,7 @@ mod tests {
     );
   }
 
-  /// K-C-1: a key file in a directory Periphery can't write (a
+  /// K-C-1: a key file in a directory the agent can't write (a
   /// read-only secret mount) isn't rotated: the begin answers its
   /// current key as the next one with why, writes nothing, and the
   /// commit of any other key changes nothing. Before, the begin
@@ -771,7 +771,7 @@ mod tests {
   /// namespace.
   const MOUNT_TEST_DIR: &str = "TEGU_PERIPHERY_KEY_MOUNT_TEST_DIR";
 
-  /// K-C-1: a key file which is a single file mount Periphery can't
+  /// K-C-1: a key file which is a single file mount the agent can't
   /// write (eg. a docker secret mounted read-only into a writable
   /// directory) isn't rotated. Runs [key_file_mounts_in_namespace].
   #[test]
@@ -875,7 +875,7 @@ mod tests {
   /// - A writable one rotates (written in place).
   /// - One which turns read-only after the begin (a failure only the
   ///   commit sees, as on a system without a mountinfo): the commit
-  ///   aborts, removing the next key, Periphery keeps its key and
+  ///   aborts, removing the next key, the agent keeps its key and
   ///   answers why, and its next rotation is skipped.
   #[test]
   #[ignore = "run in a mount namespace by a_key_file_mount_which_cannot_be_written_is_not_rotated"]
@@ -885,7 +885,7 @@ mod tests {
       return;
     };
     let dir = PathBuf::from(dir);
-    // A key file outside the directory Periphery keeps it in, bind
+    // A key file outside the directory the agent keeps it in, bind
     // mounted onto a file there, as docker mounts a secret.
     let mounted = |name: &str, read_only: bool| {
       let source = dir.join(format!("{name}-source")).join("key");

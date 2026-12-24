@@ -196,8 +196,8 @@ impl Resolve<ExecuteArgs> for RotateAllServerKeys {
 /// Records how the rotation of the Server `name`'s keys went, in
 /// RotateAllServerKeys: a line of `log`, or an error log of `update`
 /// for a rotation which failed. A key which isn't rotated (given
-/// inline, a key file Periphery can't rotate where it is, eg. a
-/// read-only secret mount, a Periphery before v2.4, or a Server whose
+/// inline, a key file the agent can't rotate where it is, eg. a
+/// read-only secret mount, an agent before v2.4, or a Server whose
 /// disk is being scanned or cleaned up) is a skip with why, never a
 /// failure: the daily rotation job asks again every day.
 fn record_server_key_rotation(
@@ -227,7 +227,7 @@ fn record_server_key_rotation(
     Ok(ServerKeyRotation::PeripheryBeforeV2_4(known)) => {
       let _ = write!(
         log,
-        "\nSkipping {}: Periphery Before v2.4 ⚙️ It can't rotate its keys ({known}). Update Periphery to v2.4 or newer",
+        "\nSkipping {}: Agent Before v2.4 ⚙️ It can't rotate its keys ({known}). Update the agent to v2.4 or newer",
         bold(name)
       );
     }
@@ -416,19 +416,19 @@ impl Resolve<ExecuteArgs> for RotateCoreKeys {
 /// couldn't prepare it, before each one's error: the ways out which
 /// work. Core keeps its key, so there is no new key to add anywhere
 /// yet.
-const PREPARE_FAILED: &str = "These Servers couldn't prepare the rotation, so Core keeps its key (nothing changed). A Periphery older than Core doesn't know the request: upgrade it, or disable the Server for the rotation. A Periphery which pins Core's key inline in its config ('core_public_keys') can't take a next key: move its pin to a file, which rotations update (write Core's current public key to <root_directory>/keys/core.pub and remove 'core_public_keys', or set it to 'file:<path>'), or disable the Server for the rotation, then put Core's new key in its 'core_public_keys', restart its Periphery and enable the Server again.";
+const PREPARE_FAILED: &str = "These Servers couldn't prepare the rotation, so Core keeps its key (nothing changed). An agent older than Core doesn't know the request: upgrade it, or disable the Server for the rotation. An agent which pins Core's key inline in its config ('core_public_keys') can't take a next key: move its pin to a file, which rotations update (write Core's current public key to <root_directory>/keys/core.pub and remove 'core_public_keys', or set it to 'file:<path>'), or disable the Server for the rotation, then put Core's new key in its 'core_public_keys', restart its agent and enable the Server again.";
 
 /// The Update log naming the Servers a committed Core key rotation
 /// didn't reach (not reachable with `force`, or disabled), and what to
-/// do for each: their Peripheries still pin the previous Core key
+/// do for each: their agents still pin the previous Core key
 /// only, and refuse the new one.
 ///
 /// `public_key` as Core tells its key, with the fingerprint of its
-/// post-quantum key ([crate::config::pinned_public_key]). A Periphery
+/// post-quantum key ([crate::config::pinned_public_key]). An agent
 /// before v2.4 gets through a rotation with its Server disabled
 /// ([PREPARE_FAILED]), and can't read the fingerprint: given the
 /// whole key, it doesn't start, or trusts the next Core which
-/// connects. Core doesn't know the version of a Periphery it doesn't
+/// connects. Core doesn't know the version of an agent it doesn't
 /// reach, so the log names both forms.
 fn not_reached_log(
   why: &str,
@@ -439,12 +439,12 @@ fn not_reached_log(
     .split_once(mogh_pki::pq::HYBRID_SEPARATOR)
   {
     Some((public_key, _)) => format!(
-      " A Periphery before v2.4 can't read the part from the '.' on: give it only {public_key}."
+      " An agent before v2.4 can't read the part from the '.' on: give it only {public_key}."
     ),
     None => String::new(),
   };
   let mut log = format!(
-    "{why}, so their Peripheries still pin the previous Core key and will refuse Core's new one. For each, put the new Core public key ({public_key}, also on the Settings page) where its Periphery pins Core's key: its Core public key file (by default <root_directory>/keys/core.pub, or the file its 'core_public_keys' names), or 'core_public_keys' itself when it holds the key inline.{before_v2_4} Then restart Periphery, and enable a disabled Server again:"
+    "{why}, so their agents still pin the previous Core key and will refuse Core's new one. For each, put the new Core public key ({public_key}, also in Settings > Servers) where its agent pins Core's key: its Core public key file (by default <root_directory>/keys/core.pub, or the file its 'core_public_keys' names), or 'core_public_keys' itself when it holds the key inline.{before_v2_4} Then restart the agent, and enable a disabled Server again:"
   );
   for server in servers {
     let _ = write!(&mut log, "\n{}", bold(&server.name));
@@ -473,7 +473,7 @@ mod tests {
   use super::*;
 
   /// K-C-4: an aborted Core key rotation names the ways out which
-  /// work for a Periphery pinning Core's key inline (a `file:` pin,
+  /// work for an agent pinning Core's key inline (a `file:` pin,
   /// or the Server disabled for the rotation), never a new key to add
   /// (Core keeps its key). The Servers it didn't reach get the new
   /// key in their pin file, or inline where they pin it inline.
@@ -498,7 +498,7 @@ mod tests {
     let log =
       not_reached_log("These Servers are disabled", &[&server], "K");
     for says in [
-      "(K, also on the Settings page)",
+      "(K, also in Settings > Servers)",
       "<root_directory>/keys/core.pub",
       "'core_public_keys' itself when it holds the key inline",
       "enable a disabled Server again",
@@ -509,21 +509,21 @@ mod tests {
     assert!(!log.contains("before v2.4"), "{log}");
 
     // Core's key is told with the fingerprint of its post-quantum
-    // key, which a Periphery before v2.4 can't read.
+    // key, which an agent before v2.4 can't read.
     let log = not_reached_log(
       "These Servers are disabled",
       &[&server],
       "K.F",
     );
     for says in [
-      "(K.F, also on the Settings page)",
-      "A Periphery before v2.4 can't read the part from the '.' on: give it only K.",
+      "(K.F, also in Settings > Servers)",
+      "An agent before v2.4 can't read the part from the '.' on: give it only K.",
     ] {
       assert!(log.contains(says), "{log}");
     }
   }
 
-  /// K-C-1: in the rotation of all Servers' keys, a key file Periphery
+  /// K-C-1: in the rotation of all Servers' keys, a key file the agent
   /// can't rotate where it is is a skip line with why, as a key given
   /// inline: the Update (and the daily job) doesn't fail. Only
   /// a rotation which failed does.
@@ -536,7 +536,7 @@ mod tests {
       &mut log,
       "web-1",
       Ok(ServerKeyRotation::KeyFileNotRotatable(String::from(
-        "Periphery can't write beside its key file",
+        "The agent can't write beside its key file",
       ))),
     );
     record_server_key_rotation(
@@ -556,7 +556,7 @@ mod tests {
     update.finalize();
     assert!(update.success);
     assert!(
-      log.contains("Key File Not Rotatable ⚙️ Periphery can't write beside its key file"),
+      log.contains("Key File Not Rotatable ⚙️ The agent can't write beside its key file"),
       "{log}"
     );
     assert!(log.contains("Private Key Given Inline"), "{log}");
@@ -576,8 +576,8 @@ mod tests {
   }
 
   /// O-K-18: in the rotation of all Servers' keys, a Server whose
-  /// Periphery runs a version before v2.4 is a skip line with how
-  /// Core knows: no "Key Rotation Failure" every day for a Periphery
+  /// agent runs a version before v2.4 is a skip line with how
+  /// Core knows: no "Key Rotation Failure" every day for an agent
   /// which can't rotate.
   #[test]
   fn peripheries_before_v2_4_are_skipped() {
@@ -593,7 +593,7 @@ mod tests {
     );
     assert!(update.logs.is_empty());
     assert!(
-      log.contains("Periphery Before v2.4 ⚙️ It can't rotate its keys (it reported version 2.3.4)"),
+      log.contains("Agent Before v2.4 ⚙️ It can't rotate its keys (it reported version 2.3.4)"),
       "{log}"
     );
     update.push_simple_log("Rotate Server Keys", log);

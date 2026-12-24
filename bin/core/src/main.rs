@@ -89,7 +89,7 @@ async fn app() -> anyhow::Result<()> {
     // A key file from before v2.4 gets its post-quantum key.
     config::add_core_post_quantum_key();
     // With the fingerprint of the post-quantum key behind it: the
-    // form to give a Periphery's 'core_public_keys'.
+    // form to give an agent's 'core_public_keys'.
     info!("Public Key: {}", config::core_public_key());
 
     // The session cookie ('Secure' for an https host) and passkeys
@@ -174,7 +174,7 @@ fn main() -> anyhow::Result<()> {
 
 /// Resolves a Core key rotation (RotateCoreKeys) a restart
 /// interrupted: Core runs on whichever key its key file holds, which
-/// every Periphery accepts (see [helpers::core_key_rotation]).
+/// every agent accepts (see [helpers::core_key_rotation]).
 fn resolve_interrupted_core_key_rotation() {
   use helpers::core_key_rotation::{
     interrupted_rotation_warning, resolve_interrupted_rotation,

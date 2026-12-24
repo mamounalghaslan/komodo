@@ -1,4 +1,4 @@
-//! The socket Core and Periphery log in on and then talk over.
+//! The socket Core and the agent log in on and then talk over.
 //!
 //! A [SessionWebsocket] starts out plain, for the messages of the
 //! login up to the end of the handshake ([crate::auth]). The
@@ -10,9 +10,9 @@
 //! and response of the connection.
 //!
 //! So what the handshake proves holds for everything after it.
-//! Whoever sits between Core and Periphery (the TLS underneath
+//! Whoever sits between Core and the agent (the TLS underneath
 //! doesn't keep anybody out by itself: Core skips the certificate
-//! check of Periphery by default, and `ws://` has none) can pass the
+//! check of the agent by default, and `ws://` has none) can pass the
 //! login on, but can neither read what follows nor put anything in:
 //! a message which isn't the next one the other side sent fails the
 //! connection.
@@ -64,7 +64,7 @@ pub const MAX_LOGIN_MESSAGE_SIZE: usize = 64 * 1024;
 /// stopped reading makes one wait.
 const LOGIN_SEND_TIMEOUT: Duration = crate::auth::AUTH_TIMEOUT;
 
-/// A websocket between Core and Periphery, see the [module](self).
+/// A websocket between Core and the agent, see the [module](self).
 ///
 /// The only way to send or receive a message of the connection: the
 /// raw socket inside takes bytes alone.

@@ -231,9 +231,9 @@ export type AlertData =
 	unwatched?: boolean;
 }}
 	/**
-	 * A server's Periphery answers, but Docker on it doesn't list the
+	 * A server's agent answers, but Docker on it doesn't list the
 	 * containers (the daemon is stopped or hangs, its socket can't be
-	 * reached, or Periphery has no Docker client).
+	 * reached, or the agent has no Docker client).
 	 */
 	| { type: "ServerDockerUnavailable", data: {
 	/** The id of the server */
@@ -426,14 +426,14 @@ export type DiskAlertRule =
 /** Server configuration. */
 export interface ServerConfig {
 	/**
-	 * The ws/s address of the periphery client.
-	 * If unset, Server expects Periphery -> Core connection.
+	 * The ws/s address of the agent.
+	 * If unset, Server expects agent -> Core connection.
 	 */
 	address?: string;
 	/**
-	 * Only relevant for Core -> Periphery connections.
-	 * Whether to skip Periphery tls certificate validation.
-	 * This defaults to true because Periphery generates self-signed certificates by default,
+	 * Only relevant for Core -> agent connections.
+	 * Whether to skip validating the agent's tls certificate.
+	 * This defaults to true because the agent generates self-signed certificates by default,
 	 * but if you use valid certs you can switch this to false.
 	 */
 	insecure_tls: boolean;
@@ -485,8 +485,8 @@ export interface ServerConfig {
 
 export interface ServerInfo {
 	/**
-	 * If a Periphery fails to authenticate to Core
-	 * for a disconnected server with invalid Periphery public key,
+	 * If an agent fails to authenticate to Core
+	 * for a disconnected server with an invalid agent public key,
 	 * it will be stored here to accept the connection later on:
 	 * the key it proved to hold, followed by a `.` and the
 	 * fingerprint of its post-quantum key when it proved one.
@@ -494,37 +494,37 @@ export interface ServerInfo {
 	attempted_public_key?: string;
 	/**
 	 * The expected public key associated with
-	 * private key of the periphery agent. When empty, the key of the
-	 * Server's first login is pinned here (outbound: the Periphery
+	 * private key of the agent. When empty, the key of the
+	 * Server's first login is pinned here (outbound: the agent
 	 * answering at its address; inbound: a key of the Core config's
-	 * `periphery_public_keys`), unless another Server has that key: a
-	 * Periphery is the identity of one Server.
+	 * `periphery_public_keys`), unless another Server has that key: an
+	 * agent is the identity of one Server.
 	 */
 	public_key?: string;
 	/**
 	 * The fingerprint of the post-quantum (ML-DSA-65) key pinned
-	 * with `public_key`: Periphery has to prove both to log in, so
+	 * with `public_key`: the agent has to prove both to log in, so
 	 * its X25519 private key alone (computed from the public key by
 	 * a quantum computer some day) logs nobody in. Pinned the first
-	 * time the Periphery proves one (v2.4 or newer), or set with the
+	 * time the agent proves one (v2.4 or newer), or set with the
 	 * key (`<public key>.<fingerprint>`). Empty while none is pinned:
 	 * the X25519 key alone is accepted.
 	 */
 	public_key_post_quantum?: string;
 	/**
-	 * The next public key of a Periphery key rotation in progress
+	 * The next public key of an agent key rotation in progress
 	 * (RotateServerKeys, RotateAllServerKeys), accepted as well as
-	 * `public_key`: Periphery switches to it after Core stored it, so
+	 * `public_key`: the agent switches to it after Core stored it, so
 	 * a step of the rotation failing midway leaves the Server
 	 * reachable. It becomes the `public_key` when the rotation
-	 * completes, or Periphery logs in with it. Empty without a
+	 * completes, or the agent logs in with it. Empty without a
 	 * rotation in progress.
 	 */
 	pending_public_key?: string;
 	/**
 	 * The fingerprint of the post-quantum key pinned with
 	 * `pending_public_key` (see `public_key_post_quantum`), as
-	 * Periphery named it when it began the rotation.
+	 * the agent named it when it began the rotation.
 	 */
 	pending_public_key_post_quantum?: string;
 }
@@ -1810,7 +1810,7 @@ export interface ContainerListItem {
 	/**
 	 * The healthcheck status of this container.
 	 * `none` if no healthcheck is configured,
-	 * `Empty` if reported by an older Periphery.
+	 * `Empty` if reported by an older agent.
 	 */
 	health?: HealthStatusEnum;
 	/** The network mode */
@@ -1827,7 +1827,7 @@ export interface ContainerListItem {
 	 * The compose project the container is of (its
 	 * `com.docker.compose.project` label), empty for a container
 	 * which compose didn't create. `null` when reported by an older
-	 * Periphery, which doesn't tell.
+	 * agent, which doesn't tell.
 	 */
 	compose_project?: string;
 	/**
@@ -2240,22 +2240,22 @@ export interface ServerListItemInfo {
 	external_address?: string;
 	/** Host public ip, if it could be resolved. */
 	public_ip?: string;
-	/** The Tegu Periphery version. */
+	/** The version of the server's agent. */
 	version?: string;
 	/**
-	 * The Periphery public key the Server's connection logged in
-	 * with (the key Periphery proved it holds), else the one pinned on
-	 * the Server. Never the key Periphery reports of itself.
+	 * The agent public key the Server's connection logged in
+	 * with (the key the agent proved it holds), else the one pinned on
+	 * the Server. Never the key the agent reports of itself.
 	 * 
-	 * Followed by a `.` and the fingerprint of Periphery's
-	 * post-quantum (ML-DSA-65) key when it proved one (Periphery from
+	 * Followed by a `.` and the fingerprint of the agent's
+	 * post-quantum (ML-DSA-65) key when it proved one (an agent from
 	 * v2.4 on), or one is pinned: `<public key>.<fingerprint>`.
 	 */
 	public_key?: string;
 	/**
-	 * If a Periphery fails to authenticate to Core with invalid Periphery public key,
+	 * If an agent fails to authenticate to Core with an invalid agent public key,
 	 * it will be stored here to accept the connection later on. In
-	 * the form of `public_key`: what the Periphery proved to hold.
+	 * the form of `public_key`: what the agent proved to hold.
 	 */
 	attempted_public_key?: string;
 }
@@ -2390,7 +2390,7 @@ export interface CreateAlerter {
  * Response: [CreateOnboardingKeyResponse].
  * 
  * Note. The 'periphery_public_key' on default Server config will
- * be overridden with the actual public key once its generated by Periphery
+ * be overridden with the actual public key once its generated by the agent
  * as part of the onboarding flow.
  */
 export interface CreateOnboardingKey {
@@ -2399,7 +2399,7 @@ export interface CreateOnboardingKey {
 }
 
 /**
- * An public key used to authenticate new Periphery -> Core connections
+ * An public key used to authenticate new agent -> Core connections
  * to join Tegu as a newly created Server.
  * 
  * Server onboarding keys correspond to private / public key pairs.
@@ -2421,7 +2421,7 @@ export interface OnboardingKey {
 	 * private key, when it has one: a key Tegu generated from v2.4
 	 * on.
 	 * A login with the onboarding key has to prove it too, which
-	 * takes Periphery v2.4 or newer. Empty for a key without one:
+	 * takes an agent of v2.4 or newer. Empty for a key without one:
 	 * the X25519 key alone is accepted.
 	 */
 	post_quantum?: string;
@@ -2547,11 +2547,11 @@ export interface GetCoreInfoResponse {
 	/** TZ identifier Core is using, if manually set. */
 	timezone: string;
 	/**
-	 * Public key for Core / Periphery authentication, followed by a
+	 * Public key for Core / agent authentication, followed by a
 	 * `.` and the fingerprint of Core's post-quantum (ML-DSA-65) key
-	 * when its private key has one: `<public key>.<fingerprint>`. A
-	 * Periphery pinning this form requires both from Core's first
-	 * login. For a Periphery before v2.4, give it the part before
+	 * when its private key has one: `<public key>.<fingerprint>`. An
+	 * agent pinning this form requires both from Core's first
+	 * login. For an agent before v2.4, give it the part before
 	 * the `.`.
 	 */
 	public_key: string;
@@ -3078,7 +3078,7 @@ export enum ServerSortBy {
 	Name = "Name",
 	/** Sort by region. */
 	Region = "Region",
-	/** Sort by periphery version. */
+	/** Sort by agent version. */
 	Version = "Version",
 	/** Sort by state. */
 	State = "State",
@@ -3243,19 +3243,19 @@ export interface NtfyAlerterEndpoint {
 	email?: string;
 }
 
-/** Info about Periphery configuration */
+/** Info about the agent's configuration */
 export interface PeripheryInformation {
-	/** The Periphery version. */
+	/** The agent's version. */
 	version: string;
 	/**
-	 * The public key of Periphery, as it reports it (its claim): the
+	 * The public key of the agent, as it reports it (its claim): the
 	 * X25519 key alone. The key it logged in with is the Server list
 	 * item's `public_key`.
 	 */
 	public_key: string;
 	/** The rate the system stats are being polled from the system */
 	stats_polling_rate: Timelength;
-	/** Whether Periphery is successfully connected to docker daemon. */
+	/** Whether the agent is successfully connected to docker daemon. */
 	docker_connected: boolean;
 	/** The host public ip, if it can be resolved. */
 	public_ip?: string;
@@ -3307,22 +3307,22 @@ export interface RotateAllServerKeys {
 
 /**
  * Rotates the Core private key, in two phases: every
- * reachable Server's Periphery first accepts Core's next public key
- * too, then Core switches to it, and the Peripheries drop the
+ * reachable Server's agent first accepts Core's next public key
+ * too, then Core switches to it, and the agents drop the
  * previous one. A reachable Server which can't take the next key (an
- * error, or a Periphery older than Core) aborts the rotation: Core
- * keeps its key. A Core restart at any point leaves every Periphery
+ * error, or an agent older than Core) aborts the rotation: Core
+ * keeps its key. A Core restart at any point leaves every agent
  * able to log in.
  * Response: [Update].
  * 
  * If any Server is `NotOk`, this will fail before anything changes.
  * To proceed anyways, pass `force: true`: the Servers not reached are
- * named in the Update, their Peripheries need the new key by hand.
+ * named in the Update, their agents need the new key by hand.
  */
 export interface RotateCoreKeys {
 	/**
 	 * Force the rotation to proceed even if a Server is `NotOk`.
-	 * The Core Public Key in Periphery config may have to be updated manually.
+	 * The Core Public Key in the agent's config may have to be updated manually.
 	 */
 	force?: boolean;
 }
@@ -3523,7 +3523,7 @@ export interface UpdateServer {
 /**
  * Updates the Server with an explicit Public Key. A key another
  * Server has already (as its key, or the next key of its rotation)
- * is refused (`409`), naming the other Server: a Periphery is the
+ * is refused (`409`), naming the other Server: an agent is the
  * identity of one Server.
  * 
  * A key given with a fingerprint (`<public key>.<fingerprint>`)
@@ -3533,9 +3533,9 @@ export interface UpdateServer {
  * 
  * A key the Server has, given alone, keeps the post-quantum key
  * pinned with it: only `remove_post_quantum` removes it, and the
- * next one the Periphery proves is pinned then. Any other key given
+ * next one the agent proves is pinned then. Any other key given
  * alone replaces the Server's key and its post-quantum key. So
- * saving the Server's `attempted_public_key` accepts a Periphery
+ * saving the Server's `attempted_public_key` accepts an agent
  * which was refused for its post-quantum key, with
  * `remove_post_quantum` when it proved none (eg. its key file
  * replaced by one from before v2.4).
@@ -3550,7 +3550,7 @@ export interface UpdateServerPublicKey {
 	server: string;
 	/**
 	 * Spki base64 public key (or pem), alone or followed by a `.`
-	 * and the fingerprint of the post-quantum key: as Periphery logs
+	 * and the fingerprint of the post-quantum key: as the agent logs
 	 * it at startup, and as the Server shows its keys.
 	 */
 	public_key: string;

@@ -1,10 +1,10 @@
 //! Maintains the configured `health_file` on disk to reflect
-//! whether Periphery has an active connection to Core.
+//! whether the agent has an active connection to Core.
 //!
 //! The file exists (listing the connected Core hosts) while at least
 //! one Core connection is logged in, in either connection direction,
 //! and is removed when the last connection drops.
-//! The Periphery Docker image checks for this file in its HEALTHCHECK.
+//! The agent Docker image checks for this file in its HEALTHCHECK.
 
 use std::{path::Path, sync::OnceLock};
 

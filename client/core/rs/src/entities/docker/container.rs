@@ -51,7 +51,7 @@ pub struct ContainerListItem {
   pub status: Option<String>,
   /// The healthcheck status of this container.
   /// `none` if no healthcheck is configured,
-  /// `Empty` if reported by an older Periphery.
+  /// `Empty` if reported by an older agent.
   #[serde(default)]
   pub health: HealthStatusEnum,
   /// The network mode
@@ -72,7 +72,7 @@ pub struct ContainerListItem {
   /// The compose project the container is of (its
   /// `com.docker.compose.project` label), empty for a container
   /// which compose didn't create. `null` when reported by an older
-  /// Periphery, which doesn't tell.
+  /// agent, which doesn't tell.
   #[serde(default)]
   pub compose_project: Option<String>,
   /// The labels attached to container.
@@ -1018,7 +1018,7 @@ pub struct ContainerStats {
 mod tests {
   use super::*;
 
-  /// Older Peripheries don't send `health`: it is `Empty` then.
+  /// Older agents don't send `health`: it is `Empty` then.
   #[test]
   fn a_container_without_health_still_loads() {
     let container: ContainerListItem =

@@ -54,61 +54,61 @@ pub struct ServerListItemInfo {
   pub external_address: Option<String>,
   /// Host public ip, if it could be resolved.
   pub public_ip: Option<String>,
-  /// The Tegu Periphery version.
+  /// The version of the server's agent.
   pub version: Option<String>,
-  /// The Periphery public key the Server's connection logged in
-  /// with (the key Periphery proved it holds), else the one pinned on
-  /// the Server. Never the key Periphery reports of itself.
+  /// The agent public key the Server's connection logged in
+  /// with (the key the agent proved it holds), else the one pinned on
+  /// the Server. Never the key the agent reports of itself.
   ///
-  /// Followed by a `.` and the fingerprint of Periphery's
-  /// post-quantum (ML-DSA-65) key when it proved one (Periphery from
+  /// Followed by a `.` and the fingerprint of the agent's
+  /// post-quantum (ML-DSA-65) key when it proved one (an agent from
   /// v2.4 on), or one is pinned: `<public key>.<fingerprint>`.
   pub public_key: Option<String>,
-  /// If a Periphery fails to authenticate to Core with invalid Periphery public key,
+  /// If an agent fails to authenticate to Core with an invalid agent public key,
   /// it will be stored here to accept the connection later on. In
-  /// the form of `public_key`: what the Periphery proved to hold.
+  /// the form of `public_key`: what the agent proved to hold.
   pub attempted_public_key: Option<String>,
 }
 
 #[typeshare]
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct ServerInfo {
-  /// If a Periphery fails to authenticate to Core
-  /// for a disconnected server with invalid Periphery public key,
+  /// If an agent fails to authenticate to Core
+  /// for a disconnected server with an invalid agent public key,
   /// it will be stored here to accept the connection later on:
   /// the key it proved to hold, followed by a `.` and the
   /// fingerprint of its post-quantum key when it proved one.
   #[serde(default)]
   pub attempted_public_key: String,
   /// The expected public key associated with
-  /// private key of the periphery agent. When empty, the key of the
-  /// Server's first login is pinned here (outbound: the Periphery
+  /// private key of the agent. When empty, the key of the
+  /// Server's first login is pinned here (outbound: the agent
   /// answering at its address; inbound: a key of the Core config's
-  /// `periphery_public_keys`), unless another Server has that key: a
-  /// Periphery is the identity of one Server.
+  /// `periphery_public_keys`), unless another Server has that key: an
+  /// agent is the identity of one Server.
   #[serde(default)]
   pub public_key: String,
   /// The fingerprint of the post-quantum (ML-DSA-65) key pinned
-  /// with `public_key`: Periphery has to prove both to log in, so
+  /// with `public_key`: the agent has to prove both to log in, so
   /// its X25519 private key alone (computed from the public key by
   /// a quantum computer some day) logs nobody in. Pinned the first
-  /// time the Periphery proves one (v2.4 or newer), or set with the
+  /// time the agent proves one (v2.4 or newer), or set with the
   /// key (`<public key>.<fingerprint>`). Empty while none is pinned:
   /// the X25519 key alone is accepted.
   #[serde(default)]
   pub public_key_post_quantum: String,
-  /// The next public key of a Periphery key rotation in progress
+  /// The next public key of an agent key rotation in progress
   /// (RotateServerKeys, RotateAllServerKeys), accepted as well as
-  /// `public_key`: Periphery switches to it after Core stored it, so
+  /// `public_key`: the agent switches to it after Core stored it, so
   /// a step of the rotation failing midway leaves the Server
   /// reachable. It becomes the `public_key` when the rotation
-  /// completes, or Periphery logs in with it. Empty without a
+  /// completes, or the agent logs in with it. Empty without a
   /// rotation in progress.
   #[serde(default)]
   pub pending_public_key: String,
   /// The fingerprint of the post-quantum key pinned with
   /// `pending_public_key` (see `public_key_post_quantum`), as
-  /// Periphery named it when it began the rotation.
+  /// the agent named it when it began the rotation.
   #[serde(default)]
   pub pending_public_key_post_quantum: String,
 }
@@ -123,15 +123,15 @@ pub type _PartialServerConfig = PartialServerConfig;
 #[diff_derive(Serialize, Deserialize, Debug, Clone, Default)]
 #[partial(skip_serializing_none, from, diff)]
 pub struct ServerConfig {
-  /// The ws/s address of the periphery client.
-  /// If unset, Server expects Periphery -> Core connection.
+  /// The ws/s address of the agent.
+  /// If unset, Server expects agent -> Core connection.
   #[serde(default)]
   #[builder(default)]
   pub address: String,
 
-  /// Only relevant for Core -> Periphery connections.
-  /// Whether to skip Periphery tls certificate validation.
-  /// This defaults to true because Periphery generates self-signed certificates by default,
+  /// Only relevant for Core -> agent connections.
+  /// Whether to skip validating the agent's tls certificate.
+  /// This defaults to true because the agent generates self-signed certificates by default,
   /// but if you use valid certs you can switch this to false.
   #[serde(default = "default_insecure_tls")]
   #[builder(default = "default_insecure_tls()")]
@@ -218,7 +218,7 @@ impl ServerConfig {
 }
 
 fn default_insecure_tls() -> bool {
-  // Peripheries use self signed certs by default
+  // Agents use self signed certs by default
   true
 }
 
@@ -257,19 +257,19 @@ impl Default for ServerConfig {
   }
 }
 
-/// Info about Periphery configuration
+/// Info about the agent's configuration
 #[typeshare]
 #[derive(Serialize, Deserialize, Default, Debug, Clone)]
 pub struct PeripheryInformation {
-  /// The Periphery version.
+  /// The agent's version.
   pub version: String,
-  /// The public key of Periphery, as it reports it (its claim): the
+  /// The public key of the agent, as it reports it (its claim): the
   /// X25519 key alone. The key it logged in with is the Server list
   /// item's `public_key`.
   pub public_key: String,
   /// The rate the system stats are being polled from the system
   pub stats_polling_rate: Timelength,
-  /// Whether Periphery is successfully connected to docker daemon.
+  /// Whether the agent is successfully connected to docker daemon.
   pub docker_connected: bool,
   /// The host public ip, if it can be resolved.
   pub public_ip: Option<String>,
@@ -327,7 +327,7 @@ pub enum ServerSortBy {
   Name,
   /// Sort by region.
   Region,
-  /// Sort by periphery version.
+  /// Sort by agent version.
   Version,
   /// Sort by state.
   State,

@@ -88,11 +88,9 @@ impl<T: CastBytes> Decode<Option<T>> for EncodedResponse<T> {
       bytes.pop().context("ResultWrapper bytes cannot be empty")?;
     match result_byte {
       0 => Ok(Some(T::from_vec(bytes))),
-      1 => {
-        Err(deserialize_error_bytes(&bytes).context(
-          "Decoded error message over Core-Periphery communication channel",
-        ))
-      }
+      1 => Err(deserialize_error_bytes(&bytes).context(
+        "Decoded error message over Core-agent communication channel",
+      )),
       2 => Ok(None),
       // A mis-framed message must fail fast, rather than
       // silently being treated as still pending.

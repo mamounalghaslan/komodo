@@ -8,7 +8,7 @@ pub mod channel;
 pub mod timeout;
 pub mod websocket;
 
-/// The largest message Core and Periphery send each other, in bytes.
+/// The largest message Core and the agent send each other, in bytes.
 ///
 /// Both ends refuse to receive a larger websocket message
 /// ([MAX_FRAME_SIZE]), so [channel::Sender] refuses to send one: it

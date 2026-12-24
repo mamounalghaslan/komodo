@@ -82,7 +82,7 @@ pub fn periphery_connections() -> &'static PeripheryConnections {
   CONNECTIONS.get_or_init(Default::default)
 }
 
-/// Periphery connections of a test's own, in place of the ones the
+/// Agent connections of a test's own, in place of the ones the
 /// tests share ([periphery_connections]).
 #[cfg(test)]
 pub mod own_periphery_connections {
@@ -96,7 +96,7 @@ pub mod own_periphery_connections {
   }
 
   /// While held, [super::periphery_connections] gives the test which
-  /// took it Periphery connections of its own.
+  /// took it agent connections of its own.
   #[must_use]
   pub struct Own;
 
@@ -106,7 +106,7 @@ pub mod own_periphery_connections {
     }
   }
 
-  /// Gives the test which calls it Periphery connections of its own,
+  /// Gives the test which calls it agent connections of its own,
   /// on its thread, where a `#[tokio::test]` runs all its tasks. A
   /// test with paused time needs them: while it waits a moment for
   /// the lock of the shared ones, which another test holds, its
@@ -136,7 +136,7 @@ pub struct CachedServerStatus {
   pub system_info: Option<SystemInformation>,
   pub system_stats: Option<SystemStats>,
   pub docker: Option<DockerLists>,
-  /// Store the error in reaching periphery
+  /// Store the error in reaching the agent
   pub err: Option<mogh_error::Serror>,
 }
 

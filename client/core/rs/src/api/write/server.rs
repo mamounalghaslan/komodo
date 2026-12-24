@@ -63,7 +63,7 @@ pub struct RenameServer {
 
 /// Updates the Server with an explicit Public Key. A key another
 /// Server has already (as its key, or the next key of its rotation)
-/// is refused (`409`), naming the other Server: a Periphery is the
+/// is refused (`409`), naming the other Server: an agent is the
 /// identity of one Server.
 ///
 /// A key given with a fingerprint (`<public key>.<fingerprint>`)
@@ -73,9 +73,9 @@ pub struct RenameServer {
 ///
 /// A key the Server has, given alone, keeps the post-quantum key
 /// pinned with it: only `remove_post_quantum` removes it, and the
-/// next one the Periphery proves is pinned then. Any other key given
+/// next one the agent proves is pinned then. Any other key given
 /// alone replaces the Server's key and its post-quantum key. So
-/// saving the Server's `attempted_public_key` accepts a Periphery
+/// saving the Server's `attempted_public_key` accepts an agent
 /// which was refused for its post-quantum key, with
 /// `remove_post_quantum` when it proved none (eg. its key file
 /// replaced by one from before v2.4).
@@ -93,7 +93,7 @@ pub struct UpdateServerPublicKey {
   /// Server Id or name
   pub server: String,
   /// Spki base64 public key (or pem), alone or followed by a `.`
-  /// and the fingerprint of the post-quantum key: as Periphery logs
+  /// and the fingerprint of the post-quantum key: as the agent logs
   /// it at startup, and as the Server shows its keys.
   pub public_key: String,
   /// Remove the post-quantum key pinned with `public_key`, when the

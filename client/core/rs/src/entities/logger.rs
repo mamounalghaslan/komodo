@@ -1,4 +1,4 @@
-//! The `logging` section of the Core and Periphery configs: the
+//! The `logging` section of the configs of Core and the agent: the
 //! config types of `mogh_logger`, and Tegu's own side of them
 //! ([LOG_APP]). A binary installs its logger with
 //! `mogh_logger::init(config.logging.with_app(LOG_APP))`.
@@ -8,7 +8,7 @@ pub use mogh_logger::{LogApp, LogLevel, StdioLogMode};
 /// The logging config (`[logging]`). Fields left out
 /// of the config get their defaults; the OpenTelemetry service and
 /// scope names default to empty, which exports as "Tegu"
-/// ([LOG_APP]'s name). Periphery's service name defaults to
+/// ([LOG_APP]'s name). The agent's service name defaults to
 /// "Periphery" instead (set when its config sets none, or a blank
 /// one), so its traces are told apart from Core's. The config's
 /// `Debug` redacts the credentials of `otlp_endpoint`, see
@@ -26,7 +26,7 @@ pub const LOG_APP: LogApp<'static> = LogApp {
     "core",
     "periphery",
     "database",
-    // The Core - Periphery connection's login failures.
+    // The Core - agent connection's login failures.
     "transport",
     // The application loader the binaries embed (mogh_config's
     // `cicada` feature): its refreshes, refusals and the reason of an
@@ -65,7 +65,7 @@ mod tests {
   use super::*;
 
   /// Only the targets are logged: the libraries which log in
-  /// Tegu's processes (Core, Periphery) are all among them, the
+  /// Tegu's processes (Core, the agent) are all among them, the
   /// loader embedded through mogh_config's `cicada` feature included.
   #[test]
   fn the_libraries_which_log_are_targets() {

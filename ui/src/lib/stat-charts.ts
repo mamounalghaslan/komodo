@@ -52,7 +52,7 @@ export function statTypeOrder(withGpu: boolean) {
 
 /**
  * Whether a record has GPU stats: not one of a Server without a
- * (supported) GPU, nor from before its Periphery reported them.
+ * (supported) GPU, nor from before its agent reported them.
  */
 export function hasGpuStats(stat: Types.SystemStatsRecord) {
   return (stat.gpus?.length ?? 0) > 0;

@@ -1,4 +1,4 @@
-//! The login of a connection between Core and Periphery: both sides
+//! The login of a connection between Core and the agent: both sides
 //! of a Noise handshake using asymmetric private-public key
 //! authentication, bound to the identifiers of the connection
 //! ([ConnectionIdentifiers]).
@@ -25,7 +25,7 @@
 //!
 //! Those versions do a handshake without a session (`legacy`), and a
 //! side from v2.4 on still logs in with them that way, so Core and
-//! Periphery can be updated one after the other. Such a connection is
+//! the agent can be updated one after the other. Such a connection is
 //! what it was before v2.4 ([SessionWebsocket::legacy]).
 //!
 //! Two sides from v2.4 on can't be made to log in that way. The
@@ -150,7 +150,7 @@ impl ServerLoginFlow {
   ///
   /// For a refusal which only the holder of an accepted key may
   /// see: a client which proves no such key gets the refusal of its
-  /// key, and `admit` doesn't run. Eg. Periphery refuses a Core
+  /// key, and `admit` doesn't run. Eg. the agent refuses a Core
   /// which has a connection already this way, so that whoever lacks
   /// the key of a Core can't tell whether it is connected. Where a
   /// refusal depends on what a client holds, `admit` takes it (eg.
@@ -406,7 +406,7 @@ impl LoginFlow for ClientLoginFlow {
 
 impl ClientLoginFlow {
   /// The login, which leaves the socket open when it fails. Only for
-  /// tests: Periphery 2.4 tries its onboarding key on it next.
+  /// tests: an agent of 2.4 tries its onboarding key on it next.
   pub async fn login_leaving_open<V, W>(
     LoginFlowArgs {
       identifiers,
@@ -1207,7 +1207,7 @@ mod tests {
   /// K-C-2: a client dialling `wss://p.example.com:443` binds
   /// `p.example.com` and sends `Host: p.example.com:443`. Behind a
   /// proxy which terminates TLS in front of a plain http server, and
-  /// which the server doesn't trust (Periphery trusts none), the
+  /// which the server doesn't trust (the agent trusts none), the
   /// proxy's X-Forwarded-Proto tells the server the port is the
   /// default: both bind the same host. Without it the port is kept,
   /// as for a client which dialled `ws://p.example.com:443` (which

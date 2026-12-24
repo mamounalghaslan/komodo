@@ -27,7 +27,7 @@ pub async fn periphery_client(
 ) -> anyhow::Result<PeripheryClient> {
   if !server.config.enabled {
     return Err(query::server_unavailable(
-      "reach Periphery",
+      "reach the agent",
       &server.name,
       ServerState::Disabled,
     ));

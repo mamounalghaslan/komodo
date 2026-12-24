@@ -6,7 +6,7 @@
 export const ENROLLED_LABEL = "Post-quantum enrolled";
 
 /** The text of mogh_ui's `PostQuantumStatus` where no header says what
- * the key is enrolled for (the Periphery Public Key of a Server). */
+ * the key is enrolled for (the Agent Public Key of a Server). */
 export function postQuantumLabel(
   fingerprint: string | null | undefined,
 ): string {

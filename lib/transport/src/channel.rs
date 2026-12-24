@@ -139,7 +139,7 @@ impl std::fmt::Display for MessageTooLarge {
   fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
     write!(
       f,
-      "The message ({:.1} MiB) is too large to send over the Core / Periphery connection, the limit is {} MiB",
+      "The message ({:.1} MiB) is too large to send over the Core / agent connection, the limit is {} MiB",
       self.size as f64 / (1 << 20) as f64,
       MAX_MESSAGE_SIZE >> 20,
     )
@@ -366,7 +366,7 @@ impl UndeliveredMessage {
       UndeliveredMessage::Response(_) => "The response",
     };
     anyhow!(
-      "{message} failed to send over the Core / Periphery connection, also after reconnecting, and was dropped. A large message can take longer to arrive over a slow connection than the other side waits."
+      "{message} failed to send over the Core / agent connection, also after reconnecting, and was dropped. A large message can take longer to arrive over a slow connection than the other side waits."
     )
   }
 

@@ -1,6 +1,6 @@
 //! The environment variables which did something up to 2.4 and do
 //! nothing now. An unknown variable is ignored without a word (there
-//! are always some of other programs), so Core and Periphery warn
+//! are always some of other programs), so Core and the agent warn
 //! about these at startup: a setup which relied on one should know.
 //!
 //! A variable goes here when its setting is removed, and leaves when
@@ -99,7 +99,7 @@ pub const CORE: &[&str] = &[
   "KOMODO_WEBHOOK_SECRET",
 ];
 
-/// Periphery's variables.
+/// The agent's variables.
 pub const PERIPHERY: &[&str] = &[
   "PERIPHERY_BUILD_DIR",
   "PERIPHERY_DEFAULT_TERMINAL_COMMAND",

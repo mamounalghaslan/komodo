@@ -539,6 +539,15 @@ test("an error is shown as one line of plain text", () => {
     "Failed to ask: no route: <none> is no tag",
   );
   assert.equal(errorText("Plain."), "Plain.");
+  // As it is written now, and as an Update of 2.4 has it.
+  for (const sides of ["Core-agent", "Core-Periphery"]) {
+    assert.equal(
+      errorText(
+        `ERROR: Failed to ask\n\nTRACE:\n\t1: Decoded error message over ${sides} communication channel\n\t2: no route`,
+      ),
+      "Failed to ask: no route",
+    );
+  }
 });
 
 test("a scan's Update tells why it failed", () => {

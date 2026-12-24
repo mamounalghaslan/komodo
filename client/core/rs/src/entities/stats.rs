@@ -432,7 +432,7 @@ mod tests {
     assert_eq!(minimal.gpu_mem_total_gb, 0.0);
   }
 
-  /// Stats from a Periphery / records from before GPU stats
+  /// Stats from an agent / records from before GPU stats
   /// have none of the GPU fields.
   #[test]
   fn stats_without_gpu_fields_deserialize() {

@@ -193,7 +193,7 @@ impl Resolve<ReadArgs> for GetSystemStats {
   }
 }
 
-// This protects the peripheries from spam requests
+// This protects the agents from spam requests
 const PROCESSES_EXPIRY: u128 = FIFTEEN_SECONDS_MS;
 
 /// A Server's processes, with when they expire.

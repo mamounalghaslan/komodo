@@ -27,7 +27,7 @@ use self::{
   },
 };
 
-/// Should call in startup to ensure Periphery errors without valid private key.
+/// Should call in startup to ensure the agent errors without valid private key.
 pub fn periphery_keys() -> &'static RotatableKeyPair {
   static PERIPHERY_KEYS: OnceLock<RotatableKeyPair> = OnceLock::new();
   PERIPHERY_KEYS.get_or_init(|| {
@@ -54,7 +54,7 @@ pub fn periphery_keys() -> &'static RotatableKeyPair {
   })
 }
 
-/// The public key of a Periphery key pair as Core pins it: the
+/// The public key of an agent key pair as Core pins it: the
 /// X25519 key, with the fingerprint of the ML-DSA-65 key behind it
 /// when the private key carries one (`<public key>.<fingerprint>`).
 pub fn hybrid_public_key(
@@ -65,23 +65,23 @@ pub fn hybrid_public_key(
     .context("Failed to load the post-quantum key of the private key")
 }
 
-/// Gives the private key file of this Periphery a post-quantum
+/// Gives the private key file of this agent a post-quantum
 /// (ML-DSA-65) key when it has none: a key file from before v2.4.
 /// Its public key stays the same, so Core still accepts it, and pins
 /// the post-quantum key at the next login. Done at startup, before
 /// any connection.
 ///
-/// A failure is logged: Periphery keeps its key, and its logins
+/// A failure is logged: the agent keeps its key, and its logins
 /// prove the X25519 key alone (eg. a key file it can't write, like a
 /// read-only secret mount). So is a key given inline, which is left
 /// as it is. From mogh_pki 4.2.1, a key file under `/run/secrets/`
-/// fails too, also one Periphery can write: it may be a copy of a
+/// fails too, also one the agent can write: it may be a copy of a
 /// secret, which the next start of the container writes again,
 /// without the post-quantum key.
 pub fn add_post_quantum_key(keys: &RotatableKeyPair) {
   match keys.add_post_quantum_key() {
     Ok(true) => info!(
-      "Added a post-quantum (ML-DSA-65) key to the private key file{}: logins prove it too from now on, and Core pins it at the next one. A Periphery before v2.4 can't read the file anymore (see the v2.4 release notes on downgrading)",
+      "Added a post-quantum (ML-DSA-65) key to the private key file{}: logins prove it too from now on, and Core pins it at the next one. An agent before v2.4 can't read the file anymore (see the v2.4 release notes on downgrading)",
       keys
         .path()
         .map(|path| format!(" {path:?}"))
@@ -96,7 +96,7 @@ pub fn add_post_quantum_key(keys: &RotatableKeyPair) {
     .is_ok_and(|public_key| public_key.is_post_quantum());
   if !post_quantum && keys.path().is_none() {
     info!(
-      "The private key given inline has no post-quantum key, so logins prove the X25519 key alone. To prove both, put the same key in a file which persists and Periphery can write (private_key = \"file:<path>\"): Periphery adds the post-quantum key there, and its public key stays the same"
+      "The private key given inline has no post-quantum key, so logins prove the X25519 key alone. To prove both, put the same key in a file which persists and the agent can write (private_key = \"file:<path>\"): the agent adds the post-quantum key there, and its public key stays the same"
     );
   }
 }
@@ -114,7 +114,7 @@ pub struct CorePublicKeys {
   keys: ArcSwap<Vec<SpkiPublicKey>>,
   /// The key of each pin file, as it was last read there, or pinned
   /// in its place when the file couldn't be written. It stays pinned
-  /// until Periphery restarts when it can't be read there later on
+  /// until the agent restarts when it can't be read there later on
   /// ([Self::pinned_in_file]).
   pin_files: ArcSwap<Vec<(PathBuf, HybridPublicKey)>>,
   /// The next keys of the Core key rotations in progress, each with
@@ -139,13 +139,13 @@ impl Default for CorePublicKeys {
 }
 
 /// What the key a Core proved to hold in a login is to this
-/// Periphery ([CorePublicKeys::check]).
+/// agent ([CorePublicKeys::check]).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum CoreKeyVerdict {
   /// A pinned key, with the ML-DSA-65 key pinned for it when there
   /// is one.
   Accepted,
-  /// No key this Periphery pins.
+  /// No key this agent pins.
   Unknown,
   /// The X25519 key of a pin, without the ML-DSA-65 key pinned for
   /// it (`pinned`): Core proved none, or another one. What somebody
@@ -153,7 +153,7 @@ pub enum CoreKeyVerdict {
   /// and a Core whose key lost its ML-DSA-65 key (its key file
   /// replaced, or a version before v2.4).
   PostQuantumRequired { pinned: PostQuantumPin },
-  /// A pinned key which this Periphery knows no ML-DSA-65 key for,
+  /// A pinned key which this agent knows no ML-DSA-65 key for,
   /// while the file these are recorded in can't be read (`error`):
   /// what it holds for the key is unknown, so nothing is pinned and
   /// the Core is not accepted.
@@ -161,7 +161,7 @@ pub enum CoreKeyVerdict {
 }
 
 impl CorePublicKeys {
-  /// The Core public keys of `config`, loaded. Stops Periphery when
+  /// The Core public keys of `config`, loaded. Stops the agent when
   /// they can't be ([Self::try_new]).
   pub fn new(config: &'static PeripheryConfig) -> CorePublicKeys {
     CorePublicKeys::try_new(config).unwrap_or_else(|e| {
@@ -235,7 +235,7 @@ impl CorePublicKeys {
     }
     // Core switched to the next key of its rotation, so the
     // rotation's commit is done here (its request didn't arrive,
-    // eg. Core restarted, or this Periphery wasn't connected then).
+    // eg. Core restarted, or this agent wasn't connected then).
     if candidate {
       self.promote(&proved.public_key).await;
     }
@@ -278,7 +278,7 @@ impl CorePublicKeys {
     // keys with one Core key must not both be taken.
     let _pin = self.pin_lock.lock().await;
     // None is pinned for the key as far as the file was read, so
-    // it is read again: lines are added to it while Periphery runs
+    // it is read again: lines are added to it while the agent runs
     // (the install script adds them), and the one of this key is
     // the pin to check then. The key Core proved is only recorded
     // when the file has none for it.
@@ -355,7 +355,7 @@ impl CorePublicKeys {
   /// named one. For a key accepted already (`before`), only when
   /// none is pinned for it. Called holding the pin lock, before the
   /// key is written where it shows as accepted: it is never accepted
-  /// without the ML-DSA-65 key it came with, also when Periphery
+  /// without the ML-DSA-65 key it came with, also when the agent
   /// stops in between. So an error when that key can't be written to
   /// its file ([PostQuantumPins::pin_in_file]).
   fn pin_named(
@@ -384,7 +384,7 @@ impl CorePublicKeys {
       return Ok(());
     };
     Err(anyhow!(
-      "Core named its next public key {} without a post-quantum key, while this Periphery has one pinned for its current key {current} ({}): the next key isn't accepted, as Core would log in with less than it proves now. A Core from v2.4 on makes a new next key, with a post-quantum key, when its rotation is run again",
+      "Core named its next public key {} without a post-quantum key, while this agent has one pinned for its current key {current} ({}): the next key isn't accepted, as Core would log in with less than it proves now. A Core from v2.4 on makes a new next key, with a post-quantum key, when its rotation is run again",
       next.public_key,
       pinned.fingerprint
     ))
@@ -425,7 +425,7 @@ impl CorePublicKeys {
   ///
   /// The ML-DSA-65 key is written to its file before `next` is
   /// written where it is accepted, and the prepare fails when it
-  /// can't be: Periphery stopping in between leaves no next key
+  /// can't be: the agent stopping in between leaves no next key
   /// which is accepted without it. A `next` named without one is
   /// refused when `previous` has one pinned
   /// ([Self::check_keeps_post_quantum]).
@@ -515,7 +515,7 @@ impl CorePublicKeys {
     // Written as a new file, never over what got there meanwhile (eg.
     // Core wrote its key to a volume shared with it, or the operator
     // put one there). A key there is the one checked. While it can't
-    // be read, no Core is trusted in its place, and Periphery looks
+    // be read, no Core is trusted in its place, and the agent looks
     // at it again at the next login.
     let written = mogh_secret_file::write_new_async(
       path,
@@ -547,7 +547,7 @@ impl CorePublicKeys {
     match written {
       Ok(()) => {
         let message = format!(
-          "Pinned the public key of the Core which connected, {proved}, at {path:?}. Core connections with another key are refused from now on: to trust another Core, put its public key there (or set 'core_public_keys') and restart Periphery."
+          "Pinned the public key of the Core which connected, {proved}, at {path:?}. Core connections with another key are refused from now on: to trust another Core, put its public key there (or set 'core_public_keys') and restart the agent."
         );
         // Any client reaching the inbound server could be the
         // first, so the pin is worth checking.
@@ -561,7 +561,7 @@ impl CorePublicKeys {
         // Pinned all the same, rather than accepting
         // any Core until the file can be written.
         warn!(
-          "Pinned the public key of the Core which connected, {proved}, until Periphery restarts: failed to write it to {path:?} | {e:#}"
+          "Pinned the public key of the Core which connected, {proved}, until the agent restarts: failed to write it to {path:?} | {e:#}"
         );
         let mut pin_files = self.pin_files.load().as_ref().clone();
         pin_files.push((
@@ -606,7 +606,7 @@ impl CorePublicKeys {
   }
 
   /// Loads the Core public keys again, as they are now. Stops
-  /// Periphery when one can't be read ([Self::try_refresh]).
+  /// the agent when one can't be read ([Self::try_refresh]).
   pub fn refresh(&self) {
     if let Err(e) = self.try_refresh() {
       error!("{e:#}");
@@ -670,7 +670,7 @@ impl CorePublicKeys {
   /// there yet, where the first Core which connects is pinned.
   ///
   /// A key which can't be read there anymore, or couldn't be written
-  /// there, stays pinned until Periphery restarts. Otherwise a file
+  /// there, stays pinned until the agent restarts. Otherwise a file
   /// which is there and can't be read is an error.
   fn pinned_in_file(
     &self,
@@ -688,7 +688,7 @@ impl CorePublicKeys {
       pin_files.iter().find(|(file, _)| file == path)
     {
       warn!(
-        "{e:#} | The Core public key {pinned} stays pinned in its place until Periphery restarts"
+        "{e:#} | The Core public key {pinned} stays pinned in its place until the agent restarts"
       );
       return Ok(Some(pinned.clone()));
     }
@@ -716,9 +716,9 @@ fn with_key(
 
 /// Whether a Core public key file which isn't there yet
 /// ([is_missing]) pins the first Core which connects, rather than
-/// stopping Periphery.
+/// stopping the agent.
 ///
-/// - With only outbound connections, Periphery connects to the
+/// - With only outbound connections, the agent connects to the
 ///   Core it is configured with.
 /// - The inbound server, which any client can reach, pins
 ///   the default file (`keys/core.pub`) only. A file configured in
@@ -730,7 +730,7 @@ fn pins_first_core(config: &PeripheryConfig) -> bool {
 
 /// The error for a Core public key file `path` which can't be read
 /// (`e`), and doesn't pin the first Core either, with the way out:
-/// the read error alone left an inbound Periphery (eg. the bundled
+/// the read error alone left an inbound agent (eg. the bundled
 /// compose file with its PERIPHERY_CORE_ADDRESS left out) restarting
 /// in a loop, never saying that the file has to be there first.
 fn unpinned_key_error(
@@ -757,7 +757,7 @@ fn unpinned_key_error(
   }
   let default = config.root_directory.join("keys/core.pub");
   format!(
-    "{e:#} | Periphery accepts inbound connections, and doesn't trust the first Core which connects for a key file set in 'core_public_keys' (PERIPHERY_CORE_PUBLIC_KEYS): any client reaching it could be the first. Put Core's public key (in Tegu: Settings > Servers) at {path:?} first, or remove 'core_public_keys' to pin the first Core which connects at the default {default:?}."
+    "{e:#} | The agent accepts inbound connections, and doesn't trust the first Core which connects for a key file set in 'core_public_keys' (PERIPHERY_CORE_PUBLIC_KEYS): any client reaching it could be the first. Put Core's public key (in Tegu: Settings > Servers) at {path:?} first, or remove 'core_public_keys' to pin the first Core which connects at the default {default:?}."
   )
 }
 
@@ -768,7 +768,7 @@ mod tests {
   use super::{pins::candidate_pin, *};
   use crate::test_dir::{TestDir, test_dir};
 
-  /// The config of a Periphery which only connects out, with its
+  /// The config of an agent which only connects out, with its
   /// root directory at `root`: the default pin file
   /// (`<root>/keys/core.pub`) is written by the first Core.
   pub fn outbound(root: &Path) -> PeripheryConfig {
@@ -779,7 +779,7 @@ mod tests {
     }
   }
 
-  /// The Core public keys of `config` as a Periphery start loads
+  /// The Core public keys of `config` as an agent start loads
   /// them.
   pub fn started(config: PeripheryConfig) -> CorePublicKeys {
     CorePublicKeys::new(Box::leak(Box::new(config)))
@@ -975,7 +975,7 @@ mod tests {
   }
 
   /// The first Core to connect is pinned with both keys it proved:
-  /// the X25519 key in the pin file, as a Periphery before v2.4
+  /// the X25519 key in the pin file, as an agent before v2.4
   /// reads it, the ML-DSA-65 key in the file beside it. From then on
   /// the X25519 key alone logs nobody in (what its private key
   /// computed from the public key some day gives), nor does another
@@ -1111,7 +1111,7 @@ mod tests {
   /// A Core key given with the fingerprint of its ML-DSA-65 key
   /// (as Settings > Servers shows it) requires both from the
   /// first login, inline and in a pin file, and wins over one this
-  /// Periphery recorded.
+  /// agent recorded.
   #[tokio::test]
   async fn a_core_key_given_with_its_fingerprint_requires_both() {
     let root = test_dir("given");
@@ -1318,7 +1318,7 @@ mod tests {
         let e = refused.unwrap_err().to_string();
         assert!(
           e.starts_with(&format!(
-            "Core named its next public key {} without a post-quantum key, while this Periphery has one pinned for its current key {} ({})",
+            "Core named its next public key {} without a post-quantum key, while this agent has one pinned for its current key {} ({})",
             next.public,
             current.public,
             fingerprint(&current)
@@ -1388,7 +1388,7 @@ mod tests {
   /// The post-quantum key of a rotation's next key is written to its
   /// file before the next key is written where it is accepted. When
   /// it can't be written, the rotation request fails, and the next
-  /// key is accepted nowhere: Periphery stopping in between leaves
+  /// key is accepted nowhere: the agent stopping in between leaves
   /// no next key which logs in without it. A next key which then
   /// can't be written leaves no line either.
   #[tokio::test]
@@ -1477,7 +1477,7 @@ mod tests {
   }
 
   /// A Core public key file which is there and doesn't read is a pin
-  /// which is damaged, not one which is missing. Periphery stops with
+  /// which is damaged, not one which is missing. The agent stops with
   /// an error which names the file, whichever side connects, rather
   /// than trust the next Core in its place: eg. for the key as the
   /// Settings page shows it, with a character of its fingerprint left
@@ -1561,7 +1561,7 @@ mod tests {
     }
   }
 
-  /// What gets to the place of a missing pin while Periphery runs is
+  /// What gets to the place of a missing pin while the agent runs is
   /// never written over by the key of a Core which connects. A key
   /// there is the one checked, and while it doesn't read, no Core is
   /// trusted for it.
@@ -1606,7 +1606,7 @@ mod tests {
     assert_eq!(std::fs::read_to_string(&pin).unwrap(), given);
   }
 
-  /// A pin file which isn't there yet is for a Core this Periphery
+  /// A pin file which isn't there yet is for a Core this agent
   /// doesn't trust yet: one which is trusted already (inline, or by
   /// another file) doesn't take it, however often it logs in, and
   /// keeps the post-quantum key pinned for it.
@@ -1670,7 +1670,7 @@ mod tests {
     }
   }
 
-  /// The first Core's key stays pinned until Periphery restarts when
+  /// The first Core's key stays pinned until the agent restarts when
   /// its file can't be written, also through the rotation requests of
   /// Core, which load the keys again: the next Core to log in isn't
   /// trusted in its place.
@@ -1724,10 +1724,10 @@ mod tests {
     assert!(started(config()).could_accept(&other.public));
   }
 
-  /// A pin file which is removed, or damaged, while Periphery runs
-  /// keeps pinning the key it held until Periphery restarts: the keys
+  /// A pin file which is removed, or damaged, while the agent runs
+  /// keeps pinning the key it held until the agent restarts: the keys
   /// are loaded again for a rotation request of any Core this
-  /// Periphery trusts.
+  /// agent trusts.
   #[tokio::test]
   async fn a_pin_file_which_is_gone_stays_pinned_until_the_restart() {
     let root = test_dir("pin_gone");
@@ -1876,7 +1876,7 @@ mod tests {
 
   /// A Core public key file which can't be read is refused with the
   /// read error and the way out: the key to put there, and for a
-  /// file which may pin the first Core, or an inbound Periphery
+  /// file which may pin the first Core, or an inbound agent
   /// whose configured file isn't there, how to trust the first one.
   #[test]
   fn a_core_key_file_which_is_refused_says_what_to_do() {
@@ -1913,7 +1913,7 @@ mod tests {
       assert!(message.contains(part), "{message}");
     }
 
-    // The operator's file of an inbound Periphery: removing it
+    // The operator's file of an inbound agent: removing it
     // trusts no first Core.
     assert_eq!(
       refused(&inbound_configured, &invalid),
@@ -1936,8 +1936,8 @@ mod tests {
   }
 
   /// A pin file which is a symlink (eg. from the config directory into
-  /// a volume) is written where it points: the link stays, so a
-  /// Periphery set up again with it reads the new Core key, not the
+  /// a volume) is written where it points: the link stays, so an
+  /// agent set up again with it reads the new Core key, not the
   /// one the link would still point to.
   #[tokio::test]
   async fn a_symlinked_pin_is_written_where_it_points() {

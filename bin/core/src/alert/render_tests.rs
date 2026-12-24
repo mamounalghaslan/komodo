@@ -152,7 +152,7 @@ fn some(text: &str) -> Option<String> {
 
 fn error() -> Option<_Serror> {
   Some(_Serror {
-    error: s("Failed to connect to Periphery"),
+    error: s("Failed to connect to the agent"),
     trace: vec![s("connection refused")],
   })
 }
@@ -208,7 +208,7 @@ fn cases() -> Vec<(&'static str, Alert)> {
           name: s("web-1"),
           region: some("us-east-1"),
           err: Some(_Serror {
-            error: s("Failed to log in to Periphery"),
+            error: s("Failed to log in to the agent"),
             trace: (1..=80)
               .map(|i| {
                 format!(
@@ -302,7 +302,7 @@ fn cases() -> Vec<(&'static str, Alert)> {
           region: some("us-east-1"),
           err: Some(_Serror {
             error: s(
-              "Periphery failed to list the Docker containers",
+              "The agent failed to list the Docker containers",
             ),
             trace: vec![s(
               "Failed to list the Docker containers: error trying to connect: No such file or directory (os error 2)",
@@ -322,7 +322,7 @@ fn cases() -> Vec<(&'static str, Alert)> {
           region: None,
           err: Some(_Serror {
             error: s(
-              "Periphery failed to list the Docker containers",
+              "The agent failed to list the Docker containers",
             ),
             trace: (1..=80)
               .map(|i| {
@@ -335,7 +335,7 @@ fn cases() -> Vec<(&'static str, Alert)> {
         },
       ),
     ),
-    // Periphery has no Docker client: no error to show.
+    // The agent has no Docker client: no error to show.
     (
       "ServerDockerUnavailable | Critical, no region or error",
       alert(
@@ -503,7 +503,7 @@ fn cases() -> Vec<(&'static str, Alert)> {
         OK,
         AlertData::ServerVersionMismatch {
           id: s("server-id"),
-          name: format!("{:.<97}", "Over the header limit "),
+          name: format!("{:.<101}", "Over the header limit "),
           region: None,
           server_version: s("2.4.0"),
           core_version: s("3.0.0"),

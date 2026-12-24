@@ -317,7 +317,7 @@ async fn is_example_init_admin_password(
   .is_ok()
 }
 
-/// v2.4 removes the legacy passkey login to Periphery, and with it
+/// v2.4 removes the legacy passkey login to the agent, and with it
 /// the `passkey` of Servers. Removes the ones still stored (in
 /// plaintext when written before v2.4), so the unused credentials
 /// don't stay on the database.
@@ -342,7 +342,7 @@ async fn remove_legacy_passkeys() {
   match remove.await {
     Ok(0) => {}
     Ok(held) => info!(
-      "Removed the passkey of {held} Server(s) from the database: the passkey login to Periphery was removed in v2.4"
+      "Removed the passkey of {held} Server(s) from the database: the passkey login to the agent was removed in v2.4"
     ),
     Err(e) => error!(
       "Failed to remove the legacy Server passkeys from the database | {e:#}"

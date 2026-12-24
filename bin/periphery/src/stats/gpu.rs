@@ -27,7 +27,7 @@ const STALE_AFTER_POLLS: u32 = 3;
 /// Read from NVML, the library the NVIDIA driver ships
 /// (`libnvidia-ml.so.1`, what `nvidia-smi` reads), loaded at runtime:
 /// a host without it has no GPU stats, and nothing else changes. The
-/// Periphery container sees it (and the GPUs) only when it is given
+/// agent container sees it (and the GPUs) only when it is given
 /// them, through the NVIDIA Container Toolkit (`--gpus all`).
 ///
 /// Polled by a thread of its own, at the stats polling rate. The stats

@@ -37,7 +37,7 @@ impl PeripheryClient {
         if args.address.is_some() {
           return args.spawn_client_connection(id.clone()).await;
         }
-        // Periphery -> Core connection: none while its Periphery logs
+        // agent -> Core connection: none while its agent logs
         // in again after Core ended the one the Server's keys no
         // longer accept (below). The request waits for that login as
         // long as the one which ended the connection: it found the
@@ -53,7 +53,7 @@ impl PeripheryClient {
 
       // Ensure the connection args are unchanged.
       if connection.serves(args) {
-        // While its Periphery logs in again (above), the connection
+        // While its agent logs in again (above), the connection
         // can be one a refused try left, which is not connected
         // ([crate::connection::PeripheryConnections::set_login_error]):
         // the login replaces it, so the request waits for that here.
@@ -68,10 +68,10 @@ impl PeripheryClient {
 
       // The args have changed.
       if args.address.is_some() {
-        // Core -> Periphery connection
+        // Core -> agent connection
         return args.spawn_client_connection(id.clone()).await;
       }
-      // Periphery -> Core connection: ended, for its Periphery to log
+      // agent -> Core connection: ended, for its agent to log
       // in again against the args saved now (eg. the key a rotation
       // switched it to). The request waits for that login.
       if let Some(deadline) =
@@ -82,8 +82,8 @@ impl PeripheryClient {
       }
       // Not the Server's connection anymore: a login which took its
       // place since it was read stays, and the request looks again.
-      // It comes back here only for a login which went through (a
-      // Periphery with a key the Server accepted) and is stale too.
+      // It comes back here only for a login which went through (an
+      // agent with a key the Server accepted) and is stale too.
     }
   }
 
@@ -109,13 +109,13 @@ impl PeripheryClient {
     T: std::fmt::Debug + Serialize + HasResponse,
     T::Response: DeserializeOwned,
   {
-    // Connected, or once it is (a Periphery which connects again
+    // Connected, or once it is (an agent which connects again
     // within a moment is in time).
     let connection =
       periphery_connections().connected(&self.id).await?;
 
     let (response_sender, mut response_receiever) = channel();
-    // On the connection the request goes out on, where Periphery's
+    // On the connection the request goes out on, where the agent's
     // response comes back.
     let registered = RegisteredChannel::register(
       connection.responses.clone(),
@@ -145,7 +145,7 @@ impl PeripheryClient {
       loop {
         let message = response_receiever
           .recv()
-          // Periphery request handler sends pings every 4s
+          // The agent's request handler sends pings every 4s
           // *on this channel specifically* so Core knows
           // request is being processed. Hardcoded 11s
           // allows for missed 5s ping due to network reconnect.
@@ -153,7 +153,7 @@ impl PeripheryClient {
           .await?;
 
         let Some(message) = message.decode()? else {
-          // Just a ping from periphery request handler
+          // Just a ping from the agent's request handler
           continue;
         };
 
@@ -230,8 +230,8 @@ mod tests {
 
   use super::*;
 
-  /// An enabled Server `id` without an address (its Periphery
-  /// connects to Core) whose Periphery has the public key `key`.
+  /// An enabled Server `id` without an address (its agent
+  /// connects to Core) whose agent has the public key `key`.
   fn inbound_server(id: &str, key: &str) -> Server {
     let mut server = Server {
       id: id.to_string(),
@@ -242,7 +242,7 @@ mod tests {
     server
   }
 
-  /// What the Periphery of `rotated` does once a request ended its
+  /// What the agent of `rotated` does once a request ended its
   /// connection: after `refused_at`, if given, a try of it is refused
   /// ([crate::connection::PeripheryConnections::set_login_error]),
   /// and after `login_after` its login goes through and takes the
@@ -275,7 +275,7 @@ mod tests {
   }
 
   /// Answers the request which goes out on `connection` (read from
-  /// its `receiver`) with `{}`, as Periphery does: the channel of the
+  /// its `receiver`) with `{}`, as the agent does: the channel of the
   /// request.
   async fn answer_request(
     connection: &PeripheryConnection,
@@ -320,8 +320,8 @@ mod tests {
   }
 
   /// A request which finds the inbound connection of its Server stale
-  /// (its Periphery logged in with the key a rotation replaced) ends
-  /// it, and waits for the Periphery to log in again: [RELOGIN_BUDGET]
+  /// (its agent logged in with the key a rotation replaced) ends
+  /// it, and waits for the agent to log in again: [RELOGIN_BUDGET]
   /// in all, what it had when a login took the Server's place as it
   /// started. A login which goes through after 500 ms, inside the
   /// budget, serves the request, also after a refused try which left
@@ -342,7 +342,7 @@ mod tests {
     ] {
       let id = format!("server-{}", Uuid::new_v4());
       let rotated = inbound_server(&id, "next");
-      // The connection its Periphery logged in on with the key
+      // The connection its agent logged in on with the key
       // before the rotation.
       let (stale, _stale_receiver) = connections
         .insert(
@@ -450,7 +450,7 @@ mod tests {
     }
   }
 
-  /// O-K-1c: other requests which come while the Periphery logs in
+  /// O-K-1c: other requests which come while the agent logs in
   /// again, after a request ended the stale connection of its Server,
   /// wait for that login until the deadline of that request: they
   /// found the connection of the login, and waited for it, when a
@@ -458,7 +458,7 @@ mod tests {
   /// connection, or the one a refused try left, which is not
   /// connected. A login after the deadline fails them at it, and from
   /// then on a request waits no more, as one to a Server whose
-  /// Periphery is not expected to log in.
+  /// agent is not expected to log in.
   #[tokio::test(start_paused = true)]
   async fn requests_during_the_login_wait_as_long_as_the_first() {
     let _own = own_periphery_connections::take();
@@ -565,9 +565,9 @@ mod tests {
 
   /// O-K-21: a request to a Server which is not connected waits up to
   /// 1 s for it, and looks the Server's connection up again meanwhile:
-  /// its Periphery connects again on a connection of its own, which
+  /// its agent connects again on a connection of its own, which
   /// takes the Server's place, while the one the request found never
-  /// connects again. A Periphery back within the second serves the
+  /// connects again. An agent back within the second serves the
   /// request, one which takes longer fails it at 1 s, with the error
   /// the Server's connection keeps. A Server without a connection
   /// fails it at once, as before.
@@ -579,7 +579,7 @@ mod tests {
     for login_after in [ms(300), ms(1500)] {
       let id = format!("server-{}", Uuid::new_v4());
       let server = inbound_server(&id, "key");
-      // The connection of the Periphery, which ended (eg. Periphery
+      // The connection of the agent, which ended (eg. the agent
       // restarted).
       let (ended, _ended_receiver) = connections
         .insert(

@@ -15,7 +15,7 @@ use typeshare::typeshare;
 pub mod alert;
 /// Subtypes of [Alerter][alerter::Alerter].
 pub mod alerter;
-/// [core config][config::core] and [periphery config][config::periphery]
+/// [core config][config::core] and [agent config][config::periphery]
 pub mod config;
 /// What Docker keeps on a server's disk without using it.
 pub mod disk_scan;

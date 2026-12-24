@@ -16,7 +16,7 @@ use super::{
 };
 
 /// Receives messages up to [MAX_FRAME_SIZE] (the largest message,
-/// as the session sends it) on an incoming Core / Periphery
+/// as the session sends it) on an incoming Core / agent
 /// connection, the limit the client side applies too.
 pub fn limit_message_size(ws: WebSocketUpgrade) -> WebSocketUpgrade {
   ws.max_message_size(MAX_FRAME_SIZE)

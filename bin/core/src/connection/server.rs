@@ -58,16 +58,16 @@ use super::{
   ServerKeys,
 };
 
-/// Refused Periphery logins allowed from one client ip (an IPv4
+/// Refused agent logins allowed from one client ip (an IPv4
 /// address, or an IPv6 /64) within [LOGIN_FAILURE_WINDOW]. Past it,
 /// the client's logins are refused (`429`) before the upgrade, so
 /// before any Server lookup, connection replacement, handshake or
 /// `attempted_public_key` write, until failures leave the window.
 ///
-/// Far above honest traffic, which must never reach it: a Periphery
+/// Far above honest traffic, which must never reach it: an agent
 /// waiting for its new key to be confirmed is refused at every retry
-/// (every few seconds), and many Peripheries can share one NAT
-/// address. Only tries with a key count: a Periphery before v2.4
+/// (every few seconds), and many agents can share one NAT
+/// address. Only tries with a key count: an agent before v2.4
 /// without an onboarding key connects about once a second while its
 /// Server is missing, disabled or has an address, and tries none
 /// ([limited_onboarding_login]).
@@ -84,7 +84,7 @@ const LOGIN_FAILURE_WINDOW: Duration = Duration::from_secs(60);
 /// is ten times as high.
 const MAX_CONNECTION_TRIES: usize = 10 * MAX_LOGIN_FAILURES;
 
-/// The failed Periphery login limiter, off with Core's
+/// The limiter of failed agent logins, off with Core's
 /// `auth_rate_limit_disabled`.
 fn login_limiter() -> &'static RateLimiter {
   static LOGIN_LIMITER: OnceLock<Arc<RateLimiter>> = OnceLock::new();
@@ -132,7 +132,7 @@ async fn count_connection_try(
 ) -> mogh_error::Result<()> {
   let counted = async {
     mogh_error::Result::<()>::Err(
-      anyhow!("Periphery connection try")
+      anyhow!("Agent connection try")
         .status_code(StatusCode::UNAUTHORIZED),
     )
   }
@@ -161,10 +161,10 @@ async fn limited_login<T>(
     .await
 }
 
-/// [limited_login] for the login Core offers a Periphery to onboard.
+/// [limited_login] for the login Core offers an agent to onboard.
 /// One without an onboarding key leaves, and comes back for as long
 /// as its Server stays as it is. It tried no key, so that doesn't
-/// count: it would use up the budget the other Peripheries behind
+/// count: it would use up the budget the other agents behind
 /// its address log in on.
 async fn limited_onboarding_login<T>(
   limiter: &RateLimiter,
@@ -182,11 +182,11 @@ async fn limited_onboarding_login<T>(
   .await
 }
 
-/// Whether the peer of a request may set the host the Periphery login
+/// Whether the peer of a request may set the host the agent login
 /// binds (`X-Forwarded-Host`, and the scheme `X-Forwarded-Proto`): one
 /// of Core's `trusted_proxies`, the rule [RequestIp] applies to
 /// `X-Forwarded-For`. Any other peer could name its own host, and
-/// relay the handshake of a Periphery which connected to it on to
+/// relay the handshake of an agent which connected to it on to
 /// Core.
 pub struct ForwardedHostTrusted(pub bool);
 
@@ -221,9 +221,9 @@ fn peer_trusted(
   }
 }
 
-/// Logs a Periphery login which failed on the host the handshake
+/// Logs an agent login which failed on the host the handshake
 /// binds ([is_binding_failure]) as a warning, naming the host each
-/// side bound (the error holds Periphery's) and how to fix it. Other
+/// side bound (the error holds the agent's) and how to fix it. Other
 /// failures are logged as `debug`, as before.
 fn log_failed_login(
   ip: &IpAddr,
@@ -233,24 +233,24 @@ fn log_failed_login(
 ) {
   if is_binding_failure(e) {
     warn!(
-      "Periphery login from {ip} as Server {server_query} failed on the host the handshake binds: {} | {} | If Periphery connects through a reverse proxy, have it pass the Host header through unchanged (eg. nginx 'proxy_set_header Host $host;'), or list the proxy in Core's 'trusted_proxies' (TEGU_TRUSTED_PROXIES) for its X-Forwarded-Host to be used",
+      "Agent login from {ip} as Server {server_query} failed on the host the handshake binds: {} | {} | If the agent connects through a reverse proxy, have it pass the Host header through unchanged (eg. nginx 'proxy_set_header Host $host;'), or list the proxy in Core's 'trusted_proxies' (TEGU_TRUSTED_PROXIES) for its X-Forwarded-Host to be used",
       identifiers.binding_hint(),
       Refusal(e)
     );
   } else {
     debug!(
-      "Refused Periphery login from {ip} as Server {server_query} | {}",
+      "Refused agent login from {ip} as Server {server_query} | {}",
       Refusal(e)
     );
   }
 }
 
-/// Logs an onboarding login of a Periphery before v2.4 as a warning.
+/// Logs an onboarding login of an agent before v2.4 as a warning.
 /// That version knows no session ([SessionWebsocket::legacy]), so
 /// the public key it sends after the login, which Core stores for
 /// the Server, crosses as it is: whoever sits between the two can
 /// put its own in its place, as in every version before v2.4. The
-/// connection of such a Periphery is logged the same way
+/// connection of such an agent is logged the same way
 /// ([super::PeripheryConnection::handle_socket]).
 fn warn_onboarding_without_session<W: Websocket>(
   socket: &SessionWebsocket<W>,
@@ -259,7 +259,7 @@ fn warn_onboarding_without_session<W: Websocket>(
 ) {
   if socket.legacy() {
     warn!(
-      "The Periphery at {ip} onboarding as Server {server_query} runs a version before v2.4, which doesn't encrypt the connection with the keys of the login: the public key it sends for the Server is protected by TLS alone. Update Periphery to v2.4 or newer."
+      "The agent at {ip} onboarding as Server {server_query} runs a version before v2.4, which doesn't encrypt the connection with the keys of the login: the public key it sends for the Server is protected by TLS alone. Update the agent to v2.4 or newer."
     );
   }
 }
@@ -279,10 +279,7 @@ pub async fn handler(
   }
   .await
   .inspect_err(|e| {
-    debug!(
-      "Refused Periphery login from {ip} | {}",
-      Refusal(&e.error)
-    )
+    debug!("Refused agent login from {ip} | {}", Refusal(&e.error))
   })?;
 
   let identifiers = HeaderConnectionIdentifiers::extract(
@@ -362,7 +359,7 @@ async fn existing_server_handler(
     let mut socket = SessionWebsocket::new(AxumWebsocket(socket));
 
     // The key isn't kept any longer than the login: the connection
-    // runs for as long as Periphery stays.
+    // runs for as long as the agent stays.
     let login = {
       let keys = Arc::clone(&core_keys().load());
       ExistingServerLogin {
@@ -388,7 +385,7 @@ async fn existing_server_handler(
   }))
 }
 
-/// The login of a Periphery as an existing Server which is enabled
+/// The login of an agent as an existing Server which is enabled
 /// and has no address ([existing_server_handler]), with what it reads
 /// and writes: Core's, or a test's.
 struct ExistingServerLogin<'a, K> {
@@ -402,7 +399,7 @@ struct ExistingServerLogin<'a, K> {
 
 impl<K: LoginKeyStore + Sync> ExistingServerLogin<'_, K> {
   /// Runs the login on `socket`. The connection of the Server, with
-  /// its receiver, when Periphery logged in with the Server's key.
+  /// its receiver, when the agent logged in with the Server's key.
   ///
   /// Whoever knows the name of a Server can start a login of it, so
   /// the login runs on a connection of its own, which no request to
@@ -410,7 +407,7 @@ impl<K: LoginKeyStore + Sync> ExistingServerLogin<'_, K> {
   /// place of the Server's connection
   /// ([super::PeripheryConnections::take_over]): one which fails, or
   /// never ends, leaves that connection and the other logins of the
-  /// Server's Periphery as they are.
+  /// Server's agent as they are.
   async fn run<W: Websocket>(
     self,
     socket: &mut SessionWebsocket<W>,
@@ -437,7 +434,7 @@ impl<K: LoginKeyStore + Sync> ExistingServerLogin<'_, K> {
     {
       // Gone before the login: that tells nothing about the Server.
       debug!(
-        "Periphery login from {ip} as Server {server_query} ended before it started | {e:#}"
+        "Agent login from {ip} as Server {server_query} ended before it started | {e:#}"
       );
       return None;
     };
@@ -447,7 +444,7 @@ impl<K: LoginKeyStore + Sync> ExistingServerLogin<'_, K> {
       query,
       sec_websocket_accept = identifiers.accept,
       resource_id = &server.id,
-      "[PERIPHERY AUTH] Zero trust identifiers"
+      "[AGENT AUTH] Zero trust identifiers"
     );
 
     let (login, _) = PeripheryConnection::new(
@@ -481,7 +478,7 @@ impl<K: LoginKeyStore + Sync> ExistingServerLogin<'_, K> {
     .await;
     if let Err(e) = logged_in {
       debug!(
-        "Refused Periphery login from {ip} as Server {server_query} | {}",
+        "Refused agent login from {ip} as Server {server_query} | {}",
         Refusal(&e.error)
       );
       return None;
@@ -498,14 +495,14 @@ impl<K: LoginKeyStore + Sync> ExistingServerLogin<'_, K> {
       Ok(None) => {
         connections.remove_if_current(&connection).await;
         debug!(
-          "Dropped the login of Periphery {ip} as Server {server_query}: the Server was deleted meanwhile"
+          "Dropped the login of the agent at {ip} as Server {server_query}: the Server was deleted meanwhile"
         );
         None
       }
       Err(e) => {
         connections.remove_if_current(&connection).await;
         debug!(
-          "Dropped the login of Periphery {ip} as Server {server_query}: failed to check that the Server still exists | {e:#}"
+          "Dropped the login of the agent at {ip} as Server {server_query}: failed to check that the Server still exists | {e:#}"
         );
         None
       }
@@ -516,7 +513,7 @@ impl<K: LoginKeyStore + Sync> ExistingServerLogin<'_, K> {
 /// Keeps why the key login of a try was refused as the error the
 /// Server shows ([super::PeripheryConnections::set_login_error]),
 /// when the try sent a key: a client which sent none, or left before,
-/// tells nothing about the Server's Periphery.
+/// tells nothing about the Server's agent.
 async fn leave_login_error(
   args: PeripheryConnectionArgs<'_>,
   login_error: anyhow::Error,
@@ -528,14 +525,14 @@ async fn leave_login_error(
   }
 }
 
-/// How long Core waits before it offers a Periphery to onboard.
+/// How long Core waits before it offers an agent to onboard.
 ///
-/// A Periphery before v2.4 without an onboarding key leaves at the
+/// An agent before v2.4 without an onboarding key leaves at the
 /// offer and connects again at once, so this is all that slows it
 /// down. Every version waits 2 seconds for the offer.
 const ONBOARDING_OFFER_DELAY: Duration = Duration::from_secs(1);
 
-/// Offers the Periphery to onboard, after [ONBOARDING_OFFER_DELAY].
+/// Offers the agent to onboard, after [ONBOARDING_OFFER_DELAY].
 async fn offer_onboarding<W: Websocket>(
   socket: &mut SessionWebsocket<W>,
 ) -> anyhow::Result<()> {
@@ -547,7 +544,7 @@ async fn offer_onboarding<W: Websocket>(
     .context("Server onboarding error")
 }
 
-/// Offers a Periphery to onboard, whose Server doesn't exist, is
+/// Offers an agent to onboard, whose Server doesn't exist, is
 /// disabled or has an address, and logs it in with its onboarding
 /// key. None when that didn't go through, which is logged.
 async fn onboarding_login<W: Websocket>(
@@ -579,9 +576,9 @@ async fn onboarding_login<W: Websocket>(
   .ok()
 }
 
-/// Refuses the Periphery of a Server which is disabled or has an
+/// Refuses the agent of a Server which is disabled or has an
 /// address, which Core connects to. It is offered to onboard, as if
-/// there were no such Server: every version of Periphery waits after
+/// there were no such Server: agents of every version wait after
 /// that, and logs what the Server can be. An onboarding key it has is
 /// refused, as it only adds Servers ([OnboardingKeyValidator]).
 async fn refuse_existing_server_handler(
@@ -605,10 +602,10 @@ async fn refuse_existing_server_handler(
   }))
 }
 
-/// Post onboarding login 1: receives the public key the Periphery
+/// Post onboarding login 1: receives the public key the agent
 /// logs in with as the Server from now on ([server_public_key]). A
 /// failure is logged, and what is no public key is told to the
-/// Periphery too: `None` then.
+/// agent too: `None` then.
 async fn recv_server_public_key<W: Websocket>(
   socket: &mut SessionWebsocket<W>,
   server_query: &str,
@@ -628,7 +625,7 @@ async fn recv_server_public_key<W: Websocket>(
       warn!("Server {server_query} failed to onboard | {e:#}");
       if let Err(e) = socket.send_login_error(&e).await {
         warn!(
-          "Server {server_query} onboarding notice | Failed to send onboarding error to Periphery | {e:#}"
+          "Server {server_query} onboarding notice | Failed to send onboarding error to the agent | {e:#}"
         )
       }
       None
@@ -636,18 +633,18 @@ async fn recv_server_public_key<W: Websocket>(
   }
 }
 
-/// The public key a Periphery sent after its onboarding login, in
+/// The public key an agent sent after its onboarding login, in
 /// the form a Server keeps it ([PeripheryKey]): its X25519 key, with
 /// the fingerprint of its post-quantum key behind it when it named
-/// one (a Periphery from v2.4 on whose key carries one). It is the
-/// Periphery's word, as the key itself: whoever holds the onboarding
-/// key decides which Periphery the Server is. What is no public key
+/// one (an agent from v2.4 on whose key carries one). It is the
+/// agent's word, as the key itself: whoever holds the onboarding
+/// key decides which agent the Server is. What is no public key
 /// is refused, never stored: it could match no login.
 fn server_public_key(public_key: &str) -> anyhow::Result<String> {
   HybridPublicKey::parse(PkiKind::Mutual, public_key)
     .map(|key| key.to_string())
     .context(
-      "Periphery sent a Server public key which is no X25519 public key",
+      "The agent sent a Server public key which is no X25519 public key",
     )
 }
 
@@ -711,14 +708,14 @@ async fn onboard_new_server_handler(
   }))
 }
 
-/// Adds the Server of a Periphery which logged in with
+/// Adds the Server of an agent which logged in with
 /// `onboarding_key`.
 ///
 /// A key adds one Server: it is switched off before the Server is
-/// created, by the one of several Peripheries which gets to it first.
+/// created, by the one of several agents which gets to it first.
 /// On again when that fails without a Server to show for it: the
-/// Periphery tries again. With one, which has both the name and the
-/// Periphery's key, it is the Server this key added (its creation can
+/// agent tries again. With one, which has both the name and the
+/// agent's key, it is the Server this key added (its creation can
 /// fail after that), and the key is used up.
 async fn add_onboarded_server(
   onboarding_key: &OnboardingKey,
@@ -761,7 +758,7 @@ async fn add_onboarded_server(
   created.map(|_| ())
 }
 
-/// Whether there is a Server with this name and this Periphery key
+/// Whether there is a Server with this name and this agent key
 /// (in the form of [server_public_key]). One with only the name, or
 /// only the key, was there before, and is why the creation failed.
 async fn server_added(
@@ -806,7 +803,7 @@ async fn create_onboarded_server(
 }
 
 struct OnboardingKeyValidator {
-  /// The Server the Periphery connects as exists, so there is nothing
+  /// The Server the agent connects as exists, so there is nothing
   /// to add.
   server_exists: bool,
 }
@@ -841,14 +838,14 @@ impl PublicKeyValidator for OnboardingKeyValidator {
   }
 }
 
-/// Whether the Periphery which proved to hold `proved` may onboard
+/// Whether the agent which proved to hold `proved` may onboard
 /// with `onboarding_key` (the one with that public key) at `now`:
 /// the key wasn't used, is less than a day old, the Server doesn't
-/// exist yet, and the Periphery proved the post-quantum key the
+/// exist yet, and the agent proved the post-quantum key the
 /// onboarding key was created with, if any.
 ///
 /// That one is known from the start (it comes with the private key
-/// the admin copies to the Periphery), so there is nothing to pin at
+/// the admin copies to the agent), so there is nothing to pin at
 /// the first use: a key created with one requires it. One of 2.4 may
 /// have none, and is its public key alone, as before.
 ///
@@ -865,7 +862,7 @@ fn check_onboarding_key(
   now: i64,
 ) -> anyhow::Result<OnboardingKey> {
   // First, as it is what helps: the upgrade from 2.4 switches every
-  // key off, and its Peripheries may still have one.
+  // key off, and its agents may still have one.
   if server_exists {
     return Err(anyhow!(
       "This Server exists already, and an onboarding key only adds new ones: check in Tegu that the Server is enabled and has no address"
@@ -901,10 +898,10 @@ fn check_onboarding_key(
     PinVerdict::PostQuantumRequired => {
       Err(match &proved.post_quantum {
         None => anyhow!(
-          "This onboarding key comes with a post-quantum key, which the Periphery didn't prove to hold: it takes Periphery v2.4 or later, with the onboarding key as Tegu showed it"
+          "This onboarding key comes with a post-quantum key, which the agent didn't prove to hold: it takes an agent of v2.4 or later, with the onboarding key as Tegu showed it"
         ),
         Some(_) => anyhow!(
-          "The Periphery proved another post-quantum key than the one this onboarding key was created with: give it the onboarding key as Tegu showed it"
+          "The agent proved another post-quantum key than the one this onboarding key was created with: give it the onboarding key as Tegu showed it"
         ),
       })
     }
@@ -993,7 +990,7 @@ pub(crate) mod tests {
     }
   }
 
-  /// The login message sent, as Periphery reads it.
+  /// The login message sent, as the agent reads it.
   fn login_answer(sent: &[Bytes]) -> anyhow::Result<LoginMessage> {
     let [message] = sent else {
       panic!("expected one message, got {}", sent.len());
@@ -1008,9 +1005,9 @@ pub(crate) mod tests {
     message.decode()
   }
 
-  /// K4-8: the budget stays far above honest traffic (a Periphery
+  /// K4-8: the budget stays far above honest traffic (an agent
   /// refused at every retry while its new key awaits confirmation,
-  /// many Peripheries behind one NAT address).
+  /// many agents behind one NAT address).
   #[test]
   fn the_login_budget_is_far_above_honest_retries() {
     assert_eq!(MAX_LOGIN_FAILURES, 300);
@@ -1036,7 +1033,7 @@ pub(crate) mod tests {
     for _ in 0..3 {
       check_login_budget(&limiter, &ip).await.unwrap();
       let e = limited_login(&limiter, &ip, async {
-        Err::<(), _>(anyhow!("Periphery public key is invalid"))
+        Err::<(), _>(anyhow!("Agent public key is invalid"))
       })
       .await
       .unwrap_err();
@@ -1079,10 +1076,10 @@ pub(crate) mod tests {
     .await
   }
 
-  /// K-A-1: a Periphery without an onboarding key, whose Server is
+  /// K-A-1: an agent without an onboarding key, whose Server is
   /// missing, disabled or has an address, leaves the login it is
   /// offered, again and again. It tried no key, so it doesn't use up
-  /// the budget of its address, as it did: every other Periphery
+  /// the budget of its address, as it did: every other agent
   /// behind it was refused. An onboarding key which is refused counts.
   #[tokio::test(start_paused = true)]
   async fn leaving_the_offer_to_onboard_is_no_refused_login() {
@@ -1125,7 +1122,7 @@ pub(crate) mod tests {
 
   /// K-A-1: the tries which don't count as refused logins still cost
   /// a Server lookup each: a client's tries are bounded too, far above
-  /// what a Periphery before v2.4 makes which leaves at every offer.
+  /// what an agent before v2.4 makes which leaves at every offer.
   #[tokio::test]
   async fn the_tries_to_connect_are_bounded() {
     let limiter = RateLimiter::new(false, 3, LOGIN_FAILURE_WINDOW);
@@ -1161,7 +1158,7 @@ pub(crate) mod tests {
     let ip: IpAddr = "192.0.2.28".parse().unwrap();
     let e = limited_login(&limiter, &ip, async {
       Err::<(), _>(
-        anyhow!("Periphery public key is invalid")
+        anyhow!("Agent public key is invalid")
           .context("Failed to log in"),
       )
     })
@@ -1169,7 +1166,7 @@ pub(crate) mod tests {
     .unwrap_err();
     assert_eq!(
       Refusal(&e.error).to_string(),
-      "Failed to log in: Periphery public key is invalid | You have 0 attempts remaining"
+      "Failed to log in: Agent public key is invalid | You have 0 attempts remaining"
     );
 
     let e = check_login_budget(&limiter, &ip).await.unwrap_err();
@@ -1193,8 +1190,8 @@ pub(crate) mod tests {
     );
   }
 
-  /// K-A-1: the offer to onboard comes after a wait, the only one a
-  /// Periphery before v2.4 without an onboarding key has between its
+  /// K-A-1: the offer to onboard comes after a wait, the only one an
+  /// agent before v2.4 without an onboarding key has between its
   /// tries, and in time for it (it gives up after 2 seconds).
   #[tokio::test(start_paused = true)]
   async fn the_offer_to_onboard_slows_a_periphery_down() {
@@ -1213,7 +1210,7 @@ pub(crate) mod tests {
     ));
   }
 
-  /// D-K13: the host a Periphery login binds is taken from
+  /// D-K13: the host an agent login binds is taken from
   /// X-Forwarded-Host only when the socket peer is one of Core's
   /// `trusted_proxies`, as X-Forwarded-For is; from any other peer,
   /// from the Host header. (X-Forwarded-Proto tells only the default
@@ -1283,7 +1280,7 @@ pub(crate) mod tests {
     assert!(peer_trusted(None, &TrustedProxies::All));
   }
 
-  /// The address of a Periphery which onboards.
+  /// The address of an agent which onboards.
   const PERIPHERY: IpAddr =
     IpAddr::V4(std::net::Ipv4Addr::new(192, 0, 2, 26));
 
@@ -1354,7 +1351,7 @@ pub(crate) mod tests {
     fn exit(&self, _: &tracing::span::Id) {}
   }
 
-  /// A Periphery before v2.4 sends the key of the Server without a
+  /// An agent before v2.4 sends the key of the Server without a
   /// session, which is warned about.
   #[tokio::test]
   async fn a_key_sent_without_a_session_is_warned_about() {
@@ -1378,7 +1375,7 @@ pub(crate) mod tests {
     data_encoding::BASE64.encode(&[byte; 32])
   }
 
-  /// The public key a Periphery sends after its onboarding login is
+  /// The public key an agent sends after its onboarding login is
   /// stored only when it is one: an X25519 public key, alone or with
   /// the fingerprint of its post-quantum key.
   #[test]
@@ -1387,7 +1384,7 @@ pub(crate) mod tests {
     let pair = mogh_pki::EncodedKeyPair::generate(mutual).unwrap();
     let hybrid = pair.hybrid_public_key(mutual).unwrap();
     assert!(hybrid.is_post_quantum());
-    // As a Periphery from v2.4 on sends it, and one before.
+    // As an agent from v2.4 on sends it, and one before.
     assert_eq!(
       server_public_key(&hybrid.to_string()).unwrap(),
       hybrid.to_string()
@@ -1415,7 +1412,7 @@ pub(crate) mod tests {
 
   /// An onboarding key created with a post-quantum key (one Tegu
   /// generates, a chosen key which carries one) is held to it: the
-  /// Periphery has to prove both. One without is its X25519 key
+  /// agent has to prove both. One without is its X25519 key
   /// alone. The checks from before come first.
   #[test]
   fn an_onboarding_key_is_held_to_its_post_quantum_key() {
@@ -1442,7 +1439,7 @@ pub(crate) mod tests {
     // Created with one.
     assert_eq!(check(onboarding_key(&key_fp), Some(&key_fp)), ok);
     let none = check(onboarding_key(&key_fp), None).unwrap_err();
-    assert!(none.contains("Periphery v2.4 or later"), "{none}");
+    assert!(none.contains("an agent of v2.4 or later"), "{none}");
     let another =
       check(onboarding_key(&key_fp), Some(&other_fp)).unwrap_err();
     assert!(
@@ -1450,7 +1447,7 @@ pub(crate) mod tests {
       "{another}"
     );
     // Created without one: the X25519 key alone, whatever else the
-    // Periphery proves.
+    // agent proves.
     assert_eq!(check(onboarding_key(""), None), ok);
     assert_eq!(check(onboarding_key(""), Some(&key_fp)), ok);
     // What reads as no fingerprint is one nothing proves.
@@ -1568,8 +1565,8 @@ pub(crate) mod tests {
     }
   }
 
-  /// The Periphery's end and Core's end of a websocket in memory. The
-  /// Periphery's end holds the message of `gate`, if any. An end
+  /// The agent's end and Core's end of a websocket in memory. The
+  /// agent's end holds the message of `gate`, if any. An end
   /// which is dropped closes the socket.
   fn socket_pair(
     gate: Option<Gate>,
@@ -1593,7 +1590,7 @@ pub(crate) mod tests {
     )
   }
 
-  /// What Core reads off the upgrade request of a Periphery which
+  /// What Core reads off the upgrade request of an agent which
   /// connects to it at `tegu.example.com`.
   fn upgrade_identifiers() -> HeaderConnectionIdentifiers {
     let mut headers = HeaderMap::new();
@@ -1610,7 +1607,7 @@ pub(crate) mod tests {
     EncodedKeyPair::generate(PkiKind::Mutual).unwrap()
   }
 
-  /// An inbound Server (enabled, without an address) whose Periphery
+  /// An inbound Server (enabled, without an address) whose agent
   /// has `key`.
   fn inbound_server(id: &str, key: &EncodedKeyPair) -> Server {
     let mut server = Server {
@@ -1623,7 +1620,7 @@ pub(crate) mod tests {
     server
   }
 
-  /// The side of Periphery in the logins here: it accepts any key
+  /// The side of the agent in the logins here: it accepts any key
   /// of Core.
   struct AnyCore;
 
@@ -1645,10 +1642,10 @@ pub(crate) mod tests {
     }
   }
 
-  /// What a Periphery which connects to Core as `server` does on its
+  /// What an agent which connects to Core as `server` does on its
   /// end of the socket: it takes Core's answer to the connection (no
   /// offer to onboard), logs in with `key`, and, refused, with its
-  /// `onboarding` key, as Periphery 2.4 does. Without one it leaves,
+  /// `onboarding` key, as an agent of 2.4 does. Without one it leaves,
   /// which closes the socket.
   async fn periphery_logs_in(
     mut socket: SessionWebsocket<MemorySocket>,
@@ -1687,7 +1684,7 @@ pub(crate) mod tests {
       .map_err(|e| anyhow!("{refused:#} | {e:#}"))
   }
 
-  /// The side of Core in the login of a Periphery from `ip` as
+  /// The side of Core in the login of an agent from `ip` as
   /// `server`, whose keys are in `keys`.
   async fn existing_server_login(
     socket: &mut SessionWebsocket<MemorySocket>,
@@ -1730,7 +1727,7 @@ pub(crate) mod tests {
     IpAddr::V4(std::net::Ipv4Addr::new(192, 0, 2, 27));
 
   /// O-K-1: whoever knows the name of a Server can start a login of
-  /// it. Such a try, while the Periphery of the Server logs in,
+  /// it. Such a try, while the agent of the Server logs in,
   /// changes neither that login nor the Server's connection unless it
   /// goes through. It ended that login: the connection of a try took
   /// the place of the Server's before any key was checked.
@@ -1741,7 +1738,7 @@ pub(crate) mod tests {
     let server = inbound_server("o-k-1-in-progress", &periphery);
     let keys = FakeKeys::of(server.info.clone());
     let connections = periphery_connections();
-    // The Server's connection: its Periphery restarts.
+    // The Server's connection: its agent restarts.
     let (current, _receiver) = connections
       .insert(
         server.id.clone(),
@@ -1755,7 +1752,7 @@ pub(crate) mod tests {
         .is_some_and(|current| Arc::ptr_eq(&current, connection))
     };
 
-    // The Periphery logs in again. Its last handshake message waits
+    // The agent logs in again. Its last handshake message waits
     // while the other clients try (Core waits 2 seconds for it).
     let (reached, held) = oneshot::channel();
     let (open, gate) = oneshot::channel();
@@ -1768,7 +1765,7 @@ pub(crate) mod tests {
       held.await.unwrap();
       // A client which leaves before it sends a key, and one which
       // logs in with a key of its own. Only that one says something
-      // about the Server: why its key is refused, as a Periphery
+      // about the Server: why its key is refused, as an agent
       // with the wrong key would.
       for (key, shown) in
         [(None, None), (Some(&other), Some("is invalid"))]
@@ -1829,7 +1826,7 @@ pub(crate) mod tests {
     );
     periphery_login.unwrap();
     let (connection, _receiver) =
-      logged_in.expect("the login of the Periphery was ended");
+      logged_in.expect("the login of the agent was ended");
     assert!(!connection.cancel.is_cancelled());
     assert!(is_current(&connection).await);
     // It took the place of the Server's connection.
@@ -2042,7 +2039,7 @@ pub(crate) mod tests {
 
   /// O-K-1: a login which went through takes the place of the
   /// Server's connection, as before: also of one which still counts
-  /// as connected (its Periphery is gone, which Core notices within
+  /// as connected (its agent is gone, which Core notices within
   /// 10 seconds). It keeps what outlives a connection (the error, the
   /// open requests), and the key it logged in with tells it is the
   /// Server's: a request to the Server leaves it in place.
@@ -2101,7 +2098,7 @@ pub(crate) mod tests {
     }
   }
 
-  /// O-K-1: a Server deleted while its Periphery logs in lost its
+  /// O-K-1: a Server deleted while its agent logs in lost its
   /// connection before the login took its place, and a connection
   /// of a deleted Server is ended by nothing: the login is dropped.
   #[tokio::test]
@@ -2128,7 +2125,7 @@ pub(crate) mod tests {
         None
       ),
     );
-    // Periphery was let in, and finds the socket closed.
+    // The agent was let in, and finds the socket closed.
     periphery_login.unwrap();
     assert!(logged_in.is_none());
     assert!(periphery_connections().get(&server.id).await.is_none());
@@ -2159,9 +2156,9 @@ pub(crate) mod tests {
     assert_eq!(shown_error(&connection).await, None);
   }
 
-  /// O-K-3: a refused login of a Periphery is logged with why its key
+  /// O-K-3: a refused login of an agent is logged with why its key
   /// was refused, also when it then tries an onboarding key (as
-  /// Periphery 2.4 does, which Core no longer takes there).
+  /// an agent of 2.4 does, which Core no longer takes there).
   #[tokio::test]
   async fn a_refused_login_is_logged_with_why_its_key_was_refused() {
     let logged = Logged::at(tracing::Level::DEBUG);
@@ -2201,7 +2198,7 @@ pub(crate) mod tests {
         .iter()
         .filter(|message| {
           message.starts_with(
-            "Refused Periphery login from 192.0.2.27 as Server o-k-3-refused | ",
+            "Refused agent login from 192.0.2.27 as Server o-k-3-refused | ",
           )
         })
         .collect::<Vec<_>>();
@@ -2210,7 +2207,7 @@ pub(crate) mod tests {
       };
       assert!(
         refusal.contains(
-          "Ensure public key matches configured Periphery Public Key"
+          "Ensure public key matches configured Agent Public Key"
         ) && refusal.contains("is invalid"),
         "{refusal}"
       );

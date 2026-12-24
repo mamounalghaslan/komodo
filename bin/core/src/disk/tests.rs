@@ -1055,15 +1055,23 @@ async fn an_agent_which_is_busy_deleted_nothing() {
 #[ignore = "needs a throwaway MongoDB at TEGU_TEST_MONGO_URI"]
 async fn an_old_agent_gets_a_clear_message() {
   let (server, agent, scan) = scanned_server("disk_old_agent").await;
-  // As 2.4.0 answers.
-  agent.will(Answer::Err(
-    "Periphery v2.4.0 doesn't know the ScanDisk request: upgrade Periphery to the version of Core",
-  ));
-  let update = run(scan_request(&server)).await.unwrap();
-  assert!(!update.success);
   let message = "Update this server's agent to scan its disk.";
-  assert!(text(&update).contains(message), "{}", text(&update));
-  assert!(!text(&update).contains("Periphery"), "{}", text(&update));
+  for answer in [
+    // As 2.4.0 answers.
+    "Periphery v2.4.0 doesn't know the ScanDisk request: upgrade Periphery to the version of Core",
+    // As an agent from 3.0 on does.
+    "This agent (v3.0.0) doesn't know the ScanDisk request. Either Core is older and this agent no longer does this (from 3.0 on it only monitors and cleans up), or Core is newer: run the same version of both",
+  ] {
+    agent.will(Answer::Err(answer));
+    let update = run(scan_request(&server)).await.unwrap();
+    assert!(!update.success);
+    assert!(text(&update).contains(message), "{}", text(&update));
+    assert!(
+      !text(&update).contains("doesn't know"),
+      "{}",
+      text(&update)
+    );
+  }
   let failed = db_client()
     .disk_scans
     .find_one(doc! { "error": message })

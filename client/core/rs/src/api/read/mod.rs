@@ -68,11 +68,11 @@ pub struct GetCoreInfoResponse {
   pub disable_websocket_reconnect: bool,
   /// TZ identifier Core is using, if manually set.
   pub timezone: String,
-  /// Public key for Core / Periphery authentication, followed by a
+  /// Public key for Core / agent authentication, followed by a
   /// `.` and the fingerprint of Core's post-quantum (ML-DSA-65) key
-  /// when its private key has one: `<public key>.<fingerprint>`. A
-  /// Periphery pinning this form requires both from Core's first
-  /// login. For a Periphery before v2.4, give it the part before
+  /// when its private key has one: `<public key>.<fingerprint>`. An
+  /// agent pinning this form requires both from Core's first
+  /// login. For an agent before v2.4, give it the part before
   /// the `.`.
   pub public_key: String,
   /// Default pagination limit for the UI to use.

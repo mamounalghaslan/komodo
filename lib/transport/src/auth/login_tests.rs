@@ -642,7 +642,7 @@ async fn relayed_login() -> (Socket, Socket, Wire) {
   (client_socket, server_socket, wire)
 }
 
-/// What Periphery sends after an onboarding login, as a message to
+/// What the agent sends after an onboarding login, as a message to
 /// send through a connection.
 fn public_key_message(key: &str) -> LoginMessage {
   LoginMessage::PublicKey(SpkiPublicKey::from(key.to_string()))
@@ -924,7 +924,7 @@ async fn a_client_whose_verdict_comes_too_late_says_so() {
 }
 
 /// A validator as a client has it whose own key is no secret (Core,
-/// for the Periphery it connects to): its first look refuses
+/// for the agent it connects to): its first look refuses
 /// nothing, and it keeps the key its verdict refuses, as proved.
 struct KeepsRefused<'a> {
   expected: &'a str,
@@ -1117,7 +1117,7 @@ async fn binding_failures_are_told_apart_from_key_refusals() {
   assert!(is_binding_failure(&server_e), "{server_e:#}");
   assert_eq!(
     format!("{client_e:#}"),
-    "[Client] Failed to get handshake_m2: this side bound the host \"tegu.example.com\": Decoded error message over Core-Periphery communication channel: [Server] Failed to read the first handshake message: this side bound the host \"relay.example.net\": decrypt error"
+    "[Client] Failed to get handshake_m2: this side bound the host \"tegu.example.com\": Decoded error message over Core-agent communication channel: [Server] Failed to read the first handshake message: this side bound the host \"relay.example.net\": decrypt error"
   );
   assert_eq!(
     format!("{server_e:#}"),
@@ -1138,7 +1138,7 @@ async fn binding_failures_are_told_apart_from_key_refusals() {
 }
 
 /// K-A-1: the server tells a client which tried no key from one whose
-/// key it refused. A Periphery without an onboarding key leaves the
+/// key it refused. An agent without an onboarding key leaves the
 /// login Core offers it to onboard, again and again: Core doesn't
 /// count that as a refused login.
 #[tokio::test]
@@ -1225,7 +1225,7 @@ async fn binding_failures_with_a_side_before_2_4_are_still_told() {
       assert!(is_binding_failure(&server_e), "{server_e:#}");
       assert_eq!(
         format!("{server_e:#}"),
-        "[Server] Failed to get handshake_m3: Decoded error message over Core-Periphery communication channel: [Client] Failed to read handshake_m2: decrypt error"
+        "[Server] Failed to get handshake_m3: Decoded error message over Core-agent communication channel: [Client] Failed to read handshake_m2: decrypt error"
       );
     } else {
       assert!(is_binding_failure(&client_e), "{client_e:#}");
@@ -2214,7 +2214,7 @@ async fn a_login_message_above_the_limit_is_refused() {
 
 /// The text which decoding a login error puts in front of it.
 const DECODED: &str =
-  "Decoded error message over Core-Periphery communication channel: ";
+  "Decoded error message over Core-agent communication channel: ";
 
 /// What a side reads of a login error with `text`, sent in place of
 /// a login message.

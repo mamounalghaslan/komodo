@@ -41,17 +41,17 @@ pub struct RotateAllServerKeys {}
 //
 
 /// Rotates the Core private key, in two phases: every
-/// reachable Server's Periphery first accepts Core's next public key
-/// too, then Core switches to it, and the Peripheries drop the
+/// reachable Server's agent first accepts Core's next public key
+/// too, then Core switches to it, and the agents drop the
 /// previous one. A reachable Server which can't take the next key (an
-/// error, or a Periphery older than Core) aborts the rotation: Core
-/// keeps its key. A Core restart at any point leaves every Periphery
+/// error, or an agent older than Core) aborts the rotation: Core
+/// keeps its key. A Core restart at any point leaves every agent
 /// able to log in.
 /// Response: [Update].
 ///
 /// If any Server is `NotOk`, this will fail before anything changes.
 /// To proceed anyways, pass `force: true`: the Servers not reached are
-/// named in the Update, their Peripheries need the new key by hand.
+/// named in the Update, their agents need the new key by hand.
 #[typeshare]
 #[derive(
   Debug, Clone, PartialEq, Serialize, Deserialize, Resolve,
@@ -61,7 +61,7 @@ pub struct RotateAllServerKeys {}
 #[error(mogh_error::Error)]
 pub struct RotateCoreKeys {
   /// Force the rotation to proceed even if a Server is `NotOk`.
-  /// The Core Public Key in Periphery config may have to be updated manually.
+  /// The Core Public Key in the agent's config may have to be updated manually.
   #[serde(default)]
   pub force: bool,
 }

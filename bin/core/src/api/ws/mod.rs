@@ -29,7 +29,7 @@ const WS_LOGIN_TIMEOUT: std::time::Duration =
 pub fn router() -> Router {
   Router::new()
     .route("/update", get(update::handler))
-    // Periphery facing
+    // Agent facing
     .route("/periphery", get(crate::connection::server::handler))
 }
 

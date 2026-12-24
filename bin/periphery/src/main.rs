@@ -34,7 +34,7 @@ async fn app() -> anyhow::Result<()> {
   let startup_span = info_span!("PeripheryStartup");
 
   let handles = async {
-    info!("Tegu Periphery version: v{}", env!("CARGO_PKG_VERSION"));
+    info!("Tegu agent version: v{}", env!("CARGO_PKG_VERSION"));
 
     if config.pretty_startup_config {
       info!("{:#?}", config.sanitized());
@@ -110,7 +110,7 @@ async fn app() -> anyhow::Result<()> {
 }
 
 /// Waits until no connection to a Core, nor the server for them, is
-/// left. That is always an error: no Core reaches this Periphery
+/// left. That is always an error: no Core reaches this agent
 /// anymore, and systemd only starts it again after an error.
 async fn connections_ended(
   mut handles: FuturesUnordered<JoinHandle<anyhow::Result<()>>>,
@@ -127,7 +127,7 @@ async fn connections_ended(
     }
   }
   anyhow!(
-    "Periphery neither connects to a Core nor listens for one, see the errors above"
+    "The agent neither connects to a Core nor listens for one, see the errors above"
   )
 }
 

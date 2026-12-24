@@ -35,7 +35,7 @@ pub struct Args {
 #[error(anyhow::Error)]
 #[serde(tag = "type", content = "params")]
 #[allow(clippy::enum_variant_names, clippy::large_enum_variant)]
-/// Everything Core can ask of this Periphery. It looks, it deletes what
+/// Everything Core can ask of this agent. It looks, it deletes what
 /// a disk scan found ([CleanDisk]), and it changes keys. Nothing here
 /// starts, stops, creates or runs anything.
 pub enum PeripheryRequest {

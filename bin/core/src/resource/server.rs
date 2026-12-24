@@ -156,8 +156,8 @@ impl super::TeguResource for Server {
     validate_alert_config(config)
   }
 
-  /// A Periphery key another Server has is refused
-  /// ([check_key_free]). Two Peripheries with one key file which
+  /// An agent key another Server has is refused
+  /// ([check_key_free]). Two agents with one key file which
   /// onboard at once don't both get a Server.
   async fn pre_insert(
     info: &Self::Info,
@@ -258,11 +258,11 @@ fn validate_alert_config(
   Ok(())
 }
 
-/// The Periphery public key shown for a Server: the one its
-/// connection logged in with (Periphery proved it holds it), else the
-/// one pinned on it. Never the key Periphery reports in its status,
+/// The agent public key shown for a Server: the one its
+/// connection logged in with (the agent proved it holds it), else the
+/// one pinned on it. Never the key the agent reports in its status,
 /// which is only its claim. In the form of [PeripheryKey::shown]:
-/// with the fingerprint of the post-quantum key Periphery proved (or
+/// with the fingerprint of the post-quantum key the agent proved (or
 /// which is pinned) behind it.
 fn shown_public_key(
   logged_in: Option<String>,
@@ -279,7 +279,7 @@ fn shown_public_key(
   })
 }
 
-/// A Periphery public key with the post-quantum key which goes with
+/// An agent public key with the post-quantum key which goes with
 /// it, as a Server stores the two (`public_key` and
 /// `public_key_post_quantum`, or the `pending_` pair).
 ///
@@ -341,14 +341,14 @@ pub fn pins_post_quantum(info: &ServerInfo) -> bool {
     || !info.pending_public_key_post_quantum.is_empty()
 }
 
-/// Serializes giving a Server its Periphery public key with the check
+/// Serializes giving a Server its agent public key with the check
 /// that no other Server has that key ([check_key_free]): the pin of a
 /// Server's first login ([crate::connection]), a Server created with
 /// its key, and UpdateServerPublicKey. Two Servers logging in with
-/// one key at once (eg. two Peripheries sharing a key file,
+/// one key at once (eg. two agents sharing a key file,
 /// reconnecting together after Core restarts) must not both pin it.
 /// Held for the check and the write only, never across a round trip
-/// to a Periphery.
+/// to an agent.
 pub fn key_pin_lock() -> &'static tokio::sync::Mutex<()> {
   static LOCK: std::sync::OnceLock<tokio::sync::Mutex<()>> =
     std::sync::OnceLock::new();
@@ -357,7 +357,7 @@ pub fn key_pin_lock() -> &'static tokio::sync::Mutex<()> {
 
 /// The Servers other than `except` which have `public_key`, as their
 /// key or as the next key of their key rotation (the key their
-/// Periphery switches to).
+/// agent switches to).
 fn servers_with_key_filter(
   public_key: &str,
   except: Option<ObjectId>,
@@ -374,7 +374,7 @@ fn servers_with_key_filter(
   filter
 }
 
-/// A Server other than `except` which has the Periphery `public_key`
+/// A Server other than `except` which has the agent `public_key`
 /// ([servers_with_key_filter]), in `servers`. None for no key.
 pub async fn server_with_key_in(
   servers: &Collection<Server>,
@@ -404,8 +404,8 @@ pub async fn server_with_key(
   server_with_key_in(&db_client().servers, public_key, except).await
 }
 
-/// The refusal (`409`) of a write giving a Server the Periphery
-/// `public_key`, which another Server has: a Periphery is the identity
+/// The refusal (`409`) of a write giving a Server the agent
+/// `public_key`, which another Server has: an agent is the identity
 /// of one Server. That Server is named (`holder`) unless
 /// [may_name_holder] says not to.
 pub fn key_taken(
@@ -417,19 +417,19 @@ pub fn key_taken(
     None => String::from("another Server"),
   };
   conflict(format!(
-    "The Periphery public key {public_key} is the key of {holder} already. A Periphery is the identity of one Server: give each Periphery a key of its own"
+    "The agent public key {public_key} is the key of {holder} already. An agent is the identity of one Server: give each agent a key of its own"
   ))
 }
 
 /// Whether an error may name the Server which has a key already. Not
 /// for the System user, whose errors (a Server onboarding) go to the
-/// Periphery onboarding.
+/// agent onboarding.
 pub fn may_name_holder(user: &User) -> bool {
   user.id != system_user().id
 }
 
 /// Refuses ([key_taken], `409`) to give the Server `except` (None for
-/// a Server being created) the Periphery `public_key` when another
+/// a Server being created) the agent `public_key` when another
 /// Server in `servers` has it already. `may_name` tells whether the
 /// error names that Server. Servers which share a key already (pinned
 /// before this check existed) keep it: only setting a key is checked.
@@ -465,7 +465,7 @@ pub async fn check_key_free(
   .await
 }
 
-/// Sets the Periphery public key of the Server by hand: only this key
+/// Sets the agent public key of the Server by hand: only this key
 /// is accepted from now on, also over the next key of a key rotation
 /// in progress. `key` (with its post-quantum key apart, as the Server
 /// stores them) was decided on the keys the Server had (`read`).
@@ -490,13 +490,13 @@ pub async fn update_server_key(
   Ok(res.matched_count > 0)
 }
 
-/// The update giving a Server the Periphery `public_key` (string
+/// The update giving a Server the agent `public_key` (string
 /// form, [PeripheryKey]) as its only key.
 fn set_public_key_update(public_key: &str) -> Document {
   set_key_update(PeripheryKey::split(public_key))
 }
 
-/// The update giving a Server the Periphery `key` as its only key.
+/// The update giving a Server the agent `key` as its only key.
 fn set_key_update(key: PeripheryKey<'_>) -> Document {
   doc! { "$set": {
     "info.public_key": key.public_key,
@@ -509,7 +509,7 @@ fn set_key_update(key: PeripheryKey<'_>) -> Document {
 /// Serializes the key rotations of Core and the Servers
 /// (RotateCoreKeys, RotateAllServerKeys, RotateServerKeys).
 /// Overlapping rotations can store a Server public key which
-/// isn't the one its Periphery ends up with, disconnecting it.
+/// isn't the one its agent ends up with, disconnecting it.
 fn key_rotation_lock() -> &'static tokio::sync::Mutex<()> {
   static LOCK: std::sync::OnceLock<tokio::sync::Mutex<()>> =
     std::sync::OnceLock::new();
@@ -532,48 +532,48 @@ pub fn lock_key_rotation()
 /// What a Server key rotation did, see [rotate_server_keys].
 #[derive(Debug, PartialEq)]
 pub enum ServerKeyRotation {
-  /// Periphery switched to this new public key, which Core stored.
+  /// The agent switched to this new public key, which Core stored.
   Rotated(String),
-  /// Periphery's private key is given inline, not in a key file, so
+  /// The agent's private key is given inline, not in a key file, so
   /// it isn't rotated.
   NotRotatable,
-  /// Periphery's key file can't be rotated where it is (eg. a
-  /// read-only secret mount), with Periphery's reason: nothing
+  /// The agent's key file can't be rotated where it is (eg. a
+  /// read-only secret mount), with the agent's reason: nothing
   /// changed, and Core keeps no next key for it. The daily rotation
   /// of all Servers skips it, as a key given inline (which such a key
   /// file was before v2.4).
   KeyFileNotRotatable(String),
-  /// Periphery runs a version before v2.4, which can't rotate its
+  /// The agent runs a version before v2.4, which can't rotate its
   /// keys, with how Core knows ([periphery_before_v2_4]): nothing was
   /// asked of it. Asked, it didn't answer, and the rotation failed
   /// after 10 s. The daily rotation of all Servers skips it.
   PeripheryBeforeV2_4(String),
   /// A disk scan or cleanup (which: "A disk scan") runs on the Server.
   /// The rotation would end the connection it answers on, so nothing
-  /// was asked of Periphery.
+  /// was asked of the agent.
   DiskWork(&'static str),
 }
 
-/// Rotates the Periphery key pair of the Server in two phases, without
-/// making an Update. The private key never leaves Periphery:
+/// Rotates the agent key pair of the Server in two phases, without
+/// making an Update. The private key never leaves the agent:
 ///
-/// 1. Periphery generates its next key pair beside its key file
+/// 1. The agent generates its next key pair beside its key file
 ///    (`BeginPrivateKeyRotation`), still logging in with its current
 ///    key, and answers with both public keys.
 /// 2. Core stores the next key as `pending_public_key`, which it
 ///    accepts as well as the current `public_key`.
-/// 3. Periphery switches to the next key (`CommitPrivateKeyRotation`).
+/// 3. The agent switches to the next key (`CommitPrivateKeyRotation`).
 /// 4. Core makes it the `public_key`, the previous key no longer
 ///    accepted.
 ///
 /// So whichever step fails (a response which doesn't arrive, a
 /// connection which drops, Core restarting, a database write which
-/// fails), Core accepts the key Periphery logs in with: the Server
+/// fails), Core accepts the key the agent logs in with: the Server
 /// stays reachable. After 2, the next key becomes the `public_key`
-/// at Periphery's next login with it, or the next rotation completes
-/// it (Periphery resumes its next key until it switched).
+/// at the agent's next login with it, or the next rotation completes
+/// it (the agent resumes its next key until it switched).
 ///
-/// Periphery tells its keys with the fingerprint of their
+/// The agent tells its keys with the fingerprint of their
 /// post-quantum key ([PeripheryKey]): the next key is stored with
 /// it, so its first login has to prove both.
 ///
@@ -593,7 +593,7 @@ pub async fn rotate_server_keys(
       }
     };
   let periphery = periphery_client(server).await?;
-  // A Periphery before v2.4 doesn't answer the first request of the
+  // An agent before v2.4 doesn't answer the first request of the
   // rotation, which fails after 10 s: in the daily rotation of all
   // Servers, which goes through them one after another, for each
   // such Server.
@@ -610,7 +610,7 @@ pub async fn rotate_server_keys(
   .await
 }
 
-/// How Core knows that the Periphery of `server` runs a version
+/// How Core knows that the agent of `server` runs a version
 /// before v2.4, which can't rotate its keys: from the login running
 /// on its connection, or else from the version it reported when Core
 /// last polled it. None when Core doesn't know: the rotation is tried,
@@ -632,7 +632,7 @@ pub async fn periphery_before_v2_4(
 
 /// [periphery_before_v2_4] from whether the running login is that
 /// of a version before v2.4 (`login`, None without one) and the
-/// version last polled (`polled`). The login tells of the Periphery
+/// version last polled (`polled`). The login tells of the agent
 /// which runs now, so it wins over a version polled before an update.
 fn before_v2_4(
   login: Option<bool>,
@@ -651,10 +651,10 @@ fn before_v2_4(
   }
 }
 
-/// Whether `version`, as a Periphery reports it (`2.3.4`, also with a
+/// Whether `version`, as an agent reports it (`2.3.4`, also with a
 /// `v` before it or a suffix after a `-` or `+`), is a release before
 /// v2.4. Not for a version which doesn't read like this, nor for
-/// 0.0.0: the version of a Periphery built from the source of 2.4 or
+/// 0.0.0: the version of an agent built from the source of 2.4 or
 /// before, which tells nothing.
 fn release_before_v2_4(version: &str) -> bool {
   let version = version.strip_prefix('v').unwrap_or(version);
@@ -673,9 +673,9 @@ fn release_before_v2_4(version: &str) -> bool {
 }
 
 /// The steps of a Server key rotation, see [rotate_server_keys]:
-/// Periphery's requests and Core's database writes.
+/// the agent's requests and Core's database writes.
 pub(crate) trait KeyRotationSteps {
-  /// Step 1, Periphery's current and next public key.
+  /// Step 1, the agent's current and next public key.
   fn begin(
     &self,
   ) -> impl Future<
@@ -683,9 +683,9 @@ pub(crate) trait KeyRotationSteps {
       api::keys::BeginPrivateKeyRotationResponse,
     >,
   > + Send;
-  /// The key the connection logged in with, the one Periphery proved
+  /// The key the connection logged in with, the one the agent proved
   /// it holds, with the post-quantum key it proved
-  /// ([PeripheryKey]'s string form). The `current` key Periphery
+  /// ([PeripheryKey]'s string form). The `current` key the agent
   /// answers `begin` with is only its claim.
   fn logged_in_key(
     &self,
@@ -700,7 +700,7 @@ pub(crate) trait KeyRotationSteps {
     public_key: &str,
     pending: &str,
   ) -> impl Future<Output = anyhow::Result<bool>> + Send;
-  /// Step 3: Periphery switches to `public_key`, or answers that it
+  /// Step 3: the agent switches to `public_key`, or answers that it
   /// couldn't and aborted the rotation (`aborted`).
   fn commit(
     &self,
@@ -711,14 +711,14 @@ pub(crate) trait KeyRotationSteps {
     >,
   > + Send;
   /// Step 4: Core accepts only `public_key`, the pending one. Whether
-  /// it is the Server's key now: a key set by hand while Periphery
+  /// it is the Server's key now: a key set by hand while the agent
   /// switched is kept.
   fn promote(
     &self,
     public_key: &str,
   ) -> impl Future<Output = anyhow::Result<bool>> + Send;
   /// Core no longer accepts `pending`, the next key of a rotation
-  /// Periphery dropped (it answered that its key isn't rotated),
+  /// the agent dropped (it answered that its key isn't rotated),
   /// while it is the pending one.
   fn drop_pending(
     &self,
@@ -819,9 +819,9 @@ pub(crate) async fn rotate_keys(
     next_public_key: next,
     not_rotatable,
   } = steps.begin().await.context(
-    "Failed to begin the Periphery key rotation (nothing changed)",
+    "Failed to begin the rotation of the agent's key (nothing changed)",
   )?;
-  // The key stored as the Server's is the one Periphery logged in
+  // The key stored as the Server's is the one the agent logged in
   // with, not the one it reports: for a Server without a key pinned
   // yet, the reported one would be stored unchecked. So is the
   // post-quantum key stored with it the one the login proved.
@@ -834,21 +834,21 @@ pub(crate) async fn rotate_keys(
     }
     other => {
       return Err(anyhow::anyhow!(
-        "Periphery reports {current} as its key, but its connection logged in with {}: the key wasn't rotated",
+        "The agent reports {current} as its key, but its connection logged in with {}: the key wasn't rotated",
         other.as_deref().unwrap_or("no key")
       ));
     }
   };
   if PeripheryKey::split(&next).public_key == current {
     // Not rotated: a next key Core still has from an earlier
-    // rotation, which Periphery dropped (or never switched to), is
-    // one no Periphery logs in with. Kept, it would also count as
+    // rotation, which the agent dropped (or never switched to), is
+    // one no agent logs in with. Kept, it would also count as
     // taken for any other Server (D-K7).
     if !info.pending_public_key.is_empty()
       && info.pending_public_key != current
     {
       steps.drop_pending(&info.pending_public_key).await.context(
-        "Periphery's key isn't rotated, but Core failed to drop the next key of an earlier rotation",
+        "The agent's key isn't rotated, but Core failed to drop the next key of an earlier rotation",
       )?;
     }
     return Ok(match not_rotatable {
@@ -863,7 +863,7 @@ pub(crate) async fn rotate_keys(
     && current != info.pending_public_key
   {
     return Err(anyhow::anyhow!(
-      "Periphery logs in with {current}, which isn't the Server's public key: the key wasn't rotated"
+      "The agent logs in with {current}, which isn't the Server's public key: the key wasn't rotated"
     ));
   }
   // Step 2 stores the key the connection logged in with as the
@@ -873,52 +873,52 @@ pub(crate) async fn rotate_keys(
     unproved_post_quantum(info, PeripheryKey::split(&logged_in))
   {
     return Err(anyhow::anyhow!(
-      "The Server has the post-quantum key {pinned} pinned, which the connection of its Periphery didn't prove (it logged in with {logged_in}): the key wasn't rotated, as that would put the key it logged in with in place of the pinned one. If that key is the Periphery's (eg. its post-quantum key is the one `periphery_public_keys` gives), save it on the Server, then rotate again"
+      "The Server has the post-quantum key {pinned} pinned, which the connection of its agent didn't prove (it logged in with {logged_in}): the key wasn't rotated, as that would put the key it logged in with in place of the pinned one. If that key is the agent's (eg. its post-quantum key is the one `periphery_public_keys` gives), save it on the Server, then rotate again"
     ));
   }
   // A rotation takes no post-quantum key off a Server: where the
-  // key Periphery logs in with has one (proved by its connection,
+  // key the agent logs in with has one (proved by its connection,
   // or pinned on the Server), its next key is named with one too.
   if PeripheryKey::split(&next).post_quantum.is_empty()
     && (!PeripheryKey::split(&logged_in).post_quantum.is_empty()
       || pins_post_quantum(info))
   {
     return Err(anyhow::anyhow!(
-      "Periphery named its next key {next} without a post-quantum key, while its current key has one: the key wasn't rotated, as the Server would lose its post-quantum key. A next key left beside Periphery's key file by a version which made none is named like this: remove it on the Periphery host (`<key file>.next`) and rotate again, Periphery then makes one with a post-quantum key"
+      "The agent named its next key {next} without a post-quantum key, while its current key has one: the key wasn't rotated, as the Server would lose its post-quantum key. A next key left beside the agent's key file by a version which made none is named like this: remove it on the agent's host (`<key file>.next`) and rotate again, the agent then makes one with a post-quantum key"
     ));
   }
   let stored = steps
     .store_pending(info, &logged_in, &next)
     .await
     .context(
-      "Failed to store the next Periphery public key: the key wasn't rotated, Periphery keeps logging in with its current key",
+      "Failed to store the agent's next public key: the key wasn't rotated, the agent keeps logging in with its current key",
     )?;
   // A key set meanwhile is kept, never overwritten by the one the
-  // connection logged in with. Periphery keeps its next key beside
+  // connection logged in with. The agent keeps its next key beside
   // its key file, and the next rotation resumes it.
   if !stored {
     return Err(anyhow::anyhow!(
-      "The Server's public key changed while its key was rotated (set by hand or pinned by a login, or the Server was deleted): nothing was stored and the key wasn't rotated, Periphery keeps logging in with its current key. Rotate again"
+      "The Server's public key changed while its key was rotated (set by hand or pinned by a login, or the Server was deleted): nothing was stored and the key wasn't rotated, the agent keeps logging in with its current key. Rotate again"
     ));
   }
   let committed = steps.commit(&next).await.context(
-    "Failed to switch Periphery to its next key. Core accepts both its current and its next key, so the Server stays reachable: the next key becomes its key at its next login with it, or with the next rotation",
+    "Failed to switch the agent to its next key. Core accepts both its current and its next key, so the Server stays reachable: the next key becomes its key at its next login with it, or with the next rotation",
   )?;
-  // Periphery couldn't put the next key in place of its key file,
+  // The agent couldn't put the next key in place of its key file,
   // and dropped it: so does Core, which keeps no next key it can
   // never switch to.
   if let Some(reason) = committed.aborted {
     steps.drop_pending(&next).await.context(
-      "Periphery couldn't switch to its next key and dropped it, but Core failed to drop it too: it accepts both keys until the next rotation",
+      "The agent couldn't switch to its next key and dropped it, but Core failed to drop it too: it accepts both keys until the next rotation",
     )?;
     return Ok(ServerKeyRotation::KeyFileNotRotatable(reason));
   }
   let promoted = steps.promote(&next).await.context(
-    "Periphery switched to its new key, but Core failed to store it as the Server's key: it accepts the previous key too, until Periphery logs in with the new one",
+    "The agent switched to its new key, but Core failed to store it as the Server's key: it accepts the previous key too, until the agent logs in with the new one",
   )?;
   if !promoted {
     return Err(anyhow::anyhow!(
-      "Periphery switched to its new key {next}, but another public key was saved on the Server meanwhile, which is kept (or the Server was deleted): Core refuses the Periphery's next login, until its new key is saved on the Server"
+      "The agent switched to its new key {next}, but another public key was saved on the Server meanwhile, which is kept (or the Server was deleted): Core refuses the agent's next login, until its new key is saved on the Server"
     ));
   }
   Ok(ServerKeyRotation::Rotated(next))
@@ -982,7 +982,7 @@ fn has_keys_filter(id: ObjectId, read: &ServerInfo) -> Document {
 }
 
 /// The update of step 2 of a key rotation ([rotate_server_keys]) on
-/// the Server `id`: Core accepts `public_key`, the key Periphery logs
+/// the Server `id`: Core accepts `public_key`, the key the agent logs
 /// in with until it switches, and the next key `pending`. Both in
 /// their string form ([PeripheryKey]), each stored with its
 /// post-quantum key.
@@ -1028,7 +1028,7 @@ fn promote_pending_public_key_update(
 }
 
 /// The update dropping `pending` from the Server `id`, the next key
-/// of a rotation Periphery dropped: only while it is the pending one,
+/// of a rotation the agent dropped: only while it is the pending one,
 /// so the next key of a newer rotation is kept.
 fn drop_pending_public_key_update(
   id: ObjectId,
@@ -1045,7 +1045,7 @@ fn drop_pending_public_key_update(
 }
 
 /// Makes a key rotation's next key the Server's key (step 4 of
-/// [rotate_server_keys], or at Periphery's first login with it).
+/// [rotate_server_keys], or at the agent's first login with it).
 /// Whether it was still the pending key. `public_key` in its string
 /// form ([PeripheryKey]): the key with the post-quantum key pinned
 /// with it (as the rotation stored it, and as the login proved it).
@@ -1375,17 +1375,17 @@ mod tests {
   #[derive(Clone, Copy, PartialEq)]
   enum Failure {
     None,
-    /// Periphery began, its response didn't arrive.
+    /// The agent began, its response didn't arrive.
     BeginResponse,
     StorePending,
-    /// The commit didn't reach Periphery.
+    /// The commit didn't reach the agent.
     Commit,
-    /// Periphery switched, its response didn't arrive.
+    /// The agent switched, its response didn't arrive.
     CommitResponse,
     Promote,
   }
 
-  /// A Periphery (its current and next key) and a Server on the
+  /// An agent (its current and next key) and a Server on the
   /// database (the keys Core accepts).
   struct Fake {
     current: Mutex<String>,
@@ -1397,16 +1397,16 @@ mod tests {
     /// The current key `begin` reports, when not the one it logged
     /// in with.
     reported: Mutex<Option<String>>,
-    /// Why Periphery's key file isn't rotated, which `begin` answers.
+    /// Why the agent's key file isn't rotated, which `begin` answers.
     not_rotatable: Mutex<Option<String>>,
-    /// Why Periphery couldn't switch, which `commit` answers after
+    /// Why the agent couldn't switch, which `commit` answers after
     /// dropping its next key.
     commit_aborts: Mutex<Option<String>>,
     /// The keys the Server gets while the rotation runs, after it
     /// read them (`stored`'s form): set by hand, or pinned by a
     /// login.
     meanwhile: Mutex<Option<(String, String)>>,
-    /// The keys the Server gets while Periphery switches to its next
+    /// The keys the Server gets while the agent switches to its next
     /// key (`stored`'s form).
     while_switching: Mutex<Option<(String, String)>>,
   }
@@ -1455,7 +1455,7 @@ mod tests {
       }
     }
 
-    /// Whether Core accepts the key Periphery logs in with.
+    /// Whether Core accepts the key the agent logs in with.
     fn reachable(&self) -> bool {
       let current = self.current.lock().unwrap().clone();
       let (public_key, pending) = self.stored.lock().unwrap().clone();
@@ -1601,7 +1601,7 @@ mod tests {
     rotate_keys(fake, &fake.info()).await
   }
 
-  /// Whichever step fails, Core accepts the key Periphery logs in
+  /// Whichever step fails, Core accepts the key the agent logs in
   /// with, and the next rotation completes the key change.
   #[tokio::test]
   async fn a_failed_step_leaves_the_server_reachable() {
@@ -1631,7 +1631,7 @@ mod tests {
     }
   }
 
-  /// A rotation which completes: Periphery on its new key, which is
+  /// A rotation which completes: the agent on its new key, which is
   /// the only one Core accepts.
   #[tokio::test]
   async fn a_rotation_switches_both_sides() {
@@ -1654,7 +1654,7 @@ mod tests {
     assert_eq!(fake.periphery_key(), "key-1");
   }
 
-  /// A Periphery which switched while Core didn't hear back logs in
+  /// An agent which switched while Core didn't hear back logs in
   /// with its new key, which becomes the Server's key.
   #[tokio::test]
   async fn a_login_with_the_pending_key_completes_the_rotation() {
@@ -1675,9 +1675,9 @@ mod tests {
     assert!(fake.reachable());
   }
 
-  /// A key set by hand while Periphery switches to its next key is
+  /// A key set by hand while the agent switches to its next key is
   /// kept, and the rotation fails with what to do: Core refuses the
-  /// Periphery's new key. Before, it said the key was rotated. A
+  /// agent's new key. Before, it said the key was rotated. A
   /// login with the new key, which made it the Server's key already,
   /// is a rotation which completed.
   #[tokio::test]
@@ -1700,7 +1700,7 @@ mod tests {
     assert!(fake.reachable());
   }
 
-  /// An inline Periphery key isn't rotated, and a Periphery logging in
+  /// An inline agent key isn't rotated, and an agent logging in
   /// with a key the Server doesn't have isn't rotated either.
   #[tokio::test]
   async fn keys_which_cannot_be_rotated_change_nothing() {
@@ -1761,8 +1761,8 @@ mod tests {
     assert_eq!(fake.periphery_key(), "periphery");
   }
 
-  /// K-C-1: a key file Periphery can't rotate where it is (a
-  /// read-only secret mount) is skipped with Periphery's reason, as a
+  /// K-C-1: a key file the agent can't rotate where it is (a
+  /// read-only secret mount) is skipped with the agent's reason, as a
   /// key given inline: nothing is stored, the Server keeps its key.
   /// A next key left from an earlier rotation (eg. one whose commit
   /// failed, before this) is dropped. Before, the begin failed, and
@@ -1800,11 +1800,11 @@ mod tests {
     assert_eq!(fake.periphery_key(), "periphery");
   }
 
-  /// K-C-1: a commit Periphery couldn't make (its key file turned out
+  /// K-C-1: a commit the agent couldn't make (its key file turned out
   /// not replaceable at the switch) is aborted on both sides: Core
   /// drops the next key it stored, so no pending key stays on the
   /// Server, and answers the reason as a key file not rotated. The
-  /// next run, which Periphery answers as not rotatable, is skipped.
+  /// next run, which the agent answers as not rotatable, is skipped.
   #[tokio::test]
   async fn a_commit_periphery_aborts_leaves_no_pending_key() {
     let fake = Fake::new("periphery");
@@ -1859,7 +1859,7 @@ mod tests {
   }
 
   /// K4-2: the key stored is the one the connection logged in with.
-  /// A Periphery reporting another one as its current key isn't
+  /// An agent reporting another one as its current key isn't
   /// rotated, whether the Server has a key pinned or not.
   #[tokio::test]
   async fn a_reported_key_other_than_the_logged_in_one_is_refused() {
@@ -1872,7 +1872,7 @@ mod tests {
       let e = rotate(&fake).await.unwrap_err();
       assert_eq!(
         e.to_string(),
-        "Periphery reports attacker as its key, but its connection logged in with periphery: the key wasn't rotated"
+        "The agent reports attacker as its key, but its connection logged in with periphery: the key wasn't rotated"
       );
       assert_eq!(*fake.stored.lock().unwrap(), stored);
       assert_eq!(fake.periphery_key(), "periphery");
@@ -1957,7 +1957,7 @@ mod tests {
         "info.pending_public_key_post_quantum": &none,
       }
     );
-    // Its key alone, as a Periphery before v2.4 has it.
+    // Its key alone, as an agent before v2.4 has it.
     let read = ServerInfo {
       public_key: String::from("current"),
       ..Default::default()
@@ -2084,7 +2084,7 @@ mod tests {
     }
   }
 
-  /// A Periphery tells its keys with their post-quantum keys: the
+  /// An agent tells its keys with their post-quantum keys: the
   /// rotation stores the next key with the one told for it, and the
   /// current key with the one its login proved, never the one told.
   #[tokio::test]
@@ -2128,13 +2128,13 @@ mod tests {
       Some(format!("attacker.{current_fp}"));
     let e = rotate(&fake).await.unwrap_err();
     assert!(
-      e.to_string().contains("Periphery reports attacker"),
+      e.to_string().contains("The agent reports attacker"),
       "{e}"
     );
   }
 
   /// A rotation takes no post-quantum key off a Server: a next key
-  /// named without one is not stored when the key Periphery logs in
+  /// named without one is not stored when the key the agent logs in
   /// with has one, proved by its connection or pinned on the Server.
   /// Where no post-quantum key is in play, it rotates as before.
   #[tokio::test]
@@ -2156,7 +2156,7 @@ mod tests {
       let e = rotate(&fake).await.unwrap_err().to_string();
       assert!(
         e.starts_with(
-          "Periphery named its next key next without a post-quantum key, while its current key has one: the key wasn't rotated"
+          "The agent named its next key next without a post-quantum key, while its current key has one: the key wasn't rotated"
         ),
         "{e}"
       );
@@ -2171,7 +2171,7 @@ mod tests {
       );
       assert_eq!(*fake.stored.lock().unwrap(), (next, String::new()));
     }
-    // No post-quantum key in play (a Periphery whose key has none).
+    // No post-quantum key in play (an agent whose key has none).
     let fake = Fake::new("periphery");
     *fake.next.lock().unwrap() = Some(String::from("next"));
     assert_eq!(
@@ -2216,7 +2216,7 @@ mod tests {
       let e = rotate(&fake).await.unwrap_err().to_string();
       assert!(
         e.starts_with(&format!(
-          "The Server has the post-quantum key {pinned_fp} pinned, which the connection of its Periphery didn't prove (it logged in with {logged_in}): the key wasn't rotated"
+          "The Server has the post-quantum key {pinned_fp} pinned, which the connection of its agent didn't prove (it logged in with {logged_in}): the key wasn't rotated"
         )),
         "{e}"
       );
@@ -2438,7 +2438,7 @@ mod tests {
       assert_eq!(
         e.to_string(),
         format!(
-          "The Periphery public key MCowBQ... is the key of {named} already. A Periphery is the identity of one Server: give each Periphery a key of its own"
+          "The agent public key MCowBQ... is the key of {named} already. An agent is the identity of one Server: give each agent a key of its own"
         )
       );
       assert_eq!(
@@ -2449,7 +2449,7 @@ mod tests {
   }
 
   /// K-C-1 on a real MongoDB: dropping the next key of a rotation
-  /// Periphery dropped clears it only while it is the pending one,
+  /// the agent dropped clears it only while it is the pending one,
   /// and leaves the Server's key; a newer rotation's next key stays.
   #[tokio::test]
   #[ignore = "needs a throwaway MongoDB at TEGU_TEST_MONGO_URI"]
@@ -2649,7 +2649,7 @@ mod tests {
     let pinned = fp(1);
     let read = stored().await;
 
-    // The Server's Periphery logs in, and proves a post-quantum key
+    // The Server's agent logs in, and proves a post-quantum key
     // for the first time.
     let logged_in = PeripheryKey {
       post_quantum: &pinned,
@@ -2772,7 +2772,7 @@ mod tests {
     drop(lock_key_rotation().unwrap());
   }
 
-  /// O-K-18: the versions a Periphery reports which are releases
+  /// O-K-18: the versions an agent reports which are releases
   /// before v2.4. One built from the source of 2.4 or before reports
   /// 0.0.0, which tells nothing, as a version which doesn't read as
   /// one.
@@ -2800,11 +2800,11 @@ mod tests {
     }
   }
 
-  /// O-K-18: the keys of a Server whose Periphery runs a version
+  /// O-K-18: the keys of a Server whose agent runs a version
   /// before v2.4 aren't rotated, which Core tells at once, without a
-  /// request: that Periphery didn't answer the first one, and the
+  /// request: that agent didn't answer the first one, and the
   /// rotation failed after 10 s. Core knows it from the login on the
-  /// connection, else from the version Periphery reported when polled.
+  /// connection, else from the version the agent reported when polled.
   /// A login of v2.4 or newer tells it can rotate, whatever was polled
   /// before. Not known: the rotation is tried, as before.
   #[tokio::test(start_paused = true)]

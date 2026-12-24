@@ -149,16 +149,15 @@ impl AlertContent {
         match level {
           SeverityLevel::Ok => AlertContent::with_level(
             level,
-            server.text(
-              " | Periphery version now matches Core version ✅",
-            ),
+            server
+              .text(" | Agent version now matches Core version ✅"),
           ),
           _ => AlertContent::with_level(
             level,
             server.text(" | Version mismatch detected ⚠️"),
           )
           .detail(
-            text("Periphery: ")
+            text("Agent: ")
               .bold(server_version)
               .text(" | Core: ")
               .bold(core_version),

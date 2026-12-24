@@ -47,7 +47,7 @@ https://tegu.example.com/servers/server-id
 CRITICAL 🚨 | web-1 (us-east-1) is unreachable ❌
 https://tegu.example.com/servers/server-id
 error: Serror {
-    error: "Failed to connect to Periphery",
+    error: "Failed to connect to the agent",
     trace: [
         "connection refused",
     ],
@@ -56,7 +56,7 @@ error: Serror {
 CRITICAL 🚨 | **web-1** (us-east-1) is **unreachable** ❌
 https://tegu.example.com/servers/server-id
 **error**: Serror {
-    error: "Failed to connect to Periphery",
+    error: "Failed to connect to the agent",
     trace: \[
         "connection refused",
     \],
@@ -69,7 +69,7 @@ CRITICAL 🚨
 [section mrkdwn]
 *web-1* (us-east-1) is *unreachable* ❌
 *error*: Serror {
-    error: "Failed to connect to Periphery",
+    error: "Failed to connect to the agent",
     trace: [
         "connection refused",
     ],
@@ -82,7 +82,7 @@ https://tegu.example.com/servers/server-id
 CRITICAL 🚨 | web-1 (us-east-1) is unreachable ❌
 https://tegu.example.com/servers/server-id
 error: Serror {
-    error: "Failed to log in to Periphery",
+    error: "Failed to log in to the agent",
     trace: [
         "1: the connection was reset while reading the login response",
         "2: the connection was reset while reading the login response",
@@ -142,7 +142,7 @@ error: Serror {
 CRITICAL 🚨 | web-1 (us-east-1) is unreachable ❌
 https://tegu.example.com/servers/server-id
 error: Serror {
-    error: "Failed to log in to Periphery",
+    error: "Failed to log in to the agent",
     trace: [
         "1: the connection was reset while reading the login response",
         "2: the connection was reset while reading the login response",
@@ -160,7 +160,7 @@ error: Serror {
 CRITICAL 🚨 | **web-1** (us-east-1) is **unreachable** ❌
 https://tegu.example.com/servers/server-id
 **error**: Serror {
-    error: "Failed to log in to Periphery",
+    error: "Failed to log in to the agent",
     trace: \[
         "1: the connection was reset while reading the login response",
         "2: the connection was reset while reading the login response",
@@ -196,7 +196,7 @@ CRITICAL 🚨
 [section mrkdwn]
 *web-1* (us-east-1) is *unreachable* ❌
 *error*: Serror {
-    error: "Failed to log in to Periphery",
+    error: "Failed to log in to the agent",
     trace: [
         "1: the connection was reset while reading the login response",
         "2: the connection was reset while reading the login response",
@@ -355,7 +355,7 @@ CRITICAL 🚨 | Docker on web-1 (us-east-1) is unavailable ❌
 Its containers, images and volumes are not listed
 https://tegu.example.com/servers/server-id
 error: Serror {
-    error: "Periphery failed to list the Docker containers",
+    error: "The agent failed to list the Docker containers",
     trace: [
         "Failed to list the Docker containers: error trying to connect: No such file or directory (os error 2)",
     ],
@@ -365,7 +365,7 @@ CRITICAL 🚨 | Docker on **web-1** (us-east-1) is **unavailable** ❌
 Its containers, images and volumes are not listed
 https://tegu.example.com/servers/server-id
 **error**: Serror {
-    error: "Periphery failed to list the Docker containers",
+    error: "The agent failed to list the Docker containers",
     trace: \[
         "Failed to list the Docker containers: error trying to connect: No such file or directory \(os error 2\)",
     \],
@@ -379,7 +379,7 @@ CRITICAL 🚨
 Docker on *web-1* (us-east-1) is *unavailable* ❌
 Its containers, images and volumes are not listed
 *error*: Serror {
-    error: "Periphery failed to list the Docker containers",
+    error: "The agent failed to list the Docker containers",
     trace: [
         "Failed to list the Docker containers: error trying to connect: No such file or directory (os error 2)",
     ],
@@ -393,7 +393,7 @@ CRITICAL 🚨 | Docker on web-1 is unavailable ❌
 Its containers, images and volumes are not listed
 https://tegu.example.com/servers/server-id
 error: Serror {
-    error: "Periphery failed to list the Docker containers",
+    error: "The agent failed to list the Docker containers",
     trace: [
         "1: the docker daemon did not answer the container list in time",
         "2: the docker daemon did not answer the container list in time",
@@ -452,7 +452,7 @@ CRITICAL 🚨 | Docker on web-1 is unavailable ❌
 Its containers, images and volumes are not listed
 https://tegu.example.com/servers/server-id
 error: Serror {
-    error: "Periphery failed to list the Docker containers",
+    error: "The agent failed to list the Docker containers",
     trace: [
         "1: the docker daemon did not answer the container list in time",
         "2: the docker daemon did not answer the container list in time",
@@ -470,7 +470,7 @@ CRITICAL 🚨 | Docker on **web-1** is **unavailable** ❌
 Its containers, images and volumes are not listed
 https://tegu.example.com/servers/server-id
 **error**: Serror {
-    error: "Periphery failed to list the Docker containers",
+    error: "The agent failed to list the Docker containers",
     trace: \[
         "1: the docker daemon did not answer the container list in time",
         "2: the docker daemon did not answer the container list in time",
@@ -505,7 +505,7 @@ CRITICAL 🚨
 Docker on *web-1* is *unavailable* ❌
 Its containers, images and volumes are not listed
 *error*: Serror {
-    error: "Periphery failed to list the Docker containers",
+    error: "The agent failed to list the Docker containers",
     trace: [
         "1: the docker daemon did not answer the container list in time",
         "2: the docker daemon did not answer the container list in time",
@@ -570,27 +570,27 @@ https://tegu.example.com/servers/server-id
 
 === ServerVersionMismatch | Ok ===
 --- ntfy, Pushover
-OK ✅ | web-1 | Periphery version now matches Core version ✅
+OK ✅ | web-1 | Agent version now matches Core version ✅
 https://tegu.example.com/servers/server-id
 --- Discord
-OK ✅ | **web-1** | Periphery version now matches Core version ✅
+OK ✅ | **web-1** | Agent version now matches Core version ✅
 https://tegu.example.com/servers/server-id
 --- Slack text
-OK ✅ | *web-1* | Periphery version now matches Core version ✅
+OK ✅ | *web-1* | Agent version now matches Core version ✅
 --- Slack blocks
 [header plain_text]
-OK ✅ | web-1 | Periphery version now matches Core version ✅
+OK ✅ | web-1 | Agent version now matches Core version ✅
 [section mrkdwn]
 https://tegu.example.com/servers/server-id
 
 === ServerVersionMismatch | Warning, region ===
 --- ntfy, Pushover
 WARNING ‼️ | web-1 (us-east-1) | Version mismatch detected ⚠️
-Periphery: 2.3.1 | Core: 2.4.0
+Agent: 2.3.1 | Core: 2.4.0
 https://tegu.example.com/servers/server-id
 --- Discord
 WARNING ‼️ | **web-1** (us-east-1) | Version mismatch detected ⚠️
-Periphery: **2.3.1** | Core: **2.4.0**
+Agent: **2.3.1** | Core: **2.4.0**
 https://tegu.example.com/servers/server-id
 --- Slack text
 WARNING ‼️ | *web-1* (us-east-1) | Version mismatch detected ⚠️
@@ -598,7 +598,7 @@ WARNING ‼️ | *web-1* (us-east-1) | Version mismatch detected ⚠️
 [header plain_text]
 WARNING ‼️ | web-1 (us-east-1) | Version mismatch detected ⚠️
 [section mrkdwn]
-Periphery: *2.3.1* | Core: *2.4.0*
+Agent: *2.3.1* | Core: *2.4.0*
 [section mrkdwn]
 https://tegu.example.com/servers/server-id
 
@@ -742,11 +742,11 @@ https://tegu.example.com/servers/server-id
 === ServerVersionMismatch | long name ===
 --- ntfy, Pushover
 WARNING ‼️ | the server under the desk in the back office 🛠️ which nobody dares to turn off, as the one who set it up left in 2019 and took the notes along | Version mismatch detected ⚠️
-Periphery: 2.4.0 | Core: 3.0.0
+Agent: 2.4.0 | Core: 3.0.0
 https://tegu.example.com/servers/server-id
 --- Discord
 WARNING ‼️ | **the server under the desk in the back office 🛠️ which nobody dares to turn off, as the one who set it up left in 2019 and took the notes along** | Version mismatch detected ⚠️
-Periphery: **2.4.0** | Core: **3.0.0**
+Agent: **2.4.0** | Core: **3.0.0**
 https://tegu.example.com/servers/server-id
 --- Slack text
 WARNING ‼️ | *the server under the desk in the back office 🛠️ which nobody dares to turn off, as the one who set it up left in 2019 and took the notes along* | Version mismatch detected ⚠️
@@ -756,39 +756,39 @@ WARNING ‼️ | the server under the desk in the back office 🛠️ which nobo
 [section mrkdwn]
 WARNING ‼️ | *the server under the desk in the back office 🛠️ which nobody dares to turn off, as the one who set it up left in 2019 and took the notes along* | Version mismatch detected ⚠️
 [section mrkdwn]
-Periphery: *2.4.0* | Core: *3.0.0*
+Agent: *2.4.0* | Core: *3.0.0*
 [section mrkdwn]
 https://tegu.example.com/servers/server-id
 
 === ServerVersionMismatch | 150 characters ===
 --- ntfy, Pushover
-OK ✅ | At the header limit ............................................................................ | Periphery version now matches Core version ✅
+OK ✅ | At the header limit ............................................................................ | Agent version now matches Core version ✅
 https://tegu.example.com/servers/server-id
 --- Discord
-OK ✅ | **At the header limit ............................................................................** | Periphery version now matches Core version ✅
+OK ✅ | **At the header limit ............................................................................** | Agent version now matches Core version ✅
 https://tegu.example.com/servers/server-id
 --- Slack text
-OK ✅ | *At the header limit ............................................................................* | Periphery version now matches Core version ✅
+OK ✅ | *At the header limit ............................................................................* | Agent version now matches Core version ✅
 --- Slack blocks
 [header plain_text]
-OK ✅ | At the header limit ............................................................................ | Periphery version now matches Core version ✅
+OK ✅ | At the header limit ............................................................................ | Agent version now matches Core version ✅
 [section mrkdwn]
 https://tegu.example.com/servers/server-id
 
 === ServerVersionMismatch | 151 characters ===
 --- ntfy, Pushover
-OK ✅ | Over the header limit ........................................................................... | Periphery version now matches Core version ✅
+OK ✅ | Over the header limit ............................................................................... | Agent version now matches Core version ✅
 https://tegu.example.com/servers/server-id
 --- Discord
-OK ✅ | **Over the header limit ...........................................................................** | Periphery version now matches Core version ✅
+OK ✅ | **Over the header limit ...............................................................................** | Agent version now matches Core version ✅
 https://tegu.example.com/servers/server-id
 --- Slack text
-OK ✅ | *Over the header limit ...........................................................................* | Periphery version now matches Core version ✅
+OK ✅ | *Over the header limit ...............................................................................* | Agent version now matches Core version ✅
 --- Slack blocks
 [header plain_text]
-OK ✅ | Over the header limit ........................................................................... | Periphery version now matches Core version…
+OK ✅ | Over the header limit ............................................................................... | Agent version now matches Core version…
 [section mrkdwn]
-OK ✅ | *Over the header limit ...........................................................................* | Periphery version now matches Core version ✅
+OK ✅ | *Over the header limit ...............................................................................* | Agent version now matches Core version ✅
 [section mrkdwn]
 https://tegu.example.com/servers/server-id
 
@@ -815,13 +815,13 @@ https://tegu.example.com/servers/server-id
 === ServerVersionMismatch | hostile name and version ===
 --- ntfy, Pushover
 WARNING ‼️ | <!here> web @here | Version mismatch detected ⚠️
-Periphery: # Heading
+Agent: # Heading
 > quote
 [click](https://evil.example) | Core: 3.0.0
 https://tegu.example.com/servers/server-id
 --- Discord
 WARNING ‼️ | **\<!here\> web \@here** | Version mismatch detected ⚠️
-Periphery: **\# Heading
+Agent: **\# Heading
 \> quote
 \[click\]\(https://evil.example\)** | Core: **3.0.0**
 https://tegu.example.com/servers/server-id
@@ -831,7 +831,7 @@ WARNING ‼️ | *&lt;!here&gt; web @here* | Version mismatch detected ⚠️
 [header plain_text]
 WARNING ‼️ | <!here> web @here | Version mismatch detected ⚠️
 [section mrkdwn]
-Periphery: *# Heading
+Agent: *# Heading
 &gt; quote
 [click](https://evil.example)* | Core: *3.0.0*
 [section mrkdwn]

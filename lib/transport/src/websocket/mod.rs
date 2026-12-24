@@ -28,7 +28,7 @@ pub mod tungstenite;
 pub enum WebsocketMessage {
   /// Standard message
   Message(EncodedTransportMessage),
-  /// Core / Periphery must receive every 10s
+  /// Core / agent must receive every 10s
   /// or reconnect triggered.
   Ping,
   /// Graceful close message
@@ -38,7 +38,7 @@ pub enum WebsocketMessage {
 }
 
 /// Standard traits for websocket: the raw socket, which takes and
-/// gives bytes. Core and Periphery send and receive their messages
+/// gives bytes. Core and the agent send and receive their messages
 /// through the [session::SessionWebsocket] around it, which is what
 /// puts them in the session of the login.
 pub trait Websocket: Send {

@@ -33,13 +33,13 @@ pub fn core_keys() -> &'static RotatableKeyPair {
   })
 }
 
-/// The public key of a Core key pair as a Periphery pins it: the
+/// The public key of a Core key pair as an agent pins it: the
 /// X25519 key, with the fingerprint of the ML-DSA-65 key behind it
 /// when the private key carries one (`<public key>.<fingerprint>`).
-/// A Periphery before v2.4 takes the part before the `.`.
+/// An agent before v2.4 takes the part before the `.`.
 ///
 /// To show the key. A post-quantum key which doesn't load is logged,
-/// and the public key told alone: what tells a key for a Periphery
+/// and the public key told alone: what tells a key for an agent
 /// to pin takes [pinned_public_key].
 pub fn hybrid_public_key(keys: &EncodedKeyPair) -> String {
   pinned_public_key(keys).unwrap_or_else(|e| {
@@ -48,9 +48,9 @@ pub fn hybrid_public_key(keys: &EncodedKeyPair) -> String {
   })
 }
 
-/// [hybrid_public_key] for a key which a Periphery is told to pin
+/// [hybrid_public_key] for a key which an agent is told to pin
 /// (the next key of a Core key rotation): an error when its
-/// post-quantum key doesn't load. Told alone, the Periphery would
+/// post-quantum key doesn't load. Told alone, the agent would
 /// pin the key without it, and accept Core's logins with less than
 /// they prove now.
 pub fn pinned_public_key(
@@ -65,8 +65,8 @@ pub fn pinned_public_key(
 }
 
 /// [hybrid_public_key] of the key Core logs in with ([core_keys]):
-/// what `GetCoreInfo` and the startup log tell, to copy into a
-/// Periphery's `core_public_keys`. The post-quantum key is made from
+/// what `GetCoreInfo` and the startup log tell, to copy into an
+/// agent's `core_public_keys`. The post-quantum key is made from
 /// its seed to tell its fingerprint, so the result is kept until the
 /// key changes (a rotation, [add_core_post_quantum_key]).
 pub fn core_public_key() -> String {
@@ -90,7 +90,7 @@ static TOLD_CORE_PUBLIC_KEY: Mutex<Option<(SpkiPublicKey, String)>> =
 
 /// Gives Core's private key file a post-quantum (ML-DSA-65) key when
 /// it has none: a key file from before v2.4. The public key stays
-/// the same, so every Periphery still accepts Core, and pins the
+/// the same, so every agent still accepts Core, and pins the
 /// post-quantum key at the next login. Call at startup, before any
 /// connection.
 ///
@@ -106,7 +106,7 @@ pub fn add_core_post_quantum_key() {
   let keys = core_keys();
   match keys.add_post_quantum_key() {
     Ok(true) => info!(
-      "Added a post-quantum (ML-DSA-65) key to the private key file{}: logins prove it too from now on, and each Periphery pins it at the next one. A Core before v2.4 can't read the file anymore (see the v2.4 release notes on downgrading)",
+      "Added a post-quantum (ML-DSA-65) key to the private key file{}: logins prove it too from now on, and each agent pins it at the next one. A Core before v2.4 can't read the file anymore (see the v2.4 release notes on downgrading)",
       keys
         .path()
         .map(|path| format!(" {path:?}"))
@@ -134,13 +134,13 @@ pub fn add_core_post_quantum_key() {
 
 /// How a Core key which Core can't add a post-quantum key to (one
 /// given inline, a read-only key file, or a secret) gets one. It has
-/// to stay the same key: every Periphery pins its public key, and
+/// to stay the same key: every agent pins its public key, and
 /// Tegu reaches none of them anymore to tell them a new one.
-const ADD_TO_THE_SAME_KEY: &str = "put the same key in a file which persists and Core can write (private_key = \"file:<path>\"). Core adds the post-quantum key there and keeps its public key, and the file then holds the key to use from now on. Don't use a new key instead: every Periphery refuses Core with it";
+const ADD_TO_THE_SAME_KEY: &str = "put the same key in a file which persists and Core can write (private_key = \"file:<path>\"). Core adds the post-quantum key there and keeps its public key, and the file then holds the key to use from now on. Don't use a new key instead: every agent refuses Core with it";
 
-/// The query Core connects to Periphery with, naming the host of
+/// The query Core connects to the agent with, naming the host of
 /// the config field 'host'. An error when that is no url with a host:
-/// only Core -> Periphery connections need it, so they fail with it
+/// only Core -> agent connections need it, so they fail with it
 /// rather than Core as a whole.
 pub fn core_connection_query() -> anyhow::Result<&'static str> {
   static CORE_HOSTNAME: OnceLock<Option<String>> = OnceLock::new();
@@ -161,15 +161,15 @@ pub fn core_connection_query() -> anyhow::Result<&'static str> {
 /// The `periphery_public_keys` of the config: each a key (pem or base64
 /// der) or `file:/path` (pki's own spec rule, `HybridPublicKey::from_spec`:
 /// the path trimmed, read and parse errors name the file). One which
-/// can't be read is left out with a warning: no Periphery logs in
+/// can't be read is left out with a warning: no agent logs in
 /// with it.
 ///
 /// A key may come with the fingerprint of its post-quantum key
-/// behind it (`<public key>.<fingerprint>`, as Periphery logs its
-/// key at startup): a Periphery let in by it has to prove both.
+/// behind it (`<public key>.<fingerprint>`, as the agent logs its
+/// key at startup): an agent let in by it has to prove both.
 /// Where the key reads and what stands behind it doesn't (a
 /// mistyped fingerprint), the key stays listed with a fingerprint no
-/// key has: its Periphery is refused until the entry is corrected,
+/// key has: its agent is refused until the entry is corrected,
 /// rather than let in by another entry of the key, or held to
 /// whichever post-quantum key it proves first.
 pub fn periphery_public_keys() -> Option<&'static [HybridPublicKey]> {
@@ -197,11 +197,11 @@ fn read_public_keys(specs: &[String]) -> Vec<HybridPublicKey> {
       };
       let Some(public_key) = key_before_unread_fingerprint(spec)
       else {
-        warn!("Failed to read periphery public key | {e:#}");
+        warn!("Failed to read an agent public key of 'periphery_public_keys' | {e:#}");
         return None;
       };
       warn!(
-        "Failed to read the post-quantum key fingerprint given with periphery public key {public_key} | {e:#} | A Periphery with this key is refused until the entry is corrected"
+        "Failed to read the post-quantum key fingerprint given with the agent public key {public_key} in 'periphery_public_keys' | {e:#} | An agent with this key is refused until the entry is corrected"
       );
       Some(HybridPublicKey {
         public_key,
@@ -497,7 +497,7 @@ mod tests {
   /// K-B-3: what Core's log says to do about a key it can't add a
   /// post-quantum key to works, for every form a key can be given
   /// inline in: the same key in a file Core can write gets one, with
-  /// the public key every Periphery pins, and what the file then
+  /// the public key every agent pins, and what the file then
   /// holds proves both when it is given inline again.
   #[test]
   fn an_inline_core_key_gets_a_post_quantum_key_in_a_key_file() {
@@ -583,7 +583,7 @@ mod tests {
     }
   }
 
-  /// Periphery public keys are read with pki's spec rule: a file
+  /// Agent public keys are read with pki's spec rule: a file
   /// spec with whitespace around its path is the file (it was taken
   /// as a path with the spaces), inline keys as they are, and a key
   /// which can't be read is left out. A key which reads, followed by
@@ -598,7 +598,7 @@ mod tests {
     file_key.public.write_pem_sync(&path).unwrap();
     let inline_key =
       mogh_pki::EncodedKeyPair::generate(PkiKind::Mutual).unwrap();
-    // As Periphery logs its key: with the fingerprint of its
+    // As the agent logs its key: with the fingerprint of its
     // post-quantum key.
     let pinned = mogh_pki::EncodedKeyPair::generate(PkiKind::Mutual)
       .unwrap()
@@ -657,7 +657,7 @@ mod tests {
   }
 
   /// A Core key whose post-quantum key doesn't load is shown alone,
-  /// and is an error where a Periphery would pin it like that (the
+  /// and is an error where an agent would pin it like that (the
   /// next key of a Core key rotation).
   #[test]
   fn a_key_is_not_told_for_pinning_without_its_post_quantum_key() {

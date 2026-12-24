@@ -86,7 +86,7 @@ pub struct CoreConfig {
   /// the reverse proxies in front of Core. The client ip is used
   /// for auth rate limiting. A trusted
   /// proxy's `X-Forwarded-Host` / `X-Forwarded-Proto` also name the
-  /// host a Periphery login (Periphery -> Core) binds its handshake
+  /// host an agent login (agent -> Core) binds its handshake
   /// to; from any other peer Core binds the `Host` header, so a
   /// proxy which isn't trusted must pass `Host` through unchanged.
   ///
@@ -117,7 +117,7 @@ pub struct CoreConfig {
   #[serde(default)]
   pub internet_interface: String,
 
-  /// Private key to use with Noise handshake to authenticate with Periphery agents.
+  /// Private key to use with Noise handshake to authenticate with agents.
   ///
   /// Supports openssl generated pem file, `openssl genpkey -algorithm X25519 -out private.key`.
   /// To load from file, use `private_key = "file:/path/to/private.key"`.
@@ -171,9 +171,9 @@ pub struct CoreConfig {
   #[serde(default)]
   pub last_encryption_key: Option<String>,
 
-  /// Default accepted public keys to allow Periphery to connect.
-  /// Core gains knowledge of the Periphery public key through the noise handshake.
-  /// If not provided, Periphery -> Core connected Servers must
+  /// Default accepted public keys to allow agents to connect.
+  /// Core gains knowledge of the agent's public key through the noise handshake.
+  /// If not provided, agent -> Core connected Servers must
   /// configure accepted public key individually.
   ///
   /// Supports multiple public keys seperated by commas or newlines.
@@ -181,9 +181,9 @@ pub struct CoreConfig {
   /// Supports openssl generated pem file, `openssl pkey -in private.key -pubout -out public.key`.
   /// To load from file, include `file:/path/to/public.key` in the list.
   ///
-  /// A key given as Periphery logs it at startup, with the fingerprint
+  /// A key given as the agent logs it at startup, with the fingerprint
   /// of its post-quantum key behind it (`<public key>.<fingerprint>`),
-  /// requires the Periphery to prove both.
+  /// requires the agent to prove both.
   ///
   /// Note: If used, the accepted public key can still be overridden on individual Servers
   #[serde(
@@ -215,7 +215,7 @@ pub struct CoreConfig {
 
   /// If defined, ensure an enabled first server exists with the name.
   /// If None and "first_server_address" is defined, will default to "Local".
-  /// Set this and not 'first_server_address' for Periphery -> Core Server.
+  /// Set this and not 'first_server_address' for agent -> Core Server.
   /// Default: None
   pub first_server_name: Option<String>,
 

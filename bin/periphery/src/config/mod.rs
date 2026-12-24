@@ -26,7 +26,7 @@ pub fn periphery_args() -> &'static CliArgs {
   static PERIPHERY_ARGS: OnceLock<CliArgs> = OnceLock::new();
   PERIPHERY_ARGS.get_or_init(|| {
     // The test binary's own arguments (test filters) aren't
-    // Periphery's: tests run with the default config.
+    // the agent's: tests run with the default config.
     if cfg!(test) {
       CliArgs::parse_from(["periphery"])
     } else {
@@ -44,7 +44,7 @@ pub fn periphery_config() -> &'static PeripheryConfig {
       std::env::vars_os().collect(),
     )
     .unwrap_or_else(|e| {
-      panic!("Failed to load the Periphery config | {e:#}")
+      panic!("Failed to load the agent's config | {e:#}")
     });
     let _ = UNKNOWN_CONFIG_KEYS.set(unknown_keys);
     config
@@ -100,7 +100,7 @@ pub fn log_root_directory() {
   }
 }
 
-/// Periphery's config: the config files of `--config-path` (else
+/// The agent's config: the config files of `--config-path` (else
 /// PERIPHERY_CONFIG_PATHS), with the variables of `vars` (the process
 /// environment) over them, see [env::periphery_env_source], and
 /// `--log-level` over both; and the keys of the config files no
@@ -165,8 +165,8 @@ fn load_periphery_config(
   config.health_file = config
     .health_file
     .filter(|path| !path.as_os_str().is_empty());
-  // Without a service name of its own, Periphery's traces would export
-  // under the app's name, "Tegu", like Core's: eg. the Periphery of
+  // Without a service name of its own, the agent's traces would export
+  // under the app's name, "Tegu", like Core's: eg. the agent of
   // the bundled compose files, which has no config file.
   if config.logging.opentelemetry_service_name.trim().is_empty() {
     config.logging.opentelemetry_service_name =
@@ -175,7 +175,7 @@ fn load_periphery_config(
   Ok((config, unknown_keys))
 }
 
-/// The OpenTelemetry service name Periphery's traces export under
+/// The OpenTelemetry service name the agent's traces export under
 /// when the config sets none.
 const DEFAULT_OPENTELEMETRY_SERVICE_NAME: &str = "Periphery";
 
@@ -209,11 +209,11 @@ const INCLUDE_FILE_NAME: &str = ".peripheryinclude";
 /// variables over them. A file which exists but doesn't load
 /// (doesn't parse, can't be read) is an error naming it, and a
 /// variable which doesn't is an error naming it, never a value in
-/// them (mogh_config): without its settings this would be a
-/// Periphery with an inbound server for any client.
+/// them (mogh_config): without its settings this would be an
+/// agent with an inbound server for any client.
 ///
 /// A key of a config file no config field takes (a typo, a renamed
-/// or removed field) is returned beside the config, for Periphery to
+/// or removed field) is returned beside the config, for the agent to
 /// log once its logger is up ([log_unknown_config_keys]).
 fn load_config_files(
   paths: &[&Path],
@@ -249,8 +249,8 @@ mod tests {
   use crate::test_dir::test_dir;
 
   /// The config template (config/periphery.config.toml, copied to
-  /// eg. /config/periphery.config.toml) holds no key Periphery
-  /// doesn't take, loaded as Periphery loads it (D-L9); a typo in a
+  /// eg. /config/periphery.config.toml) holds no key the agent
+  /// doesn't take, loaded as the agent loads it (D-L9); a typo in a
   /// config file is reported, naming the file and the key, never the
   /// value.
   #[test]
@@ -303,14 +303,14 @@ mod tests {
   }
 
   /// mogh_pki's key subcommands say nothing of what the keys are
-  /// for: `periphery key` says they are Core - Periphery keys.
+  /// for: `periphery key` says they are Core - agent keys.
   #[test]
   fn key_help_names_core_periphery_keys() {
     use clap::CommandFactory as _;
     let cli = CliArgs::command();
     let key = cli.find_subcommand("key").unwrap();
     let about = key.get_about().unwrap().to_string();
-    assert!(about.contains("Core - Periphery"), "{about}");
+    assert!(about.contains("Core - agent"), "{about}");
   }
 
   /// `periphery key compute` reads the private key from stdin (`-`,
@@ -385,7 +385,7 @@ mod tests {
     assert_eq!(config.allowed_ips.networks().len(), 2);
   }
 
-  /// KD1-12: Periphery's traces export as "Periphery" when the config
+  /// KD1-12: the agent's traces export as "Periphery" when the config
   /// sets no service name (eg. no config file), and as the name set
   /// otherwise. The scope name keeps the app's default.
   #[test]
@@ -428,9 +428,9 @@ mod tests {
     );
   }
 
-  /// A config file which doesn't load keeps Periphery from starting
+  /// A config file which doesn't load keeps the agent from starting
   /// (a duplicated key after uncommenting the example), rather than
-  /// Periphery starting without its settings. The error names the
+  /// the agent starting without its settings. The error names the
   /// file, never a value in it.
   #[test]
   fn a_periphery_config_file_which_does_not_parse_fails_the_load() {

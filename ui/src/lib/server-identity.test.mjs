@@ -103,7 +103,7 @@ test("the confirm dialog says when the saved key came back with another post-qua
     attemptedKeyNote("key.fp", "key.other"),
     /^The saved public key, with another post-quantum key\. Confirm it only if/,
   );
-  // None is proved by a Periphery before v2.4, and by one whose private
+  // None is proved by an agent before v2.4, and by one whose private
   // key is from before it and can't be written (read-only, or inline).
   assert.match(
     attemptedKeyNote("key.fp", "key"),

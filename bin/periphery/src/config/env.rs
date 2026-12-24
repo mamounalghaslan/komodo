@@ -1,4 +1,4 @@
-//! Periphery's environment, read as a config source by mogh_config's
+//! The agent's environment, read as a config source by mogh_config's
 //! [EnvSource]: each variable of [periphery_env_source] overrides one
 //! config field, whatever the config files hold (the command line
 //! arguments override both). See [EnvSource] for the rules every
@@ -65,7 +65,7 @@ const KEY_ALIASES: [(&str, &str); 2] = [
   ("core_addresses", "core_address"),
 ];
 
-/// Periphery's environment variables, see the module docs.
+/// The agent's environment variables, see the module docs.
 pub(super) fn periphery_env_source() -> EnvSource {
   let env = ALIASES.into_iter().fold(
     EnvSource::new("PERIPHERY_").fields(FIELDS),
@@ -77,7 +77,7 @@ pub(super) fn periphery_env_source() -> EnvSource {
     // `PERIPHERY_HEALTH_FILE=` disables the health file, also one a
     // config file sets (the image sets the variable).
     .allow_empty(["PERIPHERY_HEALTH_FILE"])
-    // The key file Periphery reads itself, creates when there is none
+    // The key file the agent reads itself, creates when there is none
     // and rotates the key in: the field gets `file:<path>`, mogh_pki's
     // key spec (as CICADA_PRIVATE_KEY_FILE).
     .file_spec(["PERIPHERY_PRIVATE_KEY"])
@@ -93,7 +93,7 @@ pub(super) const NO_CORE_KEY_FIX: &str = "Remove it to pin the first Core which 
 /// for unset (the default pin), but this one may well be a compose
 /// file's `${CORE_PUBLIC_KEY}` with the variable undefined, which
 /// compose substitutes with only a warning: it meant a key or the
-/// default pin, and Periphery can't tell which. A `_FILE` which can't
+/// default pin, and the agent can't tell which. A `_FILE` which can't
 /// be read is left to the environment source, which names it.
 pub(super) fn refuse_blank_core_public_keys(
   vars: &[(OsString, OsString)],
@@ -132,7 +132,7 @@ pub(super) fn refuse_blank_core_public_keys(
   Ok(())
 }
 
-/// Refuses (stops Periphery at startup) `PERIPHERY_PRIVATE_KEY_FILE`
+/// Refuses (stops the agent at startup) `PERIPHERY_PRIVATE_KEY_FILE`
 /// naming an existing key file which holds a raw private key shorter
 /// than 32 bytes, once the one line break after it is removed
 /// (D-X2). Before 2.4 the variable held the key: its value was
@@ -235,7 +235,7 @@ mod tests {
       .collect()
   }
 
-  /// Loads the config as Periphery does without arguments, with
+  /// Loads the config as the agent does without arguments, with
   /// `vars` as its whole environment.
   fn load(vars_: &[(&str, &str)]) -> anyhow::Result<PeripheryConfig> {
     load_periphery_config(
@@ -258,7 +258,7 @@ mod tests {
     };
   }
 
-  /// Every variable Periphery reads, by the name it had before the
+  /// Every variable the agent reads, by the name it had before the
   /// environment became a mogh_config source (the fields of the
   /// `Env` struct it was read into, and the config template's `Env:`
   /// lines): each keeps working under that name.
@@ -325,15 +325,15 @@ mod tests {
     check_rows(ROWS, &TestDir::new("rows"));
   }
 
-  /// D-X2: PERIPHERY_PRIVATE_KEY_FILE names Periphery's key file (a
-  /// `file:` spec Periphery creates when missing and rotates), as
+  /// D-X2: PERIPHERY_PRIVATE_KEY_FILE names the agent's key file (a
+  /// `file:` spec the agent creates when missing and rotates), as
   /// CICADA_PRIVATE_KEY_FILE does, rather than holding the key. It
   /// wins over the PERIPHERY_PRIVATE_KEY the image sets. A mounted
   /// secret holding a PKCS#8 key loads as the same key, and so does
   /// one of 32 raw bytes with or without the line break `echo`
   /// writes (mogh_pki 4.1); a raw value shorter than 32 bytes, which
   /// the old variable trimmed and zero padded into a key, stops
-  /// Periphery naming the variable and the file, never the value.
+  /// the agent naming the variable and the file, never the value.
   #[test]
   fn the_private_key_file_is_the_key_file() {
     use mogh_pki::{EncodedKeyPair, PkiKind, RotatableKeyPair};
@@ -437,7 +437,7 @@ mod tests {
   }
 
   /// The config file of 2.4.0 as it came, for who has a copy of it:
-  /// Periphery starts with it, and reports what it no longer has.
+  /// the agent starts with it, and reports what it no longer has.
   #[test]
   fn a_2_4_config_file_still_loads() {
     let dir = TestDir::new("config_2_4");
@@ -513,7 +513,7 @@ mod tests {
     );
   }
 
-  /// A value the field can't take stops Periphery with an error naming
+  /// A value the field can't take stops the agent with an error naming
   /// the variable, never the value. An `allowed_ips` entry which is
   /// no ip is named (it is no secret, and the list must not lose it).
   #[test]
@@ -599,7 +599,7 @@ mod tests {
 
   /// A blank PERIPHERY_CORE_PUBLIC_KEYS, or `core_public_keys` set but
   /// empty in the config file, would leave no Core key to check
-  /// against: both stop Periphery, while unset gives the default pin.
+  /// against: both stop the agent, while unset gives the default pin.
   #[test]
   fn core_public_keys_set_but_empty_are_refused() {
     let dir = TestDir::new("core_keys");
@@ -684,7 +684,7 @@ mod tests {
   }
 
   /// Every variable the config template (its `Env:` lines) and the
-  /// compose env file name is one Periphery reads: a variable of the
+  /// compose env file name is one the agent reads: a variable of the
   /// table or the loader, an older name, or a `_FILE` of either.
   #[test]
   fn the_documented_variables_are_read() {

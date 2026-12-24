@@ -1,8 +1,8 @@
 //! # Tegu
 //!
-//! The types Tegu Core, the agent (Periphery) and the UI share:
+//! The types Tegu Core, the agent and the UI share:
 //! - Definitions for the application [api] and [entities].
-//! - The configuration of [Core][entities::config::core] and [Periphery][entities::config::periphery].
+//! - The configuration of [Core][entities::config::core] and [the agent][entities::config::periphery].
 
 pub mod api;
 pub mod busy;

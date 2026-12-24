@@ -19,7 +19,7 @@ pub struct PostQuantumPin {
   /// The fingerprint of the ML-DSA-65 public key.
   pub fingerprint: PqFingerprint,
   /// Where the operator gave it with the Core key
-  /// (`<public key>.<fingerprint>`). `None` for one this Periphery
+  /// (`<public key>.<fingerprint>`). `None` for one this agent
   /// recorded, when Core proved it.
   pub given: Option<GivenIn>,
 }
@@ -41,13 +41,13 @@ impl std::fmt::Display for GivenIn {
         f.write_str("'core_public_keys' (PERIPHERY_CORE_PUBLIC_KEYS)")
       }
       GivenIn::File(path) => {
-        write!(f, "{path:?} on the Periphery host")
+        write!(f, "{path:?} on the agent's host")
       }
     }
   }
 }
 
-/// Where a Periphery keeps the ML-DSA-65 keys it recorded for Core
+/// Where an agent keeps the ML-DSA-65 keys it recorded for Core
 /// keys ([PostQuantumPins]): `keys/core.pq` in its root directory,
 /// beside the default Core public key pin.
 pub fn post_quantum_pins_path(config: &PeripheryConfig) -> PathBuf {
@@ -65,27 +65,27 @@ pub fn post_quantum_pins_path(config: &PeripheryConfig) -> PathBuf {
 /// the public key some day doesn't log in as Core.
 ///
 /// The recorded keys are kept in a file of their own, a line each
-/// (`<public key>.<fingerprint>`), so the pin files stay what a
-/// Periphery before v2.4 reads. A key given with its fingerprint by
+/// (`<public key>.<fingerprint>`), so the pin files stay what an
+/// agent before v2.4 reads. A key given with its fingerprint by
 /// the operator (in 'core_public_keys' or in a pin file) is pinned
 /// with it from the start, and wins over a recorded one.
 ///
 /// To accept a Core which no longer has the ML-DSA-65 key recorded
 /// for its key (its key file replaced by one without, or Core back
 /// on a version before v2.4): remove its line from the file and
-/// restart Periphery.
+/// restart the agent.
 pub struct PostQuantumPins {
   path: PathBuf,
   /// Given by the operator with the key, and where.
   given: ArcSwap<Vec<(HybridPublicKey, GivenIn)>>,
-  /// Recorded by this Periphery.
+  /// Recorded by this agent.
   recorded: std::sync::Mutex<RecordedPins>,
 }
 
 #[derive(Default)]
 struct RecordedPins {
   /// The keys which count: what the file holds, and what couldn't
-  /// be written to it (kept until Periphery restarts).
+  /// be written to it (kept until the agent restarts).
   pins: Vec<HybridPublicKey>,
   /// What the file held when it was last read or written. Other
   /// than `pins` while a write failed: what the file holds on top
@@ -167,8 +167,8 @@ impl PostQuantumPins {
   }
 
   /// Takes what the file holds now. Lines are added to it while
-  /// Periphery runs (the install script adds the keys it is given),
-  /// and count like the ones Periphery wrote: what changed in the
+  /// the agent runs (the install script adds the keys it is given),
+  /// and count like the ones the agent wrote: what changed in the
   /// file since it was last read or written goes before what is
   /// recorded. The rest stays as recorded, also what couldn't be
   /// written. An error when the file can't be read, which changes
@@ -206,7 +206,7 @@ impl PostQuantumPins {
   /// Records the ML-DSA-65 key of `key` for its public key, unless
   /// one is recorded for it already: see [Self::write]. A file which
   /// can't be written is logged, and the key stays pinned in memory
-  /// until Periphery restarts.
+  /// until the agent restarts.
   pub fn record(
     &self,
     key: &HybridPublicKey,
@@ -217,7 +217,7 @@ impl PostQuantumPins {
   /// Records the ML-DSA-65 key of `key` for its public key, in place
   /// of one recorded for it before: see [Self::write]. A file which
   /// can't be written is logged, and the key stays pinned in memory
-  /// until Periphery restarts.
+  /// until the agent restarts.
   pub fn replace(
     &self,
     key: &HybridPublicKey,
@@ -298,7 +298,7 @@ impl PostQuantumPins {
       )));
     }
     warn!(
-      "Failed to write the post-quantum keys pinned for Core to {:?}: they stay pinned until Periphery restarts | {e:#}",
+      "Failed to write the post-quantum keys pinned for Core to {:?}: they stay pinned until the agent restarts | {e:#}",
       self.path
     );
     Ok(changed)
@@ -320,7 +320,7 @@ impl PostQuantumPins {
       && let Err(e) = self.persist(&mut recorded)
     {
       warn!(
-        "Failed to write the post-quantum keys pinned for Core to {:?}: the one of {public_key} is dropped until Periphery restarts | {e:#}",
+        "Failed to write the post-quantum keys pinned for Core to {:?}: the one of {public_key} is dropped until the agent restarts | {e:#}",
         self.path
       );
     }
@@ -364,7 +364,7 @@ fn read_post_quantum_pins(
     }
     Err(e) => Err(e).with_context(|| {
       format!(
-        "Failed to read the post-quantum keys pinned for Core at {path:?}. Fix the file (its permissions, the file a symlink points to, or its contents: text, a <public key>.<fingerprint> on each line), or remove it, and Periphery pins the post-quantum key each Core proves next"
+        "Failed to read the post-quantum keys pinned for Core at {path:?}. Fix the file (its permissions, the file a symlink points to, or its contents: text, a <public key>.<fingerprint> on each line), or remove it, and the agent pins the post-quantum key each Core proves next"
       )
     }),
   }
@@ -415,7 +415,7 @@ fn parse_post_quantum_pins(
     }
     if pin.post_quantum == Some(unprovable_fingerprint()) {
       error!(
-        "The line `{line}` of {path:?} pins a Core public key to no post-quantum key a Core can prove: what follows the public key is no fingerprint (or the one no key has). No Core logs in with this public key until the line is corrected (<public key>.<fingerprint>, as Tegu shows Core's key in Settings > Servers) or removed, and Periphery restarted"
+        "The line `{line}` of {path:?} pins a Core public key to no post-quantum key a Core can prove: what follows the public key is no fingerprint (or the one no key has). No Core logs in with this public key until the line is corrected (<public key>.<fingerprint>, as Tegu shows Core's key in Settings > Servers) or removed, and the agent restarted"
       );
     }
     pins.push(pin);
@@ -451,7 +451,7 @@ fn write_post_quantum_pins(
 }
 
 /// What the file of recorded ML-DSA-65 keys starts with.
-const POST_QUANTUM_PINS_HEADER: &str = "# The post-quantum (ML-DSA-65) keys this Periphery pinned for the Core public keys it trusts,\n# as <public key>.<fingerprint>: a Core has to prove the one of its key when it logs in.\n# Written by Periphery. Remove a line to accept that Core without (then restart Periphery).\n";
+const POST_QUANTUM_PINS_HEADER: &str = "# The post-quantum (ML-DSA-65) keys this agent pinned for the Core public keys it trusts,\n# as <public key>.<fingerprint>: a Core has to prove the one of its key when it logs in.\n# Written by the agent. Remove a line to accept that Core without (then restart the agent).\n";
 
 #[cfg(test)]
 mod tests {
@@ -855,7 +855,7 @@ mod tests {
 
   /// A Core key with no post-quantum key pinned is checked on what
   /// the file of recorded keys holds at its login: lines are added
-  /// to it while Periphery runs (by the install script). The line of
+  /// to it while the agent runs (by the install script). The line of
   /// the key is its pin, and a key pinned then is written beside
   /// the lines which were added.
   #[tokio::test]
@@ -885,7 +885,7 @@ mod tests {
     );
     assert_eq!(recorded_lines(&path), [proved(&first).to_string()]);
 
-    // Added while Periphery runs, for a key whose Core proves none:
+    // Added while the agent runs, for a key whose Core proves none:
     // a Core before v2.4, or somebody with its X25519 key alone.
     let mut contents = std::fs::read_to_string(&path).unwrap();
     let mut add = |lines: &[&HybridPublicKey]| {
@@ -903,7 +903,7 @@ mod tests {
 
     // Added for `added`: another post-quantum key than its Core
     // proves. For `same`, its own. And a key which is no Core key of
-    // this Periphery.
+    // this agent.
     let other = with_another_post_quantum_key(&added);
     let contents =
       add(&[&other, &proved(&same), &proved(&elsewhere)]);
@@ -955,7 +955,7 @@ mod tests {
   }
 
   /// While the file of recorded post-quantum keys can't be read, a
-  /// Core key this Periphery knows no post-quantum key for is not
+  /// Core key this agent knows no post-quantum key for is not
   /// accepted, and nothing is pinned for it: what the file holds for
   /// it is unknown. A key with one pinned is checked as before.
   #[tokio::test]
@@ -992,7 +992,7 @@ mod tests {
       assert_eq!(keys.pinned_post_quantum(&core.public_key), None);
     }
     assert_eq!(std::fs::read(&path).unwrap(), [0xff, 0xfe]);
-    // The keys with a pin this Periphery knows: as before.
+    // The keys with a pin this agent knows: as before.
     for core in [&pinned, &given] {
       assert_eq!(
         keys.check(&proved(core)).await,
@@ -1021,8 +1021,8 @@ mod tests {
   }
 
   /// What changed in the file of recorded post-quantum keys since
-  /// Periphery read or wrote it goes before what is recorded, also
-  /// while Periphery has keys it couldn't write. What Periphery
+  /// the agent read or wrote it goes before what is recorded, also
+  /// while the agent has keys it couldn't write. What the agent
   /// changed and couldn't write stays.
   #[test]
   fn changes_to_the_file_meet_what_could_not_be_written() {
@@ -1073,7 +1073,7 @@ mod tests {
       proved(&added)
     ));
     pins.reload(Vec::new());
-    // The lines of the file which Periphery wrote don't undo what
+    // The lines of the file which the agent wrote don't undo what
     // it recorded since.
     assert_eq!(fingerprint_of(&pins, &dropped), None);
     assert_eq!(

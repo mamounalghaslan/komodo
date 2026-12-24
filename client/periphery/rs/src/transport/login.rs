@@ -39,21 +39,21 @@ pub enum LoginMessage {
   Nonce([u8; 32]),
   /// Bytes that are part of the noise handshake.
   Handshake(Vec<u8>),
-  /// Used during Periphery -> Core connections.
-  /// Core must let Periphery know which flow to use
+  /// Used during agent -> Core connections.
+  /// Core must let the agent know which flow to use
   /// before the handshake is started, so it can use
   /// the onboarding key.
   OnboardingFlow(bool),
-  /// The onboarding flow requires Periphery to send
+  /// The onboarding flow requires the agent to send
   /// over its public key to initialize the Server with
   /// allowed connection.
   PublicKey(SpkiPublicKey),
-  /// The first message of every Core -> Periphery connection, sent
-  /// by Periphery. `true` used to ask Core for the legacy passkey
-  /// login, which v2.4 removed: Periphery always sends `false`, and
-  /// Core refuses `true` (from a Periphery before v2.4 which only
+  /// The first message of every Core -> agent connection, sent
+  /// by the agent. `true` used to ask Core for the legacy passkey
+  /// login, which v2.4 removed: the agent always sends `false`, and
+  /// Core refuses `true` (from an agent before v2.4 which only
   /// has `passkeys` configured). Still sent and read so Core and
-  /// Periphery of different versions can log in.
+  /// an agent of different versions can log in.
   V1PasskeyFlow(bool),
 }
 
@@ -193,7 +193,7 @@ impl LoginMessageVariant {
 mod tests {
   use super::*;
 
-  /// Core and Periphery of different versions log in with each
+  /// Core and an agent of different versions log in with each
   /// other: the variant bytes never change meaning.
   #[test]
   fn variant_bytes_are_stable() {
@@ -216,8 +216,8 @@ mod tests {
     assert!(LoginMessageVariant::from_byte(6).is_err());
   }
 
-  /// The first message of a Core -> Periphery login is still read
-  /// by both sides, for a Core or Periphery before v2.4.
+  /// The first message of a Core -> agent login is still read
+  /// by both sides, for a Core or an agent before v2.4.
   #[test]
   fn v1_passkey_flow_round_trips() {
     for passkey_flow in [false, true] {

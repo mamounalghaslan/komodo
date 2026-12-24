@@ -46,18 +46,21 @@ test("the rotation of one server counts for it", () => {
       update("UpdateServerKey", target, stage, stdout, success),
       servers,
     );
-  assert.deepEqual(
-    one(
-      "Rotate Server Keys",
-      `Periphery switched to a new key pair, public key ${bold("MCow")}`,
-    ),
-    ["2"],
-  );
+  // As it is written now, and as an Update of 2.4 has it.
+  for (const agent of ["The agent", "Periphery"]) {
+    assert.deepEqual(
+      one(
+        "Rotate Server Keys",
+        `${agent} switched to a new key pair, public key ${bold("MCow")}`,
+      ),
+      ["2"],
+    );
+  }
   // The key is unchanged, or was only typed in.
   assert.deepEqual(
     one(
       "Rotate Server Keys",
-      "Periphery's private key is given inline (not a key file), so it isn't rotated. The public key is unchanged.",
+      "The agent's private key is given inline (not a key file), so it isn't rotated. The public key is unchanged.",
     ),
     [],
   );

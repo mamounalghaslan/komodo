@@ -7,7 +7,7 @@ repository.workspace = true
 
 [features]
 # `websocket::session::test_session`, for the tests of Core and
-# Periphery which run a connection over a socket of their own.
+# the agent which run a connection over a socket of their own.
 test-util = []
 
 [dependencies]

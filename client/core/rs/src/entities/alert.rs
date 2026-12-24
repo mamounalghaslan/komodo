@@ -86,9 +86,9 @@ pub enum AlertData {
     unwatched: bool,
   },
 
-  /// A server's Periphery answers, but Docker on it doesn't list the
+  /// A server's agent answers, but Docker on it doesn't list the
   /// containers (the daemon is stopped or hangs, its socket can't be
-  /// reached, or Periphery has no Docker client).
+  /// reached, or the agent has no Docker client).
   ServerDockerUnavailable {
     /// The id of the server
     id: String,

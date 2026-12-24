@@ -3,7 +3,7 @@ use typeshare::typeshare;
 
 use super::I64;
 
-/// An public key used to authenticate new Periphery -> Core connections
+/// An public key used to authenticate new agent -> Core connections
 /// to join Tegu as a newly created Server.
 ///
 /// Server onboarding keys correspond to private / public key pairs.
@@ -31,7 +31,7 @@ pub struct OnboardingKey {
   /// private key, when it has one: a key Tegu generated from v2.4
   /// on.
   /// A login with the onboarding key has to prove it too, which
-  /// takes Periphery v2.4 or newer. Empty for a key without one:
+  /// takes an agent of v2.4 or newer. Empty for a key without one:
   /// the X25519 key alone is accepted.
   #[serde(default)]
   pub post_quantum: String,

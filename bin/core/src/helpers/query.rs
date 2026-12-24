@@ -141,7 +141,7 @@ mod tests {
   /// D-K15: a request which needs a reachable Server, refused as the
   /// Server is NotOk / Disabled (also before its first poll), answers
   /// `409`, with one message form; an Ok one goes on. A disabled
-  /// Server's Periphery is refused the same way.
+  /// Server's agent is refused the same way.
   #[tokio::test]
   async fn unreachable_servers_are_conflicts() {
     use crate::{
@@ -204,7 +204,7 @@ mod tests {
       .unwrap();
     assert_eq!(
       e.to_string(),
-      "Cannot reach Periphery: Server 'periphery-off' is disabled"
+      "Cannot reach the agent: Server 'periphery-off' is disabled"
     );
     assert_eq!(marked_status(e.into()).status, StatusCode::CONFLICT);
   }
@@ -225,7 +225,7 @@ mod tests {
       state::CachedServerStatus,
     };
     use mogh_error::StatusCode;
-    // An enabled inbound Server (no address) whose Periphery isn't
+    // An enabled inbound Server (no address) whose agent isn't
     // connected.
     let mut server = Server {
       id: String::from("reachable-client-down"),

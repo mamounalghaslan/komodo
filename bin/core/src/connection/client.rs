@@ -70,7 +70,7 @@ impl PeripheryConnectionArgs<'_> {
           query = query,
           sec_websocket_accept = accept.to_str().unwrap_or_default(),
           resource_id = connection.args.id,
-          "[PERIPHERY AUTH] Zero trust identifiers"
+          "[AGENT AUTH] Zero trust identifiers"
         );
 
         let identifiers =
@@ -108,10 +108,10 @@ impl PeripheryConnectionArgs<'_> {
 }
 
 impl PeripheryConnection {
-  /// The Core -> Periphery side only login wrapper.
+  /// The Core -> agent side only login wrapper.
   ///
-  /// Periphery first sends the `V1PasskeyFlow` message, which used to
-  /// pick the legacy passkey login, removed in v2.4. A Periphery from
+  /// The agent first sends the `V1PasskeyFlow` message, which used to
+  /// pick the legacy passkey login, removed in v2.4. An agent from
   /// v2.4 on always sends `false`. One before v2.4 with `passkeys`
   /// but no `core_public_keys` configured sends `true`, and is
   /// refused.
@@ -138,14 +138,14 @@ impl PeripheryConnection {
 
     if v1_passkey_flow {
       let e = anyhow!(
-        "Periphery is still configured for legacy passkey login, which Komodo v2.4 \
+        "The agent is still configured for legacy passkey login, which Komodo v2.4 \
         removed. Set 'core_public_keys' (PERIPHERY_CORE_PUBLIC_KEYS) instead."
       );
-      // Periphery is waiting for the passkey: tell it why none comes.
+      // The agent is waiting for the passkey: tell it why none comes.
       if let Err(e) = socket
         .send_login_error(&e)
         .await
-        .context("Failed to send login failed to Periphery")
+        .context("Failed to send login failed to the agent")
       {
         // Log additional error
         warn!("{e:#}");

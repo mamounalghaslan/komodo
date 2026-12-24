@@ -57,7 +57,7 @@ const gpuRecord = {
 test("gpu chart values", () => {
   assert.equal(statValue(gpuRecord, "Gpu"), 60);
   assert.equal(statValue(gpuRecord, "Gpu Memory"), 50);
-  // A record without GPU stats (no GPU, or an older Periphery): 0, never NaN.
+  // A record without GPU stats (no GPU, or an older agent): 0, never NaN.
   assert.equal(statValue(record, "Gpu"), 0);
   assert.equal(statValue(record, "Gpu Memory"), 0);
   assert.equal(hasGpuStats(gpuRecord), true);

@@ -1,6 +1,6 @@
-//! # Configuring the Tegu Periphery Agent
+//! # Configuring the Tegu agent
 //!
-//! The periphery configuration is passed in three ways:
+//! The agent's configuration is passed in three ways:
 //! 1. Command line args ([CliArgs])
 //! 2. Environment Variables: `PERIPHERY_` and the field's path in
 //!    uppercase (`PERIPHERY_LOGGING_LEVEL` for `logging.level`), each
@@ -37,10 +37,10 @@ use crate::{
 
 use super::empty_or_redacted;
 
-/// # Periphery Command Line Arguments.
+/// # The agent's Command Line Arguments.
 ///
-/// This structure represents the periphery command line arguments used to
-/// configure the periphery agent. A help manual for the periphery binary
+/// This structure represents the agent's command line arguments used to
+/// configure the agent. A help manual for the `periphery` binary
 /// can be printed using `/path/to/periphery --help`.
 ///
 /// Example command:
@@ -66,7 +66,7 @@ pub struct CliArgs {
   #[arg(long, short = 'c')]
   pub config_path: Option<Vec<PathBuf>>,
 
-  /// Sets the keywords to match directory periphery config file names on:
+  /// Sets the keywords to match the agent's config file names in a directory on:
   /// wildcard patterns matching the whole file name
   /// (`*` matches any sequence, `?` one character).
   /// Can use multiple times to match multiple patterns independently.
@@ -95,9 +95,9 @@ pub struct CliArgs {
 
 #[derive(Debug, Clone, clap::Subcommand)]
 pub enum Command {
-  /// Core - Periphery private / public key utilities. (alias: `k`)
+  /// Core - agent private / public key utilities. (alias: `k`)
   ///
-  /// The X25519 key pairs Core and Periphery authenticate their
+  /// The X25519 key pairs Core and the agent authenticate their
   /// connection with (`private_key`, `core_public_keys`, a Server's
   /// public key, an onboarding key).
   #[clap(alias = "k")]
@@ -107,7 +107,7 @@ pub enum Command {
   },
 }
 
-/// # Periphery Configuration File
+/// # The agent's Configuration File
 ///
 /// Refer to the example file (`config/periphery.config.toml`) for a full example.
 #[derive(Debug, Clone, Deserialize)]
@@ -119,14 +119,14 @@ pub struct PeripheryConfig {
   ///
   /// A key given inline must be PKCS#8 (pem, or base64 der as
   /// `periphery key gen` prints it) or exactly 32 raw bytes: a shorter
-  /// value would make a guessable key, and stops Periphery at startup.
+  /// value would make a guessable key, and stops the agent at startup.
   ///
   /// If a file is specified and does not exist, will try to generate one at the path
   /// and use it going forward.
   ///
   /// Default: ${root_directory}/keys/periphery.key
   ///
-  /// The Periphery image sets it through the environment
+  /// The agent image sets it through the environment
   /// (`PERIPHERY_PRIVATE_KEY=file:/config/keys/periphery.key`), which
   /// overrides a config file: change it there with
   /// `PERIPHERY_PRIVATE_KEY` / `PERIPHERY_PRIVATE_KEY_FILE`.
@@ -135,7 +135,7 @@ pub struct PeripheryConfig {
   /// A key file holds pem, base64 der, or exactly 32 raw bytes (one
   /// trailing line break allowed); one named by
   /// `PERIPHERY_PRIVATE_KEY_FILE` holding a shorter raw value (the
-  /// value was trimmed and zero padded before 2.4) stops Periphery at
+  /// value was trimmed and zero padded before 2.4) stops the agent at
   /// startup.
   #[serde(skip_serializing_if = "Option::is_none")]
   pub private_key: Option<String>,
@@ -146,7 +146,7 @@ pub struct PeripheryConfig {
   pub onboarding_key: Option<String>,
 
   /// The public keys Core may have. Checked on every Core connection,
-  /// inbound (Core -> Periphery) and outbound (Periphery -> Core).
+  /// inbound (Core -> agent) and outbound (agent -> Core).
   ///
   /// Supports openssl generated pem file, `openssl pkey -in private.key -pubout -out public.key`.
   /// To load from file, include `file:/path/to/public.key` in the list.
@@ -154,13 +154,13 @@ pub struct PeripheryConfig {
   /// Default: `["file:${root_directory}/keys/core.pub"]`. Until that
   /// file exists, the first Core which connects (in either direction)
   /// is trusted, and its public key is written there (pinned). To
-  /// trust another Core later, update the file and restart Periphery.
+  /// trust another Core later, update the file and restart the agent.
   /// A Core key rotation rewrites the pin file of that Core; a pin
   /// file which is a symlink is written where it points (the link
   /// stays).
   ///
   /// Set but without a key (`""`, `[]`, an empty
-  /// `PERIPHERY_CORE_PUBLIC_KEYS`) stops Periphery at startup: leave it
+  /// `PERIPHERY_CORE_PUBLIC_KEYS`) stops the agent at startup: leave it
   /// out for the default pin.
   #[serde(
     default,
@@ -181,7 +181,7 @@ pub struct PeripheryConfig {
   )]
   pub core_addresses: Vec<String>,
 
-  /// Allow Periphery to connect to Core
+  /// Allow the agent to connect to Core
   /// without validating the Core certs
   #[serde(default)]
   pub core_tls_insecure_skip_verify: bool,
@@ -199,19 +199,19 @@ pub struct PeripheryConfig {
   /// - If `core_addresses` unset, defaults to `true`.
   pub server_enabled: Option<bool>,
 
-  /// The port periphery will run on.
+  /// The port the agent will run on.
   /// Default: `8120`
   #[serde(default = "default_periphery_port")]
   pub port: u16,
 
-  /// IP address the periphery server binds to.
+  /// IP address the agent's server binds to.
   /// Default: [::].
   #[serde(default = "default_periphery_bind_ip")]
   pub bind_ip: String,
 
   /// Limits which IP addresses are allowed to call the api:
   /// ip addresses or subnets (CIDR), eg. `10.0.0.1`, `10.0.0.0/24`.
-  /// An entry which is neither keeps Periphery from starting, as
+  /// An entry which is neither keeps the agent from starting, as
   /// leaving it out could leave the list empty, which allows all.
   /// IPv4 clients connecting over IPv6 (`::ffff:10.0.0.1`) match
   /// their IPv4 entries, and the other way around.
@@ -239,7 +239,7 @@ pub struct PeripheryConfig {
   #[serde(skip_serializing_if = "Option::is_none")]
   pub ssl_cert_file: Option<String>,
 
-  /// How long a client (Core connecting to Periphery) has to send
+  /// How long a client (Core connecting to the agent) has to send
   /// the headers of a request, in seconds, counted from the
   /// connection being accepted (after the TLS handshake) or, on a
   /// kept alive HTTP/1 connection, from the previous response.
@@ -252,7 +252,7 @@ pub struct PeripheryConfig {
   // ==================
   // = OTHER SETTINGS =
   // ==================
-  /// The directory Periphery keeps its files in: its keys
+  /// The directory the agent keeps its files in: its keys
   /// (`${root_directory}/keys`) and the ssl certificate
   /// (`${root_directory}/ssl`), unless their own settings say otherwise.
   ///
@@ -274,15 +274,15 @@ pub struct PeripheryConfig {
   #[serde(default = "default_container_stats_polling_rate")]
   pub container_stats_polling_rate: Timelength,
 
-  /// Optional. Path to a file Periphery maintains to reflect its connection status.
+  /// Optional. Path to a file the agent maintains to reflect its connection status.
   ///
   /// The file is created (containing the connected Core hosts) once a Core connection
   /// is logged in, in either connection direction, and removed when the last connection drops.
-  /// Any stale file is removed on startup. The Periphery Docker image uses this for its HEALTHCHECK.
+  /// Any stale file is removed on startup. The agent Docker image uses this for its HEALTHCHECK.
   ///
   /// Default: none, no file is written.
   ///
-  /// The Periphery image sets it through the environment
+  /// The agent image sets it through the environment
   /// (`PERIPHERY_HEALTH_FILE=/tmp/periphery-healthy`, which its
   /// HEALTHCHECK reads), which overrides a config file: change or
   /// disable it there (`PERIPHERY_HEALTH_FILE=`).
@@ -633,7 +633,7 @@ mod tests {
     );
   }
 
-  /// An entry which isn't an ip or subnet stops Periphery, rather
+  /// An entry which isn't an ip or subnet stops the agent, rather
   /// than being left out: the list could end up empty, allowing all.
   #[test]
   fn allowed_ips_entries_must_be_ips_or_subnets() {

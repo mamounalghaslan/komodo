@@ -30,14 +30,14 @@ use crate::{
 
 use super::WriteArgs;
 
-/// A Server public key as a user gives it, in the form the Periphery
+/// A Server public key as a user gives it, in the form the agent
 /// login compares keys by (base64 spki der). PEM is taken as well,
 /// and what is no X25519 public key is refused: stored as given, it
-/// could never match the key Periphery logs in with. Empty stays
+/// could never match the key the agent logs in with. Empty stays
 /// empty (no key pinned).
 ///
-/// The key may come with the fingerprint of Periphery's post-quantum
-/// key behind it (`<public key>.<fingerprint>`, as Periphery logs its
+/// The key may come with the fingerprint of the agent's post-quantum
+/// key behind it (`<public key>.<fingerprint>`, as the agent logs its
 /// key and the Server shows it): kept in that form
 /// ([PeripheryKey]'s), so it is pinned with the key. What follows the
 /// key and is no fingerprint is refused too.
@@ -184,10 +184,10 @@ impl KeyUpdate {
     match &self.change {
       PostQuantumChange::None if cleared => {}
       PostQuantumChange::None => log.push_str(
-        " No post-quantum key is pinned with it: the first one the Periphery proves will be.",
+        " No post-quantum key is pinned with it: the first one the agent proves will be.",
       ),
       PostQuantumChange::Added(new) => log.push_str(&format!(
-        " Post-quantum key added ({new}): the Periphery has to prove both from now on."
+        " Post-quantum key added ({new}): the agent has to prove both from now on."
       )),
       PostQuantumChange::Replaced { previous, new } => log.push_str(
         &format!(" Post-quantum key replaced: {previous} -> {new}."),
@@ -198,7 +198,7 @@ impl KeyUpdate {
         ));
         if !cleared {
           log.push_str(
-            " The first one the Periphery proves will be pinned.",
+            " The first one the agent proves will be pinned.",
           );
         }
       }
@@ -220,7 +220,7 @@ const KEY_UPDATES: usize = 3;
 
 /// Saves the key given to `UpdateServerPublicKey` (normalized) on a
 /// Server: decided ([key_update]) on the keys the Server has now, and
-/// saved only while it still has them. The login of its Periphery can
+/// saved only while it still has them. The login of its agent can
 /// pin a post-quantum key in between, and a key rotation store its
 /// keys: those are decided on then, rather than written over.
 async fn save_key(
@@ -238,7 +238,7 @@ async fn save_key(
   }
   Err(
     anyhow!(
-      "The Server's keys keep changing (its Periphery logs in, or its keys are rotated), so nothing was saved: try again"
+      "The Server's keys keep changing (its agent logs in, or its keys are rotated), so nothing was saved: try again"
     )
     .status_code(StatusCode::CONFLICT),
   )
@@ -296,7 +296,7 @@ impl KeyStore for DatabaseKeys<'_> {
   }
 }
 
-/// The `info` a Server is created with for the Periphery
+/// The `info` a Server is created with for the agent
 /// `public_key` (normalized): the key, and the post-quantum key
 /// pinned with it.
 fn info_with_key(public_key: &str) -> ServerInfo {
@@ -308,7 +308,7 @@ fn info_with_key(public_key: &str) -> ServerInfo {
   }
 }
 
-/// The `info` a Server is created with when it is given its Periphery
+/// The `info` a Server is created with when it is given its agent
 /// `public_key`: what `UpdateServerPublicKey` would save
 /// ([public_key_to_save]). None without one.
 fn new_server_info(
@@ -325,10 +325,10 @@ fn new_server_info(
 /// Creates a Server for an agent which onboards, or the first one of
 /// the config. There is no request for it.
 ///
-/// With a `public_key` (as Periphery logs it at startup, with or
+/// With a `public_key` (as the agent logs it at startup, with or
 /// without the fingerprint of its post-quantum key behind it), the
 /// Server's logins have to prove it from the first one. One another
-/// Server has already is refused (`409`): a Periphery is the identity
+/// Server has already is refused (`409`): an agent is the identity
 /// of one Server. Without one, the key of the first login is pinned.
 #[instrument(
   "CreateServer",
@@ -473,7 +473,7 @@ impl Resolve<WriteArgs> for RotateServerKeys {
     let server = resource::get::<Server>(&self.server).await?;
 
     // Held until the new public key is stored, so overlapping
-    // rotations can't store a key the Periphery no longer holds.
+    // rotations can't store a key the agent no longer holds.
     let _lock = lock_key_rotation()?;
 
     let rotation = rotate_server_keys(&server).await?;
@@ -489,7 +489,7 @@ impl Resolve<WriteArgs> for RotateServerKeys {
 }
 
 /// The log of a rotation of one Server's keys (RotateServerKeys). A
-/// key file Periphery can't rotate where it is, or a Periphery before
+/// key file the agent can't rotate where it is, or an agent before
 /// v2.4, fails the Update with why: the user asked for this rotation,
 /// unlike the daily one of all Servers, which skips it.
 fn push_rotation_log(
@@ -500,13 +500,13 @@ fn push_rotation_log(
     ServerKeyRotation::Rotated(public_key) => update.push_simple_log(
       "Rotate Server Keys",
       format!(
-        "Periphery switched to a new key pair, public key {}",
+        "The agent switched to a new key pair, public key {}",
         bold(&public_key)
       ),
     ),
     ServerKeyRotation::NotRotatable => update.push_simple_log(
       "Rotate Server Keys",
-      "Periphery's private key is given inline (not a key file), so it isn't rotated. The public key is unchanged.",
+      "The agent's private key is given inline (not a key file), so it isn't rotated. The public key is unchanged.",
     ),
     ServerKeyRotation::KeyFileNotRotatable(reason) => {
       update.push_error_log(
@@ -520,7 +520,7 @@ fn push_rotation_log(
       update.push_error_log(
         "Rotate Server Keys",
         format!(
-          "This Server's Periphery runs a version before v2.4 ({known}), which can't rotate its keys. Nothing changed, the public key is unchanged. Update Periphery to v2.4 or newer, then rotate again. Until then, the daily rotation of all Servers skips it."
+          "This Server's agent runs a version before v2.4 ({known}), which can't rotate its keys. Nothing changed, the public key is unchanged. Update the agent to v2.4 or newer, then rotate again. Until then, the daily rotation of all Servers skips it."
         ),
       )
     }
@@ -541,7 +541,7 @@ mod tests {
 
   use super::*;
 
-  /// A Server public key is stored in the one form the Periphery
+  /// A Server public key is stored in the one form the agent
   /// login compares by, whichever form it is given in.
   #[test]
   fn server_public_keys_are_stored_in_one_form() {
@@ -555,7 +555,7 @@ mod tests {
     assert_eq!(stored(""), "");
     assert_eq!(stored("  \n"), "");
 
-    // With the fingerprint of the post-quantum key, as Periphery
+    // With the fingerprint of the post-quantum key, as the agent
     // logs its key: kept, and stored beside the key.
     let hybrid = pair.hybrid_public_key(PkiKind::Mutual).unwrap();
     let fingerprint = hybrid.post_quantum.clone().unwrap();
@@ -653,7 +653,7 @@ mod tests {
     assert_eq!(
       gone.log(),
       format!(
-        "Public key updated to {saved_key}. Post-quantum key removed (was {pinned}). The first one the Periphery proves will be pinned."
+        "Public key updated to {saved_key}. Post-quantum key removed (was {pinned}). The first one the agent proves will be pinned."
       )
     );
 
@@ -700,7 +700,7 @@ mod tests {
       assert_eq!(
         added.log(),
         format!(
-          "Public key updated to {saved_other}. Post-quantum key added ({other}): the Periphery has to prove both from now on."
+          "Public key updated to {saved_other}. Post-quantum key added ({other}): the agent has to prove both from now on."
         )
       );
       // Nothing pinned: the key alone, as before.
@@ -712,7 +712,7 @@ mod tests {
       assert_eq!(
         plain.log(),
         format!(
-          "Public key updated to {saved_key}. No post-quantum key is pinned with it: the first one the Periphery proves will be."
+          "Public key updated to {saved_key}. No post-quantum key is pinned with it: the first one the agent proves will be."
         )
       );
       // Another key replaces the pair: alone, or with its own.
@@ -785,7 +785,7 @@ mod tests {
 
   /// K-B-5: a key which changed while one is saved is decided on, as
   /// if it had come first: the Server's key saved alone keeps the
-  /// post-quantum key a login of its Periphery pins in between.
+  /// post-quantum key a login of its agent pins in between.
   /// Before, that one was written over, and the log said none had
   /// been pinned. Keys which change each time are a `409`, and
   /// nothing is saved.
@@ -862,7 +862,7 @@ mod tests {
   }
 
   /// K-B-6 on a real MongoDB: of the Servers created at once with one
-  /// Periphery key (clones of a machine which onboard together), one
+  /// agent key (clones of a machine which onboard together), one
   /// is created and the others are refused with a `409`, as when they
   /// come one after the other. Before, each looked for a Server with
   /// the key before any of them was stored, and all were created.
@@ -988,7 +988,7 @@ mod tests {
     );
   }
 
-  /// K-C-1: rotating one Server whose Periphery key file can't be
+  /// K-C-1: rotating one Server whose agent key file can't be
   /// rotated where it is says so plainly, with why: a failed Update.
   #[test]
   fn a_key_file_which_cannot_be_rotated_fails_the_explicit_rotation()
@@ -997,7 +997,7 @@ mod tests {
     push_rotation_log(
       &mut update,
       ServerKeyRotation::KeyFileNotRotatable(String::from(
-        "Periphery's key file \"/run/secrets/periphery_key\" is a single file mount it can't write",
+        "The agent's key file \"/run/secrets/periphery_key\" is a single file mount it can't write",
       )),
     );
     update.finalize();
@@ -1016,7 +1016,7 @@ mod tests {
     assert!(update.success);
   }
 
-  /// O-K-18: rotating one Server whose Periphery runs a version
+  /// O-K-18: rotating one Server whose agent runs a version
   /// before v2.4 says so with how Core knows, and what to do: a
   /// failed Update, as nothing was rotated.
   #[test]
@@ -1033,7 +1033,7 @@ mod tests {
     let log = &update.logs[0];
     for says in [
       "runs a version before v2.4 (it logged in with the handshake of a version before v2.4)",
-      "Update Periphery to v2.4 or newer",
+      "Update the agent to v2.4 or newer",
     ] {
       assert!(log.stderr.contains(says), "{}", log.stderr);
     }

@@ -1,4 +1,4 @@
-// What the ui tells about a Server's Periphery identity: its public key
+// What the ui tells about a Server's agent identity: its public key
 // and the address a copy of the Server gets.
 //
 // No `@/` imports: `node --test src/lib/server-identity.test.mjs` loads
@@ -7,7 +7,7 @@
 /**
  * The "Agent Public Key" field. Core pins the key of a Server's
  * first accepted login when the field is empty (outbound: the
- * Periphery answering at the address; inbound: a key of the Core
+ * agent answering at the address; inbound: a key of the Core
  * config's `periphery_public_keys`, or one confirmed by hand), and
  * refuses (409) a key another Server has.
  */
@@ -18,7 +18,7 @@ export const PERIPHERY_PUBLIC_KEY_DESCRIPTION =
  * The key pinned on a Server as its "Agent Public Key" field shows
  * and saves it: the X25519 key, followed by `.` and the fingerprint of
  * the post-quantum key pinned with it when there is one (the form
- * Periphery logs its key in, and `UpdateServerPublicKey` takes).
+ * the agent logs its key in, and `UpdateServerPublicKey` takes).
  */
 export function pinnedPublicKey(
   info: { public_key?: string; public_key_post_quantum?: string } | undefined,
